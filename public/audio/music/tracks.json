@@ -1,0 +1,4 @@
+{
+  "lobby": {"file": "lobby.mp3", "bpm": 112, "loopStart": 0.25, "loopEnd": 51.678571, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.928571},
+  "spooky": {"file": "spooky.mp3", "bpm": 96, "loopStart": 0.25, "loopEnd": 52.75, "beats": 84, "beatsPerBar": 3, "firstBeatAt": 0, "gain": 1, "seconds": 53.0}
+}

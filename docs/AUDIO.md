@@ -1,0 +1,59 @@
+# Audio
+
+## Engine (`src/engine/audio.ts`)
+
+Nothing is created or downloaded before `audio.unlock()`, which every tap may call.
+
+| call | what it does |
+| --- | --- |
+| `audio.sfx(name, { vol, rate, pan })` | One effect. At most 4 of the same at once, 30 ms retrigger guard, alternates rotate, small random pitch spread on anything without a tune in it. |
+| `audio.music(track, { fade, vol })` | Crossfade; `null` fades out. Safe to call before unlock and to call rapidly: only the last request plays, abandoned downloads are cancelled. |
+| `audio.musicRate(1.08)` | Hurry-up. Every new track starts at 1 again. |
+| `audio.position()` / `musicBeat()` | Track time (wraps at the loop) / beats since the start (does not wrap), both for the sample leaving the speakers *now*. `null` when silent, so always have a fallback clock. |
+| `syncMusic(seconds)` | Rhythm games: call every frame with the song time that should be audible. Small drift is bent away, gaps over 90 ms jump. |
+| `audio.say(id)` | Announcer. Unknown id, muted or phone: resolves at once. A new line cuts off the old one. |
+| `onSpeech(fn)`, `voiceLevel()`, `hush()` | Captions, mouth movement, silence. |
+| `preloadAudio({ music, lines })` | Fetch the next game's track and title during its intro card. |
+| `usePhoneAudio()` / `useFullAudio()` | A phone that is only a remote loads `phone.mp3` (53 KB) and nothing else. Call before the first unlock. |
+
+Buses: master, music, sfx, voice, with a limiter at the end. The music steps back under the announcer and under big stings.
+Slider positions are kept in `localStorage`; mute (`master: 0`) is not, so a TV never comes back silent.
+Sound pauses while the page is hidden and recovers from calls and other interruptions on the next touch or focus.
+
+**Hosting.** The three manifests (`sfx/*.json`, `music/tracks.json`, `voice/lines.json`) are revalidated on each visit; send them with an ETag.
+Every MP3 is requested as `file.mp3?v=<version>` and can be served with `Cache-Control: public, max-age=31536000, immutable`.
+First visit of a big screen: 1.1 MB of effects, then only the tracks and lines that are actually played (about 10 KB per line).
+
+`/dev/audio.html` has a button for everything, including the awkward cases.
+
+## Effects (`scripts/audio/sfx`)
+
+```
+/opt/audio/venv/bin/python scripts/audio/sfx/build.py                      # render what changed, level, pack, verify
+/opt/audio/venv/bin/python scripts/audio/sfx/build.py --sheet 'coin,ui_*'  # spectrograms in .shots/audio/sheet.png
+/opt/audio/venv/bin/python scripts/audio/sfx/build.py --report             # length, level, brightness, attack of every sound
+```
+
+One function per sound in `set_*.py`, built from the toolbox in `dsp.py` (oscillators, modal and string synthesis, moving filters),
+`sf.py` (real instruments through fluidsynth) and `throat.py` (formant voices; crowds are stacks of short spoken vowels plus synthesised people).
+To add a sound, add its name to `SFX` in `src/shared/sounds.ts` and a function with `@sfx(name, category)`; the build fails if the two lists differ.
+
+- **Loudness** is set by category (`LEVEL` in `build.py`), measured as the loudest 60 ms after K-weighting. Do not balance inside a sound; use `db=`.
+- **Small speakers**: the build flags `BASS ONLY` when more than 9 dB of a sound sits below 220 Hz, where laptops play nothing.
+- **Tuning**: melodic sounds are in or near C major and have `vary=0`.
+- The sprite starts with a sync tick. The engine finds it after decoding and corrects for browsers that leave the encoder's padding in.
+
+## Announcer (`scripts/audio/voice.py`)
+
+```
+/opt/audio/venv/bin/python scripts/audio/voice.py                          # render new and changed lines
+/opt/audio/venv/bin/python scripts/audio/voice.py --titles docs/GAMES.md   # game titles too, as title_<game id>; also takes a JSON file
+```
+
+`scripts/audio/lines.json` is the script: `{ id, text, speed?, voice?, ipa? }`. `ipa` fixes a pronunciation without changing the caption.
+Ids are `<occasion>_<n>`; single words (`three`, `two`, `one`) have no number and `name_<character id>` announces a character.
+Keep lines under 2.5 s and never at a player's expense. Cathy is a blend of three synthetic voices (`voice.py` names them), followed by EQ, 3:1 compression and a quiet slapback.
+
+## Sources and licences
+
+FluidR3 GM and MuseScore General soundfonts (MIT); the announcer's text-to-speech package and voices are loaded in `voice.py` (Apache-2.0). Everything else is synthesised in this repository; there are no third-party recordings to clear.

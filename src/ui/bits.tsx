@@ -42,5 +42,5 @@ export function useCountdown(endsAt: number | null | undefined): number | null {
 export function TimeBar({ startedAt, endsAt, paused, class: cls }: { startedAt: number; endsAt: number | null; paused?: boolean; class?: string }) {
   if (!endsAt) return null;
   const total = Math.max(1, endsAt - startedAt), gone = Math.max(0, serverNow() - startedAt);
-  return <div class={`timebar ${cls ?? ''}`} key={endsAt} aria-hidden="true"><i style={{ animationDuration: `${total}ms`, animationDelay: `${-gone}ms`, animationPlayState: paused ? 'paused' : 'running' }} /></div>;
+  return <div class={`timebar ${cls ?? ''}`} key={endsAt} aria-hidden="true"><i style={{ '--time': `${total}ms`, animationDelay: `${-gone}ms`, animationPlayState: paused ? 'paused' : 'running' }} /></div>;
 }

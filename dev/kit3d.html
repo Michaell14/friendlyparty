@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Friendly Party – 3D stage kit</title>
+    <style>
+      html, body { margin: 0; background: #17122b; height: 100%; overflow: hidden; font: 600 14px Gabarito, sans-serif; color: #f6f7ff }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+      nav { position: fixed; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 70% }
+      nav a { background: #17122bd0; color: inherit; text-decoration: none; padding: 5px 9px; border-radius: 8px }
+      nav a[aria-current] { background: #ffd60a; color: #17122b }
+      #stats { position: fixed; right: 10px; bottom: 10px; background: #17122bd0; padding: 5px 9px; border-radius: 8px }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <nav></nav>
+    <div id="stats"></div>
+    <script type="module" src="/src/dev/kit3d.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Friendly Party – effects, drawing tools and HUD</title>
+    <!-- ?sheet=particles|impact|textures|draw|text|hud  &t=0.25 freezes time, without it everything plays live -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #17122b; overflow: hidden }
+      #root { position: absolute; left: 0; top: 0; width: 100vw; height: 56.25vw; overflow: hidden }
+      canvas.sheet { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/dev/fx.tsx"></script>
+  </body>
+</html>

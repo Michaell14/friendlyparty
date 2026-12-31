@@ -3,5 +3,5 @@
 .bars i:nth-child(1) { background: var(--yellow); } .bars i:nth-child(2) { background: var(--cyan); } .bars i:nth-child(3) { background: var(--green); }
 .bars i:nth-child(4) { background: var(--magenta); } .bars i:nth-child(5) { background: var(--red); } .bars i:nth-child(6) { background: var(--blue); }
 .timebar { height: 0.5em; background: var(--ink); overflow: hidden; }
-.timebar i { display: block; height: 100%; background: var(--yellow); transform-origin: left; animation: timebar linear forwards; }
+.timebar i { display: block; height: 100%; background: var(--yellow); transform-origin: left; animation: timebar linear forwards; /* wins over the reduced-motion rule: this is a clock, not decoration */ animation-duration: var(--time) !important; }
 @keyframes timebar { from { transform: scaleX(1); } to { transform: scaleX(0); } }

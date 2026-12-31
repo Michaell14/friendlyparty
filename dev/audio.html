@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Friendly Party – sound desk</title>
+    <style>
+      :root { --ink: #17122b; --phos: #f6f7ff; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #3d5bff; color: var(--ink); font: 600 16px/1.35 Gabarito, sans-serif; }
+      header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding: 12px 24px; background: var(--ink); color: var(--phos); }
+      h1 { margin: 0; font: 400 26px/1 'Bagel Fat One', sans-serif; }
+      header label { display: flex; gap: 8px; align-items: center; }
+      header input { width: 96px; accent-color: #ffd60a; }
+      #status { margin-left: auto; font-variant-numeric: tabular-nums; text-align: right; min-width: 420px; }
+      #beat { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #f53d9b; vertical-align: -2px; }
+      main { padding: 22px 24px 60px; display: grid; gap: 18px; }
+      section { background: var(--phos); border: 4px solid var(--ink); border-radius: 22px; box-shadow: 0 7px 0 var(--ink); padding: 14px 18px 18px; }
+      h2 { margin: 0 0 10px; font: 400 21px/1 'Bagel Fat One', sans-serif; }
+      .row { display: flex; flex-wrap: wrap; gap: 7px; }
+      button { font: inherit; color: var(--ink); background: #fff; border: 2.5px solid var(--ink); border-radius: 12px; padding: 6px 12px; cursor: pointer; }
+      button:hover { background: #ffd60a; }
+      button:active { transform: translateY(2px); }
+      button:focus-visible { outline: 3px solid #f53d9b; outline-offset: 2px; }
+      button.on { background: #35d07f; }
+      button small { opacity: 0.6; font-weight: 500; }
+      .lines button { text-align: left; }
+      #caption { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--phos); padding: 10px 20px; border-radius: 14px; font-size: 20px; }
+      #caption:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Sound desk</h1>
+      <div id="levels" class="row"></div>
+      <div id="status"></div>
+    </header>
+    <main id="desk"></main>
+    <div id="caption" aria-live="polite"></div>
+    <script type="module" src="/src/dev/audio.ts"></script>
+  </body>
+</html>

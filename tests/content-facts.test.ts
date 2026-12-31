@@ -1,0 +1,187 @@
+/** Guards the factual content: shapes, lengths that fit the screens, no repeats, fair balance, and places that lie where they claim to. */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import { feature } from 'topojson-client';
+import { ESTIMATES } from '@/content/estimates';
+import { HEADLINES } from '@/content/headlines';
+import { PLACES } from '@/content/places';
+import { STATEMENTS } from '@/content/trueFalse';
+import { TRIVIA } from '@/content/trivia';
+
+const CATS = ['science', 'history', 'geography', 'nature', 'food', 'screen', 'music', 'sport', 'words', 'oddities'];
+const len = (s: string) => [...s].length;
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim();
+/** Collects every offender before failing, so one run shows the whole to-do list. */
+const none = (bad: string[]) => expect(bad).toEqual([]);
+
+const STOP = new Set('a an the of in on at to is was were are be been it its his her their and or for by with from that which what who whose how many much did does do has have had as than then into out up you your year one first world called name most when where between before after they there not no can could would will only every about over under long tall high country city word language literally mean come film game kind'.split(' '));
+const keywords = (s: string) => new Set(norm(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ies|es|s)$/, '')));
+/** Pairs of texts that share most of their meaningful words: the same question asked twice. */
+function nearDuplicates(texts: string[], limit = 0.6): string[] {
+  const sets = texts.map(keywords), out: string[] = [];
+  for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
+    const a = sets[i], b = sets[j];
+    let both = 0;
+    for (const w of a) if (b.has(w)) both++;
+    if (both >= 2 && both / Math.min(a.size, b.size) >= limit && both / Math.max(a.size, b.size) >= limit * 0.75) out.push(`${texts[i]}  <>  ${texts[j]}`);
+  }
+  return out;
+}
+const repeated = (list: string[]) => list.filter((x, i) => list.indexOf(x) !== i);
+
+/** The bundled fonts carry Latin-1 and common punctuation only; anything else would fall back to a different typeface. */
+const PRINTABLE = /^[\u0020-\u007e\u00a0-\u00ff\u0152\u0153\u2010-\u2027\u2030-\u205e\u20ac\u2212]*$/;
+const allText = [
+  ...TRIVIA.flatMap((t) => [t.q, ...t.a, t.fact ?? '']),
+  ...STATEMENTS.flatMap((t) => [t.s, t.fact]),
+  ...ESTIMATES.flatMap((t) => [t.q, t.unit, t.fact ?? '']),
+  ...PLACES.flatMap((t) => [t.name, t.country, t.hint]),
+  ...HEADLINES.flatMap((t) => [t.text, t.truth, ...t.decoys, t.source]),
+];
+
+describe('all factual content', () => {
+  it('is typographically clean', () => {
+    none(allText.filter((s) => !PRINTABLE.test(s) || s !== s.trim() || /  |\.\.\.|["']/.test(s)));
+  });
+  it('leaves nothing unfinished', () => {
+    none(allText.filter((s) => /\b(TODO|FIXME|TBD|XXX|Lorem)\b/.test(s)));
+  });
+});
+
+describe('trivia', () => {
+  it('has a big bank, spread over categories and difficulties', () => {
+    expect(TRIVIA.length).toBeGreaterThanOrEqual(420);
+    for (const cat of CATS) {
+      const own = TRIVIA.filter((t) => t.cat === cat);
+      expect(own.length, cat).toBeGreaterThanOrEqual(40);
+      for (const d of [1, 2, 3]) expect(own.filter((t) => t.d === d).length, `${cat} difficulty ${d}`).toBeGreaterThanOrEqual(7);
+    }
+    expect(TRIVIA.every((t) => CATS.includes(t.cat))).toBe(true);
+    const share = (d: number) => TRIVIA.filter((t) => t.d === d).length / TRIVIA.length;
+    expect(share(1)).toBeGreaterThan(0.3); expect(share(1)).toBeLessThan(0.4);
+    expect(share(2)).toBeGreaterThan(0.4); expect(share(2)).toBeLessThan(0.52);
+    expect(share(3)).toBeGreaterThan(0.15); expect(share(3)).toBeLessThan(0.25);
+  });
+  it('fits the screens', () => {
+    none(TRIVIA.filter((t) => len(t.q) > 110 || len(t.q) < 12 || !/[?!:.]$|\?”$/.test(t.q)).map((t) => t.q));
+    none(TRIVIA.filter((t) => t.a.length !== 4 || t.a.some((a) => !a || len(a) > 32)).map((t) => t.q));
+    none(TRIVIA.filter((t) => t.fact !== undefined && (len(t.fact) > 110 || len(t.fact) < 10)).map((t) => t.fact!));
+  });
+  it('has four different answers', () => none(TRIVIA.filter((t) => new Set(t.a.map((a) => (/[a-z]/i.test(a) ? norm(a) : a))).size !== 4).map((t) => t.q)));
+  it('does not give the answer away', () => {
+    none(TRIVIA.filter((t) => len(t.a[0]) > 5 && ` ${norm(t.q)} `.includes(` ${norm(t.a[0])} `)).map((t) => t.q));
+    // Players soon notice when the longest answer is usually the right one.
+    const longest = TRIVIA.filter((t) => t.a.slice(1).every((a) => len(a) < len(t.a[0]))).length / TRIVIA.length;
+    expect(longest).toBeLessThan(0.4);
+  });
+  it('asks everything once', () => {
+    none(repeated(TRIVIA.map((t) => norm(t.q))));
+    // With the answer included, questions built on the same pattern ("What does … mean?") do not count as repeats.
+    none(nearDuplicates(TRIVIA.map((t) => `${t.q} ${t.a[0]}`)));
+  });
+});
+
+describe('true or false', () => {
+  it('is big and exactly balanced', () => {
+    expect(STATEMENTS.length).toBeGreaterThanOrEqual(180);
+    expect(STATEMENTS.filter((s) => s.t).length * 2).toBe(STATEMENTS.length);
+  });
+  it('fits the screens', () => none(STATEMENTS.filter((s) => len(s.s) > 110 || len(s.s) < 12 || !/[.!”]$/.test(s.s) || !s.fact || len(s.fact) > 110).map((s) => `${s.s} / ${s.fact}`)));
+  it('does not betray itself by length', () => {
+    const avg = (t: boolean) => { const l = STATEMENTS.filter((s) => s.t === t); return l.reduce((n, s) => n + len(s.s), 0) / l.length; };
+    expect(Math.abs(avg(true) - avg(false))).toBeLessThan(8);
+  });
+  it('states everything once', () => {
+    none(repeated(STATEMENTS.map((s) => norm(s.s))));
+    none(nearDuplicates(STATEMENTS.map((s) => s.s)));
+  });
+  it('does not repeat the trivia questions', () => {
+    const trivia = new Set(TRIVIA.map((t) => t.q));
+    none(nearDuplicates([...TRIVIA.map((t) => t.q), ...STATEMENTS.map((s) => s.s)], 0.8).filter((p) => { const [a, b] = p.split('  <>  '); return trivia.has(a) !== trivia.has(b); }));
+  });
+});
+
+describe('estimates', () => {
+  it('is a big set with sensible ranges', () => {
+    expect(ESTIMATES.length).toBeGreaterThanOrEqual(110);
+    none(ESTIMATES.filter((e) => ![e.answer, e.min, e.max].every((n) => Number.isInteger(n) && n > 0)).map((e) => e.q));
+    none(ESTIMATES.filter((e) => {
+      if (e.min >= e.max) return true;
+      const pos = (v: number) => (v - e.min) / (e.max - e.min);
+      const log = Math.log(e.answer / e.min) / Math.log(e.max / e.min);
+      // Close to an end on both a straight and a logarithmic scale means the range itself is a hint.
+      return e.answer <= e.min || e.answer >= e.max || (Math.min(pos(e.answer), 1 - pos(e.answer)) < 0.1 && Math.min(log, 1 - log) < 0.15);
+    }).map((e) => `${e.q} ${e.min} ${e.answer} ${e.max}`));
+  });
+  it('fits the screens', () => none(ESTIMATES.filter((e) => len(e.q) > 110 || !e.q.endsWith('?') || !e.unit || len(e.unit) > 18 || (e.fact !== undefined && len(e.fact) > 110)).map((e) => `${e.q} / ${e.fact}`)));
+  it('asks everything once', () => {
+    none(repeated(ESTIMATES.map((e) => norm(e.q))));
+    none(nearDuplicates(ESTIMATES.map((e) => e.q), 0.75));
+  });
+});
+
+describe('headlines', () => {
+  it('is a big set, each with exactly one gap', () => {
+    expect(HEADLINES.length).toBeGreaterThanOrEqual(60);
+    none(HEADLINES.filter((h) => h.text.split('____').length !== 2 || h.text.replace('____', '').includes('_')).map((h) => h.text));
+    // A gap at the start would need capital letters in everything the players type.
+    none(HEADLINES.filter((h) => h.text.startsWith('____')).map((h) => h.text));
+  });
+  it('fits the screens', () => none(HEADLINES.filter((h) => len(h.text) > 100 || !h.source || len(h.source) > 110 || [h.truth, ...h.decoys].some((x) => !x || len(x) > 34)).map((h) => `${len(h.text)} ${h.text} / ${h.source}`)));
+  it('has enough different decoys', () => none(HEADLINES.filter((h) => h.decoys.length < 5 || new Set([h.truth, ...h.decoys].map(norm)).size !== h.decoys.length + 1).map((h) => h.text)));
+  it('tells everything once', () => {
+    none(repeated(HEADLINES.map((h) => norm(h.text))));
+    none(repeated(HEADLINES.map((h) => norm(h.truth))));
+    none(nearDuplicates(HEADLINES.map((h) => h.text)));
+  });
+});
+
+describe('places', () => {
+  it('is a big set, a third of it easy', () => {
+    expect(PLACES.length).toBeGreaterThanOrEqual(150);
+    const share = (d: number) => PLACES.filter((p) => p.d === d).length / PLACES.length;
+    for (const d of [1, 2, 3]) { expect(share(d), `difficulty ${d}`).toBeGreaterThan(0.28); expect(share(d), `difficulty ${d}`).toBeLessThan(0.4); }
+  });
+  it('fits the screens', () => none(PLACES.filter((p) => !p.name || len(p.name) > 28 || !p.country || len(p.country) > 28 || len(p.hint) > 100 || len(p.hint) < 8).map((p) => `${p.name} / ${p.hint}`)));
+  it('names every place once and keeps the country out of the hint', () => {
+    none(repeated(PLACES.map((p) => norm(p.name))));
+    none(PLACES.filter((p) => ` ${norm(p.hint)} `.includes(` ${norm(p.country)} `)).map((p) => `${p.name}: ${p.hint}`));
+  });
+  it('reaches every part of the world', () => {
+    none(PLACES.filter((p) => !(p.lat >= -90 && p.lat <= 90 && p.lon >= -180 && p.lon <= 180)).map((p) => p.name));
+    const inside = (s: number, n: number, w: number, e: number) => PLACES.filter((p) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e).length;
+    expect(inside(35, 72, -12, 40), 'Europe').toBeGreaterThanOrEqual(20);
+    expect(inside(-35, 35, -18, 45), 'Africa').toBeGreaterThanOrEqual(15);
+    expect(inside(5, 60, 60, 145), 'Asia').toBeGreaterThanOrEqual(20);
+    expect(inside(14, 75, -170, -50), 'North America').toBeGreaterThanOrEqual(15);
+    expect(inside(-56, 13, -82, -34), 'South America').toBeGreaterThanOrEqual(12);
+    expect(inside(-48, 0, 110, 180), 'Oceania').toBeGreaterThanOrEqual(8);
+    expect(inside(-90, -60, -180, 180), 'Antarctica').toBeGreaterThanOrEqual(1);
+  });
+  it('puts every place in its country', () => {
+    const topo = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('world-atlas/countries-10m.json'), 'utf8'));
+    const shapes = (feature(topo, topo.objects.countries) as any).features as { properties: { name: string }; geometry: { type: string; coordinates: any } }[];
+    const ALIAS: Record<string, string> = { 'Hong Kong': 'Hong Kong', 'Baikonur Cosmodrome': 'Baikonur', 'United States': 'United States of America', 'Ivory Coast': 'Côte d\'Ivoire', 'French Polynesia': 'Fr. Polynesia', 'Pitcairn Islands': 'Pitcairn Is.', 'British Overseas Territory': 'Saint Helena' };
+    const OPEN_SEA = new Set(['Pacific Ocean']);
+    /** Kilometres from the place to the nearest border point, 0 when inside. */
+    const distance = (p: { lat: number; lon: number }, country: string): number => {
+      const f = shapes.filter((x) => x.properties.name === (ALIAS[country] ?? country));
+      if (!f.length) return NaN;
+      let best = Infinity, odd = false;
+      const kx = 111.2 * Math.cos(p.lat * Math.PI / 180), ky = 111.2;
+      for (const s of f) for (const poly of s.geometry.type === 'Polygon' ? [s.geometry.coordinates] : s.geometry.coordinates) for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = ring[j], [bx, by] = ring[i];
+        if (ay > p.lat !== by > p.lat && p.lon < (bx - ax) * (p.lat - ay) / (by - ay) + ax) odd = !odd;
+        const ux = (bx - ax) * kx, uy = (by - ay) * ky, vx = (p.lon - ax) * kx, vy = (p.lat - ay) * ky, l = ux * ux + uy * uy;
+        const t = l ? Math.max(0, Math.min(1, (vx * ux + vy * uy) / l)) : 0;
+        best = Math.min(best, Math.hypot(vx - t * ux, vy - t * uy));
+      }
+      return odd ? 0 : best;
+    };
+    // Landmarks on a coast or a border river may miss the simplified outline by a little; reefs and forts lie offshore.
+    const OFFSHORE: Record<string, number> = { 'Great Barrier Reef': 200, Sealand: 20 };
+    none(PLACES.filter((p) => !OPEN_SEA.has(p.country) && p.name !== 'South Pole').map((p) => [p, distance(p, p.name in ALIAS ? p.name : p.country)] as const)
+      .filter(([p, km]) => !(km <= (OFFSHORE[p.name] ?? 8))).map(([p, km]) => `${p.name}, ${p.country}: ${km.toFixed(0)} km off`));
+  });
+});
