@@ -1,13 +1,16 @@
 import { defineLogic, type ControllerSpec, type GameResult, type Pid } from '@/shared/types';
 import { clamp, lerp, smoothstep } from '@/shared/math';
 
-/** Full width of a floor, height of one storey, how far the crane swings, and how high a floor hangs above the tower. */
-export const WIDE = 2.1, STOREY = 0.6, SWING = 1.5, HANG = 0.85;
+/** Full width of a floor, height of one storey, and how high a floor hangs above the tower. */
+export const WIDE = 2.1, STOREY = 0.6, HANG = 0.85;
+/** How far the crane swings to either side. Less with many towers, so neighbours stay out of each other's way. */
+export const swing = (n: number) => (n > 6 ? 1.15 : n > 4 ? 1.35 : 1.5);
 export const LENGTH = 55, GOLD_AT = 40;
 /** Seconds a floor needs to fall, the pause until the next one, and how long repairs take after a miss. */
 export const DROP = 0.17, NEXT = 0.24, REPAIR = 2;
-export const BALL_SEC = 1.7, BALL_STREAK = 5;
-const TOL = 0.1, GROW = 0.3, FRESH = 1;
+export const BALL_SEC = 1.7, BALL_STREAK = 5, RETURN_SEC = 1.5;
+/** How far off still counts as perfect; towers far behind the leader get a little more. */
+const TOL = 0.1, HELP = 0.045, GROW = 0.3, FRESH = 1;
 
 /** Kinds of floor: the lobby, normal, golden (two storeys), rebuilt after a miss. */
 export const LOBBY = 0, PLAIN = 1, GOLD = 2, FIXED = 3;
@@ -29,7 +32,8 @@ export interface Tower {
 }
 export interface State {
   towers: Tower[];
-  ball: { to: Pid; by: Pid; hit: number; side: 1 | -1 } | null;
+  /** `from`: the tower that knocked it back; `safe`: the target has answered with a perfect floor; `n`: how often it was returned. */
+  ball: { to: Pid; by: Pid; hit: number; side: 1 | -1; from: Pid | null; safe: boolean; n: number } | null;
   gold: boolean;
   lead: Pid | null;
   /** Floors of tower i from the ground up, flat: centre, width, kind. Separate keys, so a drop only resends one tower. */
@@ -37,9 +41,9 @@ export interface State {
 }
 
 /** Position of a swinging slab relative to its lane. Shared with the view, so nothing has to be sent while it swings. */
-export function slabX(t: Pick<Tower, 'at' | 'side' | 'per'>, time: number): number {
+export function slabX(t: Pick<Tower, 'at' | 'side' | 'per'>, time: number, far: number): number {
   const u = Math.max(0, time - t.at) / t.per, k = Math.floor(u), f = u - k;
-  return t.side * (k % 2 ? -1 : 1) * SWING * (1 - 2 * lerp(f, smoothstep(f), 0.35));
+  return t.side * (k % 2 ? -1 : 1) * far * (1 - 2 * lerp(f, smoothstep(f), 0.35));
 }
 export const storeys = (kind: number) => (kind === GOLD ? 2 : kind === LOBBY ? 0 : 1);
 /** The lobby counts for nothing but is as tall as a storey and a half. */
@@ -50,10 +54,11 @@ interface Body { perfect: number; missed: number; hits: number; best: number; th
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng } = ctx;
-    const pace = () => lerp(1.5, 0.86, clamp(ctx.time / LENGTH, 0, 1));
+    const { rng } = ctx, far = swing(ctx.players.length);
+    // Short ways take less time, though not quite as much less.
+    const pace = () => lerp(1.5, 0.86, clamp(ctx.time / LENGTH, 0, 1)) * (0.3 + 0.7 * (far / 1.5));
     const state: State = {
-      towers: ctx.players.map((p) => ({ id: p.id, n: 0, cx: 0, w: WIDE, st: 'swing', at: 0, side: -1, per: 1.5, dx: 0, streak: 0 })),
+      towers: ctx.players.map((p) => ({ id: p.id, n: 0, cx: 0, w: WIDE, st: 'swing', at: 0, side: -1, per: pace(), dx: 0, streak: 0 })),
       ball: null, gold: false, lead: null,
     };
     ctx.players.forEach((_, i) => { state[`b${i}`] = [0, WIDE + 0.3, LOBBY]; });
@@ -62,10 +67,12 @@ export default defineLogic<State>({
     const floors = (t: Tower) => state[`b${state.towers.indexOf(t)}`]!;
     const setFloors = (t: Tower, f: number[]) => { state[`b${state.towers.indexOf(t)}`] = f; };
     const waiting: Pid[] = [];
+    /** No new ball before this moment: it should stay an event. */
+    let rest = 0;
 
     const pad = (t: Tower): ControllerSpec => ({
       kind: 'tap', label: t.st === 'miss' ? 'REPAIRS' : 'DROP', disabled: t.st === 'miss',
-      note: t.st === 'miss' ? 'New floor on its way' : state.ball?.to === t.id ? 'A perfect floor blocks the ball' : t.streak >= BALL_STREAK - 2 && t.streak < BALL_STREAK ? `${BALL_STREAK - t.streak} more perfect for the wrecking ball` : undefined,
+      note: t.st === 'miss' ? 'New floor on its way' : state.ball?.to === t.id ? (state.ball.safe ? 'Return to sender' : 'A perfect floor sends it back') : t.streak >= BALL_STREAK - 2 && t.streak < BALL_STREAK ? `${BALL_STREAK - t.streak} more perfect for the wrecking ball` : undefined,
     });
     for (const t of state.towers) ctx.control(t.id, pad(t));
 
@@ -91,7 +98,7 @@ export default defineLogic<State>({
         ctx.control(t.id, pad(t));
         return;
       }
-      const perfect = Math.abs(off) <= TOL, gold = state.gold && perfect;
+      const behind = clamp((Math.max(...state.towers.map((q) => q.n)) - t.n - 2) / 8, 0, 1), perfect = Math.abs(off) <= TOL + HELP * behind, gold = state.gold && perfect;
       t.st = 'wait'; t.at = ctx.time;
       if (perfect) {
         t.streak++; b.perfect++; b.best = Math.max(b.best, t.streak);
@@ -102,7 +109,7 @@ export default defineLogic<State>({
         if (grow) ctx.sfx('powerup', { vol: 0.4 });
         ctx.buzz(t.id, 'win');
         ctx.emit('land', { i, id: t.id, x: t.cx, w: t.w, p: t.streak, g: gold, grow });
-        if (state.ball?.to === t.id) block(t);
+        if (state.ball?.to === t.id && !state.ball.safe) { state.ball.safe = true; ctx.sfx('shield', { vol: 0.7 }); ctx.emit('safe', { id: t.id }); ctx.control(t.id, pad(t)); }
         if (t.streak % BALL_STREAK === 0) attack(t);
       } else {
         const s = Math.sign(off), cut = Math.abs(off);
@@ -119,30 +126,39 @@ export default defineLogic<State>({
     /* ---------------------------------------------------- the wrecking ball */
 
     function attack(by: Tower) {
+      if (waiting.length > 1 || waiting.includes(by.id)) return;
       waiting.push(by.id);
       ctx.emit('call', { id: by.id });
       ctx.sfx('siren', { vol: 0.35 });
     }
     function swingBall() {
-      if (state.ball || !waiting.length || ctx.time > LENGTH - BALL_SEC - 0.3) return;
+      if (state.ball || !waiting.length || ctx.time < rest || ctx.time > LENGTH - BALL_SEC - 0.3) return;
       const by = waiting.shift()!, to = state.towers.filter((t) => t.id !== by).sort((a, b) => b.n - a.n)[0]!;
       if (to.n < 3) return;
-      const i = state.towers.indexOf(to);
-      state.ball = { to: to.id, by, hit: ctx.time + BALL_SEC, side: i < state.towers.length / 2 ? -1 : 1 };
-      ctx.sfx('sting_suspense', { vol: 0.5 }); ctx.sfx('swing', { rate: 0.6 }); ctx.buzz(to.id, [40, 60, 40]);
-      ctx.emit('incoming', { to: to.id, by });
+      launch(to, by, BALL_SEC, null, 0);
+      ctx.sfx('sting_suspense', { vol: 0.5 });
+    }
+    function launch(to: Tower, by: Pid, sec: number, from: Pid | null, n: number) {
+      state.ball = { to: to.id, by, hit: ctx.time + sec, side: state.towers.indexOf(to) < state.towers.length / 2 ? -1 : 1, from, safe: false, n };
+      ctx.sfx('swing', { rate: 0.6 + n * 0.1 }); ctx.buzz(to.id, [40, 60, 40]);
+      ctx.emit('incoming', { to: to.id, by, n });
       ctx.control(to.id, pad(to));
     }
-    /** A perfect floor while the ball is on its way sends it back where it came from. */
+    /** A perfect floor sends the ball back where it came from, a little faster every time. */
     function block(t: Tower) {
-      const by = state.ball!.by;
+      const { by, n } = state.ball!, sec = Math.max(1.1, RETURN_SEC - n * 0.12), back = state.towers.find((q) => q.id === by)!;
       state.ball = null;
-      ctx.sfx('boing'); ctx.sfx('ooh', { vol: 0.7 }); ctx.sfx('gong', { vol: 0.5, rate: 1.3 });
-      ctx.buzz(by, 'lose');
-      ctx.emit('block', { id: t.id });
+      ctx.sfx('boing'); ctx.sfx('gong', { vol: 0.5, rate: 1.3 + n * 0.12 }); ctx.sfx(n ? 'cheer' : 'ooh', { vol: 0.7 });
+      ctx.buzz(t.id, 'win');
+      const again = n < 4 && ctx.time + sec < LENGTH && back.n >= 2;
+      rest = ctx.time + 3;
+      ctx.emit('block', { id: t.id, n, again });
+      if (again) launch(back, t.id, sec, t.id, n + 1);
+      ctx.control(t.id, pad(t));
     }
     function crash() {
       const ball = state.ball!, t = state.towers.find((q) => q.id === ball.to)!;
+      if (ball.safe) { block(t); return; }
       if (t.st === 'drop') return; // let the falling floor land first
       const f = floors(t).slice(), gone: number[] = [];
       let n = 0;
@@ -154,7 +170,7 @@ export default defineLogic<State>({
       t.cx = f.length > 3 ? cx : 0; t.w = Math.min(WIDE, Math.max(t.w, w));
       if (t.w > w) f.splice(-3, 3, t.cx, f.length > 3 ? t.w : w, f[f.length - 1]!);
       B(ball.by).hits++;
-      state.ball = null;
+      state.ball = null; rest = ctx.time + 3;
       ctx.sfx('explosion_small'); ctx.sfx('crumble'); ctx.sfx('gasp', { vol: 0.6 });
       ctx.buzz(t.id, 'lose'); ctx.buzz(ball.by, 'win');
       ctx.emit('crash', { to: t.id, by: ball.by, n, side: ball.side, gone });
@@ -184,9 +200,9 @@ export default defineLogic<State>({
         for (const t of state.towers) {
           if (t.st === 'swing') {
             const p = ctx.pad(t.id);
-            if (over) { t.st = 'done'; t.at = now; t.dx = slabX(t, now); } else if (p.aDown) {
+            if (over) { t.st = 'done'; t.at = now; t.dx = slabX(t, now, far); } else if (p.aDown) {
               // Judged at the moment the thumb went down, not when the message arrived.
-              t.dx = slabX(t, clamp(p.aAt, Math.max(t.at, now - 0.2), now)); t.st = 'drop'; t.at = now;
+              t.dx = slabX(t, clamp(p.aAt, Math.max(t.at, now - 0.25), now), far); t.st = 'drop'; t.at = now;
               ctx.sfx('whoosh', { vol: 0.25, rate: 1.5 });
             }
           } else if (t.st === 'drop' && now - t.at >= DROP) settle(t);
@@ -213,9 +229,9 @@ export default defineLogic<State>({
           // Pick a crossing, find the moment the slab is right above the roof, then miss it by a human amount.
           const nth = rng.chance(0.12 + (1 - skill) * 0.25) ? 1 : 0;
           let best = t.per / 2, bd = 9;
-          for (let k = 0; k <= 40; k++) { const s = (k / 40) * t.per, d = Math.abs(slabX(t, t.at + nth * t.per + s) - t.cx); if (d < bd) { bd = d; best = s; } }
+          for (let k = 0; k <= 40; k++) { const s = (k / 40) * t.per, d = Math.abs(slabX(t, t.at + nth * t.per + s, far) - t.cx); if (d < bd) { bd = d; best = s; } }
           const nerves = t.w < 0.6 ? 1.25 : 1;
-          b.press = t.at + nth * t.per + best + rng.gauss() * (0.075 - skill * 0.052) * nerves + (rng.chance(0.05 * (1.4 - skill)) ? rng.sign() * 0.13 : 0);
+          b.press = t.at + nth * t.per + best + rng.gauss() * (0.067 - skill * 0.036) * nerves + (rng.chance(0.05 * (1.4 - skill)) ? rng.sign() * 0.13 : 0);
         }
         if (ctx.time >= b.press) p.tapA();
       },

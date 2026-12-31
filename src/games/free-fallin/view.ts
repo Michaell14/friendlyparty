@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, remap, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { AHEAD, area, CLOUD_AT, CLOUD_SEC, DECK, weave, type Diver, type State } from './logic';
+import { AHEAD, area, CLOUD_AT, CLOUD_SEC, DECK, PRIME_AT, RING_R, weave, type Diver, type State } from './logic';
 import { torusGeo } from '@/engine/kit3d/geo';
 import { atollGeo, buildRaft, cloudGeo, floatingIsland, goreGeo, linesGeo } from './scenery';
 
 const FLOW = 34, STREAKS = 90, RING_MAX = 26, LINES = 2.1;
 const SEA_FAR = 285, SEA_NEAR = 120;
-const TONE = { 1: '#ffffff', 2: '#ff7a4d', 5: '#ffcf33' } as const;
+const TONE = { 1: '#ffffff', 2: '#ff7a4d', 5: '#ffcf33', 10: '#ffcf33' } as const;
+/** Seconds ahead at which a ring marks the spot it will pass, and the depth of those marks. */
+const WARN = 1.3, PLANE = -1.3;
 
 interface Actor {
   id: Pid; color: string;
@@ -30,7 +32,7 @@ export default defineView3D<State>((v) => {
   scene.add(world);
   const farSea = kit.liquid(900, 900, { color: '#1f9ee6', foam: '#ffffff', wave: 0, scale: 0.32, speed: 0.5 });
   const shore = [{ x: 0, z: 0, r: 6.2 }];
-  const nearSea = kit.liquid(620, 620, { color: '#17a3df', foam: '#ffffff', wave: 0.2, shore });
+  const nearSea = kit.liquid(620, 620, { color: '#17a3df', foam: '#4fc3ea', wave: 0.2, scale: 0.8, shore });
   const atolls = [0, 1, 2].map((s) => kit.pool(atollGeo(s), '#ffffff', 4, { cast: false }));
   // Far ones for the fall, near ones for the landing: [x, z, scale, turn].
   const FAR_AT = [[-104, -62, 5.4, 0.4], [96, -88, 6.4, 2], [128, 22, 4.6, 1], [-84, 52, 3.8, 3], [58, 60, 3, 5], [-158, 6, 6.4, 2.4], [6, -128, 4.4, 0.2], [176, -50, 6.5, 4]] as const;
@@ -53,7 +55,8 @@ export default defineView3D<State>((v) => {
   const bands = kit.pool(torusGeo(2.35, 0.25, 5, TAU / 8), '#ff4a3d', RING_MAX * 4, { cast: false });
   const rays = kit.pool(kit.geo.cone(0.2, 0.6, 0.02, 4), '#ffe27a', RING_MAX * 8, { kind: 'glow', cast: false });
   const numbers = Array.from({ length: RING_MAX }, () => { const s = kit.sign('1', { size: 1.5 }); s.visible = false; return s; });
-  const gates = kit.pool(kit.geo.ring(1, 0.035, 30), '#ffffff', RING_MAX, { kind: 'flat', opacity: 0.75, cast: false });
+  const flat = { kind: 'flat', cast: false, receive: false } as const, disc = new THREE.CircleGeometry(1, 30).rotateX(-Math.PI / 2);
+  const gates = kit.pool(kit.geo.ring(1, 0.036, 32), '#ffffff', RING_MAX, { ...flat, opacity: 0.8 }), fills = kit.pool(disc, '#ffffff', RING_MAX, { ...flat, opacity: 0.42 }), shades = kit.pool(disc, '#1f2147', 16, { ...flat, opacity: 0.32 });
   const thunder = kit.pool(cloudGeo(31), '#5b5f86', 8, { cast: false }), bolts = kit.pool(kit.geo.cone(0.28, 1.7, 0.02, 4), '#ffe14d', 16, { kind: 'glow', cast: false });
 
   /* ---- players ---- */
@@ -77,12 +80,21 @@ export default defineView3D<State>((v) => {
   crown.visible = false;
 
   /* ---- camera ---- */
-  const back = n > 6 ? 21.5 : n > 4 ? 20 : 18.5;
-  const fallCam = () => kit.cam.set([0, back * 0.955, back * 0.3 + 0.4], [0, 0, 0.35], 50);
+  // The players sit a little below the middle, clear of the plates; the rings rise from a point just under them.
+  const back = n > 6 ? 17.6 : n > 4 ? 17 : 16.4;
+  const fallCam = () => kit.cam.set([0, back * 0.965, back * 0.262 - 1.15], [0, 0, -1.15], 50);
   fallCam();
-  kit.cam.drift(0.5);
-  let alt = 0, white = 0, chuted = false, lead: Pid | null = null, over = false, prime = 0, sockYaw = 0;
+  kit.cam.drift(0.4);
+  let alt = 0, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, prime = 0, sockYaw = 0;
   const framed = Array.from({ length: n + 4 }, () => ({ x: 0, y: 0, z: 0 }));
+
+  const rim = document.createElement('canvas');
+  {
+    rim.width = 480; rim.height = 270;
+    const r = rim.getContext('2d')!, e = r.createRadialGradient(240, 140, 150, 240, 140, 290);
+    e.addColorStop(0, 'rgba(255,190,60,0)'); e.addColorStop(1, 'rgba(255,170,40,0.55)');
+    r.fillStyle = e; r.fillRect(0, 0, 480, 270);
+  }
 
   function sceneFor(chutes: boolean) {
     farSea.visible = !chutes; nearSea.visible = chutes;
@@ -126,12 +138,12 @@ export default defineView3D<State>((v) => {
   }
 
   function drawRings(s: State, speed: number) {
-    let c1 = 0, c2 = 0, c5 = 0, band = 0, ray = 0, k = 0, g = 0;
+    let c1 = 0, c2 = 0, c5 = 0, band = 0, ray = 0, k = 0, g = 0, f = 0, sh = 0;
     const t = v.clock;
     for (const r of s.rings) {
       const y = s.alt - r.d, x = weave(r, v.time);
       if (y < -AHEAD || k >= RING_MAX) continue;
-      const near = remap(y, -AHEAD, -AHEAD + 22, 0, 1), gone = y > 1 ? clamp(1 - (y - 1) / 16, 0.001, 1) : 1, grow = ease.outBack(near) * gone, turn = t * (r.v === 5 ? 2.4 : 0.8) + r.id;
+      const near = remap(y, -AHEAD, -AHEAD + 22, 0, 1), gone = y > 1 ? clamp(1 - (y - 1) / 7, 0.001, 1) : 1, grow = ease.outBack(near) * gone, turn = t * (r.v >= 5 ? 2.4 : 0.8) + r.id;
       const sway = Math.sin(t * 2.2 + r.id) * 0.1;
       if (r.v === 1) {
         hoops[1].set(c1++, x, y, r.z, { rx: Math.PI / 2 + sway, s: grow });
@@ -139,14 +151,18 @@ export default defineView3D<State>((v) => {
         for (let i = 0; i < 4; i++) bands.set(band++, x, y, r.z, { rx: Math.PI / 2 + sway, rz: (i / 4) * TAU + r.id, s: grow });
       } else if (r.v === 2) hoops[2].set(c2++, x, y, r.z, { rx: Math.PI / 2 + sway, s: grow });
       else {
-        hoops[5].set(c5++, x, y, r.z, { rx: Math.PI / 2 + sway, s: grow });
-        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + turn, q = (r.r + 0.62 + Math.sin(t * 9 + i * 2) * 0.08) * grow; rays.set(ray++, x + Math.cos(a) * q, y, r.z + Math.sin(a) * q, { rx: Math.PI / 2, rz: a - Math.PI / 2, s: grow }); }
+        const big = r.r / RING_R[5];
+        hoops[5].set(c5++, x, y, r.z, { rx: Math.PI / 2 + sway, s: grow * big });
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + turn, q = (r.r + 0.62 * big + Math.sin(t * 9 + i * 2) * 0.08) * grow; rays.set(ray++, x + Math.cos(a) * q, y, r.z + Math.sin(a) * q, { rx: Math.PI / 2, rz: a - Math.PI / 2, s: grow * big }); }
       }
       const eta = -y / speed, num = numbers[k++]!;
       num.visible = y < 0.5; num.setText(String(r.v)); num.position.set(x, y + 0.1, r.z);
-      num.scale.multiplyScalar(((r.v === 1 ? 1.9 : 1.75) * Math.max(0.01, grow)) / num.scale.y);
-      // A thin circle shows where the ring is about to pass.
-      if (eta > 0 && eta < 0.75) gates.set(g++, x, 0, r.z, { rx: Math.PI / 2, s: r.r * clamp((0.75 - eta) * 9, 0.01, 1), color: TONE[r.v] });
+      num.scale.multiplyScalar(((r.v === 1 ? 1.9 : r.v === 10 ? 2.3 : 1.75) * Math.max(0.01, grow)) / num.scale.y);
+      // A circle marks where the ring will pass and fills up until it does.
+      if (eta > 0 && eta < WARN) {
+        const s = r.r * ease.outBack(clamp((WARN - eta) * 5, 0.01, 1));
+        gates.set(g++, x, PLANE, r.z, { rx: Math.PI / 2, s, color: TONE[r.v] }); fills.set(f++, x, PLANE - 0.04, r.z, { s: s * (1 - eta / WARN), color: TONE[r.v] });
+      }
     }
     for (; k < RING_MAX; k++) numbers[k]!.visible = false;
     for (let i = c1; i < RING_MAX; i++) hoops[1].hide(i);
@@ -154,18 +170,23 @@ export default defineView3D<State>((v) => {
     for (let i = c5; i < RING_MAX; i++) hoops[5].hide(i);
     for (let i = band; i < RING_MAX * 4; i++) bands.hide(i);
     for (let i = ray; i < RING_MAX * 8; i++) rays.hide(i);
-    for (let i = g; i < RING_MAX; i++) gates.hide(i);
-    hoops[1].commit(); hoops[2].commit(); hoops[5].commit(); bands.commit(); rays.commit(); gates.commit();
+    hoops[1].commit(); hoops[2].commit(); hoops[5].commit(); bands.commit(); rays.commit();
 
     for (let i = 0; i < 8; i++) {
       const q = s.storms[i], y = q ? s.alt - q.d : -999;
       if (!q || y < -AHEAD) { thunder.hide(i); bolts.hide(i * 2); bolts.hide(i * 2 + 1); continue; }
-      const near = remap(y, -AHEAD, -AHEAD + 22, 0, 1), gone = y > 2 ? clamp(1 - (y - 2) / 12, 0.001, 1) : 1, k = q.r * 0.62 * near * gone, rumble = 1 + Math.sin(t * 11 + q.id) * 0.04;
+      const near = remap(y, -AHEAD, -AHEAD + 22, 0, 1), gone = y > 1 ? clamp(1 - (y - 1) / 5, 0.001, 1) : 1, k = q.r * 0.56 * near * gone, rumble = 1 + Math.sin(t * 11 + q.id) * 0.04;
       thunder.set(i, q.x, y - 0.6, q.z, { s: k * rumble, ry: q.id });
-      const lit = Math.sin(t * 17 + q.id * 3) > -0.2;
+      const eta = -y / speed;
+      // The same for storms, as a shadow that darkens from the middle.
+      if (eta > 0 && eta < WARN) { const s = (q.r + 0.4) * clamp((WARN - eta) * 5, 0.01, 1); shades.set(sh++, q.x, PLANE - 0.08, q.z, { s }); shades.set(sh++, q.x, PLANE - 0.06, q.z, { s: s * (1 - eta / WARN) }); }
+      const lit = Math.sin(t * 12 + q.id * 3) > -0.2;
       for (let b = 0; b < 2; b++) if (lit) bolts.set(i * 2 + b, q.x + (b ? 0.8 : -0.7) * k, y + 1.3 * k, q.z + (b ? 1.2 : 1.5) * k, { rx: 1.9, rz: b ? 0.4 : -0.5, s: k * 0.9 }); else bolts.hide(i * 2 + b);
     }
-    thunder.commit(); bolts.commit();
+    for (let i = g; i < RING_MAX; i++) gates.hide(i);
+    for (let i = f; i < RING_MAX; i++) fills.hide(i);
+    for (let i = sh; i < 16; i++) shades.hide(i);
+    thunder.commit(); bolts.commit(); gates.commit(); fills.commit(); shades.commit();
   }
 
   function pose(a: Actor, d: Diver, s: State, dt: number) {
@@ -219,7 +240,7 @@ export default defineView3D<State>((v) => {
         FAR_AT.forEach(([x, z, k, ry], i) => atolls[i % 3]!.set(Math.floor(i / 3), x, sea, z, { s: k, ry }));
         for (const p of atolls) p.commit();
         raft.position.set(0, sea, 3); raft.scale.setScalar(1.7);
-        if (v.time > 32) prime = damp(prime, 1, 1.2, dt);
+        if (v.time > PRIME_AT) { if (!golden) { golden = true; kit.dim(1, 3, '#ffdcae'); } prime = damp(prime, 1, 1.2, dt); }
       } else {
         drawSky(false); drawRings(s, speed);
         nearSea.position.y = 0;
@@ -251,7 +272,10 @@ export default defineView3D<State>((v) => {
           a.mark.visible = airborne;
           if (airborne) { const on = Math.hypot(d.x - s.raft.x, d.z - s.raft.z) < 6.3; a.mark.position.set(d.x, on ? DECK + 0.12 : 0.22, d.z); a.mark.scale.setScalar(1 + d.y * 0.022); }
         }
-        if (!over && white < 0.6) v.tag3(d.id, { x: a.root.position.x, y: a.root.position.y + (d.st === 'chute' ? 5.1 : s.phase === 'chute' ? 2.9 : 1.2), z: a.root.position.z - (s.phase === 'chute' ? 0 : 1.7) }, { size: n > 6 ? 24 : 27 });
+        if (!over && white < 0.6) {
+          const down = s.phase === 'chute', small = n > 4 && v.time > 4;
+          v.tag3(d.id, { x: a.root.position.x, y: a.root.position.y + (d.st === 'chute' ? 4.9 : down ? 2.9 : 1.2), z: a.root.position.z - (down ? 0 : small ? 1.2 : 1.7) }, { size: n > 6 ? 26 : 28, compact: small });
+        }
       }
 
       if (s.lead !== lead) { lead = s.lead; if (lead) { crown.scale.setScalar(0.62); byId.get(lead)!.rig.wear(crown); } crown.visible = !!lead; }
@@ -270,22 +294,20 @@ export default defineView3D<State>((v) => {
         g.restore();
       }
       if (prime > 0.02 && s.phase === 'fall') { // a golden rim of light during prime time
-        const k = prime * (0.75 + 0.25 * Math.sin(v.clock * 5)) * clamp((CLOUD_AT - v.time) * 2, 0, 1), e = g.createRadialGradient(960, 560, 620, 960, 560, 1180);
-        e.addColorStop(0, 'rgba(255,190,60,0)'); e.addColorStop(1, `rgba(255,176,40,${0.5 * k})`);
-        g.fillStyle = e; g.fillRect(0, 0, 1920, 1080);
+        g.globalAlpha = prime * (0.8 + 0.2 * Math.sin(v.clock * 3)) * clamp((CLOUD_AT - v.time) * 2, 0, 1); g.drawImage(rim, 0, 0, 1920, 1080); g.globalAlpha = 1;
       }
     },
 
     event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined;
       if (name === 'ring' && a) {
-        const at = { x: d.x, y: d.y, z: d.z }, big = d.v === 5, c = TONE[d.v as 1 | 2 | 5];
-        kit.fx.ring({ x: d.x, y: d.y + 0.1, z: d.z }, { color: c, to: d.r * 1.45, width: 0.35, life: 0.28 });
+        const at = { x: d.x, y: d.y, z: d.z }, big = d.v >= 5, c = TONE[d.v as 1 | 2 | 5 | 10];
+        kit.fx.ring({ x: d.x, y: d.y + 0.1, z: d.z }, { color: c, to: d.r * 1.25, width: 0.5, life: 0.22 });
         kit.fx.burst(at, { n: big ? 14 : 10, kind: big ? 'star' : 'spark', color: big ? ['#ffcf33', '#ffffff'] : [c, '#ffffff'], speed: big ? 11 : 8, size: big ? 0.42 : 0.24, gravity: -4 });
         const q = v.project({ x: d.x, y: d.y + 1, z: d.z - 1.4 });
-        v.fx.text(clamp(q.x, 90, 1830), clamp(q.y, 150, 1000), `+${d.n}`, { color: d.n > d.v ? '#ffcf33' : a.color, size: 52 + Math.min(44, d.n * 7) });
+        v.fx.text(clamp(q.x, 90, 1830), clamp(q.y, 150, 1000), `+${d.n}`, { color: d.n > d.v || big ? '#ffcf33' : '#ffffff', size: (52 + Math.min(70, d.n * 7)) * (n > 6 ? 0.85 : 1), life: big ? 1 : 0.7 });
         a.happy = 0.8; a.rig.squash(1.25);
-        if (big) kit.cam.punch(0.3);
+        if (d.v === 10) { kit.cam.shake(0.5); kit.fx.burst(at, { n: 50, kind: 'confetti', color: ['#ffcf33', '#fff3b8', a.color], speed: 14, size: 0.34 }); a.happy = 1.6; } else if (big) kit.cam.punch(0.3);
       } else if (name === 'dive' && a) a.rig.squash(1.35);
       else if (name === 'zap' && a) {
         const p = a.root.position;
@@ -299,7 +321,8 @@ export default defineView3D<State>((v) => {
         kit.cam.shake(0.35); v.fx.hitstop(0.04);
         w.rig.squash(0.7); l.rig.squash(0.6); l.rig.flash(0.12); w.sore = 0.6;
         if (d.n) { const from = v.project(l.root.position), to = v.project(w.root.position); v.fx.burst({ x: from.x, y: from.y, n: d.n * 4, kind: 'coin', color: '#ffcf33', size: 34, speed: 420, life: 0.55, to: { x: to.x, y: to.y - 40 } }); v.fx.text(to.x, to.y - 80, `Stole ${d.n}`, { color: w.color, size: 38 }); }
-      } else if (name === 'open') { for (const q of actors) q.open = 0; kit.cam.shake(0.3); } else if (name === 'cut' && a) {
+      } else if (name === 'last') v.fx.text(960, 985, 'Last ring: 10 points', { color: '#ffcf33', size: 84, life: 2.4, rise: 16, tilt: 0 });
+      else if (name === 'open') { for (const q of actors) q.open = 0; kit.cam.shake(0.3); } else if (name === 'cut' && a) {
         const p = a.root.position;
         kit.fx.burst({ x: p.x, y: p.y + 3.4, z: p.z }, { n: 18, kind: 'confetti', color: [a.color, '#fff8ec'], speed: 6, size: 0.28, gravity: 1.5 });
       } else if (name === 'boing' && a) {

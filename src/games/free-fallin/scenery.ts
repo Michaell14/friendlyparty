@@ -70,6 +70,11 @@ export function buildRaft(kit: Kit3D, parent: THREE.Object3D) {
   kit.disc(ZONES[0]![0] * 0.55, '#ffcf33', { y: DECK + 0.065, parent: raft, segments: 24 });
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; kit.tube(0.5, 0.5, 1.5, i % 2 ? '#2f7fd0' : '#ffb52e', { x: Math.cos(a) * (R - 0.1), y: 0, z: Math.sin(a) * (R - 0.1), rz: Math.PI / 2, ry: -a + Math.PI / 2, parent: raft, segments: 10 }); }
   kit.bake(raft);
+  // What each zone pays, painted on the boards toward the camera and away from it.
+  ZONES.forEach(([r, pts], i) => {
+    const inner = i ? ZONES[i - 1]![0] : 0, at = i ? (r + inner) / 2 : 0;
+    for (const s of i ? [1, -1] : [1]) { const q = kit.sign(String(pts), { size: i ? 1.05 : 0.95, color: i === 0 ? '#17122b' : i % 2 ? '#fff6e6' : '#ff5b46', outline: false, billboard: false, parent: raft, y: DECK + 0.09, z: s * at }); q.rotation.x = -Math.PI / 2; q.renderOrder = 1; }
+  });
   return raft;
 }
 

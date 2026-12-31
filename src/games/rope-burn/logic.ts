@@ -11,6 +11,8 @@ const HIGH_AT = 11, LAST_DANCE = 40, ENCORE = 49;
 const V0 = 10.4, GRAVITY = 36.5, CLEAR = 0.5, DROP = -20;
 /** Phones are a little behind: a press that belongs before the rope still counts when it arrives this late. */
 const GRACE = 0.11, LATE = 0.07, REWIND = 0.1;
+/** Whoever jumps in the last moment kicks the red rope on: for a short while both race around faster, which is bad news for the next in line. */
+const KICK = 0.105, BOOST = 0.42, BOOST_FADE = 1.5;
 const FLAT = 0.95, SAFE = 1.1, SLOW = 0.5, PULL = 0.34, PULL_ANGLE = 0.1;
 
 export interface Dancer {
@@ -36,6 +38,8 @@ export interface State {
     mood: 'spin' | 'wind' | 'laugh' | 'off';
     /** Tempo step, 0..4 */
     level: number;
+    /** The rope was kicked and is still racing. */
+    hot: boolean;
   };
   heart: { on: boolean; ang: number; tp: number };
   /** Filled by everybody who is out; when full the DJ loses it. */
@@ -45,7 +49,7 @@ export interface State {
 type Arm = 'low' | 'high';
 interface Plan { lead: number; done: boolean }
 interface Body {
-  th: number; vy: number; buffer: number; back: number; safe: number; diedAt: number; clean: number; flats: number;
+  th: number; vy: number; buffer: number; back: number; safe: number; diedAt: number; clean: number; flats: number; kicks: number;
   pend: { arm: Arm; at: number } | null;
   low: Plan; high: Plan; hold: number; seen: number; mash: number;
 }
@@ -61,13 +65,13 @@ export default defineLogic<State>({
     const n = ctx.players.length, step = TAU / n;
     const state: State = {
       dancers: ctx.players.map((p) => ({ id: p.id, y: 0, duck: false, st: 'up', lives: 3, safe: false })),
-      dj: { ang: -Math.PI / 2, off: step * Math.floor(n / 2), prog: 0, look: 1, mood: 'wind', level: 0 },
+      dj: { ang: -Math.PI / 2, off: step * Math.floor(n / 2), prog: 0, look: 1, mood: 'wind', level: 0, hot: false },
       heart: { on: false, ang: 0, tp: 0 },
       hype: 0,
     };
     const { dj, heart } = state;
     const bodies = new Map<Pid, Body>(ctx.players.map((p, i) => [p.id, {
-      th: ringAngle(i, n), vy: 0, buffer: 0, back: 0, safe: 0, diedAt: 0, clean: 0, flats: 0, pend: null,
+      th: ringAngle(i, n), vy: 0, buffer: 0, back: 0, safe: 0, diedAt: 0, clean: 0, flats: 0, kicks: 0, pend: null,
       low: { lead: -1, done: false }, high: { lead: -1, done: false }, hold: 0, seen: 0, mash: 0,
     }]));
     const alive = () => state.dancers.filter((d) => d.st !== 'out');
@@ -75,7 +79,7 @@ export default defineLogic<State>({
 
     // ---- The DJ ------------------------------------------------------------------------------------------------
     let w = 0, dir: 1 | -1 = 1, phase: 'spin' | 'slow' | 'pull' = 'pull', since = -0.9, from = 0;
-    let wanted: 'reverse' | 'fake' | null = null, scratches = 0, nextMove = 15.5, heartLeft = 0, heartTurn = 1, laugh = 0;
+    let boost = 0, wanted: 'reverse' | 'fake' | null = null, scratches = 0, nextMove = 15.5, heartLeft = 0, heartTurn = 1, laugh = 0;
     let hearts = [18, 32];
 
     const top = () => {
@@ -98,8 +102,9 @@ export default defineLogic<State>({
 
     function swing(dt: number) {
       since += dt;
+      boost = Math.max(0, boost - (BOOST / BOOST_FADE) * dt); dj.hot = boost > 0.04;
       if (phase === 'spin') {
-        const goal = dir * top();
+        const goal = dir * top() * (1 + boost);
         w += clamp(goal - w, -1, 1) * Math.min(1, dt * 11) * Math.max(1, Math.abs(goal) * 0.6);
         if (Math.abs(goal - w) < 0.05) w = goal;
         if (!wanted && ctx.time > nextMove) {
@@ -174,8 +179,13 @@ export default defineLogic<State>({
       }
       if (b.pend) {
         const { arm, at } = b.pend, late = arm === 'low' ? d.y > 0 && b.vy > 0 && pad.aAt <= at + LATE : d.duck && pad.bAt <= at + LATE;
-        if (late) { b.pend = null; clear(d, b, true); } else if (ctx.time - at >= GRACE) hit(d, b, arm);
+        if (late) { b.pend = null; if (arm === 'low') kick(d, b); else clear(d, b, true); } else if (ctx.time - at >= GRACE) hit(d, b, arm);
       }
+    }
+
+    function kick(d: Dancer, b: Body) {
+      b.clean++; b.kicks++; boost = BOOST;
+      ctx.emit('kick', { id: d.id }); ctx.sfx('ball_kick', { vol: 0.8, rate: 1.15 }); ctx.sfx('whoosh', { vol: 0.6, rate: 1.3 }); ctx.buzz(d.id, 'tick');
     }
 
     function clear(d: Dancer, b: Body, close: boolean) {
@@ -191,7 +201,8 @@ export default defineLogic<State>({
       for (const d of state.dancers) {
         const q = bodies.get(d.id)!;
         if (d.st !== 'up' || d.safe || q.pend || !passed(a, b, q.th)) continue;
-        if (arm === 'low' ? d.y > CLEAR : d.duck) clear(d, q, arm === 'low' && (q.vy > V0 - GRAVITY * 0.1 || d.y < CLEAR + 0.25));
+        if (arm === 'low' && d.y > CLEAR && q.vy > V0 - GRAVITY * KICK) kick(d, q);
+        else if (arm === 'low' ? d.y > CLEAR : d.duck) clear(d, q, arm === 'low' && d.y < CLEAR + 0.25);
         else q.pend = { arm, at: ctx.time };
       }
     }
@@ -234,7 +245,7 @@ export default defineLogic<State>({
         // Survivors by hearts, everyone else by how long they lasted; clean passes separate equals.
         scores[d.id] = Math.round(((out ? b.diedAt : 1000 + d.lives * 100) + b.clean * 0.001) * 1000) / 1000;
         display[d.id] = out ? `${Math.round(b.diedAt)} s` : 'Still standing';
-        stats[d.id] = { falls: b.flats };
+        stats[d.id] = { falls: b.flats, hits: b.kicks };
       }
       return { scores, display, stats };
     };

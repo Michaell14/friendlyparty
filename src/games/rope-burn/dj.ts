@@ -41,14 +41,14 @@ export function buildDJ(kit: Kit3D, scene: THREE.Object3D, o: { reach: number; l
     kit.mesh(kit.geo.tube(1.14, 1.14, 0.46, 0.18, 32), a, { kind: 'clay', parent: turn });
     for (let i = 0; i < 6; i++) kit.ball(0.11, b, { x: Math.cos(i * 1.047 + 0.5) * 1.15, z: Math.sin(i * 1.047 + 0.5) * 1.15, kind: 'clay', segments: 10, parent: turn });
     lift.position.x = inner; turn.add(lift);
-    kit.mesh(rope, a, { kind: 'clay', parent: lift }); kit.mesh(rope, b, { kind: 'clay', rx: Math.PI, parent: lift });
+    const strands = [kit.mesh(rope, a, { kind: 'clay', parent: lift }), kit.mesh(rope, b, { kind: 'clay', rx: Math.PI, parent: lift })];
     // A mitten on the end: cuff, palm, thumb.
     const hand = new THREE.Group();
     hand.position.x = len; lift.add(hand);
     kit.ringMesh(0.27, 0.13, '#fff4e4', { ry: Math.PI / 2, kind: 'clay', segments: 18, parent: hand });
     const palm = kit.ball(0.42, glove, { x: 0.42, kind: 'clay', segments: 18, parent: hand }); palm.scale.set(1.12, 0.95, 0.8);
     const thumb = kit.ball(0.19, glove, { x: 0.3, y: 0.36, kind: 'clay', segments: 12, parent: hand }); thumb.scale.set(0.9, 1.25, 0.9);
-    return { turn, lift, hand };
+    return { turn, lift, hand, strands };
   };
   const low = makeArm(o.low, RED, '#ffc4a8', '#ff7f66'), high = makeArm(o.high, BLUE, '#c9f3ee', '#4cc9d8');
 
@@ -88,6 +88,10 @@ export function buildDJ(kit: Kit3D, scene: THREE.Object3D, o: { reach: number; l
     kit.tube(0.27, 0.27, 0.2, butter, { x: q * (R + 0.28), rz: Math.PI / 2, kind: 'clay', round: 0.07, parent: skull });
   }
 
+  // A kicked rope glows like a toaster.
+  const cold = low.strands.map((m) => m.material), hot = ['#ff9a1f', '#ffe45c'].map((c) => kit.mat(c, { kind: 'glow' }));
+  let burning = false;
+
   let eyeX = 0, lidY = 0.55, brow = 0, tick = 0, wait = 0;
   return {
     head: skull, crown: neckY - 0.12 + R * 1.92 + 0.1,
@@ -101,6 +105,7 @@ export function buildDJ(kit: Kit3D, scene: THREE.Object3D, o: { reach: number; l
       const strain = dj.mood === 'wind' && !calm ? Math.sin(beat * 41) * 0.025 : 0;
       low.lift.rotation.x += dt * 2; low.lift.rotation.z = strain;
       if (dj.prog === 1) high.lift.rotation.z += strain;
+      if (dj.hot !== burning) { burning = dj.hot; low.strands.forEach((m, i) => { m.material = burning ? hot[i]! : cold[i]!; }); }
       wait += dt;
       if (!step) return;
       // Everything below is animated on twos.

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { clamp, damp, ease, lerp } from '@/shared/math';
+import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildCity, buildTraffic, DEEP, SKINS } from './city';
-import { BALL_SEC, DROP, FIXED, GOLD, HANG, LOBBY, LOBBY_H, NEXT, REPAIR, roofY, slabX, STOREY, storeys, SWING, WIDE, type State, type Tower } from './logic';
+import { BALL_SEC, BALL_STREAK, DROP, FIXED, GOLD, HANG, LOBBY, LOBBY_H, NEXT, REPAIR, roofY, slabX, STOREY, storeys, swing, WIDE, type State, type Tower } from './logic';
 
 const CAP = 80, WIN = 6, BITS = 28, FOV = 36, REACH = 11;
 
@@ -12,13 +12,13 @@ interface Actor {
   rig: ReturnType<import('@/engine/view').View3D['char']>;
   crane: THREE.Group; balloon: THREE.Object3D;
   floors: number[] | null; built: number; bounce: number;
-  x: number; y: number; hopX: number; hopY: number; st: Tower['st']; happy: number; sx: number; roof: number;
+  x: number; y: number; hopX: number; hopY: number; st: Tower['st']; happy: number; sx: number; /** where the slab was on screen when it was let go */ letGo: number; z: number; roof: number;
 }
 interface Bit { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; rz: number; wx: number; wz: number; w: number; h: number; c: string }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length;
-  const gap = n > 6 ? 3.35 : n > 4 ? 3.65 : 4, half = ((n - 1) * gap) / 2;
+  const far = swing(n), gap = n > 6 ? 3.25 : n > 4 ? 3.6 : 4, half = ((n - 1) * gap) / 2;
   kit.env('day', { top: '#2a93f0', bottom: '#d6f3ff', fog: '#c9eeff', fogNear: 34, fogFar: 120, horizon: 'none', below: 'none', clouds: false, shadowArea: 17, ground: -50, sun: [-0.45, 0.9, 0.75], sunPower: 1.05, ambient: 1.12 });
   buildCity(kit, scene, half);
   const traffic = buildTraffic(kit, scene);
@@ -34,18 +34,20 @@ export default defineView3D<State>((v) => {
   const skinOf = (storey: number) => SKINS[Math.min(SKINS.length - 1, Math.floor(storey / 10))]!;
   const wallColor = (kind: number, storey: number) => (kind === GOLD ? '#ffc928' : kind === FIXED ? '#ffb030' : skinOf(storey).wall[storey % 2]!);
   const fat = v.players.map((p) => p.color);
+  /** Every other tower stands a step further back, so swinging floors pass in front of each other instead of through. */
+  const depth = v.players.map((_, i) => (n > 4 ? (i % 2 ? -0.4 : 0.4) : 0));
 
   /** One floor into three pools: walls, the ledge in the player's colour, windows that stay on a grid however much was cut off. */
   function putFloor(W: typeof walls, L: typeof walls, P: typeof walls, at: number, lane: number, who: number, cx: number, w: number, y: number, tall: number, kind: number, storey: number, sq = 1, rz = 0) {
-    const x = lane + cx, sx = w * (2 - sq), k = skinOf(storey), hgt = tall * sq;
-    W.set(at, x, y + hgt / 2, 0, { s: [sx, hgt, 1], color: kind === LOBBY ? '#fff1dc' : wallColor(kind, storey), rz });
-    L.set(at, x, y + hgt - 0.03, 0, { s: [sx + 0.16, 1, 1], color: kind === GOLD ? '#fff3b0' : fat[who]!, rz });
+    const x = lane + cx, sx = w * (2 - sq), k = skinOf(storey), hgt = tall * sq, z = depth[who]!;
+    W.set(at, x, y + hgt / 2, z, { s: [sx, hgt, 1], color: kind === LOBBY ? '#fff1dc' : wallColor(kind, storey), rz });
+    L.set(at, x, y + hgt - 0.03, z, { s: [sx + 0.16, 1, 1], color: kind === GOLD ? '#fff3b0' : fat[who]!, rz });
     let j = 0;
     const [ww, wh] = kind === LOBBY ? [0.5, 0.62] : k.size, step = kind === LOBBY ? 0.75 : k.gap, rows = kind === GOLD ? 2 : 1;
     const cols = Math.min(rows === 2 ? 3 : WIN, Math.floor((w - 0.14) / step));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols && j < WIN; c++) {
       const ox = (c - (cols - 1) / 2) * step, lit = ((storey * 7 + c * 5 + who * 3) % 11) < 8;
-      P.set(at * WIN + j++, x + ox, y + hgt * (rows === 2 ? 0.27 + r * 0.44 : 0.46), DEEP / 2 + 0.01, { s: [ww, wh * sq, 1], color: kind === LOBBY ? '#5fb8e8' : kind === GOLD ? '#fff8d8' : kind === FIXED ? '#4a3a52' : lit ? k.win : k.wall[1]! });
+      P.set(at * WIN + j++, x + ox, y + hgt * (rows === 2 ? 0.27 + r * 0.44 : 0.46), z + DEEP / 2 + 0.01, { s: [ww, wh * sq, 1], color: kind === LOBBY ? '#5fb8e8' : kind === GOLD ? '#fff8d8' : kind === FIXED ? '#4a3a52' : lit ? k.win : k.wall[1]! });
     }
     for (; j < WIN; j++) P.hide(at * WIN + j);
   }
@@ -64,8 +66,8 @@ export default defineView3D<State>((v) => {
     for (const s of [-1, 1]) kit.box(0.2, 0.2, DEEP + 0.36, '#ffcf3a', { parent: crane, x: s, y: 0.05, round: 0.001, cast: false });
     const balloon = kit.prop('balloon', { color: p.color, scale: 0.9, y: 1.2 });
     balloon.visible = false;
-    kit.box(WIDE + 0.75, 0.24, DEEP + 0.8, p.color, { x: lane, y: 0.1, round: 0.001 });
-    return { id: p.id, color: p.color, lane, rig, crane, balloon, floors: null, built: 0, bounce: 0, x: lane, y: 3, hopX: lane, hopY: LOBBY_H, st: 'swing', happy: 0, sx: 0, roof: LOBBY_H };
+    kit.box(WIDE + 0.75, 0.24, DEEP + 0.8, p.color, { x: lane, y: 0.1, z: depth[i]!, round: 0.001 });
+    return { id: p.id, color: p.color, lane, rig, crane, balloon, floors: null, built: 0, bounce: 0, x: lane, y: 3, hopX: lane, hopY: LOBBY_H, st: 'swing', happy: 0, sx: 0, letGo: 0, z: depth[i]!, roof: LOBBY_H };
   });
   const byId = new Map(actors.map((a, i) => [a.id, { a, i }]));
   const crown = kit.prop('crown', { scale: 0.62 });
@@ -79,10 +81,20 @@ export default defineView3D<State>((v) => {
   for (const s of [-1, 1]) { kit.box(0.14, 0.14, 0.1, '#17122b', { parent: ball, x: s * 0.3, y: 0.17, z: 1.0, round: 0.001, cast: false }); kit.box(0.46, 0.13, 0.12, '#17122b', { parent: ball, x: s * 0.34, y: 0.42, z: 0.98, rz: -s * 0.4, round: 0.001, cast: false }); }
   kit.box(0.14, REACH + 6, 0.14, '#5a5f94', { parent: ball, y: (REACH + 6) / 2 + 0.8, round: 0.001, cast: false });
   ball.visible = false; ball.scale.setScalar(0.85);
-  let swung: { lane: number; y: number; side: number; hit: number; done: boolean; back: number; a: number } | null = null;
+  /** The flight being drawn. It comes in from behind the towers, so it never hides anybody's floor. */
+  let swung: { a: Actor; from: Actor | null; y: number; x: number; side: number; hit: number; sec: number; off: number; done: boolean } | null = null;
+
+  /** Five dots over the name: perfect floors on the way to the wrecking ball. */
+  function pips(x: number, y: number, z: number, streak: number) {
+    const q = v.project({ x, y, z }), g = v.g, on = streak % BALL_STREAK || BALL_STREAK, r = n > 6 ? 7 : 9, step = r * 2.7, top = q.y - (n > 6 ? 44 : 50);
+    g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(q.x - step * 2 - r * 1.9, top - r * 1.8, step * 4 + r * 3.8, r * 3.6, r * 1.8); g.fill();
+    for (let i = 0; i < BALL_STREAK; i++) { g.fillStyle = i >= on ? '#4b4570' : on >= 4 ? '#ff5b9a' : '#ffd94a'; g.beginPath(); g.arc(q.x + (i - 2) * step, top, r, 0, TAU); g.fill(); }
+  }
+  const shield = kit.ball(1, '#bff4ff', { kind: 'flat', opacity: 0.42, cast: false, receive: false });
+  shield.visible = false;
 
   /* ---- camera ---- */
-  const tan = Math.tan((FOV * Math.PI) / 360), dWide = ((n - 1) * gap + SWING * 2 + WIDE * 0.75 + 0.7) / (2 * tan * (16 / 9));
+  const tan = Math.tan((FOV * Math.PI) / 360), dWide = ((n - 1) * gap + far * 2 + WIDE * 0.75 + 0.7) / (2 * tan * (16 / 9));
   let dist = dWide, focus = 0, first = true, over = false, lead: Pid | null = null, clock = 0, party: { x: number; y: number; next: number } | null = null;
 
   function place(s: State, dt: number) {
@@ -135,19 +147,19 @@ export default defineView3D<State>((v) => {
         if (f !== a.floors) { a.roof = 0; for (let k = 0; k < f.length; k += 3) a.roof += f[k + 2] === LOBBY ? LOBBY_H : storeys(f[k + 2]!) * STOREY; rebuild(a, i, f); }
         if (a.bounce > 0) settle(a, i, dt);
         const since = now - t.at;
-        if (t.st !== a.st) { a.hopX = a.x; a.hopY = a.y; a.st = t.st; }
+        if (t.st !== a.st) { a.hopX = a.x; a.hopY = a.y; a.letGo = a.sx; a.st = t.st; }
         a.happy -= dt;
 
         /* the slab on the crane */
         const kind = s.gold ? GOLD : 1, hang = a.roof + HANG;
         let sx = a.sx, sy = hang, show = true, lean = 0;
-        if (t.st === 'swing') { sx = slabX(t, now); lean = clamp((slabX(t, now + 0.05) - sx) * 0.35, -0.09, 0.09); sy = hang + (1 - ease.outBack(clamp(since / 0.22, 0, 1))) * 1.4; } else if (t.st === 'drop') { sx = t.dx; sy = hang - HANG * clamp(since / DROP, 0, 1) ** 2; } else show = false;
+        if (t.st === 'swing') { sx = slabX(t, now, far); lean = clamp((slabX(t, now + 0.05, far) - sx) * 0.35, -0.09, 0.09); sy = hang + (1 - ease.outBack(clamp(since / 0.22, 0, 1))) * 1.4; } else if (t.st === 'drop') { sx = lerp(t.dx, a.letGo, Math.exp(-since * 38)); sy = hang - HANG * clamp(since / DROP, 0, 1) ** 2; } else show = false;
         a.sx = sx;
         const g = a.crane, up = t.st === 'drop' ? since * 26 : t.st === 'swing' ? 0 : 40;
         g.visible = show && t.w > 0.05;
         if (g.visible) {
           putFloor(hangWall, hangLedge, hangPane, i, a.lane, i, sx, t.w, sy, STOREY, kind, Math.max(0, t.n), 1, lean);
-          g.position.set(a.lane + sx, sy + STOREY + up, 0);
+          g.position.set(a.lane + sx, sy + STOREY + up, a.z);
           for (let c = 0; c < 4; c++) g.children[c]!.position.x = (c % 2 ? 1 : -1) * Math.max(0.1, t.w / 2 - 0.12);
         } else { hangWall.hide(i); hangLedge.hide(i); for (let j = 0; j < WIN; j++) hangPane.hide(i * WIN + j); }
 
@@ -165,7 +177,7 @@ export default defineView3D<State>((v) => {
           if (since < REPAIR - 0.95) { x = a.lane + t.dx; y = hang + STOREY - 15 * since * since + 1.5 * since; tilt = since * 4 * Math.sign(t.dx || 1); rig.play('fall'); rig.mood('shock'); } else {
             // Back up by balloon, a little embarrassed.
             const u = clamp((since - (REPAIR - 0.95)) / 0.95, 0, 1); x = a.lane; y = a.roof + (1 - ease.outQuad(u)) * 6.5; rig.play('armsup'); rig.mood('sad'); tilt = Math.sin(clock * 5) * 0.08;
-            a.balloon.visible = true; a.balloon.position.set(x, y + size * 0.75, 0.1); a.balloon.scale.setScalar(0.95);
+            a.balloon.visible = true; a.balloon.position.set(x, y + size * 0.75, a.z); a.balloon.scale.setScalar(0.95);
           }
         } else {
           const u = t.st === 'wait' ? clamp(since / NEXT, 0, 1) : clamp(since / 0.35, 0, 1); x = a.lane + t.cx; y = a.roof;
@@ -173,8 +185,11 @@ export default defineView3D<State>((v) => {
           if (!over) { rig.play(a.happy > 0 ? 'cheer' : 'land'); rig.mood(a.happy > 0 ? 'happy' : 'normal'); }
         }
         a.x = x; a.y = y;
-        rig.group.position.set(x, y, 0.12); rig.group.rotation.z = damp(rig.group.rotation.z, tilt, 14, dt); rig.group.visible = y > floor - 3;
-        if (!over && y > floor - 1) v.tag3(t.id, { x, y: y + size + 0.22, z: 0.12 }, { size: n > 6 ? 21 : 25 });
+        rig.group.position.set(x, y, a.z + 0.12); rig.group.rotation.z = damp(rig.group.rotation.z, tilt, 14, dt); rig.group.visible = y > floor - 3;
+        if (!over && y > floor - 1) {
+          v.tag3(t.id, { x, y: y + size + 0.22, z: a.z + 0.12 }, { size: n > 6 ? 22 : 26 });
+          if (t.streak > 1 && t.st !== 'miss') pips(x, y + size + 0.22, a.z, t.streak);
+        }
         if (!over && a.roof + 0.4 < floor + 1.2) { // below the picture: point at them
           const q = v.project({ x: a.lane, y: floor, z: 0 });
           v.tag(t.id, q.x, 1036, { size: 26, text: `${t.n}` });
@@ -193,19 +208,23 @@ export default defineView3D<State>((v) => {
       }
       bitPool.commit();
 
-      /* the ball: in from the front, through the roof, up and away */
-      if (s.ball && (!swung || swung.done || swung.hit !== s.ball.hit)) { const q = byId.get(s.ball.to)!; swung = { lane: q.a.lane, y: q.a.roof, side: s.ball.side, hit: s.ball.hit, done: false, back: 0, a: 1.3 }; }
+      /* the ball: in from behind, through the roof, up and away */
+      if (s.ball && swung?.hit !== s.ball.hit) { const a = byId.get(s.ball.to)!.a, from = s.ball.from ? byId.get(s.ball.from)!.a : null; swung = { a, from, x: 0, y: from ? from.roof : a.roof, side: s.ball.side, hit: s.ball.hit, sec: s.ball.hit - now, off: 0, done: false }; }
       if (swung && !swung.done) {
-        const u = now - swung.hit, b = swung;
-        if (u < 0) { const q = actors.find((a) => a.lane === b.lane)!; b.y = damp(b.y, q.roof, 6, dt); }
-        if (!b.back) b.a = u < 0 ? 1.3 * (1 - (1 + u / BALL_SEC) ** 2.4) : -0.62 * Math.sin(Math.min(u * 2.6, Math.PI * 0.8));
-        else b.a = Math.min(1.7, b.a + dt * 3.4);
-        const a = b.a, lift = !b.back && u > 0.35 ? (u - 0.35) ** 2 * 26 : 0, r = Math.sin(a) * REACH;
-        ball.visible = true;
-        ball.position.set(b.lane + r * 0.14 * b.side, b.y - 0.5 + (1 - Math.cos(a)) * REACH * 0.4 + lift, r * 0.86);
-        ball.rotation.set(-a * 0.95, b.side * 0.3, a * 0.3 * b.side + (b.back ? (now - b.back) * 7 : 0));
-        if (b.back ? now - b.back > 0.7 : u > 1.5) { b.done = true; ball.visible = false; }
+        const b = swung, u = now - b.hit, k = clamp(1 + u / b.sec, 0, 1);
+        let x = b.a.lane, y = 0, z = b.a.z, tip = 0;
+        if (u < 0) b.y = damp(b.y, b.a.roof, 5, dt);
+        if (b.from && u < 0) { // knocked back: an arc behind the skyline from one tower to the other
+          const h = Math.sin(k * Math.PI), e = ease.inOutQuad(k);
+          x = lerp(b.from.lane, b.a.lane, e); y = b.y - 0.4 + h * 3.6; z = lerp(b.from.z, b.a.z, e) - h * 6.5; tip = (b.a.lane - b.from.lane) * -0.05 * Math.cos(k * Math.PI);
+        } else if (u < 0) { const a = 1.3 * (1 - k ** 2.2); x += Math.sin(a) * 4.2 * b.side; y = b.y - 0.4 + (1 - Math.cos(a)) * REACH * 0.62; z -= Math.sin(a) * 7.5; tip = a * 0.4 * b.side; } else { // through, and up out of the picture
+          y = b.y - 0.4 + (u * 7) ** 2 * 0.24; z += Math.sin(Math.min(u * 3, 1.4)) * 2.6; tip = u * b.side;
+        }
+        ball.visible = true; ball.position.set(x, y, z); ball.rotation.set((z - b.a.z) * 0.05, 0, tip);
+        if (u > 1) { b.done = true; ball.visible = false; }
       }
+      shield.visible = !!s.ball?.safe && !over;
+      if (s.ball?.safe) { const a = byId.get(s.ball.to)!.a, w = s.towers[byId.get(s.ball.to)!.i]!.w, k = 1 + Math.sin(clock * 9) * 0.05; shield.position.set(a.lane + s.towers[byId.get(s.ball.to)!.i]!.cx, a.roof - STOREY * 0.9, a.z); shield.scale.set((w * 0.62 + 0.55) * k, 1.05 * k, 1.75 * k); }
 
       if (party && clock > party.next) { // fireworks until the curtain
         party.next = clock + 0.32;
@@ -218,15 +237,15 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       const hit = d?.id ? byId.get(d.id) : undefined, a = hit?.a;
       if (name === 'land' && a) {
-        const y = a.roof + (d.g ? STOREY * 2 : STOREY), x = a.lane + d.x, face = { x, y: y - STOREY, z: DEEP / 2 + 0.1 };
+        const y = a.roof + (d.g ? STOREY * 2 : STOREY), x = a.lane + d.x, z = a.z, face = { x, y: y - STOREY, z: z + DEEP / 2 + 0.1 };
         a.bounce = 1; a.rig.squash(0.62);
-        const q = v.project({ x, y: y - STOREY * 1.7, z: 1 });
+        const q = v.project({ x, y: y - STOREY * (d.g ? 3 : 2.6), z: z + 1 }); // below the edge the next floor is aimed at
         if (d.p) {
           a.happy = d.p > 1 ? 0.5 : 0.3;
           const hot = d.p >= 5 ? '#ff5b9a' : d.p >= 3 ? '#ffd94a' : '#ffffff';
-          kit.fx.ring({ x, y: y - STOREY, z: 0 }, { color: hot, to: 1.7 + Math.min(5, d.p) * 0.24, width: 0.3, life: 0.4 });
-          for (const k of [-1, 1]) kit.fx.burst({ x: x + (k * d.w) / 2, y: y - STOREY / 2, z: 0.9 }, { n: 4 + Math.min(5, d.p) * 2, kind: d.p >= 3 ? 'star' : 'spark', color: [hot, '#ffffff'], speed: 5, size: 0.24, life: 0.5 });
-          v.fx.text(q.x, q.y, d.g ? '+2' : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : 30 + Math.min(5, d.p) * 4, life: 0.7 });
+          kit.fx.ring({ x, y: y - STOREY, z }, { color: hot, to: 1.7 + Math.min(5, d.p) * 0.24, width: 0.3, life: 0.4 });
+          for (const k of [-1, 1]) kit.fx.burst({ x: x + (k * d.w) / 2, y: y - STOREY / 2, z: z + 0.9 }, { n: 4 + Math.min(5, d.p) * 2, kind: d.p >= 3 ? 'star' : 'spark', color: [hot, '#ffffff'], speed: 5, size: 0.24, life: 0.5 });
+          v.fx.text(q.x, q.y, d.g ? '+2' : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : (n > 6 ? 28 : 34) + Math.min(5, d.p) * 3, life: 0.6 });
           if (d.grow) kit.fx.burst(face, { n: 8, kind: 'smoke', color: '#fff6d8', speed: 3, size: 0.35 });
         } else {
           const from = Math.sign(d.cx - d.x);
@@ -239,17 +258,16 @@ export default defineView3D<State>((v) => {
         v.fx.text(q.x, q.y, 'Whoops', { color: '#ffffff', size: 40, life: 0.8 });
       } else if (name === 'fixed' && a) { a.bounce = 1; kit.fx.dust({ x: a.lane, y: a.roof, z: 0.6 }, { n: 10, color: '#ffe0a0', size: 0.4 }); } else if (name === 'call' && a) {
         const q = v.project({ x: a.x, y: a.y + size + 0.8, z: 0 });
-        v.fx.text(q.x, q.y, 'STACK ATTACK!', { color: a.color, size: 58, life: 1.3 });
+        v.fx.text(clamp(q.x, 250, 1670), Math.max(q.y, 170), 'STACK ATTACK!', { color: a.color, size: 58, life: 1.2 });
         kit.fx.burst({ x: a.x, y: a.y + 1, z: 0.4 }, { n: 22, kind: 'star', color: [a.color, '#ffffff'], speed: 9, size: 0.34 });
       } else if (name === 'incoming') {
-        const q = byId.get(d.to)!.a, p = v.project({ x: q.lane, y: q.roof + 3.6, z: 0 });
-        v.fx.text(p.x, p.y, 'Perfect blocks it', { color: v.player(d.by).color, size: 40, life: 1.5 });
-      } else if (name === 'block' && a) {
-        if (swung) { swung.back = v.time; swung.a = Math.min(swung.a, 0.35); }
-        const p = v.project({ x: a.lane, y: a.roof + 3, z: 0 });
-        v.fx.text(p.x, p.y, 'BLOCKED!', { color: a.color, size: 76, life: 1.2 });
-        kit.fx.burst({ x: a.lane, y: a.roof + 0.6, z: 1.4 }, { n: 26, kind: 'star', color: ['#ffffff', a.color, '#ffd94a'], speed: 10, size: 0.36 });
-        kit.fx.ring({ x: a.lane, y: a.roof, z: 0.6 }, { color: '#ffffff', to: 3.4, width: 0.5, life: 0.4 });
+        const q = byId.get(d.to)!.a, p = v.project({ x: q.lane, y: q.roof - 3.5, z: 1 });
+        v.fx.text(clamp(p.x, 230, 1690), Math.min(p.y, 990), d.n ? 'It’s coming back!' : 'Perfect sends it back', { color: '#ffffff', size: 40, life: 1.3 });
+      } else if (name === 'safe' && a) { kit.fx.ring({ x: a.lane, y: a.roof + STOREY, z: a.z }, { color: '#bff4ff', to: 2.8, width: 0.6, life: 0.45 }); a.happy = 0.8; } else if (name === 'block' && a) {
+        const p = v.project({ x: a.lane, y: a.roof - 2.7, z: 1 });
+        v.fx.text(clamp(p.x, d.again && d.n < 2 ? 350 : 260, d.again && d.n < 2 ? 1570 : 1660), clamp(p.y, 200, 960), !d.again ? 'BLOCKED!' : d.n > 1 ? `RALLY x${d.n + 1}!` : 'RETURN TO SENDER', { color: a.color, size: 58 + d.n * 8, life: 1.1 });
+        kit.fx.burst({ x: a.lane, y: a.roof + 0.4, z: 0.6 }, { n: 26, kind: 'star', color: ['#ffffff', a.color, '#ffd94a'], speed: 10, size: 0.36 });
+        kit.fx.ring({ x: a.lane, y: a.roof, z: a.z }, { color: '#ffffff', to: 3.4, width: 0.5, life: 0.4 });
         kit.cam.shake(0.4, 0.3); v.fx.hitstop(0.06); a.happy = 1;
       } else if (name === 'crash') {
         const q = byId.get(d.to)!.a, y = q.roof, x = q.lane;
@@ -262,6 +280,7 @@ export default defineView3D<State>((v) => {
         const p = v.project({ x, y: y + 1.6, z: 0 });
         v.fx.text(p.x, p.y, `-${d.n}`, { color: '#ff4438', size: 90 });
       } else if (name === 'gold') { // low in the picture, so nobody loses sight of their floor
+        kit.dim(1, 4, '#ffcf96');
         v.fx.text(960, 880, 'GOLDEN HOUR', { color: '#ffd94a', size: 110, life: 2.4, rise: 20, tilt: 0 });
         v.fx.text(960, 970, 'Perfect floors count double', { color: '#ffffff', size: 52, life: 2.4, rise: 20, tilt: 0 });
       } else if (name === 'finish') {
@@ -271,7 +290,7 @@ export default defineView3D<State>((v) => {
         actors.forEach((q, i) => { const best = d.winners.includes(q.id), t = s.towers[i]!; q.rig.look(0, 0); q.rig.play(best ? 'cheer' : t.n >= s.towers[w.i]!.n - 4 ? 'shrug' : i % 2 ? 'sad' : 'dance'); q.rig.mood(best ? 'happy' : 'normal'); });
         const x = w.a.lane + s.towers[w.i]!.cx, y = w.a.roof;
         // The champion on top, the neighbours looking up.
-        kit.cam.to([x * 0.5, y + 0.4, 14.5], [x * 0.68, y - 1.7, 0], 1.5, 40);
+        kit.cam.to([x * 0.62, y + 0.4, 13.4], [x * 0.84, y - 1.5, 0], 1.5, 40);
         party = { x, y, next: clock };
         for (const k of [-1, 1]) kit.fx.burst({ x: x + k * 1.5, y: y + 0.2, z: 0.5 }, { n: 40, kind: 'confetti', speed: 9, up: 1.5, size: 0.22 });
       }

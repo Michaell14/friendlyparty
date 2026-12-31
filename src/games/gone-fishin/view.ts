@@ -1,7 +1,8 @@
 import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { BIG, BOOT, CARP, FLY, KG, LANDED, LX, LZ, MEDIUM, seat, spot, type Angler, type State } from './logic';
+import { BIG, BOOT, CARP, FLY, KG, LANDED, LX, LZ, MEDIUM, seat, SHARE, spot, type Angler, type State } from './logic';
+import { lake } from './water';
 import { bootGeo, buildLake, DECK, fishGeo, knotGeo, shadowGeo } from './scenery';
 
 const ROD = 6, LINE = 9, DOTS = 9, INK = '#17122b';
@@ -20,7 +21,8 @@ export default defineView3D<State>((v) => {
   kit.env('sunset', { top: '#40388f', bottom: '#ff9d78', fog: '#a9688f', fogNear: 24, fogFar: 62, horizon: 'pines', below: 'none', sun: [-0.55, 0.62, 0.42], sunColor: '#ffc48a', sunPower: 1.02, ambient: 1.12, shadowArea: 13, ground: -50 });
   const seats = v.players.map((_, i) => seat(i, n));
   const halos = buildLake(kit, scene, v.players.map((p) => p.color), v.quality === 'low');
-  kit.liquid(LX * 2.3, LZ * 2.4, { color: '#6cc3e2', foam: '#84cbe2', wave: 0.035, speed: 0.5, scale: 0.85 });
+  const water = lake(halos.map((q) => q.position));
+  scene.add(water.mesh);
 
   /* ---- moving parts ---- */
   const shade = shadowGeo(), flat = { kind: 'flat', cast: false, receive: false } as const;
@@ -46,9 +48,9 @@ export default defineView3D<State>((v) => {
   const crown = kit.prop('crown', { scale: 0.55 });
   crown.visible = false;
 
-  kit.cam.set([0, 11.3, 14.2], [0, 0.6, -0.75], 40); kit.shadowAt(0, -0.5);
+  kit.cam.set(n > 4 ? [0, 12, 15.2] : [0, 11.3, 14.2], [0, 0.6, -0.75], 40); kit.shadowAt(0, -0.5);
   const soon: { t: number; f: () => void }[] = [];
-  let clock = 0, over = false, lead: Pid | null = null, glow = 0, winner: Actor | null = null, trophy = 0;
+  let clock = 0, hunts = 0, over = false, lead: Pid | null = null, glow = 0, night = 0, winner: Actor | null = null, trophy = 0;
 
   /** A thin box from a to b. */
   const link = (pool: typeof lines, i: number, a: V, b: V, w: number, color: string) => {
@@ -103,7 +105,7 @@ export default defineView3D<State>((v) => {
       for (let i = 0; i < 24; i++) {
         const f = s.fish[i];
         if (!f) { bodies.hide(i); tails.hide(i); boots.hide(i); continue; }
-        const l = LONG[f.k]!, up = f.st === 'hook', c = f.k === CARP ? '#ffcb2e' : up ? '#26306e' : '#1a2358', beat = f.wild ? 26 : f.st === 'flee' ? 24 : f.st === 'come' ? 13 : up ? 15 : 7, w = Math.sin(clock * beat + f.id * 2) * (f.wild ? 0.5 : 0.26), y = 0.08 + f.k * 0.004;
+        const l = LONG[f.k]!, up = f.st === 'hook', c = f.k === CARP ? '#ffcb2e' : up ? '#26306e' : '#1a2358', beat = f.wild ? 26 : f.st === 'flee' || f.st === 'hunt' ? 24 : f.st === 'come' ? 13 : up ? 15 : 7, w = Math.sin(clock * beat + f.id * 2) * (f.wild ? 0.5 : 0.26), y = 0.08 + f.k * 0.004;
         if (f.k === BOOT) { boots.set(i, f.x, y, f.z, { ry: -f.ang + Math.sin(clock * 0.7 + f.id) * 0.4, s: l, color: c }); bodies.hide(i); tails.hide(i); } else {
           const ry = -f.ang - w * 0.35, bx = Math.cos(ry), bz = -Math.sin(ry);
           bodies.set(i, f.x, y, f.z, { ry, s: l, color: c });
@@ -202,15 +204,17 @@ export default defineView3D<State>((v) => {
         }
       });
       if (winner) { // the best fish of the evening
-        const y = DECK + 0.12 + size + 0.8 + Math.abs(Math.sin(clock * 5)) * 0.18, x = winner.sx, z = winner.sz;
-        if (trophy === BOOT) boot3.set(airBoot++, x, y, z, { s: 1.2, ry: clock }); else fish3.set(air++, x, y, z, { ry: Math.PI / 2 - winner.face + Math.sin(clock * 6) * 0.2, rz: Math.sin(clock * 14) * 0.12, s: Math.min(1.7, LONG[trophy]!), color: SKIN[trophy]! });
+        const y = DECK + 0.12 + size + 1.02 + Math.abs(Math.sin(clock * 5)) * 0.18, x = winner.sx, z = winner.sz;
+        shine.visible = trophy > BOOT; shine.position.set(x - Math.cos(winner.face) * 1.5, y, z - Math.sin(winner.face) * 1.5); shine.scale.setScalar(2.7 + Math.sin(clock * 3) * 0.2);
+        if (trophy === BOOT) boot3.set(airBoot++, x, y, z, { s: 1.2, ry: clock }); else fish3.set(air++, x, y, z, { ry: Math.PI / 2 - winner.face + Math.sin(clock * 6) * 0.2, rz: Math.sin(clock * 14) * 0.12, s: Math.min(1.7, LONG[trophy]!), color: trophy === CARP ? '#ffe04a' : SKIN[trophy]! });
       }
       for (let k = air; k < n * 6 + 1; k++) fish3.hide(k);
       for (let k = airBoot; k < n * 2 + 1; k++) boot3.hide(k);
       for (const p of [fish3, boot3, rods, lines, floats, caps, halo, dots, knots]) p.commit();
 
       /* fireflies come out as it gets darker */
-      glow = damp(glow, s.feed ? 1 : 0.55, 0.8, dt);
+      glow = damp(glow, s.feed ? 1 : 0.55, 0.8, dt); night = damp(night, s.feed && !over ? 1 : 0, 0.7, dt);
+      water.set(clock, night);
       for (let i = 0; i < FLIES; i++) {
         const a = i * 2.4 + Math.sin(clock * 0.13 + i) * 0.5, q = 0.55 + ((i * 37) % 50) / 60, on = Math.max(0, Math.sin(clock * (0.9 + (i % 5) * 0.2) + i * 1.7));
         flies.set(i, Math.cos(a) * LX * q + Math.sin(clock * 0.5 + i) * 0.7, 0.9 + (i % 7) * 0.32 + Math.sin(clock * 0.8 + i * 2) * 0.35, Math.sin(a) * LZ * q - 0.6, { s: on * glow * 1.15, color: i % 4 ? '#fff08a' : '#ffc46b' });
@@ -229,7 +233,10 @@ export default defineView3D<State>((v) => {
       else if (name === 'late' && a) say({ x: a.bob.x, y: 0.5, z: a.bob.z }, 'Got away', '#ffffff', 38, 0.9);
       else if (name === 'hook' && a) {
         kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.5 + d.k * 0.16, color: '#eaf4ff' }); a.rig.squash(0.3);
-        if (d.help) say({ x: d.x, y: 0.2, z: d.z + 1.4 }, 'Team up!', '#ffd94a', 48, 1.2); else if (d.k === CARP) { say({ x: d.x, y: 1, z: d.z }, 'Golden carp! Lend a hand', '#ffd94a', 40, 1.8); kit.cam.punch(0.35); } else if (d.k === BIG) say({ x: d.x, y: 0.8, z: d.z }, 'Big one!', '#ffffff', 40);
+        if (d.help) say({ x: d.x, y: 0.2, z: d.z + 1.4 }, `Team up! +${SHARE} kg`, '#ffd94a', 48, 1.2); else if (d.k === CARP) { say({ x: d.x, y: 1, z: d.z }, `Cast here to help: +${SHARE} kg`, '#ffd94a', 44, 1.8); kit.cam.punch(0.35); } else if (d.k === BIG) say({ x: d.x, y: 0.8, z: d.z }, 'Big one!', '#ffffff', 40);
+      } else if (name === 'hunt' && a) { const told = hunts++ > 0; say({ x: d.x, y: 0.2, z: d.z + 1.7 }, told ? '!?' : 'Something big is coming', '#ffffff', told ? 60 : 44, told ? 0.7 : 1); } else if (name === 'gulp' && a) {
+        kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 1.5, color: '#eaf4ff' }); kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 3, width: 0.4, life: 0.6 });
+        say({ x: d.x, y: 0.9, z: d.z }, 'GULP!', '#ff8a9c', 84, 1.2); kit.cam.shake(0.3, 0.3); kit.cam.punch(0.4); v.fx.hitstop(0.06); a.rig.squash(0.5);
       } else if (name === 'snap' && a) { say({ x: a.sx, y: DECK + size * 0.7, z: a.sz }, 'Snap!', '#ff5a4a', 60); kit.fx.burst(a.tip, { n: 8, kind: 'spark', color: '#ffffff', speed: 4, size: 0.2 }); a.rig.squash(-0.5); } else if (name === 'knot') {
         const k = { x: d.x, y: 0.75, z: d.z };
         for (const id of [d.a, d.b]) byId.get(id)!.knot = k;
@@ -238,7 +245,7 @@ export default defineView3D<State>((v) => {
         kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.6 + d.k * 0.22, color: '#eaf4ff' });
         if (d.k >= BIG) { kit.cam.shake(0.25, 0.25); kit.cam.punch(0.3); v.fx.hitstop(0.05); }
         for (const id of d.ids as Pid[]) {
-          const q = byId.get(id)!, kg = KG[d.k]!;
+          const q = byId.get(id)!, kg = d.k === CARP && id !== d.first ? SHARE : KG[d.k]!;
           q.prize = d.k; q.prizeFrom = { x: d.x, y: 0, z: d.z }; q.joy = 1.6;
           soon.push({ t: clock + 0.4, f: () => {
             say({ x: q.sx, y: DECK + size + 1.35, z: q.sz }, kg < 0 ? 'An old boot. -1' : `+${kg} kg`, kg < 0 ? '#d9a06a' : d.k === CARP ? '#ffd94a' : '#ffffff', 34 + Math.max(0, d.k) * 11, 1.1);
@@ -260,9 +267,10 @@ export default defineView3D<State>((v) => {
         }
         const cx = Math.cos(w.face), cz = Math.sin(w.face);
         kit.dim(1, 1);
-        kit.cam.to([w.sx + cx * 9, 3, w.sz + cz * 9], [w.sx, 2.35, w.sz], 1.6, 40);
+        kit.cam.to([w.sx + cx * 9, 3, w.sz + cz * 9], [w.sx, 2.6, w.sz], 1.6, 40);
         soon.push({ t: clock + 0.9, f: () => { for (const k of [-1, 1]) kit.fx.burst({ x: w.sx - cz * k * 1.6, y: 1.2, z: w.sz + cx * k * 1.6 }, { n: 40, kind: 'confetti', speed: 9, up: 1.5, size: 0.2 }); } });
       }
     },
+    dispose() { water.dispose(); },
   };
 });

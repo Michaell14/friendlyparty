@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
 import { musicBeat } from '@/engine/audio';
-import { clamp, TAU, wrapAngle } from '@/shared/math';
+import { blink, clamp, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { fingerprints, HEART, knead } from './clay';
 import { BLUE, buildDJ, RED } from './dj';
@@ -12,7 +12,7 @@ const POSE = 1 / 12;       // the set and the cast are animated on twos …
 const FILM = 1 / 24;       // … and move on ones
 const WEDGES = 32;
 const TILES = ['#ffc2d6', '#ffe3a3', '#bfe9cf', '#c6cdfb'], TILES_NIGHT = ['#ff86bd', '#ffc64d', '#66dba6', '#8b9dff'];
-const LIT: Record<'low' | 'high', string[]> = { low: ['#ff5f4a', '#ff8a70', '#ffab93'], high: ['#22b3cb', '#55cbd9', '#8adfe4'] };
+const LIT: Record<'low' | 'high' | 'hot', string[]> = { low: ['#ff5f4a', '#ff8a70', '#ffab93'], high: ['#22b3cb', '#55cbd9', '#8adfe4'], hot: ['#ff9a1f', '#ffbe3d', '#ffdf7a'] };
 
 interface Actor {
   id: Pid; n: number; th: number;
@@ -24,7 +24,7 @@ interface Actor {
   st: 'up' | 'flat' | 'out';
   /** Tumbling after the red rope: time left and direction on screen. */
   tumble: number; side: number;
-  risen: number; seat: THREE.Vector3; outAt: number; from: THREE.Vector3; landed: boolean; bop: number;
+  risen: number; seat: THREE.Vector3; outAt: number; from: THREE.Vector3; landed: boolean; bop: number; hop: number;
   /** Flattened right now; `stay` bridges the moment between the event and the state that follows it. */
   wide: boolean; stay: number;
 }
@@ -120,14 +120,16 @@ export default defineView3D<State>((v) => {
     rig.group.scale.setScalar(size); root.add(rig.group); root.position.set(x, TOP, z); scene.add(root);
     // Everybody faces the audience, turned a little toward the booth.
     const face = -(x / R) * 0.5; rig.group.rotation.y = face;
-    return { id: p.id, n: i, th, x, z, root, rig, size, face, st: 'up', tumble: 0, side: 1, risen: 9, seat: seats[0]!, outAt: 0, from: new THREE.Vector3(), landed: false, bop: 0, wide: false, stay: 0 };
+    return { id: p.id, n: i, th, x, z, root, rig, size, face, st: 'up', tumble: 0, side: 1, risen: 9, seat: seats[0]!, outAt: 0, from: new THREE.Vector3(), landed: false, bop: 0, wide: false, stay: 0, hop: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
   const back = R * 2.8 + 5.4, look: [number, number, number] = [0, 1.42, -0.1];
   kit.cam.set([0, look[1] + back * 0.57, back * 0.82], look, 34);
   kit.cam.drift(0.25);
-  let gone = 0, pose = 0, film = 0, over = false, level = 0, winner: Actor | null = null, frameNo = 0, lastLow = 0;
+  /** Room on the clouds at one foot of the rainbow. */
+  const CLOUD: [number, number, number][] = [[6.1, 0.85, -3.3], [8.1, 1.5, -3.4], [10.1, 0.9, -3.2], [9.2, 2.5, -4.4]], sides = [0, 0];
+  let guests = 0, gone = 0, pose = 0, film = 0, over = false, level = 0, winner: Actor | null = null, frameNo = 0, lastLow = 0;
   const at = new THREE.Vector3(), beams: ReturnType<typeof kit.beam>[] = [];
 
   /** Off to the loudspeakers. */
@@ -148,7 +150,7 @@ export default defineView3D<State>((v) => {
           if (arm === 'high' && s.dj.prog < 1) continue;
           // Lit under the rope, fading out behind it.
           const behind = wrapAngle((arm === 'low' ? s.dj.ang : s.dj.ang + s.dj.off) - a) * spin;
-          if (behind > -span * 0.8 && behind < span * 2.4) { color = LIT[arm][clamp(Math.floor(behind / span + 0.8), 0, 2)]!; rise = behind < span ? 0.05 : 0.02; }
+          if (behind > -span * 0.8 && behind < span * 2.4) { color = LIT[arm === 'low' && s.dj.hot ? 'hot' : arm][clamp(Math.floor(behind / span + 0.8), 0, 2)]!; rise = behind < span ? 0.05 : 0.02; }
         }
         pool.set(i, 0, rise, 0, { ry: -a, color });
       }
@@ -164,7 +166,7 @@ export default defineView3D<State>((v) => {
       if (step) { pose %= POSE; frameNo++; }
       if (one) film %= FILM;
       dj.update(s.dj, step, beat, dt, v.calm);
-      if (!over) for (const arm of ['low', 'high'] as const) { if (arm === 'high' && s.dj.prog < 1) continue; dj.mitt(arm, at); trails[arm].add(at.x, at.y, at.z); }
+      if (!over) for (const arm of ['low', 'high'] as const) { if (arm === 'high' && s.dj.prog < 1) continue; dj.mitt(arm, at); trails[arm].add(at.x, at.y, at.z); if (arm === 'low' && s.dj.hot && one) kit.fx.burst(at, { n: 2, kind: 'spark', color: ['#ffe45c', '#ff9a1f'], speed: 3, size: 0.2, life: 0.35 }); }
 
       if (step) {
         tiles(s, frameNo);
@@ -172,7 +174,7 @@ export default defineView3D<State>((v) => {
         if (!v.calm && !over) kit.dim((level >= 4 ? 0.62 : 1) - (frameNo % 3) * 0.008, 0, level >= 4 ? '#e2ccff' : undefined);
         for (let i = 0; i < cones.length; i++) cones[i]!.scale.setScalar(1 + Math.max(0, 0.14 - (beat % 1) * 0.3) * (i % 2 ? 1.6 : 0.8));
         const lit = Math.round(s.hype * 6);
-        for (let i = 0; i < lamps.length; i++) lamps[i]!.material = i % 6 < lit ? kit.mat(frameNo % 4 < 2 ? '#fff3a0' : '#ffd24a', { kind: 'glow' }) : kit.mat('#4a2d66', { kind: 'clay' });
+        for (let i = 0; i < lamps.length; i++) lamps[i]!.material = i % 6 < lit ? kit.mat(blink(t, 0.5) ? '#fff3a0' : '#ffd24a', { kind: 'glow' }) : kit.mat('#4a2d66', { kind: 'clay' });
         const power = level >= 4 ? 1 : 0.55;
         for (let i = 0; i < DOTS; i++) {
           const a = i * 2.4 + frameNo * (i % 2 ? 0.02 : -0.016), r = 2.1 + ((i * 0.37) % 1) * (wide - 0.6);
@@ -201,8 +203,8 @@ export default defineView3D<State>((v) => {
         const d = s.dancers[a.n]!, rig = a.rig;
         if (d.st !== a.st) { if (d.st === 'out') fly(a); a.st = d.st; }
         a.risen += dt; a.stay -= dt; a.bop = Math.max(0, a.bop - dt);
-        if (a.st === 'out') { seated(a, t, one); continue; }
         if (a === winner) { champion(a, one); continue; }
+        if (a.st === 'out') { seated(a, t, one); continue; }
         if (over) continue;
 
         if (one) a.root.position.set(a.x, TOP + d.y, a.z);
@@ -226,7 +228,7 @@ export default defineView3D<State>((v) => {
           rig.press(0);
           if (a.risen < 0.75) { rig.play('dizzy'); rig.mood('dead'); } else if (near.eta < 0.42) { rig.play('crouchwide'); rig.mood(d.lives === 1 ? 'shock' : 'focus'); } else { rig.play(a.n % 2 ? 'dance' : 'dance2', { speed: 1 }); rig.mood(d.lives === 1 ? 'sad' : 'happy'); }
         }
-        rig.setAlpha(d.safe && frameNo % 2 ? 0.55 : 1);
+        rig.setAlpha(d.safe && !blink(t) ? 0.55 : 1);
       }
       names(s);
     },
@@ -243,6 +245,13 @@ export default defineView3D<State>((v) => {
           shout(a!, 'CLOSE!', '#fff3a0', 46);
           kit.fx.burst({ x: a!.x, y: TOP + 0.3, z: a!.z }, { n: 7, kind: 'spark', color: '#fff3a0', speed: 5, size: 0.14 });
           break;
+        case 'kick': {
+          shout(a!, 'KICK!', '#ffcf3f', 64);
+          kit.fx.burst({ x: a!.x, y: TOP + 0.35, z: a!.z + 0.3 }, { n: 10, kind: 'spark', color: ['#ffe45c', '#ff9a1f'], speed: 8, size: 0.2 });
+          kit.fx.ring({ x: a!.x, y: TOP + 0.05, z: a!.z }, { color: '#ffcf3f', to: 1.9, width: 0.3, life: 0.35 });
+          a!.rig.squash(-0.8); kit.cam.punch(0.2);
+          break;
+        }
         case 'heal':
           shout(a!, '+1 HEART', '#ff86a8', 56);
           kit.fx.burst({ x: a!.x, y: TOP + H, z: a!.z }, { n: 18, kind: 'star', color: ['#ff4d78', '#ffd0dc', '#ffffff'], speed: 6 });
@@ -250,7 +259,7 @@ export default defineView3D<State>((v) => {
         case 'wind': {
           const p = dj.head.getWorldPosition(at);
           kit.cam.shake(0.15, 0.4);
-          kit.fx.burst({ x: p.x, y: p.y + 1.2, z: p.z }, { n: 6, kind: 'smoke', color: '#ffffff', speed: 1.5, size: 0.3 });
+          kit.fx.burst({ x: p.x, y: p.y + 1.1, z: p.z + 0.4 }, { n: 9, kind: 'drop', color: '#c9f0ff', speed: 5, size: 0.2, up: 1.2 }); // breaking a sweat
           break;
         }
         case 'go': kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#fff3a0', to: R - 0.9, width: 0.3, life: 0.4 }); break;
@@ -289,8 +298,8 @@ export default defineView3D<State>((v) => {
   }
 
   function shout(a: Actor, text: string, color: string, size: number) {
-    const q = v.project({ x: a.x, y: TOP + H + 0.7, z: a.z });
-    v.fx.text(q.x, Math.max(130, q.y), text, { color, size, life: 0.8 });
+    const q = v.project({ x: a.x, y: TOP + H + 0.7 + (a.root.position.y - TOP), z: a.z });
+    v.fx.text(q.x, Math.max(150, q.y - 34), text, { color, size, life: 0.8 });
   }
 
   /** Bits of clay that come off a pedestal. */
@@ -305,7 +314,29 @@ export default defineView3D<State>((v) => {
     kit.fx.ring({ x: a.x, y: TOP + 0.03, z: a.z }, { color: v.player(a.id).color, to: 1.7, width: 0.3, life: 0.35 });
   }
 
+  /** For the finale everybody who is out hops from the loudspeakers onto the clouds under the rainbow, where the camera looks. */
+  function party(a: Actor, t: number, one: boolean) {
+    const rig = a.rig;
+    if (!a.hop) {
+      const side = sides[0]! < sides[1]! || (sides[0] === sides[1] && a.root.position.x < 0) ? -1 : 1, [x, y, z] = CLOUD[sides[side < 0 ? 0 : 1]!++]!;
+      a.hop = t + 0.45 + guests++ * 0.13; a.landed = false; a.from.copy(a.root.position);
+      a.seat = new THREE.Vector3(side * x, y, z - R); thin(a);
+    }
+    const k = clamp((t - a.hop) / 0.85, 0, 1), g = rig.group;
+    if (k <= 0 || (k < 1 && !one)) return;
+    if (k < 1) {
+      rig.play('jump'); rig.mood('happy');
+      a.root.position.lerpVectors(a.from, a.seat, k); a.root.position.y += Math.sin(k * Math.PI) * 3.4; a.root.scale.setScalar(1 + k * 0.4);
+      g.position.set(0, 0, 0); g.rotation.set(0, k * TAU, 0);
+      return;
+    }
+    if (a.landed) return;
+    a.landed = true; a.root.position.copy(a.seat); g.position.set(0, 0, 0); g.rotation.set(0, a.seat.x > 0 ? -0.3 : 0.3, 0);
+    rig.squash(0.7); rig.mood('happy'); rig.play(a.n % 2 ? 'cheer' : 'dance3'); v.sfx('boing', { vol: 0.3, rate: 1.2 });
+  }
+
   function seated(a: Actor, t: number, one: boolean) {
+    if (over && winner) { party(a, t, one); return; }
     const since = t - a.outAt, k = Math.min(1, since / 0.95), rig = a.rig;
     if (k < 1) {
       if (!one) return;
@@ -323,14 +354,14 @@ export default defineView3D<State>((v) => {
     if (since < 1.7) return;
     if (a.wide) { thin(a); rig.squash(-0.9); rig.mood('sad'); rig.play('shrug'); v.sfx('pop', { vol: 0.4 }); }
     if (since < 2.9) return;
-    if (over) { rig.play('cheer'); rig.mood('happy'); } else if (a.bop > 0) { rig.play('cheer', { speed: 1.5 }); rig.mood('happy'); } else { rig.play('dance3'); rig.mood('smug'); }
+    if (a.bop > 0) { rig.play('cheer', { speed: 1.5 }); rig.mood('happy'); } else { rig.play('dance3'); rig.mood('smug'); }
   }
 
   function names(s: State) {
     if (over) { if (winner?.landed) v.tag3(winner.id, { x: winner.seat.x, y: winner.seat.y + H + 0.55, z: 0 }, { size: 44 }); return; }
     for (const a of actors) {
       const d = s.dancers[a.n]!;
-      if (d.st !== 'out') v.tag3(a.id, { x: a.x, y: TOP + H + 0.42 + d.y * 0.8, z: a.z }, { size: 28 });
+      if (d.st !== 'out') v.tag3(a.id, { x: a.x, y: TOP + H + 0.42 + d.y * 0.8, z: a.z }, { size: 30 });
     }
   }
 
@@ -372,7 +403,7 @@ export default defineView3D<State>((v) => {
     winner = byId.get(winners[0]!) ?? null;
     if (!winner) return;
     const w = winner;
-    w.tumble = 0; thin(w); w.rig.group.rotation.z = 0; w.outAt = v.clock; w.landed = false; w.from.set(w.x, TOP, w.z);
+    w.tumble = 0; thin(w); w.rig.group.rotation.z = 0; w.outAt = v.clock; w.landed = false; if (w.st === 'out') w.from.copy(w.root.position); else w.from.set(w.x, TOP, w.z);
     w.seat = new THREE.Vector3(0, dj.crown, 0);
     kit.cam.drift(0.6);
     kit.cam.to([0, dj.crown + 2.1, 11], [0, dj.crown + 0.62, 0], 1.3, 36);

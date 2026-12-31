@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 55,
   does: 'Stack the tallest tower',
   howTo: ['Build the tallest tower.', 'Tap to DROP. What hangs over falls off.'],
-  tips: ['Three perfect drops grow it back.', 'Five send a wrecking ball at the leader.'],
+  tips: ['Three perfect drops in a row grow it back.', 'Five in a row send a wrecking ball at the leader.', 'Is the ball coming? A perfect floor knocks it back.'],
   controls: [{ icon: 'tap', label: 'Drop' }],
 });

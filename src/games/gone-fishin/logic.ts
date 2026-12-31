@@ -3,14 +3,19 @@ import { clamp, lerp } from '@/shared/math';
 
 /** Half axes of the lake, and how far outside it the stools stand. */
 export const LX = 8.6, LZ = 5.3;
-export const LENGTH = 75, FEED_AT = 52, CARP_AT = [21, 55];
+export const LENGTH = 72, FEED_AT = 50, CARP_AT = [20, 53];
 export const FLY = 0.55, LANDED = 1, CHARGE = 1.15;
 /** Fish: old boot, small, medium, big, golden carp. */
 export const BOOT = 0, SMALL = 1, MEDIUM = 2, BIG = 3, CARP = 4;
 export const KG = [-1, 1, 3, 6, 12];
+/** What helpers get for the carp; the full weight goes to whoever hooked it. */
+export const SHARE = 6;
 /** Presses to land one, how hard it pulls back, seconds to react to the bite. */
-const NEED = [4, 6, 12, 18, 40], PULL = [0, 0.03, 0.05, 0.065, 0.045], WINDOW = [1, 0.95, 0.9, 0.85, 0.85];
-const LURE = 2.6, HELP = 3.2, GRACE = 0.32, UNTIE = 9;
+const NEED = [4, 7, 12, 18, 40], PULL = [0, 0.03, 0.05, 0.065, 0.045], WINDOW = [1, 0.95, 0.9, 0.85, 0.85];
+const LURE = 2.6, HELP = 3.2, GRACE = 0.4, UNTIE = 9;
+/** From how far a big fish notices a small one struggling on a hook. */
+const SCENT = 6;
+const load = (hold: number) => { const u = Math.max(0, hold - 0.09) / CHARGE; return u % 2 < 1 ? u % 1 : 1 - (u % 1); };
 
 export type Mode = 'aim' | 'cast' | 'wait' | 'bite' | 'reel' | 'land' | 'back' | 'knot' | 'done';
 export interface Angler {
@@ -29,7 +34,7 @@ export interface Angler {
   /** Opponent in a knot. */
   vs: Pid | null;
 }
-export interface Fish { id: number; k: number; x: number; z: number; ang: number; st: 'swim' | 'come' | 'nib' | 'hook' | 'flee'; wild: boolean }
+export interface Fish { id: number; k: number; x: number; z: number; ang: number; st: 'swim' | 'come' | 'nib' | 'hook' | 'flee' | 'hunt'; wild: boolean }
 /** `bags`: catches by kind, for the buckets beside the stools. */
 export interface State { rods: Angler[]; fish: Fish[]; bags: Record<Pid, number[]>; feed: boolean; lead: Pid | null }
 
@@ -61,8 +66,8 @@ function crossing(a: { x: number; z: number }, b: { x: number; z: number }, c: {
   return t > 0.05 && t < 0.98 && u > 0.05 && u < 0.98 ? { x: a.x + rx * t, z: a.z + rz * t } : null;
 }
 
-interface Body { kg: number; hold: number; patience: number; last: number; best: number; snaps: number; knots: number; hx: number; hz: number; next: number; plan: { dir: number; pow: number; go: number } | null; press: number; tap: number; stop: number }
-interface Mind { tx: number; tz: number; next: number; bob: Pid | null; nibs: number; shy: number; wildFrom: number; idle: number; calm: number }
+interface Body { kg: number; hold: number; /** how far behind this player's picture was when the button went down */ lag: number; greedy: boolean; patience: number; last: number; best: number; snaps: number; knots: number; hx: number; hz: number; next: number; plan: { dir: number; pow: number; go: number } | null; press: number; tap: number; stop: number }
+interface Mind { tx: number; tz: number; next: number; bob: Pid | null; nibs: number; shy: number; wildFrom: number; idle: number; calm: number; prey: number; owner: Pid | null }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -72,11 +77,13 @@ export default defineLogic<State>({
       rods: ctx.players.map((p, i) => ({ id: p.id, st: 'aim', at: 0, dir: seats[i]!.face, pow: 0, x: seats[i]!.x, z: seats[i]!.z, prog: 0, tens: 0, f: 0, nib: 0, vs: null })),
       fish: [], bags: Object.fromEntries(ctx.players.map((p) => [p.id, [0, 0, 0, 0, 0]])), feed: false, lead: null,
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { kg: 0, hold: 0, patience: 0, last: 0, best: 0, snaps: 0, knots: 0, hx: 0, hz: 0, next: 0, plan: null, press: -1, tap: 0, stop: 0 }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { kg: 0, hold: 0, lag: 0, greedy: false, patience: 0, last: 0, best: 0, snaps: 0, knots: 0, hx: 0, hz: 0, next: 0, plan: null, press: -1, tap: 0, stop: 0 }]));
     const minds = new Map<number, Mind>();
     const B = (id: Pid) => bodies.get(id)!, S = (id: Pid) => seats[state.rods.findIndex((r) => r.id === id)]!, R = (id: Pid | null) => state.rods.find((r) => r.id === id);
     const fishOf = (r: Angler) => state.fish.find((f) => f.id === r.f);
     const holders = (f: Fish) => state.rods.filter((r) => r.st === 'reel' && r.f === f.id);
+    /** Lines do not tangle before this moment: the first casts are for learning, and one knot at a time is plenty. */
+    let calm = 7;
     let serial = 0, over = false;
 
     /* ------------------------------------------------------------ controllers */
@@ -116,12 +123,13 @@ export default defineLogic<State>({
     function spawn(k: number, first = false, near?: { x: number; z: number }) {
       const a = rng.range(0, Math.PI * 2), q = first ? Math.sqrt(rng.range(0.05, 0.6)) : 0.86;
       const f: Fish = { id: ++serial, k, x: near ? near.x * 0.5 : Math.cos(a) * LX * q, z: near ? near.z * 0.5 : Math.sin(a) * LZ * q, ang: rng.range(-3, 3), st: 'swim', wild: false };
-      const m: Mind = { tx: 0, tz: 0, next: 0, bob: null, nibs: 0, shy: ctx.time + (first ? 0 : 1.2), wildFrom: 0, idle: 0, calm: 0 };
+      const m: Mind = { tx: 0, tz: 0, next: 0, bob: null, nibs: 0, shy: ctx.time + (first ? 0 : 1.2), wildFrom: 0, idle: 0, calm: 0, prey: 0, owner: null };
       goal(f, m); minds.set(f.id, m); state.fish.push(f);
       return f;
     }
     function draw(): number {
       const w = state.feed ? [0.09, 0.24, 0.37, 0.3] : [0.13, 0.42, 0.32, 0.13];
+      if (!state.fish.some((f) => f.k === BIG && f.st !== 'hook') && rng.chance(0.5)) return BIG; // one of them is always lurking
       let u = rng.range(0, 1);
       for (let k = 0; k < 4; k++) { u -= w[k]!; if (u <= 0) return k; }
       return SMALL;
@@ -148,6 +156,10 @@ export default defineLogic<State>({
         if (Math.hypot(m.tx - f.x, m.tz - f.z) < 0.7 || now > m.next) goal(f, m);
         swim(f, m.tx, m.tz, [0.22, 1.15, 0.95, 0.75, 1.1][f.k]! * hurry, f.k === BOOT ? 0.4 : 1.6, dt);
         if (now < m.shy) return;
+        if (f.k === BIG && rng.chance(2.2 * dt)) {
+          const prey = state.fish.find((q) => q.k === SMALL && q.st === 'hook' && Math.hypot(q.x - f.x, q.z - f.z) < SCENT && !state.fish.some((o) => o.st === 'hunt' && minds.get(o.id)!.prey === q.id));
+          if (prey) { f.st = 'hunt'; m.prey = prey.id; ctx.sfx('monster', { vol: 0.35, rate: 1.3 }); ctx.emit('hunt', { id: holders(prey)[0]?.id, x: prey.x, z: prey.z }); return; }
+        }
         const lure = f.k === BOOT ? 1.2 : f.k === CARP ? 3 : LURE;
         let best: Angler | null = null, bd = lure;
         for (const r of state.rods) { if (r.st !== 'wait' || r.f || now - r.at < 0.3) continue; const d = Math.hypot(r.x - f.x, r.z - f.z); if (d < bd) { bd = d; best = r; } }
@@ -173,6 +185,11 @@ export default defineLogic<State>({
           r.f = 0; go(r, 'wait'); flee(f, r);
           ctx.sfx('aww', { vol: 0.25 }); ctx.emit('late', { id: r.id });
         }
+      } else if (f.st === 'hunt') {
+        const prey = state.fish.find((q) => q.id === m.prey);
+        if (!prey || prey.st !== 'hook') { f.st = 'swim'; m.shy = now + 0.8; goal(f, m); return; }
+        swim(f, prey.x, prey.z, 4.2, 7, dt);
+        if (Math.hypot(prey.x - f.x, prey.z - f.z) < 0.8) gulp(f, prey);
       } else if (f.st === 'flee') {
         swim(f, m.tx, m.tz, 4.4, 9, dt);
         if (now > m.next) { f.st = 'swim'; goal(f, m); }
@@ -183,12 +200,24 @@ export default defineLogic<State>({
 
     function hook(r: Angler, f: Fish) {
       const m = minds.get(f.id)!, b = B(r.id);
-      if (f.st !== 'hook') { f.st = 'hook'; f.wild = false; b.hx = f.x; b.hz = f.z; m.idle = 0; m.calm = ctx.time + rng.range(0.7, 1.3); }
+      if (f.st !== 'hook') { m.owner = r.id; b.greedy = rng.chance(ctx.skill(r.id) * 0.8); f.st = 'hook'; f.wild = false; b.hx = f.x; b.hz = f.z; m.idle = 0; m.calm = ctx.time + rng.range(0.7, 1.3); }
       r.f = f.id; r.prog = holders(f)[0]?.prog ?? 0; r.tens = 0;
       go(r, 'reel');
       b.stop = 0;
       ctx.sfx('reel_catch'); ctx.sfx('splash', { vol: 0.5 }); ctx.buzz(r.id, 'win');
       ctx.emit('hook', { id: r.id, k: f.k, x: f.x, z: f.z, help: holders(f).length > 1 });
+    }
+
+    /** A big fish swallows the small one on the hook, hook and all. */
+    function gulp(f: Fish, prey: Fish) {
+      const m = minds.get(f.id)!, r = holders(prey)[0];
+      if (!r) return;
+      state.fish = state.fish.filter((q) => q !== prey); minds.delete(prey.id);
+      f.st = 'hook'; f.wild = false; r.f = f.id; r.prog = 0.12; r.tens = 0; B(r.id).hx = f.x; B(r.id).hz = f.z; m.owner = r.id; m.idle = 0; m.calm = ctx.time + rng.range(1, 1.5);
+      go(r, 'reel');
+      ctx.sfx('gulp'); ctx.sfx('splash', { rate: 0.7 }); ctx.sfx('ooh', { vol: 0.7 }); ctx.buzz(r.id, [90, 40, 90]);
+      ctx.emit('gulp', { id: r.id, x: f.x, z: f.z });
+      ctx.after(rng.range(0.6, 1.8), () => { if (!over && state.fish.length < crowd() + 1) spawn(draw()); });
     }
 
     function fight(f: Fish, m: Mind, dt: number) {
@@ -228,6 +257,8 @@ export default defineLogic<State>({
       B(r.id).snaps++; r.f = 0; r.tens = 0;
       // The next in line takes over from where the fish is.
       const rest = holders(f).filter((q) => q !== r);
+      const m = minds.get(f.id)!;
+      if (m.owner === r.id) m.owner = rest[0]?.id ?? null;
       if (rest[0]) { B(rest[0].id).hx = B(r.id).hx || f.x; B(rest[0].id).hz = B(r.id).hz || f.z; } else flee(f, S(r.id));
       go(r, 'back');
       ctx.sfx('slice', { rate: 0.8 }); ctx.sfx('gasp', { vol: 0.5 }); ctx.buzz(r.id, 'lose');
@@ -235,12 +266,13 @@ export default defineLogic<State>({
     }
 
     function land(f: Fish, crew: Angler[]) {
+      const first = minds.get(f.id)!.owner ?? crew[0]!.id;
       for (const r of crew) {
         const b = B(r.id);
-        b.kg = Math.max(0, b.kg + KG[f.k]!); state.bags[r.id]![f.k]!++; r.f = 0; r.prog = 0; r.tens = 0; b.last = ctx.time; b.best = Math.max(b.best, f.k);
+        b.kg = Math.max(0, b.kg + (r.id === first ? KG[f.k]! : SHARE)); state.bags[r.id]![f.k]!++; r.f = 0; r.prog = 0; r.tens = 0; b.last = ctx.time; b.best = Math.max(b.best, f.k);
         go(r, 'land'); ctx.buzz(r.id, f.k ? 'win' : 'lose');
       }
-      ctx.emit('catch', { ids: crew.map((r) => r.id), k: f.k, x: f.x, z: f.z });
+      ctx.emit('catch', { ids: crew.map((r) => r.id), k: f.k, x: f.x, z: f.z, first });
       ctx.sfx('splash');
       if (f.k === BOOT) ctx.sfx('laugh', { vol: 0.6 }); else ctx.sfx((['pop', 'pickup', 'combo3', 'fanfare_small', 'cheer_big'] as const)[f.k]!);
       state.fish = state.fish.filter((q) => q !== f); minds.delete(f.id);
@@ -255,11 +287,13 @@ export default defineLogic<State>({
       ctx.sfx('splash_small', { rate: rng.range(0.9, 1.15) }); ctx.emit('plop', { id: r.id, x: r.x, z: r.z });
       if (carp) { hook(r, carp); return; }
       go(r, 'wait'); r.f = 0; r.nib = 0; B(r.id).patience = ctx.time + rng.range(4.5, 7.5);
+      if (ctx.time < calm) return;
       for (const q of state.rods) {
         if (q === r || q.st !== 'wait' || q.f) continue;
         const c = crossing(s, r, S(q.id), q);
         if (!c) continue;
         for (const [a, b] of [[r, q], [q, r]] as const) { a.vs = b.id; a.prog = 0; B(a.id).knots++; go(a, 'knot'); ctx.buzz(a.id, 'hit'); }
+        calm = ctx.time + 2.5;
         ctx.sfx('zip'); ctx.sfx('ooh', { vol: 0.4 }); ctx.emit('knot', { a: r.id, b: q.id, ...c });
         return;
       }
@@ -278,8 +312,10 @@ export default defineLogic<State>({
           r.dir += clamp(turn(r.dir, s.face + want), -7 * dt, 7 * dt);
         }
         // Only a real hold loads the rod; leftovers of mashing do not.
-        if (p.a) { b.hold += dt; const u = Math.max(0, b.hold - 0.09) / CHARGE; r.pow = u % 2 < 1 ? u % 1 : 1 - (u % 1); } else {
+        if (p.aDown) b.lag = clamp(ctx.time - p.aAt, 0, 0.25);
+        if (p.a) { b.hold += dt; r.pow = load(b.hold); } else {
           if (b.hold > 0.14) {
+            r.pow = load(b.hold - b.lag); // the power this player saw when letting go
             const q = spot(s, r.dir, r.pow);
             r.x = q.x; r.z = q.z; go(r, 'cast'); ctx.sfx('throw', { rate: 1.1 }); ctx.sfx('reel', { vol: 0.4, rate: 1.5 });
           } else r.pow = 0;
@@ -325,7 +361,7 @@ export default defineLogic<State>({
       state,
       tick(dt) {
         state.rods.forEach((r, i) => step(r, i, dt));
-        for (const f of [...state.fish]) stepFish(f, dt);
+        for (const f of [...state.fish]) if (minds.has(f.id)) stepFish(f, dt); // it may just have been swallowed
         ctx.hud({ timer: Math.max(0, Math.ceil(LENGTH - ctx.time)) });
         if (ctx.time < LENGTH || ctx.finished) return;
         if (!over) { over = true; ctx.sfx('whistle'); }
@@ -369,6 +405,8 @@ export default defineLogic<State>({
           if (now >= b.press) p.tapA();
         } else if (r.st === 'reel' || r.st === 'knot') {
           const f = fishOf(r), wild = r.st === 'reel' && !!f?.wild;
+          // Something bigger is on its way: let it have the bait.
+          if (b.greedy && f?.k === SMALL && state.fish.some((q) => q.st === 'hunt' && minds.get(q.id)!.prey === f.id)) return;
           if (!wild) b.stop = now + 0.18 + (1 - skill) * rng.range(0.1, 0.55);
           if (now < b.tap || (wild && now > b.stop && r.tens < 2)) return;
           b.tap = now + rng.range(0.85, 1.2) / (4.7 + skill * 2.5);

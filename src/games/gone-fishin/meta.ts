@@ -16,7 +16,7 @@ export default defineMeta({
   duration: 75,
   does: 'Catch the heaviest fish',
   howTo: ['Catch the heaviest haul of fish.', 'Small nibbles: wait. Big dip: hook it!'],
-  tips: ['Hold to cast at a shadow. Bigger shadow, heavier fish.', 'When the fish thrashes, stop, or the line snaps.'],
+  tips: ['Hold to cast at a shadow. Bigger shadow, heavier fish.', 'When the fish thrashes, stop, or the line snaps.', 'A small one on the hook is bait for a big one.'],
   controls: [{ icon: 'stick', label: 'Aim' }, { icon: 'hold', label: 'Cast, then press to hook' }],
   lerp: ['tens'],
 });

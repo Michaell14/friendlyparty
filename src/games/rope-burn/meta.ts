@@ -17,6 +17,6 @@ export default defineMeta({
   maxTime: 95,
   does: 'Jump and duck ropes',
   howTo: ['Be the last one standing.', 'JUMP the red rope, DUCK the blue one.'],
-  tips: ['You have three hearts.', 'The DJ always looks where it swings next.'],
+  tips: ['The DJ always looks where it swings next.', 'Jump in the last moment and you kick the rope at the next one.', 'Out? Fill the hype meter and the DJ goes wild.'],
   controls: [{ icon: 'a', label: 'Jump the red rope' }, { icon: 'b', label: 'Hold to duck the blue one' }],
 });

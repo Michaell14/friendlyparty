@@ -1,0 +1,310 @@
+import { handOf, paintBust, warmChar, type Mood, type Pose } from '@/characters/paint';
+import { bakeStrokes, drawStrokes, fitSize, font, shapePath, speech, Spring, stamp, textBox } from '@/engine/draw2d';
+import { defineView2D } from '@/engine/view';
+import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
+import type { Pid } from '@/shared/types';
+import type { State } from './logic';
+import { cardBack, cardFace, easel, gavel, GOLD, GOLD_HI, goldFrame, hall, hang, INK, LEAF, PAPER, PEN, plate, portrait, portraitEyes, RED, TEAL, velvet, wander, type Frame } from './scene';
+import { DOT, REPLAY, UNVEIL } from './timing';
+
+interface Actor { id: Pid; x: number; y: number; h: number; tx: number; ty: number; th: number; face: 1 | -1; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; say: { text: string; at: number } | null; seed: number }
+/** A title card: `turn` 0 back … 1 face; flies in from its author. */
+interface Card { x: number; y: number; from: { x: number; y: number } | null; at: number; flip: number; dim: number; pop: Spring }
+
+const CX = 960, CY = 470, ART = 560, HEAD = 'Cabin Sketch', SPEECH_SEC = 2.7;
+const money = (n: number) => `$${n}`;
+
+export default defineView2D<State>((v) => {
+  const { g, fx } = v, n = v.players.length, tall = n <= 4 ? 310 : n === 5 ? 290 : n === 6 ? 268 : 244;
+  fx.style({ outline: PEN, font: 'Gabarito', textOutline: INK, textDepth: 5 });
+  const back = hall(), main = goldFrame(ART, ART, 60), cloth = velvet(ART + 24, ART + 20, '#1f7a80'), sign = goldFrame(720, 250, 42);
+  const plaque = plate(690, 92), stand = easel(), hammer = gavel(), folk = { pear: portrait('pear'), egg: portrait('egg') };
+  const drapes = new Map(v.players.map((p) => [p.id, velvet(214, 210, p.color)]));
+  const sizes = new Map<string, HTMLCanvasElement>();
+  const sheet = (kind: 'back' | 'face' | 'fake' | 'real', h: number) => {
+    const key = kind + h; let c = sizes.get(key);
+    if (!c) sizes.set(key, c = kind === 'back' ? cardBack(556, h) : cardFace(556, h, kind === 'face' ? PAPER : kind === 'fake' ? '#f2cfc4' : '#fff0b0', kind === 'face' ? '#c9b48a' : kind === 'fake' ? RED : LEAF));
+    return c;
+  };
+  for (const p of v.players) warmChar(p.char, { h: tall * 0.67, style: 'sketch', color: p.color }, ['idle', 'think', 'walk', 'cheer']);
+
+  /* ------------------------------------------------------------- people */
+
+  const actors = v.players.map((p, i): Actor => ({ id: p.id, x: 0, y: 1030, h: tall, tx: 0, ty: 1030, th: tall, face: 1, hop: 0, act: null, say: null, seed: i * 1.7 }));
+  const byId = new Map(actors.map((a) => [a.id, a]));
+  const go = (a: Actor, x: number, y = 1030, h = tall) => { a.tx = x; a.ty = y; a.th = h; };
+  const act = (id: Pid, pose: Pose, sec: number, mood?: Mood) => { byId.get(id)!.act = { pose, mood, until: v.clock + sec }; };
+  const studio = () => { const pitch = Math.min(420, 1800 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch - pitch * 0.02, 978, n <= 4 ? 450 : n === 5 ? 410 : n === 6 ? 370 : 330)); };
+  /** The artist in the middle under the painting, everybody else to the left and right of it. */
+  const viewing = (artist: Pid) => {
+    const rest = actors.filter((a) => a.id !== artist), left = Math.ceil(rest.length / 2);
+    rest.forEach((a, i) => { const l = i < left, k = l ? i : i - left, m = l ? left : rest.length - left, span = 690; go(a, l ? 70 + ((k + 0.5) / m) * span : 1850 - span + ((k + 0.5) / m) * span); });
+    go(byId.get(artist)!, CX);
+  };
+  const row = (h: number) => { const pitch = Math.min(300, 1780 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch, 1034, h)); };
+  studio();
+  for (const a of actors) { a.x = a.tx; a.y = a.ty; a.h = a.th; }
+
+  /* ---------------------------------------------------------- paintings */
+
+  const baked = new Map<Pid, HTMLCanvasElement>();
+  const art = (s: State, id: Pid) => { let c = baked.get(id); const strokes = s[`art_${id}`]; if (!c && strokes) baked.set(id, c = bakeStrokes(strokes, ART, ART, {}, 1.1)); return c; };
+  const swing = new Spring(0, 1.1, 0.24), zoom = new Spring(1, 2.4, 0.4);
+  let shown: Pid | null = null, last: Pid | null = null, lotAt = -9, soldAt = -9, price = 0, hush = false, sale = -9, over: { at: number; win: Pid[] } | null = null;
+  let cards: Card[] = [], votesAt = -9;
+  let small: Frame | null = null;
+
+  const cardAt = (i: number, total: number) => { const rows = Math.ceil(total / 2), h = rows > 3 ? 138 : 160, pitch = rows > 3 ? 162 : 196; return { x: i % 2 ? 1601 : 319, y: (rows > 3 ? 188 : 212) + (i >> 1) * pitch, h }; };
+
+  function text(s: string, x: number, y: number, size: number, color: string, maxW = 1e9, family = HEAD) { g.font = font(fitSize(s, maxW, size, family), family); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y); if (family === HEAD) { g.strokeStyle = color; g.lineWidth = 2.2; g.strokeText(s, x, y); } }
+
+  function painting(s: State, id: Pid, x: number, y: number, since: number) {
+    g.save();
+    // It hangs on two cords and settles after every knock.
+    const drop = since < 0.55 ? (1 - ease.outCubic(clamp01(since / 0.55))) * -900 : 0;
+    g.translate(x, 96); g.rotate(swing.x); g.translate(0, y - 96 + drop); g.scale(zoom.x, zoom.x);
+    g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.moveTo(-60, -430 - drop); g.lineTo(-210, -320); g.moveTo(60, -430 - drop); g.lineTo(210, -320); g.stroke(); g.strokeStyle = GOLD; g.lineWidth = 3.5; g.stroke();
+    hang(g, main, 0, 0);
+    const p = (since - UNVEIL - 0.1) / REPLAY, strokes = s[`art_${id}`], O = -ART / 2;
+    if (strokes) {
+      if (p >= 1 || over) g.drawImage(art(s, id)!, O, O, ART, ART);
+      else if (p > 0) {
+        const tip = drawStrokes(g, strokes, O, O, ART, ART, { progress: p });
+        pencil(tip.x, tip.y);
+      }
+    } else text('(blank)', 0, 0, 90, '#c9bda2');
+    if (since < UNVEIL + 0.65 && !over) {
+      const f = clamp01((since - UNVEIL) / 0.6), e = f * f;
+      g.save(); g.globalAlpha = 1 - clamp01((f - 0.7) / 0.3); g.translate(0, e * 620); g.rotate(e * 0.12); g.scale(1 + e * 0.1, 1 - e * 0.45); g.drawImage(cloth, O - 32, O - 20, ART + 64, ART + 70); g.restore();
+    }
+    if (soldAt > 0 && v.clock > soldAt) {
+      const t = clamp01((v.clock - soldAt) / 0.16);
+      if (price) stamp(g, 'SOLD', 0, 60, { size: 150, sub: money(price), color: RED, rot: -0.2, pop: t }); else stamp(g, 'NOT SOLD', 0, 60, { size: 104, color: PEN, rot: -0.16, pop: t });
+    }
+    g.restore();
+  }
+  function pencil(x: number, y: number) {
+    g.save(); g.translate(x, y); g.rotate(-0.95 + Math.sin(v.clock * 21) * 0.05); g.lineWidth = 5; g.strokeStyle = INK; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(34, -14); g.lineTo(190, -14); g.lineTo(190, 14); g.lineTo(34, 14); g.closePath(); g.fillStyle = GOLD; g.fill(); g.stroke();
+    g.fillStyle = '#f7e3c2'; g.beginPath(); g.moveTo(0, 0); g.lineTo(34, -14); g.lineTo(34, 14); g.closePath(); g.fill(); g.stroke(); g.fillStyle = GOLD_HI; g.fillRect(38, -9, 148, 6);
+    g.fillStyle = INK; g.beginPath(); g.moveTo(0, 0); g.lineTo(13, -5); g.lineTo(13, 5); g.fill(); g.fillStyle = '#ef7f95'; g.beginPath(); g.roundRect(190, -14, 24, 28, 6); g.fill(); g.stroke();
+    g.restore();
+  }
+
+  function board(s: string, y = 146) { g.drawImage(plaque, CX - 357, y - 54, 720, 122); text(s, CX, y + 2, 58, INK, 590); }
+
+  /* -------------------------------------------------------------- cards */
+
+  function drawCards(s: State, dt: number) {
+    const total = s.phase === 'title' ? s.slots : s.labels.length, open = s.phase !== 'title', filled = s.phase === 'title' ? s.done.length : total;
+    while (cards.length < filled) { const at = cardAt(cards.length, total); cards.push({ x: at.x, y: at.y, from: null, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) }); }
+    const turning = s.phase === 'reveal';
+    for (let i = 0; i < filled; i++) {
+      const c = cards[i]!, at = cardAt(i, total), l = s.labels[i];
+      c.x = damp(c.x, at.x, 9, dt); c.y = damp(c.y, at.y, 9, dt);
+      const k = c.from ? clamp01((v.clock - c.at) / 0.5) : 1, e = ease.outCubic(k), x = c.from ? lerp(c.from.x, c.x, e) : c.x, y = (c.from ? lerp(c.from.y, c.y, e) : c.y) - Math.sin(k * Math.PI) * 90;
+      if (open && v.clock > c.at) c.flip = Math.min(1, c.flip + dt * 4.5);
+      c.pop.step(1, dt);
+      const nobody = turning && hush && l && !l.st && !l.votes?.length;
+      c.dim = damp(c.dim, (turning && hush && l?.st === 'fake') || nobody ? 1 : 0, 6, dt);
+      const face = Math.abs(Math.cos(c.flip * Math.PI)), up = c.flip > 0.5, z = c.pop.x * (c.from ? 0.35 + e * 0.65 : 1);
+      g.save(); g.translate(x, y); g.rotate((1 - k) * 2.4 + Math.sin(i * 2.3) * 0.012 + (z - 1) * 0.12); g.scale(z * Math.max(0.03, face), z); g.globalAlpha = 1 - c.dim * 0.6;
+      g.drawImage(sheet(!up || !l ? 'back' : l.st ?? 'face', at.h), -290, -at.h / 2 - 10, 586, at.h + 34);
+      if (up && l) {
+        const voted = (l.votes?.length ?? 0) > 0 && v.clock > votesAt + 0.2;
+        textBox(g, l.t, -246, -at.h / 2 + 12, 492, at.h - (voted ? 46 : 24), { size: 50, min: 34, maxLines: 2, color: PEN, lineHeight: 1.02, weight: 700 });
+      }
+      g.restore();
+    }
+    // Votes, authors and stamps lie on top of all the cards.
+    for (let i = 0; i < filled; i++) {
+      const c = cards[i]!, l = s.labels[i], h = cardAt(i, total).h, { x, y } = c;
+      if (!l || c.flip < 0.5) continue;
+      l.votes?.forEach((id, j) => {
+        const t = clamp01((v.clock - votesAt - j * 0.07) / 0.45); if (t <= 0) return;
+        const a = byId.get(id)!, q = ease.outCubic(t), bx = lerp(a.x, x - 222 + j * 76, q), by = lerp(a.y - a.h * 0.7, y + h / 2 + 2, q) - Math.sin(t * Math.PI) * 60;
+        g.save(); g.globalAlpha = 1 - c.dim * 0.6; badge(id, bx, by, 35 * (0.6 + 0.4 * q), l.st === 'fake' ? 'sad' : l.st === 'real' ? 'happy' : 'focus'); g.restore();
+      });
+      if (l.st) {
+        g.save(); g.globalAlpha = 1 - c.dim * 0.6;
+        if (l.st === 'fake') (l.by?.length ? l.by : [null]).forEach((id, j) => { if (id) v.tag(id, x + 118 - j * 210, y - h / 2 + 18, { size: 32, text: `by ${v.player(id).name}` }); else label('by the gallery', x + 110, y - h / 2 - 6); });
+        if (l.fav) stamp(g, 'Artist’s pick', x - 176, y - h / 2 + 2, { size: 34, color: TEAL, rot: -0.05 });
+        if (l.st === 'real') stamp(g, 'REAL', x + 196, y + h / 2 - 16, { size: 62, color: LEAF, rot: -0.14, pop: clamp01((v.clock - soldAt) / 0.16) });
+        g.restore();
+      }
+    }
+  }
+  function label(s: string, x: number, y: number) { g.font = font(32); g.textAlign = 'center'; const w = g.measureText(s).width + 34; g.fillStyle = INK; g.beginPath(); g.roundRect(x - w / 2, y - 24, w, 48, 24); g.fill(); g.fillStyle = PAPER; g.textBaseline = 'middle'; g.fillText(s, x, y + 2); }
+  function badge(id: Pid, x: number, y: number, r: number, mood: Mood) {
+    const p = v.player(id);
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = p.color; g.fill(); g.lineWidth = 4.5; g.strokeStyle = PEN; g.stroke();
+    g.save(); g.beginPath(); g.arc(x, y, r - 2, 0, TAU); g.clip(); paintBust(g, p.char, { x, y: y + 3, size: r * 2.1, style: 'sketch', color: p.color, mood }); g.restore();
+  }
+
+  /* ------------------------------------------------------------- people */
+
+  function person(a: Actor, s: State, dt: number) {
+    const p = v.player(a.id), px = a.x, speed = 7;
+    a.x = damp(a.x, a.tx, speed * 0.55, dt); a.y = damp(a.y, a.ty, speed, dt); a.h = damp(a.h, a.th, 5, dt); a.hop = Math.max(0, a.hop - dt * 2.6);
+    const vx = (a.x - px) / Math.max(dt, 1e-3), busy = !s.done.includes(a.id), artist = s.artist === a.id;
+    let pose: Pose = 'idle', mood: Mood | undefined, look: { x: number; y: number } | undefined, view: 'front' | 'side' = 'front';
+    if (a.act && a.act.until < v.clock) a.act = null;
+    const painting = s.phase === 'draw' && busy && !shown;
+    if (Math.abs(vx) > 60 && !over) { pose = 'walk'; a.face = vx > 0 ? 1 : -1; view = 'side'; mood = 'happy'; }
+    else if (a.act) { pose = a.act.pose; mood = a.act.mood; }
+    else if (over) { pose = over.win.includes(a.id) ? 'cheer' : a.seed % 3 < 1.6 ? 'cheer' : 'idle'; mood = over.win.includes(a.id) ? 'love' : 'happy'; }
+    else if (painting) { a.face = 1; pose = Math.sin(v.clock * 0.55 + a.seed * 2) > 0.72 ? 'think' : 'drive'; mood = pose === 'think' ? undefined : 'focus'; }
+    else if (artist) { mood = price ? 'happy' : hush ? 'shock' : 'smug'; a.face = Math.sin(v.clock * 0.4) > 0 ? 1 : -1; }
+    else if (s.phase === 'title' || s.phase === 'guess' || s.phase === 'sale') {
+      a.face = a.x < CX ? 1 : -1; look = { x: 0.7, y: -0.8 };
+      if (busy) { pose = 'think'; look = undefined; } else { pose = 'idle'; mood = 'smug'; }
+    } else if (hush) { mood = 'shock'; look = { x: a.x < CX ? 1 : -1, y: -0.8 }; a.face = a.x < CX ? 1 : -1; }
+    const y = a.y - Math.sin(clamp01(a.hop) * Math.PI) * 46, o = { x: a.x, y, h: a.h, face: a.face, view, pose, mood, look, t: v.clock * (pose === 'drive' ? 0.7 : 1) + a.seed } as const;
+    g.fillStyle = 'rgba(48,16,30,.34)'; g.beginPath(); g.ellipse(a.x, a.y - 2, a.h * 0.36, 13, 0, 0, TAU); g.fill();
+    v.char(a.id, o);
+    if (painting && pose === 'drive') { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); brush(h.x, h.y, Math.sin(v.clock * 5 + a.seed) * 0.3 - 1.75, p.color, a.h / 270); }
+    if (artist && !over && view === 'front' && !a.act) { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); palette(h.x, h.y, a.h / 300, a.face); }
+    if (s.phase === 'guess' && !busy && !artist && !a.act) { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); paddle(h.x, h.y, a.h / 250, p.color, p.shape, h.x < a.x ? -1 : 1); }
+    if (busy && !artist && (s.phase === 'title' || s.phase === 'guess' || s.phase === 'sale') && Math.abs(vx) < 60) for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(a.x + (i - 1) * 24, a.y - a.h - 22 - Math.max(0, Math.sin(v.clock * 4 - i * 0.7)) * 9, 8, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 3.5; g.strokeStyle = PEN; g.stroke(); }
+  }
+  function brush(x: number, y: number, rot: number, color: string, k: number) {
+    g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.lineCap = 'round'; g.lineWidth = 15; g.strokeStyle = PEN; g.beginPath(); g.moveTo(-26, 0); g.lineTo(54, 0); g.stroke(); g.lineWidth = 8; g.strokeStyle = '#c58e54'; g.stroke();
+    g.beginPath(); g.moveTo(52, -11); g.quadraticCurveTo(84, -10, 96, 0); g.quadraticCurveTo(84, 12, 52, 11); g.closePath(); g.fillStyle = color; g.fill(); g.lineWidth = 4; g.strokeStyle = PEN; g.stroke(); g.restore();
+  }
+  function palette(x: number, y: number, k: number, face: number) {
+    g.save(); g.translate(x + 12 * face, y); g.scale(k * face, k); g.rotate(-0.25); g.beginPath(); g.moveTo(-10, -8); g.bezierCurveTo(-4, -52, 86, -58, 92, -8); g.bezierCurveTo(94, 34, 20, 44, 26, 16); g.bezierCurveTo(28, 2, -12, 14, -10, -8); g.closePath(); g.fillStyle = '#e0b074'; g.fill(); g.lineWidth = 4.5; g.strokeStyle = PEN; g.stroke();
+    [RED, GOLD, TEAL, '#fffaf0', '#7a4fc0'].forEach((c, i) => { g.beginPath(); g.arc(12 + i * 16, -28 + Math.abs(i - 2) * 5, 8.5, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.stroke(); }); g.restore();
+  }
+  function paddle(x: number, y: number, k: number, color: string, shape: Parameters<typeof shapePath>[1], side: number) {
+    g.save(); g.translate(x, y); g.rotate(side * 0.34 + Math.sin(v.clock * 3 + x) * 0.06); g.scale(k, k); g.lineCap = 'round'; g.lineWidth = 17; g.strokeStyle = PEN; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, -50); g.stroke(); g.lineWidth = 9; g.strokeStyle = '#c58e54'; g.stroke();
+    g.beginPath(); g.arc(0, -92, 45, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 5; g.strokeStyle = PEN; g.stroke(); g.beginPath(); shapePath(g, shape, 28, 0, -92); g.fillStyle = color; g.fill(); g.lineWidth = 3.5; g.stroke(); g.restore();
+  }
+  function names() { for (const a of actors) if (!over || over.win.includes(a.id)) v.tag(a.id, a.x, over ? 1070 : 1072, { size: n > 6 ? 28 : 32 }); }
+  function bubbles(s: State) {
+    for (const a of actors) {
+      if (!a.say) continue;
+      const t = v.clock - a.say.at;
+      if (t > SPEECH_SEC) { a.say = null; continue; }
+      const pop = t < 0.24 ? ease.outBack(t / 0.24) : t > SPEECH_SEC - 0.16 ? (SPEECH_SEC - t) / 0.16 : 1;
+      speech(g, a.say.text, a.x + a.face * 10, a.y - a.h * 0.98, { family: 'Gochi Hand', size: 50, min: 42, maxW: s.artist === a.id ? 700 : 400, lift: s.artist === a.id ? 16 : undefined, fill: PAPER, stroke: PEN, lw: 5, color: PEN, pop, shadow: 6, shadowColor: 'rgba(44,16,48,.45)' });
+    }
+  }
+
+  /* -------------------------------------------------------------- walls */
+
+  function studioWall(s: State) {
+    for (const [who, x] of [['pear', 226], ['egg', 1694]] as const) {
+      const look = Math.sin(v.clock * 0.7 + x) > 0 ? wander(v.clock, x) * 1.4 : x < CX ? 0.9 : -0.9;
+      g.drawImage(folk[who], x - 175, 128, 350, 430); portraitEyes(g, who, x, 340, 1, clamp(look, -1, 1), 0.7, (v.clock + x) % 4.3 < 0.16);
+    }
+    hang(g, sign, CX, 330);
+    text('Artists at work', CX, 296, 112, PEN, 660); text(s.done.length === n ? 'Everybody, brushes down!' : 'Please do not feed them.', CX, 384, 50, '#7a4660', 640, 'Gochi Hand');
+  }
+  function easels(s: State) {
+    for (const a of actors) {
+      const k = (a.h / 330) * 0.57, x = a.x - 40 * k, y = 1058 - 340 * k, done = s.done.includes(a.id);
+      g.save(); g.translate(x, y); g.scale(k, k); if (!done) g.rotate(Math.sin(v.clock * 9 + a.seed) * 0.006); g.drawImage(stand, 0, 0, 260, 350);
+      if (done) { g.drawImage(drapes.get(a.id)!, 3, 20, 254, 260); g.translate(130, 150); g.beginPath(); shapePath(g, v.player(a.id).shape, 44); g.fillStyle = PAPER; g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); }
+      g.restore();
+    }
+  }
+  const spot = (i: number) => {
+    const cols = n <= 5 ? n : Math.ceil(n / 2), top = n <= 5 || i < cols, k = top ? i : i - cols, m = top ? cols : n - cols, pitch = n === 4 ? 460 : n === 5 ? 372 : n === 6 ? 560 : 462;
+    return { x: CX + (k - (m - 1) / 2) * pitch, y: n <= 5 ? 350 : top ? 230 : 562, w: pitch - 26 };
+  };
+  const saleArt = n === 4 ? 340 : n === 5 ? 286 : 190;
+  function saleWall(s: State) {
+    small ??= goldFrame(saleArt, saleArt, n <= 5 ? 34 : 24);
+    s.wall.forEach((h, i) => {
+      if (over?.win.includes(h.id)) return;
+      const q = spot(i), t = clamp01((v.clock - sale - 0.1 - i * 0.08) / 0.5), y = lerp(-420, q.y, ease.outBack(t)), out = over ? clamp01((v.clock - over.at) / 0.7) : 0, best = Math.max(1, ...s.wall.map((x) => x.dots.length));
+      g.save(); g.globalAlpha = 1 - out;
+      hang(g, small!, q.x, y);
+      const c = art(s, h.id), O = saleArt / 2;
+      if (c) g.drawImage(c, q.x - O, y - O, saleArt, saleArt); else text('(blank)', q.x, y, saleArt * 0.2, '#c9bda2');
+      const ty = y + O + (n <= 5 ? 74 : 46), th = n <= 5 ? 116 : 68;
+      g.fillStyle = PAPER; g.beginPath(); g.roundRect(q.x - q.w / 2, ty, q.w, th, 8); g.fill(); g.lineWidth = 3.5; g.strokeStyle = PEN; g.stroke();
+      textBox(g, h.title, q.x - q.w / 2 + 12, ty + 4, q.w - 24, th - 6, { size: n <= 5 ? 44 : 40, min: 30, maxLines: 2, color: PEN, lineHeight: 1, weight: 700 });
+      v.tag(h.id, q.x, y + O + (n <= 5 ? 46 : 32), { size: n <= 5 ? 34 : 30 });
+      h.dots.forEach((id, j) => { const dx = q.x + O + 14 - Math.floor(j / 4) * 54, dy = y - O + 26 + (j % 4) * (n <= 5 ? 66 : 50); dot(dx, dy, n <= 5 ? 28 : 24, id); });
+      if (s.phase === 'end' && !over && h.dots.length === best && h.dots.length > 1) { g.globalAlpha = 0.6 + Math.sin(v.clock * 4) * 0.2; g.lineWidth = 7; g.strokeStyle = GOLD_HI; g.strokeRect(q.x - O - 30, y - O - 30, saleArt + 60, saleArt + 60); }
+      g.restore();
+    });
+  }
+  function dot(x: number, y: number, r: number, by: Pid) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = RED; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke(); g.beginPath(); shapePath(g, v.player(by).shape, r * 0.55, x, y); g.fillStyle = PAPER; g.fill(); }
+
+  function knock() {
+    const t = v.clock - soldAt + 0.34; if (t < 0 || t > 2.2) return;
+    const a = t < 0.2 ? -0.9 * ease.outQuad(t / 0.2) : t < 0.34 ? lerp(-0.9, 0.16, ((t - 0.2) / 0.14) ** 2) : 0.16 - Math.abs(Math.sin((t - 0.34) * 13)) * 0.2 * Math.max(0, 1 - (t - 0.34) * 2.4), slide = t > 1.8 ? (t - 1.8) * 900 : t < 0.12 ? (0.12 - t) * 2400 : 0;
+    g.save(); g.translate(1500 + slide, 800); g.scale(-1, 1); g.rotate(a); g.drawImage(hammer, -30, -150, 320, 240); g.restore();
+  }
+
+  return {
+    frame(s, dt) {
+      g.drawImage(back, 0, 0);
+      const since = v.clock - lotAt; swing.step(0, dt); zoom.step(1, dt);
+      if (over) {
+        const t = clamp01((v.clock - over.at) / 0.8);
+        g.save(); g.globalAlpha = 0.16 * t; g.fillStyle = GOLD_HI; const x = over.win.length > 1 ? CX : 1340, r = over.win.length > 1 ? 700 : 390; g.beginPath(); g.moveTo(x - 90, 90); g.lineTo(x + 90, 90); g.lineTo(x + r, 1080); g.lineTo(x - r, 1080); g.fill(); g.restore();
+        saleWall(s);
+        const w = over.win.slice(0, 2);
+        w.forEach((id, i) => painting(s, id, w.length > 1 ? 560 + i * 800 : 640, 500, 0.55 * clamp01((v.clock - over!.at - 0.2) / 0.7)));
+        if (v.clock - over.at > 0.7) board(w.length > 1 ? 'Shared masterpieces' : 'The new master', 148);
+      } else if (s.phase === 'sale' || s.phase === 'end') saleWall(s);
+      else if (shown) {
+        if (last && since < 0.45) painting(s, last, CX, CY - (since / 0.45) ** 2 * 1000, 99);
+        else painting(s, shown, CX, CY, since);
+        if (since > 0.75) board(s.phase === 'title' ? 'Invent a title' : s.phase === 'guess' ? 'Which one is real?' : s.price === null ? (hush ? 'The real title is...' : 'Who fell for it?') : s.price ? `Sold for ${money(s.price)}` : 'Not sold. Too modern.');
+        // For a moment after the switch the state may still be the last lot's.
+        if (s.artist === shown) drawCards(s, dt);
+      } else studioWall(s);
+
+      if (!shown && !over && s.phase === 'draw') { for (const a of actors) person(a, s, dt); easels(s); } else {
+        const order = over ? [...actors].sort((a, b) => a.h - b.h) : [...actors].sort((a, b) => Number(a.id === s.artist) - Number(b.id === s.artist));
+        for (const a of order) person(a, s, dt);
+      }
+      names(); knock(); bubbles(s);
+    },
+
+    event(name, e, s) {
+      if (name === 'say') byId.get(e.id)!.say = { text: e.text, at: v.clock };
+      else if (name === 'painted') { const a = byId.get(e.id)!; a.hop = 1; act(e.id, 'cheer', 1.3); fx.burst({ x: a.x + 80, y: a.y - 170, n: 14, kind: 'spark', color: [v.player(e.id).color, GOLD_HI], speed: 420 }); }
+      else if (name === 'open') { for (const a of actors) { a.act = { pose: 'cheer', until: v.clock + 1.6 }; a.hop = 1; } }
+      else if (name === 'lot') {
+        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; votesAt = -9; swing.x = 0; swing.kick(0.9); viewing(e.id);
+        for (const a of actors) a.act = null;
+      } else if (name === 'card') {
+        const a = byId.get(e.id)!, i = cards.length, at = cardAt(i, s.slots); a.hop = 1; act(e.id, 'throw', 0.55);
+        cards.push({ x: at.x, y: at.y, from: { x: a.x, y: a.y - a.h * 0.7 }, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) });
+      } else if (name === 'titles') { cards.forEach((c, i) => { c.from = null; c.at = v.clock + 0.1 + i * 0.09; }); for (const a of actors) a.say = null; }
+      else if (name === 'paddle') { const a = byId.get(e.id)!; a.hop = 0.8; }
+      else if (name === 'votes') votesAt = v.clock;
+      else if (name === 'fake') {
+        const c = cards[e.i]; if (c) { c.pop.x = 1.2; fx.burst({ x: c.x, y: c.y, n: 12, kind: 'shard', color: ['#f2cfc4', RED], speed: 420, area: 90 }); }
+        for (const id of e.victims) act(id, 'hit', 0.9, 'shock');
+        for (const id in e.gain) { act(id, 'dance', 1.5, 'smug'); if (e.gain[id]) cash(id, e.gain[id]); }
+      } else if (name === 'hush') hush = true;
+      else if (name === 'sold') {
+        soldAt = v.clock; price = e.price; zoom.x = 1.07; swing.kick(0.5);
+        const c = cards[e.i]; if (c) { c.pop.x = 1.25; fx.ring(c.x, c.y, { color: GOLD_HI, to: 330, width: 16 }); }
+        fx.shake(e.all ? 0.5 : 0.3, 0.25);
+        for (const a of actors) { const won = (e.gain[a.id] ?? 0) > 0; act(a.id, won ? 'cheer' : a.id === s.artist ? 'sad' : 'shrug', 2.9); if (won) { cash(a.id, e.gain[a.id]); a.hop = 1; } }
+        if (price) fx.burst({ x: CX, y: CY, n: 34, kind: 'coin', color: [GOLD, GOLD_HI], speed: 760, area: 200, size: 34 });
+      } else if (name === 'sale') { shown = null; sale = v.clock; cards = []; row(n <= 5 ? 290 : 224); for (const a of actors) a.act = null; }
+      else if (name === 'dot') {
+        const i = s.wall.findIndex((h) => h.id === e.id), q = spot(i); cash(e.id, DOT); byId.get(e.id)!.hop = 1; act(e.id, 'cheer', 1.1);
+        fx.ring(q.x + saleArt / 2, q.y, { color: RED, to: 110, width: 9 });
+      } else if (name === 'finish') {
+        over = { at: v.clock, win: e.winners }; v.sfx('camera'); zoom.x = 1; swing.x = 0; soldAt = -9;
+        const rest = actors.filter((a) => !e.winners.includes(a.id)), win = actors.filter((a) => e.winners.includes(a.id));
+        for (const a of actors) { a.act = null; a.say = null; a.y = 1500; }
+        win.forEach((a, i) => { go(a, win.length > 1 ? 960 + (i - (win.length - 1) / 2) * 420 : 1340, 1030, win.length > 2 ? 400 : win.length > 1 ? 470 : 640); });
+        rest.forEach((a, i) => { const l = i % 2 === 0, k = i >> 1; go(a, l ? 100 + k * 160 : 1836 - k * (rest.length > 4 ? 96 : 170), 1040 - (k % 2) * 34, 250); });
+        for (const a of actors) { a.x = a.tx; a.h = a.th; }
+        for (const [x, y] of [[420, 240], [1500, 240], [960, 160]] as const) fx.burst({ x, y, n: 46, kind: 'confetti', color: [GOLD, GOLD_HI, PAPER, TEAL, '#ef7f95'], speed: 900, life: 3.4 });
+      }
+    },
+  };
+
+  function cash(id: Pid, sum: number) { const a = byId.get(id)!; fx.text(clamp(a.x, 130, 1790), a.y - a.h - 26, `+${money(sum)}`, { color: GOLD_HI, size: 74, life: 1.5, tilt: 0 }); }
+}, { fonts: ['Cabin Sketch', 'Gochi Hand'] });

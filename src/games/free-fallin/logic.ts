@@ -2,28 +2,32 @@ import { defineLogic, type ControllerSpec, type GameResult, type Pid } from '@/s
 import { approach, clamp, damp, lerp, stick, TAU } from '@/shared/math';
 
 /** Half-size of the airspace players can steer in. Shared with the view, which frames exactly this. */
-export const area = (n: number) => ({ x: 9.6 + n * 0.42, z: 5.1 + n * 0.17 });
+export const area = (n: number) => ({ x: 10.2 + n * 0.36, z: 4.7 + n * 0.07 });
 /** How far below the players rings appear. */
 export const AHEAD = 128;
 export const DIVE_Y = -6.5;
 /** Raft zones: outer radius and points, from the bullseye out. */
-export const ZONES: [number, number][] = [[1.35, 10], [2.75, 7], [4.3, 4], [6.2, 2]];
+export const ZONES: [number, number][] = [[1.35, 20], [2.75, 12], [4.3, 6], [6.2, 3]];
 export const RAFT_R = ZONES[ZONES.length - 1]![0];
 export const DECK = 0.55;
 export const CLOUD_AT = 45;
 /** Seconds inside the big cloud; the chutes open on the way out. */
 export const CLOUD_SEC = 1.1;
-const PRIME_AT = 32, CHUTE_H = 20.5, END = 62;
+export const PRIME_AT = 32;
+/** What the clock counts down to: about when the last boots touch the raft. */
+const LENGTH = 56, CHUTE_H = 20.5, END = 60;
+/** The last ring of the fall sets off here, alone, and is worth as much as all the others of its wave. */
+const LAST_AT = CLOUD_AT - 3.7;
 
 const ACCEL = 60, DRAG = 4, DIVE_STEER = 0.4, BODY = 1.05;
-const RING_R: Record<number, number> = { 1: 2.35, 2: 1.8, 5: 1.45 };
+export const RING_R = { 1: 2.35, 2: 1.8, 5: 1.45, 10: 2.1 } as const;
 const STORM_R = 2.1;
 
 /** fly = belly down, dive = head first, zap / bump = out of control, chute, cut = chute gone, land = on the raft, swim = in the sea */
 export type Pose = 'fly' | 'dive' | 'zap' | 'bump' | 'chute' | 'cut' | 'land' | 'swim';
 export interface Diver { id: Pid; x: number; y: number; z: number; st: Pose; tp: number }
 /** `d` is the depth at which it waits; it reaches the players when the fall distance equals d. w/p: sideways weave. */
-export interface Ring { id: number; x: number; z: number; d: number; v: 1 | 2 | 5; r: number; w: number; p: number }
+export interface Ring { id: number; x: number; z: number; d: number; v: 1 | 2 | 5 | 10; r: number; w: number; p: number }
 export interface Storm { id: number; x: number; z: number; d: number; r: number }
 export interface State {
   phase: 'fall' | 'cloud' | 'chute';
@@ -64,7 +68,7 @@ export default defineLogic<State>({
       think: rng.range(0, 0.4), ring: -1, ex: 0, ez: 0, bold: false, hunt: null, huntTill: 0, cutAt: 0,
     }]));
     const B = (id: Pid) => bodies.get(id)!;
-    let nextId = 1, nextWave = 34, speed = 0, waves = 0, doneAt = 0, flow = 0, sail = 0;
+    let nextId = 1, nextWave = 78, speed = 0, waves = 0, doneAt = 0, flow = 0, sail = 0;
     const gust = { x: 0, z: 0 };
     ctx.control('all', PAD_FALL);
 
@@ -78,7 +82,7 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------- rings and storms */
 
     function ring(x: number, z: number, d: number, v: Ring['v'], w = 0) {
-      const r = RING_R[v]!;
+      const r = RING_R[v];
       return { id: nextId++, x: clamp(x, -A.x + w, A.x - w), z: clamp(z, -A.z, A.z), d, v, r, w, p: rng.range(0, TAU) } satisfies Ring;
     }
     /** Points spread over the airspace, at least `gap` apart where that is possible. */
@@ -110,8 +114,8 @@ export default defineLogic<State>({
         add.push(ring(0, 0, at + 8, 5, 2.5));
       } else for (const p of spots(k, 4.6)) { const v = value(); add.push(ring(p.x, p.z, at + rng.range(0, 22), v, v === 5 ? rng.range(1.5, 3) : 0)); }
       state.rings = [...state.rings, ...add];
-      if (ctx.time > 5) {
-        const m = (n > 5 ? 2 : 1) + (ctx.time > 22 ? 1 : 0);
+      if (ctx.time > 5 && waves % 2) {
+        const m = (n > 5 ? 2 : 1) + (ctx.time > 20 ? 1 : 0);
         state.storms = [...state.storms, ...spots(m, 4.2, add).map((p) => ({ id: nextId++, x: p.x, z: p.z, d: at + rng.range(0, 18), r: STORM_R }))];
       }
     }
@@ -119,13 +123,13 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------- things that happen to divers */
 
     function collect(r: Ring, d: Diver) {
-      const b = B(d.id), dive = d.st === 'dive', pts = r.v * (dive ? 2 : 1);
+      const b = B(d.id), dive = d.st === 'dive', pts = r.v * (dive && r.v < 10 ? 2 : 1);
       b.pts += pts; b.rings++; b.best = Math.max(b.best, pts);
       b.streak = ctx.time - b.streakAt < 1.6 ? b.streak + 1 : 1; b.streakAt = ctx.time;
       state.rings = state.rings.filter((q) => q !== r);
       ctx.emit('ring', { id: d.id, x: weave(r, ctx.time), y: d.y, z: r.z, v: r.v, n: pts, r: r.r, s: b.streak });
-      if (r.v === 5) { ctx.sfx('gem'); ctx.sfx('ooh', { vol: 0.5 }); } else ctx.sfx((['coin', 'combo1', 'combo2', 'combo3', 'combo4', 'combo5'] as const)[Math.min(5, b.streak - 1)]!, { vol: 0.8, rate: r.v === 2 ? 1.12 : 1 });
-      ctx.buzz(d.id, r.v === 5 ? 'win' : 'tick');
+      if (r.v === 10) { ctx.sfx('fanfare_big', { vol: 0.8 }); ctx.sfx('cheer'); } else if (r.v === 5) { ctx.sfx('gem'); ctx.sfx('ooh', { vol: 0.5 }); } else ctx.sfx((['coin', 'combo1', 'combo2', 'combo3', 'combo4', 'combo5'] as const)[Math.min(5, b.streak - 1)]!, { vol: 0.8, rate: r.v === 2 ? 1.12 : 1 });
+      ctx.buzz(d.id, r.v >= 5 ? 'win' : 'tick');
       hud();
     }
     function zap(s: Storm, d: Diver) {
@@ -151,7 +155,7 @@ export default defineLogic<State>({
         // Whoever came in faster is the thief.
         const [win, lose] = va >= vb ? [p, q] : [q, p], w = B(win.id), l = B(lose.id);
         let took = 0;
-        if (l.rob <= 0) { took = Math.min(l.pts, lose.id === state.lead ? 2 : 1); l.pts -= took; w.pts += took; w.hits++; l.falls++; l.rob = 1.8; }
+        if (l.rob <= 0) { took = Math.min(l.pts, lose.id === state.lead ? 3 : 1); l.pts -= took; w.pts += took; w.hits++; l.falls++; l.rob = 1.8; }
         l.stun = 0.4; lose.st = 'bump';
         ctx.sfx('bonk'); if (took) ctx.sfx('steal', { vol: 0.7 });
         ctx.buzz([p.id, q.id], 'hit');
@@ -166,7 +170,7 @@ export default defineLogic<State>({
       speed = damp(speed, 30 + clamp(ctx.time / CLOUD_AT, 0, 1) * 19, 1.6, dt);
       const was = state.alt;
       state.alt += speed * dt;
-      if (state.phase === 'fall' && state.alt + AHEAD > nextWave && nextWave - state.alt > 0 && ctx.time < CLOUD_AT - 2.6) { wave(nextWave); nextWave += 46 + rng.range(-5, 6); }
+      if (state.phase === 'fall' && state.alt + AHEAD > nextWave && nextWave - state.alt > 0 && ctx.time < CLOUD_AT - 5.4) { wave(nextWave); nextWave += 46 + rng.range(-5, 6); }
       for (const d of state.divers) {
         const b = B(d.id), pad = ctx.pad(d.id), s = stick(pad);
         b.stun -= dt; b.safe -= dt; b.rob -= dt; b.py = d.y;
@@ -207,7 +211,7 @@ export default defineLogic<State>({
         Object.assign(b, { vx: 0, vz: 0, vy: -3, stun: 0, safe: 0, think: 0, ex: rng.gauss() * (1.05 - ctx.skill(d.id)) * 3.4, ez: rng.gauss() * (1.05 - ctx.skill(d.id)) * 3.4, cutAt: 1.5 + rng.range(0, 7) * ctx.skill(d.id) });
       });
       ctx.control('all', PAD_CHUTE);
-      ctx.banner('Chutes out!', { sub: 'Bullseye is worth 10', color: '#ffd23f' });
+      ctx.banner('Chutes out!', { sub: `Bullseye is worth ${ZONES[0]![1]}`, color: '#ffd23f' });
       ctx.sfx('flap'); ctx.sfx('balloon_pop', { vol: 0.5, rate: 0.6 });
       ctx.emit('open');
       blow();
@@ -286,6 +290,10 @@ export default defineLogic<State>({
     }
 
     ctx.after(PRIME_AT, () => { ctx.banner('Prime time!', { sub: 'Gold everywhere', color: '#ffd23f' }); ctx.sfx('fanfare_small'); });
+    ctx.after(LAST_AT, () => {
+      state.rings = [...state.rings, ring(0, 0, state.alt + AHEAD - 1, 10, A.x * 0.55)];
+      ctx.emit('last'); ctx.sfx('sting_suspense', { vol: 0.7 }); ctx.buzz('all', 'tick');
+    });
     ctx.after(CLOUD_AT, () => { state.phase = 'cloud'; ctx.sfx('whoosh_big'); for (const d of state.divers) d.st = 'fly'; });
     ctx.after(CLOUD_AT + CLOUD_SEC, open);
 
@@ -294,7 +302,7 @@ export default defineLogic<State>({
       tick(dt) {
         if (state.phase === 'chute') float(dt); else fall(dt);
         if (ctx.finished) return;
-        ctx.hud({ timer: Math.max(0, Math.ceil(60 - ctx.time)) });
+        ctx.hud({ timer: Math.max(0, Math.ceil(LENGTH - ctx.time)) });
         if (state.phase !== 'chute') return;
         if (ctx.time > END) for (const d of state.divers) if (d.st === 'chute') d.st = 'cut';
         if (state.divers.every((d) => d.st === 'land' || d.st === 'swim')) {

@@ -11,7 +11,9 @@ import { buildTheatre } from './theatre';
 const EDGE = 2.65, ROPE_Z = 0.75, TRAVEL = 1.7;
 const TARGET = 0.66, LOOK = 2.35;
 /** Where the winners stand in the end, and how tall they are up there. */
-const PERCH = HEAD + 2.45, CHAMP = 2.55;
+const PERCH = HEAD + 3.05, CHAMP = 2.9;
+/** The crown of the head falls away to the sides. */
+const slope = (px: number) => PERCH - Math.abs(px) ** 1.5 * 0.26;
 
 interface Actor {
   id: Pid; n: number; team: 0 | 1; s: -1 | 1; place: number;
@@ -48,12 +50,12 @@ export default defineView3D<State>((v) => {
     return a;
   });
 
-  let x = 0, pluck = 0, slack = 0, thump = 0, flash = 0, act = 'pull' as 'pull' | 'eat' | 'over', chew = 0, gape = 0, burp = 0, sneeze = 0, tense = 0, cx = 0, zoom = 1, held = false, spot = false, release = 0, lastTap = 0, heard = 0;
+  let x = 0, pluck = 0, slack = 0, thump = 0, flash = 0, act = 'pull' as 'pull' | 'eat' | 'over', chew = 0, gape = 0, burp = 0, sneeze = 0, tense = 0, cx = 0, zoom = 1, held = false, dusk = false, spot = false, release = 0, lastTap = 0, heard = 0;
   const mouth = new THREE.Vector3(0, HEAD + 0.2, -0.75), look: Mood = { x: 0, y: 0, open: 0.1, lid: 0.2, brow: 0, nose: 0, nod: 0 };
   const DIST = big <= 2 ? 15 : big === 3 ? 16.4 : 17.8;
 
   const head = (a: Actor) => v.project({ x: a.rig.group.position.x, y: a.rig.group.position.y + TALL * 0.8, z: a.rig.group.position.z });
-  const say = (a: Actor, text: string, color: string, size: number) => { const q = head(a); v.fx.text(q.x, Math.max(150, q.y - (a.place % 2) * 44), text, { color, size, life: 0.5 }); };
+  const say = (a: Actor, text: string, color: string, size: number) => { const q = head(a); v.fx.text(q.x, Math.max(150, q.y - (a.place % 2) * 50), text, { color, size, life: 0.5 }); };
 
   function rest(a: Actor, dt: number) {
     const g = a.rig.group;
@@ -79,14 +81,14 @@ export default defineView3D<State>((v) => {
     const champs = actors.filter((a) => a.team === winner), others = actors.filter((a) => a.team !== winner);
     if (!champs.length) return;
     // Winners on top of the monster, losers between its teeth. Nobody is hurt, only damp.
-    const wide = Math.min(1.9, 4.2 / champs.length);
+    const wide = Math.min(2.1, 5.4 / champs.length);
     champs.forEach((a, i) => {
       const px = (i - (champs.length - 1) / 2) * wide;
-      a.fly = { t: -0.15 - i * 0.12, sec: 0.65, from: a.rig.group.position.clone(), to: new THREE.Vector3(px, PERCH - Math.abs(px) * 0.16, -1.9), high: 2.6, s0: 1, s1: CHAMP / TALL, end: 'perch' };
+      a.fly = { t: -0.15 - i * 0.12, sec: 0.65, from: a.rig.group.position.clone(), to: new THREE.Vector3(px, slope(px), -1.9 + (i % 2) * 0.35), high: 2, s0: 1, s1: CHAMP / TALL, end: 'perch' };
     });
     others.forEach((a, i) => { const px = (i - (others.length - 1) / 2) * Math.min(1.05, 3 / others.length); a.at = 'plate'; a.fly = null; a.rig.group.visible = true; a.rig.group.position.set(px, HEAD - 0.12, -0.3 - Math.abs(px) * 0.22); a.rig.group.scale.setScalar(a.size * 0.56); a.rig.group.rotation.set(0, -px * 0.15, 0); });
     kit.dim(1, 0.6);
-    kit.cam.to([0, 5.1, 16.4], [0, 3.95, -0.6], 1.1, 34);
+    kit.cam.to([0, 4.4, 13.5], [0, 4.75, -0.6], 1.2, 35);
     kit.fx.burst({ x: 0, y: 5.5, z: -0.5 }, { n: 60, kind: 'confetti', speed: 9, up: 1, color: [colors[winner!]!, '#fff1d6', '#f0b93e'] });
   }
 
@@ -96,8 +98,9 @@ export default defineView3D<State>((v) => {
       // The rings are the beat: hold the track to game time, except while the clock stands still.
       if (v.time > heard) syncMusic(v.time);
       heard = v.time;
+      // Match point: evening. Last pull: the sun is down and the spotlights come on.
+      if (s.pull.no === 2 && !dusk) { dusk = true; kit.dim(0.88, 1, '#ffe2c4'); }
       if (s.pull.no === 3 && !spot) {
-        // Last pull: the sun goes down and the spotlights come on.
         spot = true; kit.dim(0.74, 1, '#ffd8c0');
         for (const q of [-1, 1]) kit.beam({ from: [q * 8, 12, 5], to: [q * (FIRST + GAP), 0, ROPE_Z], r: 3, width: 0.4, color: '#fff0c8', power: 0.55 });
       }
@@ -162,7 +165,7 @@ export default defineView3D<State>((v) => {
           if (end === 'eaten') { a.at = 'eaten'; g.visible = false; monster.jolt(0.5); kit.cam.shake(0.18, 0.2); } else if (end === 'back') { a.at = 'rope'; rig.squash(0.8); a.miss = 0.9; } else { a.at = end; rig.squash(0.7); monster.jolt(0.35); }
         }
         if (a.at === 'eaten') continue;
-        if (a.at === 'perch') { rig.play(a.place % 2 ? 'cheer' : 'armsup'); rig.mood('happy'); g.rotation.y = 0; g.position.y = PERCH - Math.abs(g.position.x) * 0.16 + monster.head.parent!.position.y; continue; }
+        if (a.at === 'perch') { rig.play(a.place % 2 ? 'cheer' : 'armsup'); rig.mood('happy'); g.rotation.y = 0; g.position.y = slope(g.position.x) + monster.head.parent!.position.y; continue; }
         if (a.at === 'plate') { rig.play('sit'); rig.mood(a.place % 2 ? 'sad' : 'angry'); continue; }
         rest(a, dt);
         const c = s.crew[a.n]!, losing = (a.team ? -x : x);
@@ -178,8 +181,8 @@ export default defineView3D<State>((v) => {
       }
 
       // ---- Name tags ----
-      if (act === 'pull') for (const a of actors) if (!a.fly) v.tag3(a.id, { x: a.rig.group.position.x, y: (big > 2 && a.place % 2 ? -1.28 : -0.72), z: set.front + 0.3 }, { size: big > 3 ? 25 : 30 });
-      if (act === 'over') for (const a of actors) if (a.at === 'perch') { const p = a.rig.group.position; v.tag3(a.id, { x: p.x, y: p.y + CHAMP + 0.15 + (a.place % 2 ? 0.5 : 0), z: p.z }, { size: 32 }); }
+      if (act === 'pull') for (const a of actors) if (!a.fly) v.tag3(a.id, { x: a.rig.group.position.x, y: (big > 2 && a.place % 2 ? -1.28 : -0.72), z: set.front + 0.3 }, { size: 30 });
+      if (act === 'over') for (const a of actors) if (a.at === 'perch') { const p = a.rig.group.position; v.tag3(a.id, { x: p.x, y: p.y + CHAMP + 0.1, z: p.z }, { size: 34 }); }
 
       tense = damp(tense, pulling ? danger : 0, 3, dt); cx = damp(cx, x * (big > 3 ? 0.6 : 0.35), 3, dt); zoom = damp(zoom, 1 - tense * (big > 3 ? 0.02 : 0.06), 3, dt);
       if (!held) kit.cam.set([cx * 0.7, LOOK + 2.4, DIST * zoom + ROPE_Z], [cx, LOOK, 0], 36);
@@ -194,7 +197,7 @@ export default defineView3D<State>((v) => {
           if (d.g === 0) { a!.miss = 0.35; a!.kick = -0.35; break; }
           a!.kick = d.g === 3 ? 1.1 : d.g === 2 ? 0.7 : 0.45; pluck = Math.min(1.4, pluck + (d.g === 3 ? 0.6 : 0.3)); flash = d.g === 3 ? 1 : 0.5;
           a!.rig.play('tug', { restart: true, speed: 1.5 }); a!.rig.squash(d.g === 3 ? -0.5 : -0.25);
-          if (d.g === 3) { say(a!, 'PERFECT', '#ffe07a', big > 3 ? 31 : 38); kit.fx.burst({ x: a!.rig.group.position.x, y: ROPE_Y, z: ROPE_Z + 0.4 }, { n: 5, kind: 'star', color: ['#ffd45c', '#fff6df'], speed: 4, size: 0.16 }); } else if (d.g === 2) say(a!, 'good', '#ffffff', big > 3 ? 28 : 32);
+          if (d.g === 3) { say(a!, 'PERFECT', '#ffe07a', big > 3 ? 32 : 40); kit.fx.burst({ x: a!.rig.group.position.x, y: ROPE_Y, z: ROPE_Z + 0.4 }, { n: 5, kind: 'star', color: ['#ffd45c', '#fff6df'], speed: 4, size: 0.16 }); } else if (d.g === 2) say(a!, d.late ? 'late' : 'early', '#ffffff', big > 3 ? 31 : 36);
           break;
         }
         case 'sync': {
@@ -225,7 +228,7 @@ export default defineView3D<State>((v) => {
           const lunch = actors.filter((q) => q.team === d.team).sort((p, q) => p.place - q.place);
           lunch.forEach((q, i) => { q.fly = { t: -i * 0.2, sec: 0.62, from: q.rig.group.position.clone(), to: mouth.clone(), high: 2.4 + i * 0.25, s0: 1, s1: 0.5, end: 'eaten' }; });
           gape = 0.62 + (lunch.length - 1) * 0.2; chew = gape + 1.0;
-          kit.cam.to([(d.team ? 1 : -1) * 0.8, 3.9, big > 3 ? 15.8 : 14.6], [(d.team ? 1 : -1) * 0.55, 2.5, 0], 0.5, 36); kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.08);
+          kit.cam.to([0, 3.9, big > 3 ? 17.2 : big > 2 ? 16.2 : 15.4], [0, 2.6, 0], 0.8, 36); kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.08);
           break;
         }
         case 'burp': {

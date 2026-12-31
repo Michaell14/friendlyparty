@@ -1,0 +1,3 @@
+/** Overheard in the line-up. $ is the name of the one they suspect. */
+export const HUNCHES = ['$, explain yourself.', '$? Really?', 'Something smells of $.', 'I have my eye on $.', 'That answer, $...', '$ blinked. I saw it.', 'Nobody says that, $.', 'It has to be $.', 'Where were you, $?', '$ is sweating.'];
+export const SMALL_TALK = ['I was home all evening.', 'My answer is very normal.', 'I would like a lawyer.', 'It is always the quiet one.', 'Is this thing recording?', 'I can explain everything.', 'Nice weather for a crime.', 'Do I look nervous?', 'I only came for the snacks.', 'The butler did it.'];

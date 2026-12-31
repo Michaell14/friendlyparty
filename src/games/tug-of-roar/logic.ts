@@ -8,7 +8,7 @@ export const LEAD = 1.6;
 const PERFECT = 0.065, GOOD = 0.15;
 /** A tap may take this long to arrive; only then a ring counts as missed. */
 const LATE = 0.36;
-const SLIP = 1.1, PULLS = 3;
+const SLIP = 1.1, PULLS = 3, SLIPPERY = 9;
 
 export interface Pulse { t: number; gold: boolean }
 export interface Puller { id: Pid; /** slip = on their back, in = inside the monster */ st: 'hold' | 'slip' | 'in' }
@@ -25,16 +25,16 @@ export interface State {
   crew: Puller[];
 }
 
-interface Body { team: number; used: number; slip: number; perfect: number; slips: number; worth: number; plan: number; tapAt: number; beat: number }
+interface Body { team: number; used: number; slip: number; perfect: number; slips: number; worth: number; plan: number; tapAt: number; beat: number; breath: number }
 
 const HEAVE: ControllerSpec = { kind: 'tap', label: 'HEAVE' };
 const REST: ControllerSpec = { kind: 'tap', label: 'HEAVE', note: 'Catch your breath.', disabled: true };
 
-/** Ring times in beats, and beats whose ring is golden. */
-const PATTERNS: { beats: number[]; gold: number[]; mash?: [number, number] }[] = [
-  { beats: Array.from({ length: 16 }, (_, i) => i * 2), gold: [8, 16, 24, 28, 30] },
-  { beats: Array.from({ length: 8 }, (_, bar) => (bar % 4 === 3 ? [0, 1, 2, 3] : [0, 1.5, 3]).map((b) => bar * 4 + b)).flat(), gold: [8, 11, 24, 28, 29, 30, 31] },
-  { beats: [0, 3, 6, 9, 11, 13, 15, 17, 18.5, 20, 21.5, 23, 24.5, 25.5, 26.5, 27.5, 28.5, 29.5, 30.5, 31.5], gold: [9, 20, 28.5], mash: [34, 42] },
+/** Ring times in beats, beats whose ring is golden, and the wild tapping that settles it if nobody is in the pit by then. */
+const PATTERNS: { beats: number[]; gold: number[]; mash: [number, number] }[] = [
+  { beats: Array.from({ length: 16 }, (_, i) => i * 2), gold: [8, 16, 24, 28, 30], mash: [33, 41] },
+  { beats: Array.from({ length: 8 }, (_, bar) => (bar % 4 === 3 ? [0, 1, 2, 3] : [0, 1.5, 3]).map((b) => bar * 4 + b)).flat(), gold: [8, 11, 24, 28, 29, 30, 31], mash: [33.5, 41.5] },
+  { beats: [0, 3, 6, 9, 11, 13, 15, 17, 18.5, 20, 21.5, 23, 24.5, 25.5, 26.5, 27.5, 28.5, 29.5, 30.5, 31.5], gold: [9, 20, 28.5], mash: [34, 43] },
 ];
 
 export default defineLogic<State>({
@@ -47,8 +47,8 @@ export default defineLogic<State>({
     const { pull, rope } = state;
     const size = ctx.teams.map((t) => t.length);
     // In bigger teams good and bad taps cancel out, so the rope needs more life of its own.
-    const strength = 1 + (Math.max(...size) - 2) * 0.17;
-    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { team: ctx.teamOf(id), used: -1, slip: 0, perfect: 0, slips: 0, worth: 0, plan: -1, tapAt: 0, beat: 0 }]));
+    const strength = 0.86 + (Math.max(...size) - 2) * 0.15;
+    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { team: ctx.teamOf(id), used: -1, slip: 0, perfect: 0, slips: 0, worth: 0, plan: -1, tapAt: 0, beat: 0, breath: 0 }]));
     const puller = new Map(state.crew.map((c) => [c.id, c]));
     let vel = 0, start = 0, end = 0, drum = 0, missed = 0, sneeze: { from: number; to: number } | null = null, yank = 0;
     /** Who hit which ring perfectly, per team. */
@@ -64,7 +64,7 @@ export default defineLogic<State>({
     function prepare(from: number) {
       const p = PATTERNS[pull.no - 1]!;
       start = from;
-      state.mash = p.mash ? [from + p.mash[0] * BEAT, from + p.mash[1] * BEAT] : null;
+      state.mash = [from + p.mash[0] * BEAT, from + p.mash[1] * BEAT];
       let beats = p.beats;
       sneeze = null;
       if (pull.no > 1) {
@@ -74,7 +74,7 @@ export default defineLogic<State>({
         beats = beats.filter((b) => b <= to || b > to + 1);
       }
       state.pulses = beats.map((b) => ({ t: Math.round((from + b * BEAT) * 1000) / 1000, gold: p.gold.includes(b) }));
-      end = state.mash ? state.mash[1] : state.pulses.at(-1)!.t + 0.45;
+      end = state.mash[1];
       drum = 0; missed = 0; yank = 0; vel = 0; syncAt = -1;
       for (const b of bodies.values()) { b.used = -1; b.plan = -1; }
       // Count-in on the four beats before the first ring.
@@ -99,7 +99,10 @@ export default defineLogic<State>({
       if (c.st !== 'hold' || pull.phase !== 'pull') return;
       if (state.trap && at >= state.trap[0] && at <= state.trap[1]) { slip(c, b); return; }
       if (state.mash && at >= state.mash[0] - 0.1) {
-        const n = Math.min(taps, 2);
+        // Nobody taps faster than a dozen times a second, whatever they hold in their hand.
+        const n = Math.min(taps, Math.floor(b.breath));
+        if (!n) return;
+        b.breath -= n;
         force(b.team, (0.36 * n) / size[b.team]!); b.worth += 0.15 * n;
         ctx.emit('heave', { id: c.id, g: 1 });
         return;
@@ -128,7 +131,7 @@ export default defineLogic<State>({
       b.worth += power * gold;
       force(b.team, (2.3 * power * gold) / size[b.team]!);
       ctx.sfx(perfect ? 'snare' : 'wood', { vol: perfect ? 0.4 : 0.3, rate: 0.85 + (ctx.player(c.id).slot % 4) * 0.08, pan: b.team ? 0.4 : -0.4 });
-      ctx.emit('heave', { id: c.id, g: perfect ? 3 : 2 });
+      ctx.emit('heave', perfect ? { id: c.id, g: 3 } : { id: c.id, g: 2, late: at > state.pulses[k]!.t });
       hud();
     }
 
@@ -153,7 +156,7 @@ export default defineLogic<State>({
         for (const c of state.crew) c.st = 'hold';
         rope.x = 0; pull.loser = -1;
         ctx.control('all', HEAVE);
-        ctx.banner(pull.no === 2 ? 'Now with a groove' : 'Now it speeds up', { color: '#ffd45c' });
+        ctx.banner(pull.no === 2 ? 'Match point' : 'Last pull', { sub: pull.no === 2 ? 'Now with a groove' : 'It gets faster and faster', color: '#ffd45c' });
       });
     }
 
@@ -178,6 +181,7 @@ export default defineLogic<State>({
         for (const c of state.crew) {
           const b = bodies.get(c.id)!, pad = ctx.pad(c.id);
           if (c.st === 'slip' && (b.slip -= dt) <= 0) c.st = 'hold';
+          b.breath = Math.min(2, b.breath + dt * 12);
           if (pad.aDown) tap(c, b, pad.aAt, pad.taps);
         }
         if (pull.phase === 'ready' && now >= start - 0.8) pull.phase = 'pull';
@@ -205,7 +209,11 @@ export default defineLogic<State>({
 
         // Out of rings and still nobody in the pit: the monster gets impatient and takes whoever is closer.
         if (!yank && now > end + 0.25) { yank = (rope.x || ctx.rng.sign()) > 0 ? 1 : -1; end = now; ctx.sfx('monster', { rate: 0.8 }); ctx.emit('hungry'); }
-        if (yank) vel = yank * Math.min(6, (now - end) * 9); else vel *= Math.exp(-5.5 * dt);
+        if (yank) vel = yank * Math.min(6, (now - end) * 9); else {
+          vel *= Math.exp(-5.5 * dt);
+          // While everybody taps like mad the rope gets slippery: whoever is ahead finds it easier and easier.
+          if (state.mash && now > state.mash[0]) vel += Math.sign(rope.x) * (0.25 + Math.abs(rope.x)) * SLIPPERY * ((now - state.mash[0]) / (state.mash[1] - state.mash[0])) ** 2 * dt;
+        }
         rope.x = clamp(rope.x + vel * dt, -1, 1);
         if (Math.abs(rope.x) >= 1) fall(rope.x > 0 ? 0 : 1);
       },

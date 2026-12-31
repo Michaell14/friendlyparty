@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#1c8fe6',
   color2: '#ff7a4d',
   music: 'space',
-  duration: 60,
+  duration: 56,
   does: 'Dive through the rings',
   howTo: ['Be first through each ring.', 'Hold DIVE: faster, double points, hardly any steering.'],
-  tips: ['Last ten seconds: float down onto the target.'],
+  tips: ['Dark circles are storms. They cost three points.', 'Bump the leader to steal three.', 'At the end, steer your chute to the bullseye. It pays 20.'],
   controls: [{ icon: 'stick', label: 'Steer' }, { icon: 'hold', label: 'Dive' }],
 });
