@@ -8,7 +8,8 @@ const ANYWHERE = ['fuck', 'cunt', 'nigger', 'nigga', 'faggot', 'bitch', 'whore',
 /** Rude only as a word of their own. */
 const WHOLE = new Set(('shit shits shitty shite shitface slut sluts slutty rape raper raped rapist penis vagina pussy nazi nazis retard retards retarded ' +
   'twat twats wank wanks cock cocks cocksucker dickface fag fags spic spics cum cumshot tits jizz porn porno incest pedo paedo').split(' '));
-const INNOCENT = /scunthorpe|snigger|dildora/g;
+const INNOCENT = /scunthorpe|snigger|dildora/gi;
+const SLUR = /n[i1]gg(er|a)|faggot/i;
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i' };
 
 function rudeWord(word: string): boolean {
@@ -33,5 +34,6 @@ export function cleanName(raw: string, max: number, family: boolean): string {
     .replace(/\s+/g, ' ').trim();
   // Count whole code points, so a cut never leaves half a character behind.
   const short = [...name].slice(0, max).join('').trim();
-  return family && isRude(short) ? 'Friendly' : short;
+  // With the family filter off people may swear, but slurs never make it to the screen.
+  return (family && isRude(short)) || SLUR.test(short.normalize('NFD').replace(/[^a-z]/gi, '').replace(INNOCENT, '')) ? 'Friendly' : short;
 }

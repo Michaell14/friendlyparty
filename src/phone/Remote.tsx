@@ -1,10 +1,10 @@
 /** Decides what the remote shows. Everything comes from the room state, so a reload lands on the same screen. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isVip, me, shell, status, ui, you } from '@/engine/net';
+import { isVip, lineDead, me, shell, status, ui, you } from '@/engine/net';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { Button } from '@/ui/Button';
-import { backPressed, lineDead, setPicture } from './device';
+import { backPressed, setPicture } from './device';
 import { Guide } from './Guide';
 import { Intro } from './Intro';
 import { Join } from './Join';

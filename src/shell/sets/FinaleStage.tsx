@@ -6,16 +6,10 @@ import { useRef } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
 import { INK } from '@/engine/tag';
 import { ease } from '@/shared/math';
+import { cues } from '@/shared/night';
 import { type FinaleAward, type RoomPlayer } from '@/shared/protocol';
 import { BAR_COLORS, calm, mix, nameOf, PHOSPHOR, useLoop } from '../lib';
 import { Confetti, glyph, label, slab } from './draw';
-
-/** When everything happens, in seconds since the start. Shared with the captions and the sounds. */
-export interface Cues { awards: number; each: number; reveal: number; podium: number; third: number; second: number; roll: number; first: number; table: number }
-export function cues(prizes: number): Cues {
-  const awards = 3.4, each = 5.4, podium = awards + prizes * each;
-  return { awards, each, reveal: 2.5, podium, third: podium + 2.6, second: podium + 6, roll: podium + 7.6, first: podium + 10.8, table: podium + 16.5 };
-}
 
 export interface FinaleStageProps { order: RoomPlayer[]; prizes: FinaleAward[]; clock: () => number; class?: string }
 
@@ -24,7 +18,7 @@ const W = 1920, H = 1080, FLOOR = 1000;
 const PODIUM = [{ x: 960, w: 350, h: 372, tall: 330 }, { x: 606, w: 330, h: 262, tall: 268 }, { x: 1314, w: 330, h: 178, tall: 252 }];
 const METAL = ['#ffd60a', '#dfe2f5', '#ff9d4d'];
 /** Everyone else applauds from the wings, nearest first. */
-const WINGS = [{ x: 340, y: 1034 }, { x: 1594, y: 1034 }, { x: 202, y: 1046 }, { x: 1730, y: 1046 }, { x: 270, y: 986 }];
+const WINGS = [{ x: 306, y: 1034 }, { x: 1622, y: 1034 }, { x: 178, y: 1046 }, { x: 1748, y: 1046 }, { x: 240, y: 986 }];
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 

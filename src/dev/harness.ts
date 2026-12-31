@@ -17,7 +17,7 @@ import { DeltaEncoder } from '@/shared/pack';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { createRng } from '@/shared/rng';
 import { GameRunner, STEP, type GameEvent } from '@/shared/runner';
-import { makeTeams } from '@/shared/scoring';
+import { makeTeams, publicSides } from '@/shared/scoring';
 import type { ControllerSpec, HudState, PlayerInfo } from '@/shared/types';
 
 const q = new URLSearchParams(location.search);
@@ -39,7 +39,7 @@ async function main() {
   const { teams, solo } = makeTeams(meta.mode, players.map((p) => p.id), rng);
   // The real HUD, so views are judged with what players will see on top of them. Banners follow game time instead of the clock.
   const hud = signal<HudState>({});
-  render(h(GameHud, { hud, players, teams, solo, meta, sounds: false }), document.getElementById('hud')!);
+  render(h(GameHud, { hud, players, ...publicSides(meta, teams, solo), meta, sounds: false }), document.getElementById('hud')!);
   const bannerEl = document.getElementById('banner')!;
   const log: string[] = [];
   const specs: Record<string, ControllerSpec> = {};
@@ -52,7 +52,7 @@ async function main() {
     onError: (err, where) => { errors.push(`${where}: ${(err as Error)?.stack ?? err}`); console.error(where, err); },
   });
   const stage = new Stage(document.getElementById('stage')!, {
-    meta, players, teams, solo, factory, manual, calm: false,
+    meta, players, ...publicSides(meta, teams, solo), factory, manual, calm: false,
     onBanner: (b) => { banner = { text: b.text, until: stage.buffer.time + b.sec, color: b.color }; },
     onError: (err) => errors.push(`view: ${(err as Error)?.stack ?? err}`),
   });

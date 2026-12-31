@@ -11,7 +11,8 @@ import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
 import { Icon } from '../parts/icons';
 import { LogoMark } from '../parts/Logo';
-import { cues, FinaleStage } from '../sets/FinaleStage';
+import { cues } from '@/shared/night';
+import { FinaleStage } from '../sets/FinaleStage';
 import './finale.css';
 
 type Beat = { k: 'open' } | { k: 'prize' | 'given'; i: number } | { k: 'podium' | 'third' | 'second' | 'roll' | 'first' | 'table' };

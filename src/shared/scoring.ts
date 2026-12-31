@@ -65,6 +65,11 @@ export function awardPoints(meta: Pick<GameMeta, 'mode'>, ids: Pid[], teams: Pid
   return { place, points, winners };
 }
 
+/** What screens and phones may know about the split while a game is on: where the lone player is the secret, only that everybody plays. */
+export function publicSides(meta: Pick<GameMeta, 'secretRoles'>, teams: Pid[][], solo: Pid | null): { teams: Pid[][]; solo: Pid | null } {
+  return meta.secretRoles ? { teams: [teams.flat().sort()], solo: null } : { teams, solo };
+}
+
 /** Splits players for a mode. `history` = how often each player has already been the solo player. */
 export function makeTeams(mode: GameMeta['mode'], ids: Pid[], pick: { shuffle<T>(l: readonly T[]): T[] }, soloHistory: Record<Pid, number> = {}, scores: Record<Pid, number> = {}): { teams: Pid[][]; solo: Pid | null } {
   if (mode === 'coop') return { teams: [ids.slice()], solo: null };

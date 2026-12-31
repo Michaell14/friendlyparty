@@ -12,16 +12,13 @@ import { Fit } from '../parts/Fit';
 import { ControlIcon, Icon, ModeIcon } from '../parts/icons';
 import './intro.css';
 
-/** The impostor learns it from their phone; the big screen must not give them away. */
-const SECRET_ROLES = new Set(['undercover']);
-
 interface Spot { p: RoomPlayer; x: number; h: number; side: number }
 interface Slab { x: number; w: number; label: string; side: number }
 
 /** Line-up along the bottom: one row, or two sides with a gap for the "vs". */
 function lineup(s: ShellState, meta: GameMeta): { spots: Spot[]; slabs: Slab[]; step: number } {
   const g = s.game!, people = (ids: string[]) => ids.map((id) => byId(s, id)!).filter(Boolean);
-  const versus = (meta.mode === 'teams' || meta.mode === '1vAll') && !SECRET_ROLES.has(meta.id) && g.teams.length === 2;
+  const versus = (meta.mode === 'teams' || meta.mode === '1vAll') && !meta.secretRoles && g.teams.length === 2;
   if (!versus) {
     const step = Math.min(224, 1800 / s.players.length);
     return { spots: s.players.map((p, i) => ({ p, x: 960 + (i - (s.players.length - 1) / 2) * step, h: 214, side: 0 })), slabs: [], step };
@@ -71,7 +68,7 @@ export function Intro({ s }: { s: ShellState }) {
   }, { w: 1920, h: 290 });
 
   const waiting = humans.filter((p) => !p.ready).length;
-  const roles = meta.mode === '1vAll' && !SECRET_ROLES.has(meta.id) ? meta.roles : undefined;
+  const roles = meta.mode === '1vAll' && !meta.secretRoles ? meta.roles : undefined;
   return (
     <section class="intro" style={{ color: ink }} aria-label={meta.title}>
       <div class="it-left">

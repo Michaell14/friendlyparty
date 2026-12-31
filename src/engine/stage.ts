@@ -87,8 +87,8 @@ export class Stage {
       rng: createRng(0xf00d),
       sfx: (name: any, o?: any) => audio.sfx(name, o),
     };
-    // Canvas text silently falls back if a font is not ready, so wait for the ones in use.
-    await Promise.all(['400 40px "Bagel Fat One"', '800 40px Gabarito', ...(factory.fonts ?? []).map((f) => `400 40px "${f}"`)].map((f) => document.fonts.load(f).catch(() => null)));
+    // Canvas text silently falls back if a font is not ready, so wait for the ones in use, accents included.
+    await Promise.all(['400 40px "Bagel Fat One"', '800 40px Gabarito', ...(factory.fonts ?? []).map((f) => `400 40px "${f}"`)].map((f) => document.fonts.load(f, 'Aé').catch(() => null)));
     if (this.dead) return;
     if (factory.kind === '2d') {
       const g = this.base.getContext('2d', { alpha: false })!;

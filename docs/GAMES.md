@@ -288,7 +288,7 @@ Live sketching: one artist draws (live strokes on the TV), all others type guess
 
 ### 62 · undercover — "Undercover"
 1vAll · social · 2d · shadow · music `sneaky` · 140 s · countdown false
-Everyone answers a question on the phone – but the impostor (solo, told secretly) got a slightly different question (`@/content/undercover`). Answers appear on the TV together with the real question; discuss; vote. Three rounds with the same impostor; crew wins if the majority names them at the final vote (points per round for being suspected/unsuspected). The solo's identity must not leak through state, teams display or controller type: the intro card and HUD must not reveal it either – set `ctx.hud({ hidePlates: true })` and handle it in the logic. Look: film-noir silhouettes, venetian-blind light, evidence board with red string.
+Everyone answers a question on the phone – but the impostor (solo, told secretly) got a slightly different question (`@/content/undercover`). Answers appear on the TV together with the real question; discuss; vote. Three rounds with the same impostor; crew wins if the majority names them at the final vote (points per round for being suspected/unsuspected). The solo's identity must not leak through state, teams display or controller type: set `secretRoles: true` in the meta: intro cards, HUD and the view (`v.solo` is null, one team) then learn nothing; only the logic knows. Set `ctx.hud({ hidePlates: true })` too. Look: film-noir silhouettes, venetian-blind light, evidence board with red string.
 
 ---
 ## Batch T
@@ -340,3 +340,85 @@ Liar's poker for everybody: each has a hand of three secret cards (jokers, stars
 Batch V also builds this one.
 coop · puzzle · 2d · blueprint · music `space` · 75 s
 Everyone together repairs the antenna: each phone shows two or three controls with silly names (dial, toggle, button) and, separately, an instruction for *somebody else's* control ("Set the Wobbulator to 3!"). Shout across the room. Missed instructions let static creep over the screen. Levels get faster; events (solar flare: everybody mash; meteor: everybody swipe). Ranked by instructions fulfilled; success = reached orbit. Use `choice`, `slider` and `tap` controllers cleverly (one controller at a time per phone: rotate). Look: technical blueprint of an absurd broadcast satellite that gets built/lit part by part.
+
+---
+# Second season
+
+Fifteen more channels (71–85), planned to fill the gaps of the first 67: more team games (4), one-versus-all (2) and co-op (1), more
+talking to each other, a course the players build themselves, and controllers and art styles that are still rare. Together: 82 games, 55 free-for-all,
+13 team, 11 one-versus-all, 3 co-op.
+
+---
+## Batch W
+
+### 71 · pivot — "Pivot!"
+teams · race · 3d · cardboard · music `cartoon` · 75 s
+Each team carries one sofa up a crooked stairwell and through a flat full of furniture. Every member holds one corner: your stick pushes your corner only, so the sofa turns when you disagree (rigid body, mass scaled by team size, wall slides, never stuck: B lets go and re-grips). A = heave: tips the sofa up to squeeze round a corner while held by at least half the team. Knocked-over vases cost a second each. Two identical routes side by side, one fixed camera per half that scrolls. Twist: at the last door the sofa does not fit; both teams must find the window. Score = finish order, then distance; bonus for fewer breakages. Look: cut-away dolls' house of corrugated cardboard, taped joints, felt-tip wallpaper.
+
+### 72 · too-many-cooks — "Too Many Cooks"
+teams · action · 3d · clay · music `kitchen` · 90 s
+Two mirrored kitchens share one conveyor belt of ingredients down the middle. Stick runs, A = pick up / put down / hand over (auto-aims at the nearest useful thing), hold B at a station to chop, fry or wash. Orders pop up as pictures (2–4 steps); serve in time for coins, combos for serving in order. Things burn, small fires need someone with the extinguisher. Grab from the shared belt before the others do. Twist at 45 s: the kitchens slide apart in the middle and ingredients must be thrown (B while carrying). With 2 per team, chopping is automatic but slower. Score = team coins; tie-break by own actions. Look: clay kitchen on a turntable, thumb-printed vegetables, animated on twos.
+
+### 73 · spelling-bees — "Spelling Bees"
+teams · words · 2d · flat · music `cozy` · 80 s · countdown false
+Every player is a bee holding one or two letters. A clue appears on the TV (words from `@/content/drawWords`, 4–8 letters, with a one-line clue in a new list `@/content/spelling`) and the team must spell the answer by tapping their letters in the right order: nobody can do it alone, so the room starts shouting. Controller `choice` with your letters. A wrong tap buzzes and locks that bee for 1.2 s. First team to finish the word fills a honeycomb cell; both teams work on the same word. Twists: a swarm swaps everybody's letters mid-word; last word is worth double. Hints fill in after 9 s. Letters are dealt so every bee is needed. Score = cells, then own correct taps. Look: flat, geometric beehive cut open, honey rising in the winning cells.
+
+---
+## Batch X
+
+### 74 · garage-banned — "Garage Banned"
+teams · rhythm · 2d · neon · music `null` (makes its own) · 70 s
+Battle of the bands. Each player gets one instrument (drums, bass, keys, lead) with a two-lane chart in the `lanes` controller; you only *hear* your part while you play it right, so a sloppy band has holes in its song. Built from the existing effect samples and a synth voice on a strict 120 bpm grid. Bands take turns: 8 bars each, then a duel where both play and the louder crowd wins. Twist: "solo!" spotlights one player per band with a denser chart worth triple while the others clap along. Score = team crowd meter; own accuracy breaks ties. Look: neon tube garage, equaliser walls, crowd of glowing silhouettes moving toward the better band.
+
+### 75 · pin-pals — "Pin Pals"
+1vAll · sport · 3d · plush · music `sport` · 65 s
+The crew are bowling pins and the Solo has the ball. Solo: `sling` to aim and set the power, then stick-x to curve the ball while it rolls. Pins: standing in formation, each may hop one step left, right or back (swipe) once per throw, *after* the ball has left the hand; pins knock each other over, so panic is contagious. Decoy pins fill the triangle to ten. Six throws; knocked pals are out for one throw. Twists: throw 4 splits the lane with a bumper, throw 6 uses two balls. Solo wins with at least 60 % of all possible pins, balanced by crew size. Look: velvet bowling alley, stitched pins, stuffed ball with button holes.
+
+### 76 · health-and-safety — "Health & Safety"
+ffa · action · 2d · toon · music `cartoon` · 110 s · countdown false
+You build the obstacle course yourselves. Every round each player picks one of three props on the phone (`choice`: spring, saw, fan, glue, moving plank, cannon, trapdoor, bouncy castle) and places it on the studio set (stick, A), then everybody runs it at once (stick-x, A jump, wall slide). Nobody arrives or everybody arrives: no points at all, so the course has to be mean but not too mean. Points for arriving, more for being first, and 1 for the builder each time their prop takes somebody out. Four rounds, the set gets more absurd each time; the runner in last place places two props in the final round. The set is checked after every placement so it can always be finished. Look: cut-away TV studio, crash mats, tape marks, a safety inspector who faints a little more each round.
+
+---
+## Batch Y
+
+### 77 · part-of-the-furniture — "Part of the Furniture"
+1vAll · puzzle · 2d · print · music `sneaky` · 80 s
+Night in a furniture showroom. In the dark each crew member picks a piece to become (`choice` of three disguises) and a spot on the grid (stick, A to settle). The light goes on: the Solo, the shop inspector, has 9 seconds and three stamps to find who was not there before. Then darkness again: everyone alive has to move at least one spot. Unlike a crowd game nothing walks: it is pure "what has changed?" – and a disguised character breathes, blinks and has your scarf colour hidden somewhere on it. Five nights; wrong stamps cost the Solo time. Score = nights survived / pals found. Look: a page of a 1970s furniture catalogue, two-colour print, price tags that comment on the action.
+
+### 78 · dish-duty — "Dish Duty"
+coop · action · 3d · lowpoly · music `space` · 75 s
+Everyone stands on one giant satellite dish balanced on a mast. Where people stand is where it tilts: move together (stick) so the beam follows a satellite across the sky and keeps the picture on a huge screen behind it sharp. Fall off and you climb back in 3 s. Hazards: heavy birds land on the rim (A = shove them off), gusts, a goat. Players' weight is scaled so 4 and 8 feel the same. Three broadcasts, each satellite faster; the last one zigzags. Success = 60 % signal; ranked by time standing on the useful side and birds removed. Look: alpine peak at golden hour, low-poly clouds below, the broadcast going from static to a clear picture of your own characters.
+
+### 79 · pass-it-on — "Pass It On"
+ffa · drawing · 2d · sticker · music `cozy` · 170 s · countdown false · min. 4
+The telephone game with pictures. Everyone starts with a silly sentence (`@/content/drawPrompts`), draws it (28 s), passes it on; the next writes what they see (18 s), the next draws that, and so on for 4 steps (5 with 7+ players) – all at the same time, so nobody waits. Then the show: each chain is revealed step by step on the TV with drum rolls, the author's character presenting. Everyone taps hearts for the funniest link; hearts are the points, plus a bonus for each chain that arrives with its key word intact. At most five chains are shown in full, the rest as a quick gallery. Look: a travelling scrapbook, washi tape, stickers of the characters, postmarks.
+
+---
+## Batch Z
+
+### 80 · ducks-in-a-row — "Ducks in a Row"
+ffa · action · 3d · jelly · music `tropical` · 60 s
+Bathtub at high tide. Swim (stick, floaty) over ducklings and they follow you in a line. Bring the line to your own soap-dish nest to bank it: 1 duck = 1, but a line of six = 12, so greed pays – and anyone who swims through your line steals everything behind the cut. A = splash (pushes others, 2 s cooldown). A golden duck is worth three. Twists: at 25 s someone pulls the plug and a whirlpool drags the middle in; last ten seconds bubble bath hides the lines. Score = ducks banked. Look: glossy tiled bathroom from duck height, foam mountains, jelly characters that wobble as they paddle.
+
+### 81 · standing-room-only — "Standing Room Only"
+ffa · rhythm · 3d · toon3d · music `disco` · 65 s
+Musical chairs at an awards gala. Everybody dances around the stalls; when the music stops, run for a seat (stick, A = slide the last metre, B = bump). Always fewer seats than players: one less with 4–5, two less with 6+. The unlucky ones become ushers who may carry one chair away per round. Fakes: record scratches, a sneeze, the band leader raising the baton. Dancing on the beat (A while the music plays) charges a head start. Final: one throne, moving on wheels. Uses `audio.position()` through an event so the stop is heard and seen at the same moment. Score = order of leaving. Look: red carpet, velvet seats that fold up, spotlights, flash bulbs.
+
+### 82 · on-thin-lines — "On Thin Lines"
+ffa · drawing · 3d · holo · music `neon` · 80 s
+Figure skating from memory. A figure glows on the ice for three seconds (star, fish, treble clef, the logo …), then vanishes: draw it with one stroke on your phone (`draw`, maxStrokes 1). All skaters then glide their own line at once, carving it into the rink, and a judge overlays the original. Accuracy = symmetric distance after normalising position, size and rotation a little; three judges hold up cards. Five figures from easy to cruel; figure four is shown mirrored, figure five while moving. Score = sum of marks. Look: dark rink, glowing hologram skaters with light trails, ice reflections, cards flapping up.
+
+---
+## Batch AA
+
+### 83 · pecking-order — "Pecking Order"
+ffa · trivia · 2d · paper · music `quiz` · 85 s · countdown false
+Put five things in order: heaviest first, oldest first, most legs first (`order` controller, new list `@/content/orders` with 80 checked sets and their real values). Hens carrying the pictures shuffle along a perch on the TV; the true order is revealed from the bottom up, wrong hens fall off with a squawk. Points per correctly ordered neighbour pair plus a bonus for perfect and for speed. Six rounds, topics voted by category between rounds; the last one is about the players themselves (points tonight, name length, games won). Look: paper-craft farmyard, cut-out hens on sticks, string and split pins.
+
+### 84 · excess-baggage — "Excess Baggage"
+ffa · puzzle · 2d · gameboy · music `chiptune_b` · 75 s
+Everyone packs the same odd items (guitar, cactus, surfboard, cheese) into a 6 × 7 suitcase: stick moves, A turns, B drops into place, and nothing falls until you let go – it is packing, not a falling-block game. All get the same items in the same order. Close the lid when you are happy (hold A on the zip): a full case scores the filled squares, but whoever closes first gets the good seat. Three suitcases; the second must not place the cactus next to the balloon, the third arrives with someone's cat in it that moves every 5 s. Eight suitcases fit the TV as big, readable grids. Look: four greens, chunky pixels, airport departure board that flips.
+
+### 85 · sew-fast — "Sew Fast, Sew Furious"
+ffa · race · 2d · stitch · music `race` · 60 s
+You ride the needle of a sewing machine along a dotted line on a giant quilt. Hold A = pedal down (faster and wilder), stick-x steers the cloth. Stitches near the line keep the speed combo; far off the line the thread snaps (1.2 s to re-thread, tap fast). All race on parallel lines of the same shape, which weave through each other, so whoever is ahead leaves a seam that bumps the ones behind. Shortcuts across button bridges; a cat's paw bats at the leader. The finished seams form a picture when the camera pulls back at the end. Score = finish order, then neatness. Look: patchwork, embroidery floss, pins and buttons, everything hand-sewn.

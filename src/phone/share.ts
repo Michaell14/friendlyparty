@@ -10,7 +10,7 @@ const W = 1080, H = 1350, INK = '#17122b', PHOSPHOR = '#f6f7ff', BARS = ['#ffd60
 export async function drawCard(s: ShellState, pid: Pid): Promise<File> {
   const m = s.players.find((p) => p.id === pid)!, order = s.finale!.order, place = order.indexOf(pid) + 1;
   const awards = s.finale!.awards.filter((a) => a.pid === pid);
-  await Promise.all([document.fonts.load('40px "Bagel Fat One"'), document.fonts.load('700 40px Gabarito')]).catch(() => {});
+  await Promise.all([document.fonts.load('40px "Bagel Fat One"', 'Aé'), document.fonts.load('700 40px Gabarito', 'Aé')]).catch(() => {});
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;

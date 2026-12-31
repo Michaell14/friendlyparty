@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
 import { navigate, route, showPicture } from '@/route';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
-import { LENGTHS, minutes } from '@/shell/lib';
+import { LENGTHS, minutes } from '@/shell/season';
 import { Button } from '@/ui/Button';
 import { buzzOn, canBuzz, canFull, isFull, setBuzz, setFull, setPicture, setSound, soundOn } from './device';
 import { Icon, type IconName } from './icons';

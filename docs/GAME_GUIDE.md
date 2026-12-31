@@ -81,6 +81,19 @@ Anticipation → action → reaction on everything. Acceleration instead of cons
 Escalation: the last third is faster, smaller or worth more. Comeback chances. A twist or two (golden item, sudden death, reversed round). No dead time: eliminated players either come back or it is over within ~20 s; give knocked-out players something small to do when it is cheap (e.g. throwing snowballs from the side).
 Moments people will shout about.
 
+### Fun check (ask this before calling a game finished)
+A party game is good when the room laughs, not when the code is clean. For each game, answer honestly:
+1. **Clear in ten seconds?** Somebody who only half read the card should know what to do from the first picture.
+2. **Do players get in each other's way?** Stealing, blocking, shoving, distracting. In quiet games: reacting to each other's answers.
+3. **Is there a tempting mean choice?** At least once, helping yourself and spoiling it for someone else should be two different things to do.
+4. **Is losing funny?** Give every way to fail its own pose, sound and exit. The loudest laugh should be available to the player in last place.
+5. **Is nobody waiting?** Someone who is out longer than about 10 s gets a small mischief that matters to those still in, or comes back.
+6. **Does the end change something?** In the last quarter a rule, the pace or the stakes shift, announced with a banner, so the leader is never safe.
+7. **Is it fun to watch?** A person on the sofa without a phone should be able to follow who is winning and why, and want to shout advice.
+8. **Does luck leave decisions alone?** Chance may surprise, but a good choice must still pay more often than a bad one.
+9. **Can people see how close it was?** Photo finishes, a slow last moment, `display` with real units ("12.4 s", "3 cm").
+Fill `stats` generously (falls, hits, coins, votes, correct): they become prizes and silly titles later.
+
 ## Tools
 ```
 npm run shot -- <id> --players 8 --at 0,4,12,25        # screenshots with bots, prints sizes, errors, controllers, result

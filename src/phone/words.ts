@@ -6,8 +6,6 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export const listNames = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 export const MODE_NAME: Record<GameMode, string> = { ffa: 'Free-for-all', teams: 'Teams', '1vAll': 'One vs all', coop: 'All together' };
-/** Games where the split into sides is itself the secret. */
-export const HIDES_ROLES = new Set(['undercover']);
 export const channel = (m: Pick<GameMeta, 'channel'>) => String(m.channel).padStart(2, '0');
 
 const LINES = {

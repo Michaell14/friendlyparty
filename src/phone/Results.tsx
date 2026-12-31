@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isVip, me, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
+import { cues } from '@/shared/night';
 import type { RoomPlayer } from '@/shared/protocol';
-import { anotherSeason } from '@/shell/lib';
+import { anotherSeason } from '@/shell/season';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
@@ -14,9 +15,10 @@ import { line, listNames, ordinal, plural, type Outcome } from './words';
 
 const Next = ({ label }: { label: string }) => (isVip.value && !shell.value!.paused ? <button type="button" class="rm-next" onClick={press(() => ui({ a: 'skip' }))}>{label}<Icon name="skip" /></button> : null);
 
-/** When the TV gives things away, in seconds: the winner of a game, the new table, and the steps of the awards night. */
+/** When the TV gives things away, in seconds: the winner of a game and the new table. The awards night has cues of its own. */
 const WINNER = [1.25], TABLE = [2.35];
-const NIGHT = { awards: 3.4, each: 5.4, given: 2.7, last: 1, third: 3, second: 6.4, first: 11.2, end: 13.5 };
+/** The remote follows the picture; it never gets ahead of it. */
+const AFTER_TV = 0.3;
 
 export function Results() {
   const s = shell.value!, m = me.value!, r = s.results, react = useReacting(), told = useMoments(WINNER) > 0;
@@ -89,12 +91,12 @@ export function Finale() {
   const place = f ? f.order.indexOf(m.id) + 1 : 0;
   const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'error'>('idle');
   const [now, setNow] = useState(false);
-  const podium = NIGHT.awards + (f?.awards.length ?? 0) * NIGHT.each;
-  const givenAt = (f?.awards ?? []).map((a, i) => ({ a, at: NIGHT.awards + i * NIGHT.each + NIGHT.given })).filter((x) => x.a.pid === m.id);
-  const placeAt = podium + (place === 1 ? NIGHT.first : place === 2 ? NIGHT.second : place === 3 ? NIGHT.third : NIGHT.last);
-  const moments = [...givenAt.map((x) => x.at), placeAt, podium + NIGHT.end].sort((a, b) => a - b), passed = useMoments(moments);
+  const q = cues(f?.awards.length ?? 0), end = q.first + 2.7;
+  const givenAt = (f?.awards ?? []).map((a, i) => ({ a, at: q.awards + i * q.each + q.reveal + AFTER_TV })).filter((x) => x.a.pid === m.id);
+  const placeAt = (place === 1 ? q.first : place === 2 ? q.second : place === 3 ? q.third : q.podium + 0.7) + AFTER_TV;
+  const moments = [...givenAt.map((x) => x.at), placeAt, end].sort((a, b) => a - b), passed = useMoments(moments);
   const since = now ? Infinity : passed ? moments[passed - 1]! : -1;
-  const mine = givenAt.filter((x) => x.at <= since).map((x) => x.a), placed = placeAt <= since, over = podium + NIGHT.end <= since;
+  const mine = givenAt.filter((x) => x.at <= since).map((x) => x.a), placed = placeAt <= since, over = end <= since;
 
   // Drawn ahead of the tap: browsers only open the share sheet straight from a touch.
   const card = useRef<Promise<File> | null>(null);

@@ -31,7 +31,7 @@ function precompress(): Plugin {
 }
 
 // The two faces every screen uses. Without a hint browsers find them only after the CSS has arrived and been applied.
-const HOUSE_FONTS = /(bagel-fat-one-latin-400|gabarito-latin-wght)-normal-[^/]*\.woff2$/;
+const HOUSE_FONTS = /(bagel|gabarito)-core-[^/]*\.woff2$/;
 
 function preloadFonts(): Plugin {
   return {

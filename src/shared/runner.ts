@@ -34,6 +34,8 @@ export interface RunnerOptions {
   hooks: RunnerHooks;
   /** Called with any exception thrown by game code. The runner carries on. */
   onError?: (err: unknown, where: string) => void;
+  /** Everything players type passes through this before a game sees it. An empty result counts as nothing sent. */
+  clean?: (text: string) => string;
 }
 
 class PadState implements Pad, BotPad {
@@ -218,6 +220,7 @@ export class GameRunner {
     if (this.phase !== 'run' || !this.run.onAction) return;
     const spec = this.specs.get(pid);
     const clean = spec && sanitizeAction(spec, action);
+    if (clean?.k === 'text' && this.opts.clean) { clean.v = this.opts.clean(clean.v); if (!clean.v) return; }
     if (clean) this.guard('onAction', () => this.run.onAction!(pid, clean));
   }
 

@@ -73,6 +73,8 @@ export interface GameMeta {
   controls: ControlHint[];
   /** For 1vAll: separate instructions per side. */
   roles?: { solo: { name: string; howTo: string; controls: ControlHint[] }; crew: { name: string; howTo: string; controls: ControlHint[] } };
+  /** For 1vAll: who plays alone is itself the secret. Screens, phones and the view then see one team and `solo: null` until the results; the logic still knows and tells the player through `secret`. */
+  secretRoles?: boolean;
   /** Default 4 and 8. */
   minPlayers?: number;
   maxPlayers?: number;

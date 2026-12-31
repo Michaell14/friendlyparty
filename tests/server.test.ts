@@ -345,6 +345,20 @@ describe('the VIP', () => {
     await screen.until(() => screen.shell!.vip === people[2]!.you, 'handed over at once');
   });
 
+  it('goes back to the first player when their phone wakes up again', async () => {
+    await start({ timings: { lobbyDrop: 60 } });
+    const { screen, people } = await gather(3);
+    const [a, b, c] = people as [Client, Client, Client];
+    a.vanish();
+    await screen.until(() => screen.shell!.vip === b.you, 'stand-in');
+    const again = await player(screen.code, '', a.token!);
+    await screen.until(() => screen.shell!.vip === again.you, 'back in charge', 500);
+    again.vanish();
+    await screen.until(() => screen.shell!.vip === b.you, 'stand-in again');
+    b.vanish();
+    await screen.until(() => screen.shell!.vip === c.you, 'next stand-in');
+  });
+
   it('hands over at once when leaving or being kicked in the middle of a party', async () => {
     await start({ sec: 3, timings: { vipGrace: 60 } });
     const { screen, people } = await gather(3);

@@ -2,8 +2,8 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { joinParty, ping, setHaptics, setView, status, watchParty } from '@/engine/net';
-import { route, showPicture } from '@/route';
+import { setHaptics, setView } from '@/engine/net';
+import { showPicture } from '@/route';
 
 /* ------------------------------------------------------------- things worth remembering on this device */
 
@@ -39,39 +39,6 @@ export function autoFull() {
     void root.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
 
-/* ------------------------------------------------------------- the line to the party */
-
-/** Nothing comes through any more, although the socket still claims to be open. */
-export const lineDead = signal(false);
-const ASKED = -1, CHECK_MS = 5000;
-
-/** Same seat, new socket. */
-function redial() {
-  lineDead.value = false;
-  const r = route.peek();
-  if (r.page === 'join') joinParty(r.code, showPicture.peek()); else if (r.page === 'tv' && r.code) watchParty(r.code);
-}
-
-/**
- * Walking out of the Wi-Fi leaves a socket that looks fine for minutes while every button press goes nowhere.
- * The connection asks for an answer every five seconds; two rounds of silence mean the line is gone.
- */
-function watchLine() {
-  let missed = 0;
-  const check = () => {
-    if (status.peek() !== 'online' || document.hidden) { missed = 0; lineDead.value = false; return; }
-    missed = ping.peek() === ASKED ? missed + 1 : 0;
-    ping.value = ASKED; // any answer replaces it
-    if (missed >= 3 && navigator.onLine) { missed = 0; redial(); } else lineDead.value = missed >= 2 || !navigator.onLine;
-  };
-  const id = setInterval(check, CHECK_MS);
-  const lost = () => { if (status.peek() === 'online') lineDead.value = true; };
-  // A phone that found a network again has a new address, so the old socket is of no use.
-  const back = () => { if (lineDead.peek()) { missed = 0; redial(); } };
-  addEventListener('offline', lost); addEventListener('online', back);
-  return () => { clearInterval(id); removeEventListener('offline', lost); removeEventListener('online', back); lineDead.value = false; };
-}
-
 /* ------------------------------------------------------------- the page itself */
 
 /** Set when the player pressed or swiped "back"; the menu turns it into a question. */
@@ -91,7 +58,6 @@ export function useDevice() {
     off.push(() => root.classList.remove('rm-lock'));
     setHaptics(buzzOn.value);
     if (!soundOn.value) audio.volume({ master: 0 });
-    off.push(watchLine());
 
     // Keyboards cover the page instead of resizing it (iOS always, Android since 2022).
     const fit = () => {

@@ -7,9 +7,10 @@ import {
 } from '../src/shared/protocol';
 import { COUNTDOWN_SEC, GameRunner, STEP } from '../src/shared/runner';
 import { createRng } from '../src/shared/rng';
-import { awardPoints, makeTeams } from '../src/shared/scoring';
+import { awardPoints, makeTeams, publicSides } from '../src/shared/scoring';
 import type { GameLogic, GameMeta, Pid, PlayerInfo } from '../src/shared/types';
 import { ROSTER } from '../src/characters/roster';
+import { cleanText } from '../src/content/family';
 import { cleanName } from './names';
 
 export interface Conn {
@@ -25,7 +26,7 @@ export interface Conn {
   needFull: boolean;
   /** When the last full snapshot went out: they are big, so there is a limit on how often one can be asked for. */
   fullAt: number;
-  /** Epoch ms of the last message, pings included. The client pings every 5 s. */
+  /** Epoch ms of the last message, pings included. The client pings every 4 s. */
   heardAt: number;
 }
 
@@ -79,7 +80,9 @@ export class Room {
   private phaseId = 1;
   private startedAt = Date.now();
   private endsAt: number | null = null;
+  /** Whose phone runs the menus right now, and whose job it really is: somebody stands in while that person's phone sleeps. */
   private vip: Pid | null = null;
+  private owner: Pid | null = null;
   private settings: PartySettings = structuredClone(DEFAULT_SETTINGS);
   private round = 0;
   private rounds = 0;
@@ -211,11 +214,16 @@ export class Room {
     }
   }
 
-  /** The menus belong to one connected person. A short absence (page reload, tunnel) does not cost them the job. */
+  /**
+   * The menus belong to one connected person: the first to join, for as long as they keep their seat. A short absence (page
+   * reload, tunnel) changes nothing; after a longer one somebody stands in until they are back.
+   */
   private electVip() {
-    const cur = this.seats.find((s) => s.id === this.vip && !s.bot);
-    if (cur && (cur.connected || Date.now() - cur.droppedAt < this.t.vipGrace * 1000)) return;
-    const next = this.humans.find((s) => s.connected)?.id ?? cur?.id ?? null;
+    const person = (id: Pid | null) => this.seats.find((s) => s.id === id && !s.bot), first = this.humans.find((s) => s.connected);
+    const owner = person(this.owner) ?? first, cur = person(this.vip);
+    this.owner = owner?.id ?? null;
+    const next = owner && (owner.connected || Date.now() - owner.droppedAt < this.t.vipGrace * 1000) ? owner.id
+      : cur?.connected ? cur.id : first?.id ?? cur?.id ?? null;
     if (next !== this.vip) { this.vip = next; this.dirty = true; }
   }
 
@@ -289,6 +297,7 @@ export class Room {
     this.seats = this.seats.filter((s) => s !== seat);
     if (seat.conn) { seat.conn.pid = null; seat.conn = null; }
     if (this.vip === seat.id) this.vip = null;
+    if (this.owner === seat.id) this.owner = null;
     this.electVip();
     this.dirty = true;
   }
@@ -568,6 +577,7 @@ export class Room {
       let runner: GameRunner | null = null, faults = 0;
       runner = new GameRunner({
         meta, logic, players, teams: game.teams, solo: game.solo, seed: game.seed,
+        clean: (text) => cleanText(text, this.settings.family),
         hooks: {
           control: (pid, spec) => send(pid, { t: 'ctl', spec, time: runner?.time ?? 0 }),
           event: (ev) => this.toViews({ t: 'ev', g: game.run, time: runner?.time ?? 0, ev }),
@@ -787,7 +797,7 @@ export class Room {
       })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds,
-      paused: this.paused, guide: this.guide, game: this.game, results: this.results, finale: this.finale, played: this.played,
+      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...publicSides(this.metas.get(this.game.id)!, this.game.teams, this.game.solo) }, results: this.results, finale: this.finale, played: this.played,
     };
   }
 

@@ -10,7 +10,7 @@ import { Button } from '@/ui/Button';
 import { Figure } from '@/ui/Portrait';
 import { HintGlyph, Icon } from './icons';
 import { Clock, Faces, HasPicture, Motif } from './parts';
-import { channel, HIDES_ROLES, listNames, MODE_NAME, plural } from './words';
+import { channel, listNames, MODE_NAME, plural } from './words';
 
 export function Intro() {
   const game = shell.value!.game, meta = game && gameMeta(game.id);
@@ -19,7 +19,7 @@ export function Intro() {
 
 function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: GameMeta }) {
   const s = shell.value!, m = me.value!, picture = useContext(HasPicture);
-  const secret = HIDES_ROLES.has(meta.id);
+  const secret = !!meta.secretRoles;
   const side = game.teams.findIndex((t) => t.includes(m.id));
   const pick = (ids: string[] = []) => ids.map((id) => s.players.find((p) => p.id === id)).filter((p): p is RoomPlayer => !!p);
   const mates = pick(game.teams[side]).filter((p) => p.id !== m.id), rivals = pick(game.teams.filter((_, i) => i !== side).flat());

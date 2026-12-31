@@ -1,5 +1,5 @@
 /** Connection trouble, told as television trouble. */
-import { createParty, netError, type NetStatus } from '@/engine/net';
+import { createParty, lineDead, netError, type NetStatus } from '@/engine/net';
 import { navigate, route } from '@/route';
 import type { ShellState } from '@/shared/protocol';
 import { Bars } from '@/ui/bits';
@@ -28,6 +28,6 @@ export function Signal({ s, status }: { s: ShellState | null; status: NetStatus 
     );
   }
   if (!s) return <div class="veil warmup" role="status"><LogoMark class="warmup-mark" /><p class="display">Warming up the tubes…</p></div>;
-  if (status === 'retrying') return <p class="lost" role="status"><i aria-hidden="true" />Lost the signal. Retuning, hang on…</p>;
+  if (status === 'retrying' || (status === 'online' && lineDead.value)) return <p class="lost" role="status"><i aria-hidden="true" />Lost the signal. Retuning, hang on…</p>;
   return null;
 }
