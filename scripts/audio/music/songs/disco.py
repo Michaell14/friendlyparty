@@ -41,6 +41,7 @@ def compose():
     pad = s.part('pad', **rack('syn_pad', level=-27, duck=(5, 3)))
     pad.pad(0, 24, n=4, lo=55, hi=74, vel=0.7)
 
+    s.kick = {'f0': 50, 'dec': 0.22}  # every beat has one: lets the renderer measure the grid on the finished file
     d = s.drums('kit', kit='M:0', voices={'k': [('kick', {'f0': 50, 'dec': 0.22, 'click': 0.5}), ('sf', {'gain': 0.3})], 's': ['sf', ('snare', {'gain': 0.5, 'dec': 0.12})], 'clap': 'clap'},
                 levels=dict(k=-17.5, s=-20.5, h=-28, cy=-29, t=-23), human=(0.8, 0.06), rev=dict(k=None))
     d.grid(0, 28, k="X...X...X...X...", s="....X..g....X.g.", clap="....x.......x...", h="x.g.x.g.x.g.x.g.", o="..X...X...X...X.")

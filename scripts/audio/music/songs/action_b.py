@@ -26,7 +26,6 @@ def compose():
       D5.4^ B4.2 D5.2 G5.2 A5.2 B5.4 | A5.4 F#5.2 D5.2 F#5.4 A5.4 | G5.4 E5.2 G5.2 C6.4v Bb5.2 G5.2 | A5.4! F#5.4! D#5.4! B4.4!""", vel=0.9)
     g.play(19, "r.8 E4.2 G4.2 B4.2 E5.2", vel=0.75)
     # middle: low twang over the phrygian change
-    low = "{0} r.8"
     g.play(24, """
       E3.4 G3.2 A3.2 Bb3.2 A3.2 G3.2 E3.2 | F3.4 A3.2 C4.2 D4.2 C4.2 A3.2 F3.2 | E3.4 G3.2 A3.2 Bb3.2 A3.2 G3.2 E3.2 | F3.4 A3.2 C4.2 F4.8v |
       G3.4 B3.2 D4.2 E4.2 D4.2 B3.2 G3.2 | F3.4 A3.2 C4.2 D4.2 C4.2 A3.2 F3.2 | D#4.2% F#4.2% A4.2% C5.2% B4.2% A4.2% F#4.2% D#4.2% | B4.2% C5.2% D#5.2% F#5.2% A5.4% B5.4%!""", vel=0.95)

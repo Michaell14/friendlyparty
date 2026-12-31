@@ -53,7 +53,7 @@ def compose():
     tp.play(15, "D3.8% D3.4 | Eb3.4! r.8", vel=0.7)
     tp.play(23, "A2.12% | D3.4! r.8", vel=0.7)
 
-    d = s.drums('kit', kit='M:40', voices={'whi': ('rise', {'sec': 4.5, 'lo': 300, 'hi': 1600}), 'chk': 'sf'}, levels=dict(k=-27, s=-27, h=-32, cy=-31, pc=-29))
+    d = s.drums('kit', kit='M:40', voices={'whi': ('rise', {'sec': 4.5, 'lo': 300, 'hi': 1600})}, levels=dict(k=-27, s=-27, h=-32, cy=-31, pc=-29))
     d.grid(0, 16, s="....o...o.g.", tri1="x...........")
     d.grid(16, 8, k="x...........", s="....o...o.g.", tamb="....g...g...")
     d.grid(24, 4, s="....o...o.g.", tri1="x...........")

@@ -34,7 +34,7 @@ def compose():
     vl.play(24, fin, vel=0.88)
     hn.play(24, "Eb4.8 G4.8 | Eb4.8 G4.8 | F4.8 Ab4.8 | F4.8 Ab4.8 | G4.8 C5.8 | Ab4.8 Eb4.8 | F4.8 G4.8 | C4.2'! G4.2'! F4.4 C4.6 r.2", vel=0.85)
     ch = s.part('choir', **rack('choir', level=-20.5))
-    ch.play(4, "[C4 Eb4 G4].12 r.4 | [Eb4 G4 D5].12 r.4 | [C4 F4 Ab4].12 r.4 | [D4 F4 G4 B4].12 r.4", vel=0.75)
+    ch.play(4, "[C4 Eb4 G4].12 r.4 | [Eb4 G4 C5].12 r.4 | [C4 F4 Ab4].12 r.4 | [D4 F4 G4 B4].12 r.4", vel=0.75)
     ch.pad(8, 23, n=4, lo=55, hi=75, vel=0.75)
     ch.play(31, "[C4 G4 C5].2'! [C4 G4 C5].2'! [C4 F4 C5].4 [C4 G4 C5].6 r.2", vel=0.95)
     og = s.part('organ', **rack('church', level=-24))

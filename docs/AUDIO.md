@@ -26,6 +26,37 @@ First visit of a big screen: 1.1 MB of effects, then only the tracks and lines t
 
 `/dev/audio.html` has a button for everything, including the awkward cases.
 
+## Music (`scripts/audio/music`)
+
+```
+/opt/audio/venv/bin/python scripts/audio/music/render.py                   # all 24 tracks and tracks.json, two at a time
+/opt/audio/venv/bin/python scripts/audio/music/render.py lobby disco       # some of them; the other entries are kept
+/opt/audio/venv/bin/python scripts/audio/music/render.py --check           # notation and harmony only, a few seconds
+/opt/audio/venv/bin/python scripts/audio/music/render.py race --plot DIR   # spectrogram and piano roll as PNG
+/opt/audio/venv/bin/python scripts/audio/music/render.py race --solo bass,kit --wav DIR
+/opt/audio/venv/bin/python scripts/audio/music/render.py --wav DIR         # keep the masters, then try another size in a minute:
+/opt/audio/venv/bin/python scripts/audio/music/render.py --encode DIR --kbps 80
+```
+
+One file per track in `songs/`: chords, written-out parts, drum grids and the mix. The notation is described at the top of `engine/score.py`,
+the instruments are presets in `engine/rack.py`. Every note is authored; the only chance involved is timing and velocity within a few
+milliseconds, from fixed seeds, so the same source renders the same file, byte for byte. Tempo comes from `TRACK_BPM` and a mismatch stops the build.
+
+- **Loops** are 46 to 56 s. The song is mixed as a circle (reverb and echoes of the last bar ring into the first), then written as
+  *loop + its first 0.5 s*. Playback starts at 0 and loops from `loopStart` to `loopEnd`, clear of the padding MP3 adds at both ends.
+  `loopStart` is different for every track (0.2 to 0.3 s): the renderer picks the point where the two decoded copies agree best, because a fixed one ticked in quiet music.
+- **`tracks.json`**: `{ file, bpm, loopStart, loopEnd, beats, beatsPerBar, firstBeatAt, gain, seconds, v }`. Beat *n* is at `firstBeatAt + n * 60 / bpm`.
+  `seconds` is the exact length; a decoder that returns more has left the encoder delay in. `v` changes with the content and belongs in the URL.
+  All tracks are in 4/4 except `spooky` (3/4).
+- **Network jingle**: scale degrees 1-5-4-8, short short long held (`C5.2' G5.2' F5.4 C6.8`). It has no third, so it fits major and minor.
+  It opens `finale` and is hidden in most other tracks; use it for logo stings and win fanfares.
+- **`disco`** is the rhythm-game track: a kick on every beat, 120 bpm, first one at 0. Each render measures the kicks on the decoded MP3 and prints the offset.
+- **Level** is -16 LUFS on the finished MP3 (the encoder's hidden 0.45 dB cut is made up for), with `guide`, `quiz`, `space` and `cozy` 0.5 to 2 dB lower because someone is reading or thinking. Do not balance tracks with `gain`; set `loudness` in the song.
+- **Reading the report**: `stands out` is how far a part sits above the rest of the mix where it is strongest (below about -8 it is lost),
+  `matched` is what the master EQ had to do (more than 3 dB means a part is wrong), `!` lines are notes a semitone from the chord. The ones left are passing and grace notes.
+
+A track costs 460 to 660 KB and is only fetched when it is played.
+
 ## Effects (`scripts/audio/sfx`)
 
 ```

@@ -1,4 +1,26 @@
 {
-  "lobby": {"file": "lobby.mp3", "bpm": 112, "loopStart": 0.25, "loopEnd": 51.678571, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.928571},
-  "spooky": {"file": "spooky.mp3", "bpm": 96, "loopStart": 0.25, "loopEnd": 52.75, "beats": 84, "beatsPerBar": 3, "firstBeatAt": 0, "gain": 1, "seconds": 53.0}
+  "lobby": {"file": "lobby.mp3", "bpm": 112, "loopStart": 0.221066, "loopEnd": 51.649637, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.928571, "v": "b1de791a"},
+  "guide": {"file": "guide.mp3", "bpm": 104, "loopStart": 0.270998, "loopEnd": 46.424853, "beats": 80, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 46.653855, "v": "0295d51c"},
+  "results": {"file": "results.mp3", "bpm": 118, "loopStart": 0.278662, "loopEnd": 49.092222, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 49.31356, "v": "a9a35aec"},
+  "finale": {"file": "finale.mp3", "bpm": 124, "loopStart": 0.212766, "loopEnd": 54.406304, "beats": 112, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 54.693537, "v": "c19e85fe"},
+  "board": {"file": "board.mp3", "bpm": 108, "loopStart": 0.266259, "loopEnd": 53.599592, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 53.833333, "v": "c3b2675f"},
+  "action_a": {"file": "action_a.mp3", "bpm": 140, "loopStart": 0.26619, "loopEnd": 55.123333, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 55.357143, "v": "8e2461ac"},
+  "action_b": {"file": "action_b.mp3", "bpm": 164, "loopStart": 0.250204, "loopEnd": 47.079478, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 47.329274, "v": "63b842b7"},
+  "action_c": {"file": "action_c.mp3", "bpm": 172, "loopStart": 0.246825, "loopEnd": 56.060771, "beats": 160, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 56.313946, "v": "9ee6897b"},
+  "race": {"file": "race.mp3", "bpm": 154, "loopStart": 0.254218, "loopEnd": 50.124354, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 50.370136, "v": "a9c16902"},
+  "sport": {"file": "sport.mp3", "bpm": 132, "loopStart": 0.297007, "loopEnd": 51.2061, "beats": 112, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.409093, "v": "01c88d3c"},
+  "sneaky": {"file": "sneaky.mp3", "bpm": 100, "loopStart": 0.294989, "loopEnd": 48.294989, "beats": 80, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 48.5, "v": "2a2a2644"},
+  "spooky": {"file": "spooky.mp3", "bpm": 96, "loopStart": 0.298481, "loopEnd": 52.798481, "beats": 84, "beatsPerBar": 3, "firstBeatAt": 0, "gain": 1, "seconds": 53.0, "v": "01154dc1"},
+  "western": {"file": "western.mp3", "bpm": 116, "loopStart": 0.230522, "loopEnd": 49.885692, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 50.15517, "v": "17a26c22"},
+  "tropical": {"file": "tropical.mp3", "bpm": 110, "loopStart": 0.267868, "loopEnd": 52.631497, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 52.863628, "v": "e7bad465"},
+  "chiptune_a": {"file": "chiptune_a.mp3", "bpm": 150, "loopStart": 0.274104, "loopEnd": 51.474104, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.7, "v": "53e07223"},
+  "chiptune_b": {"file": "chiptune_b.mp3", "bpm": 136, "loopStart": 0.247256, "loopEnd": 49.659025, "beats": 112, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 49.911769, "v": "826fd15b"},
+  "neon": {"file": "neon.mp3", "bpm": 108, "loopStart": 0.252812, "loopEnd": 53.586145, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 53.833333, "v": "fe324edf"},
+  "disco": {"file": "disco.mp3", "bpm": 120, "loopStart": 0.203787, "loopEnd": 56.203787, "beats": 112, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 56.5, "v": "12906a58"},
+  "quiz": {"file": "quiz.mp3", "bpm": 92, "loopStart": 0.21288, "loopEnd": 52.386803, "beats": 80, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 52.673923, "v": "29854ec8"},
+  "cozy": {"file": "cozy.mp3", "bpm": 82, "loopStart": 0.299365, "loopEnd": 47.128639, "beats": 64, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 47.329274, "v": "5fa93a39"},
+  "cartoon": {"file": "cartoon.mp3", "bpm": 144, "loopStart": 0.201111, "loopEnd": 53.534444, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 53.833333, "v": "efb3ff87"},
+  "epic": {"file": "epic.mp3", "bpm": 150, "loopStart": 0.204807, "loopEnd": 51.404807, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 51.7, "v": "695849e3"},
+  "space": {"file": "space.mp3", "bpm": 96, "loopStart": 0.258186, "loopEnd": 50.258186, "beats": 80, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 50.5, "v": "5bc3bcf4"},
+  "kitchen": {"file": "kitchen.mp3", "bpm": 168, "loopStart": 0.268934, "loopEnd": 45.98322, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 46.214286, "v": "184790a4"}
 }

@@ -40,7 +40,7 @@ def compose():
     gt.comp(0, 24, "d.gud.gud.gud.gu", n=4, lo=52, hi=69, vel=0.66, strum=0.07, gate=0.55, rootless=False)
     bj = s.part('banjo', **rack('banjo', level=-26.5))
     bj.arp(16, 7, [0, 2, 3, 1, 2, 3, 0, 2, 1, 2, 3, 1, 2, 3, 0, 2], step=1, n=4, lo=59, hi=76, vel=0.6, rootless=False)
-    bass = s.part('bass', **rack('upright', level=-18.5))
+    bass = s.part('bass', **rack('upright', level=-19.3))
     bass.play(0, "1.3 1.1 _5.4 1.3 1.1 _5.4 |" * 7 + "1.3 1.1 _5.4 1.4 <.4", vel=0.82)
     bass.play(8, "1.3 1.1 5.4 1.3 1.1 5.2 <.2 |" * 7 + "1.4 3.4 5.4 <.4", vel=0.85)
     bass.play(16, "1.3 1.1 _5.4 1.3 1.1 _5.4 |" * 7 + "1.3 1.1 _5.4 1.4 _5.4", vel=0.85)

@@ -35,6 +35,5 @@ def compose():
     d.grid(0, 16, k="X......x..x..... X......x..x...o.", s="....X..g....X..g ....X..g.g..X...", h="x.o.x.ogx.o.x.o.")
     d.fill(7, dict(k="X......x..x.....", s="....X..g....X.gg", h="x.o.x.ogx.......", o="..........o....."))
     d.fill(15, dict(k="X......x........", s="....X..g....o...", h="x.o.x.og........"))
-    s.vinyl = True
-    s.master = dict(space='room', wet=2, eq=[('hs', 7000, -3)], tilt=[0, 0, 0.5, 1, 1, 0.5, -1, -3, -6, -8], dip=-1.5)
+    s.master = dict(space='room', wet=2, wow=(4, 0.45), dust=-45, eq=[('hs', 7000, -3)], tilt=[0, 0, 0.5, 1, 1, 0.5, -1, -3, -6, -8], dip=-1.5)
     return s

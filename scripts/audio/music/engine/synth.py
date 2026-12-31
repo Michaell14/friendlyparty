@@ -118,7 +118,9 @@ def v_bass(f, dur, vel, rng, cut=900, env=2400, d=0.22, q=1.6, sub=0.5, r=0.06, 
     y = osc + sub * pulse(f, n, 0.5) * 0.6 + sub * sine(f, n)
     t = np.arange(n) / R
     y = lp_env(y, cut * 0.5 + (cut * 0.5 + env * vel) * np.exp(-t / d), q, stages)
-    return y * adsr(dur, a, 0.3, sus, r)[:n] * (0.45 + 0.55 * vel)
+    e = adsr(dur, a, 0.3, sus, r)
+    n = min(n, len(e))
+    return y[:n] * e[:n] * (0.45 + 0.55 * vel)
 
 
 def v_super(f, dur, vel, rng, voices=7, detune=16, a=0.01, d=0.4, s=0.8, r=0.25, cut=6000, env=0, fd=0.4, q=0.7, width=0.8, wave='saw', stages=1):

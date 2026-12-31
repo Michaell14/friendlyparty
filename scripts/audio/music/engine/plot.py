@@ -51,3 +51,33 @@ def roll(song, path, bar0=0, bars=None, only=None, px=5, row=7):
     png(path, img)
     names = 'red blue green orange violet teal pink grey brown indigo yellow black'.split()
     return ', '.join(f'{p.name}={names[i % len(names)]}' for i, p in enumerate(parts)) + f'; pitches {hi} (top) to {lo}'
+
+
+def spectrogram(x, song, path, width=1200, height=230, level=50):
+    """Log-frequency picture (30 Hz bottom to 16 kHz top, line every four bars) with the peak level underneath."""
+    w = 8192
+    m = x.mean(0)
+    n = len(m)
+    c = (np.arange(width) + 0.5) / width * n
+    idx = (c[:, None] + np.arange(-w // 2, w // 2)).astype(int) % n
+    S = np.abs(np.fft.rfft(m[idx] * np.hanning(w), axis=1))
+    f = np.fft.rfftfreq(w, 1 / fx.SR)
+    edges = 30 * (16000 / 30) ** (np.arange(height + 1) / height)
+    img = np.zeros((height, width))
+    for k in range(height):
+        a, b = np.searchsorted(f, edges[k]), np.searchsorted(f, edges[k + 1])
+        img[height - 1 - k] = 20 * np.log10(S[:, a:max(b, a + 1)].max(1) + 1e-6)
+        img[height - 1 - k] += 3.0 * np.log2(edges[k] / 1000)  # flatten the natural slope so the treble is visible
+    v = np.clip((img - img.max() + 66) / 66, 0, 1)
+    rgb = np.stack([np.clip(v * 2.2 - 0.5, 0, 1), np.clip(v * 2 - 0.95, 0, 1), np.clip(np.sin(v * np.pi) * 0.75 + (v > 0.92) * 0.5, 0, 1)], -1)
+    low = np.zeros((level, width, 3))
+    pk = np.abs(x).max(0)
+    for i in range(width):
+        p = pk[int(i / width * n):int((i + 1) / width * n)]
+        a, r = p.max(), np.sqrt((p ** 2).mean())
+        low[level - int(min(a, 1) * level):, i] = (0.25, 0.45, 0.55)
+        low[level - int(min(r, 1) * level):, i] = (0.6, 0.9, 1.0)
+    out = np.concatenate([rgb, low])
+    for b in range(0, song.bars, 4):
+        out[:, int(b / song.bars * width)] = 1.0
+    png(path, (out * 255).astype(np.uint8))

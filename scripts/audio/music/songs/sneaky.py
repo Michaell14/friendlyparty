@@ -42,7 +42,7 @@ def compose():
     gt = s.part('guitar', **rack('jazz_guitar', level=-25.5, pan=0.45))
     gt.comp(0, 8, "............g.x.", n=3, lo=55, hi=70, vel=0.6, gate=0.5)
 
-    bass = s.part('bass', **rack('upright', level=-18.5))
+    bass = s.part('bass', **rack('upright', level=-19.3))
     tip = "1.2' r.2 5.2' r.2 1.2' r.2 5.2' <.2' |"
     bass.play(0, "1.2' r.2 5.2' r.2 1.2' r.2 5.2' 8.2' |" * 6 + "1.2' r.2 5.2' r.2 1.2' 3.2' 5.2' <.2' | 1.2' r.2 3.2' r.2 5.2' 7.2' 3.2' <.2'", vel=0.85)
     walk = "1.4 3.4 5.4 <.4 |"

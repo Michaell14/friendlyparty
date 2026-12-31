@@ -22,7 +22,7 @@ def compose():
       D5.3 C#5.1 B4.2 F#4.2 r.2 B4.2 D5.2 F#5.2 | A5.4 F#5.2 E5.2 C5.4 D5.2 E5.2 |
       G5.3 F#5.1 G5.2 B5.2 r.2 D5.2 G5.2 B5.2 | B5.4 G#5.2 F5.2 D5.4 F5.2 G#5.2 |
       A5.3 B5.1 A5.2 F#5.2 D#5.2 F#5.2 A5.2 B5.2 |"""
-    vl = s.part('strings', **rack('strings_hi', level=-19.5, pan=-0.1))
+    vl = s.part('strings', **rack('strings_hi', level=-18.3, pan=-0.1))
     vl.play(4, melody + "G5.4 B5.2 D6.2 C#6.4 r.2 A5.2", vel=0.78)
     vl.play(20, melody + "G5.2 B5.2 D6.2 E6.2 C#6.2' A5.1 A5.1 A5.2' r.2", vel=0.9, transpose=0)
     top = s.part('violins_8va', **rack('strings_hi', level=-22.5, pan=-0.3))

@@ -60,6 +60,7 @@ class Song:
         self.master = {}
         self.loudness = -16.0
         self.kbps = 96
+        self.kick = None
 
     # -- harmony -----------------------------------------------------------
     def chords(self, bar, text):

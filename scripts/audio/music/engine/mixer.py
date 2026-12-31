@@ -2,7 +2,7 @@
 import zlib
 import numpy as np
 from . import fx, synth as Y
-from .sampler import DRUM_KEYS, SR, synth
+from .sampler import DRUM_KEYS, SR, calibrate, synth
 
 TAIL = 6.0
 CHANNELS = [c for c in range(16) if c != 9]
@@ -64,17 +64,21 @@ def render_sampled(song, part, inst, notes):
     cfg = part.cfg
     font, bank, prog = inst.split(':')
     BR = 12
-    bend = lambda semis: 8192 + semis / BR * 8191
     setups = {c: (font, int(bank), int(prog), cfg.get('gens', {}), cfg.get('cc', {}), BR) for c in CHANNELS}
     ev, k = [], 0
     vibmax, vibdelay = cfg.get('vib', (0, 0.2))
     lead_in = 0.05
     order = sorted(notes)
+    cal = calibrate(inst, cfg.get('gens', {}), [o[2] for o in order])
     for i, (t0, t1, p, v, marks, x) in enumerate(order):
         c = CHANNELS[k % len(CHANNELS)]
         k += 1
         t0, t1 = t0 + lead_in, t1 + lead_in
-        m = int(np.clip(round(127 * v ** 0.8), 1, 127))
+        written = p
+        p, base, gain = cal[p]
+        bend = lambda semis, base=base: 8192 + float(np.clip((base + semis) / BR, -1, 1)) * 8191
+        m = int(np.clip(round(127 * v ** 0.8 * 10 ** (gain / 40)), 1, 127))  # level follows velocity squared
+        ev += [(t0 - 0.004, 'bend', c, bend(0), 0), (t0 - 0.004, 'cc', c, 1, 0)]
         if '%' in marks:
             per = song.sec(cfg.get('roll', 0.5))
             n = max(1, int(round((t1 - t0) / per)))
@@ -82,7 +86,6 @@ def render_sampled(song, part, inst, notes):
                 a = t0 + j * per
                 ev += [(a, 'on', c, p, int(m * (0.94 if j % 2 else 0.8) * (0.8 + 0.2 * j / n))), (a + per * 0.92, 'off', c, p, 0)]
             continue
-        ev += [(t0 - 0.004, 'bend', c, bend(0), 0), (t0 - 0.004, 'cc', c, 1, 0)]
         if 'g' in marks or 'G' in marks:
             q = p - (1 if 'g' in marks else 2)
             ev += [(max(0, t0 - 0.03), 'on', c, q, int(m * 0.8)), (t0 + 0.012, 'off', c, q, 0)]
@@ -97,7 +100,7 @@ def render_sampled(song, part, inst, notes):
             for j in range(1, 15):
                 ev.append((a + (t1 - a) * j / 14, 'bend', c, bend(-cfg.get('fall', 7) * (j / 14) ** 1.5), 0))
         if '/' in marks and i + 1 < len(order):
-            up = float(np.clip(order[i + 1][2] - p, -11, 11))
+            up = float(np.clip(order[i + 1][2] - written, -11, 11))
             a = t1 - min(0.11, (t1 - t0) * 0.45)
             for j in range(1, 9):
                 ev.append((a + (t1 - a) * j / 8, 'bend', c, bend(up * (j / 8) ** 1.3), 0))
@@ -298,6 +301,21 @@ def duck_curve(song, depth, release_steps):
     return fx.db(-depth * g)
 
 
+def dust(song, n):
+    """Record surface: hiss, fine crackle and the odd louder tick."""
+    rng = _rng(song, 'dust')
+    out = np.zeros((2, n))
+    for rate, lo, hi in ((26, 0.02, 0.12), (1.6, 0.25, 0.7)):
+        k = int(rate * n / SR)
+        at = rng.integers(0, n - 64, k)
+        for i in at:
+            c = np.exp(-np.arange(48) / rng.uniform(2, 9)) * rng.uniform(lo, hi) * rng.choice([-1, 1])
+            p = rng.uniform(0.2, 0.8)
+            out[0, i:i + 48] += c * p
+            out[1, i:i + 48] += c * (1 - p)
+    return fx.eq(out + rng.standard_normal((2, n)) * 0.0035, [('hp', 500), ('pk', 2500, 4, 0.7), ('lp', 7000)])
+
+
 def mix(song, solo=None, log=None):
     """Returns (master, stems)."""
     song.n = int(round(song.seconds * SR))
@@ -341,6 +359,8 @@ def mix(song, solo=None, log=None):
     for name, (y, lv, rev, delay, duck, space) in stems.items():
         if solo and not any(name.startswith(s) for s in solo):
             continue
+        if np.abs(y).max() < 1e-6:
+            raise ValueError(f'{song.name}: {name} is silent')
         y = y * fx.db(lv - fx.loudness(y))
         if duck:
             if duck not in ducks:
@@ -359,6 +379,14 @@ def mix(song, solo=None, log=None):
             dry += d
             sends.setdefault(song.master.get('space', 'plate'), np.zeros((2, n)))
             sends[song.master.get('space', 'plate')] += d * fx.db(-14)
+    if song.master.get('wow'):
+        cents, rate = song.master['wow']  # slow tape speed drift; the shift in time stays below a millisecond
+        depth = (2 ** (cents / 1200) - 1) / (2 * np.pi * rate) * SR
+        t = np.arange(n) - depth * (fx._lfo(n, rate) + 0.35 * fx._lfo(n, rate * 7.3, 0.2) / 7.3)
+        dry = np.stack([fx._frac(c, t) for c in dry])
+    if song.master.get('dust'):
+        y = dust(song, n)
+        dry += y * fx.db(song.master['dust'] - fx.loudness(y))
     for kind, s in sends.items():
         w = fx.convolve(s, fx.reverb_ir(kind))
         if song.master.get('duck_verb') and ducks:

@@ -126,3 +126,57 @@ def synth():
     if _synth is None:
         _synth = Synth()
     return _synth
+
+
+_cal = {}
+BARS = {8, 9, 10, 11, 12, 13, 14, 47, 108, 114}  # struck bars, bells and drums: their partials say nothing about the tuning
+
+
+def _measure(inst, gens, key):
+    """(level dB, tuning error in cents) of one sample, or None where the patch has no sample."""
+    font, bank, prog = inst.split(':')
+    x = synth().render([(0, 'on', 0, key, 95), (0.75, 'off', 0, key, 0)], 0.8, {0: (font, int(bank), int(prog), gens, {}, 2)}).mean(0)
+    level = 20 * np.log10(np.sqrt((x[:int(0.4 * SR)] ** 2).mean()) + 1e-9)
+    if level < -90:
+        return None
+    seg = x[int(0.05 * SR):int(0.75 * SR)]
+    n = 2 ** 18
+    spec = np.sqrt(np.abs(np.fft.rfft(seg * np.hanning(len(seg)), n)))
+    f0 = 440 * 2 ** ((key - 69) / 12)
+    cents = np.arange(-60, 61)
+    comb = sum(np.interp(f0 * h * 2 ** (cents / 1200), np.arange(len(spec)) * SR / n, spec) for h in (1, 2, 3))
+    return level, int(cents[comb.argmax()])
+
+
+def calibrate(inst, gens, pitches):
+    """
+    {pitch: (key to play, bend in semitones, gain in dB)}. Three faults of the free soundfonts are put right here:
+    patches that stop below the top of the written part (the highest sample is bent up), neighbouring samples
+    recorded at very different levels, and single samples that are audibly out of tune.
+    """
+    tag = (inst, tuple(sorted(gens.items())))
+    got = _cal.setdefault(tag, {})
+
+    def at(k):
+        if k not in got:
+            got[k] = _measure(inst, gens, k)
+        return got[k]
+    out = {}
+    for p in sorted(set(pitches)):
+        key = next((k for d in range(9) for k in (p - d, p + d) if at(k)), None)
+        if key is None:
+            raise ValueError(f'{inst} cannot play {p}')
+        out[p] = key
+    tuned = int(inst.split(':')[2]) not in BARS
+    ps = np.array(sorted(out))
+    lv = np.array([at(out[p])[0] for p in ps])
+    gain = np.zeros(len(ps))
+    if np.ptp(lv) > 7:
+        slope = np.polyfit(ps, lv, 1)[0] if len(ps) > 2 else 0.0
+        gain = np.clip(np.median(lv) + 0.35 * slope * (ps - np.median(ps)) - lv, -12, 12)
+        gain -= max(0.0, gain.max() - 4)  # corrections go through velocity, which has little headroom
+    res = {}
+    for p, g in zip(ps, gain):
+        cents = at(out[p])[1]
+        res[int(p)] = (out[p], int(p) - out[p] - (cents / 100 if tuned and abs(cents) > 14 else 0.0), float(g))
+    return res

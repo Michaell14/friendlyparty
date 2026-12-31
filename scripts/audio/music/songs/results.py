@@ -31,7 +31,7 @@ def compose():
     st = s.part('strings', **rack('strings_hi', level=-23))
     st.play(16, "G5.16 | Bb5.16 | Bb5.8 F5.8 | B5.8 D6.8 | C6.16 | Bb5.8 D6.8 | C6.8 Bb5.8 | A5.8 C6.4 r.4", vel=0.6)
 
-    bass = s.part('bass', **rack('upright', level=-18.5))
+    bass = s.part('bass', **rack('upright', level=-19.3))
     walk, two = "1.4 3.4 5.4 <.4 |", "1.4 5.4 1.4 <.4 |"
     bass.play(0, walk * 2 + "1.4 3.4 5.4 <.4 |" + walk + walk * 2 + two + two, vel=0.8)
     bass.play(8, walk * 2 + "1.4 3.4 5.4 <.4 |" + walk + walk * 2 + two + two, vel=0.82)

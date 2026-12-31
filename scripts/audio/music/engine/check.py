@@ -1,7 +1,7 @@
 """Sanity checks for people (and build machines) who cannot listen: harmony, levels, spectrum, timing."""
 import numpy as np
 from scipy import fft as sfft
-from . import fx
+from . import fx, synth
 from .harmony import NAMES
 
 SR = fx.SR
@@ -87,7 +87,7 @@ def audibility(stems, song=None):
     out = {}
     for k, p in P.items():
         e = p.sum(1)
-        on = e > np.percentile(e, 98) * 0.02
+        on = e > np.partition(e, -3)[-3] * 0.03
         r = 10 * np.log10((p[on] + 1e-9) / (tot[on] - p[on] + 1e-9))
         ww = p[on] / p[on].sum(1, keepdims=True)
         out[k] = round(float((ww * np.clip(r, -30, 20)).sum(1).mean()), 1)
@@ -106,21 +106,24 @@ def gaps(x, limit=-45.0):
     return best * 0.05
 
 
-def onset_grid(x, bpm, lo=0.0, band=(30, 130)):
-    """Mean and spread (ms) of low-band onsets against the beat grid starting at time lo."""
-    y = fx.eq(np.asarray(x), [('hp', band[0]), ('lp4', band[1])]).mean(0) if band else x.mean(0)
-    beat = 60 / bpm
-    res = []
-    n = int((x.shape[1] / SR - lo) / beat) - 1
-    for i in range(1, n):
-        c = int((lo + i * beat) * SR)
-        seg = np.abs(x.mean(0)[c - 1323:c + 2205])
-        e = np.convolve(seg, np.ones(44) / 44, 'same')
-        d = np.diff(np.log(e + 1e-4))
-        d = np.convolve(d, np.ones(88) / 88, 'same')
-        res.append((np.argmax(d) - 1323) / SR * 1000)
-    res = np.array(res)
-    return float(np.median(res)), float(np.percentile(np.abs(res - np.median(res)), 80))
+def kick_grid(y, song, search=0.012):
+    """
+    Beat check on the decoded file: a matched filter with the song's own bass drum around every beat.
+    Returns the median offset, the 90th percentile of its size and the drift over the loop, in milliseconds.
+    """
+    kick = synth.d_kick(np.random.default_rng(1), **song.kick, click=0)[:int(0.06 * SR)]
+    band = [('hp', 120), ('lp', 700)]
+    edge = SR // 10
+    ref = fx.eq(np.stack([np.pad(kick, (edge, edge))] * 2), band)[0]
+    sig = fx.eq(y, band).mean(0)
+    r = int(search * SR)
+    off = []
+    for i in range(song.beats):
+        c = int(round(i * 60 / song.bpm * SR)) - edge
+        cc = np.correlate(sig[np.arange(c - r, c + len(ref) + r) % len(sig)], ref, 'valid')
+        off.append((int(cc.argmax()) - r) / SR * 1000)
+    off = np.array(off)
+    return float(np.median(off)), float(np.percentile(np.abs(off), 90)), float(np.polyfit(np.arange(len(off)), off, 1)[0] * len(off))
 
 
 def seam(x):

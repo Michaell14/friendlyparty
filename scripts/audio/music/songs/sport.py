@@ -67,7 +67,7 @@ def compose():
     d.fill(7, dict(k="X...X...X.X.X...", s="X...X...X.X.xxXX", clap="X...X...X.X.X..."))
     d.fill(15, dict(k="X.....X.X.......", s="....X...X...XXXX", t3="..........xx....", o="x...x..........."))
     d.fill(19, dict(k="X...X...X...X...", s="x.x.x.x.xxxxXXXX", clap="X...X...X...X..."))
-    ms = s.drums('marching', kit='M:56', levels=dict(s=-26), rev=dict(s=-14))
+    ms = s.drums('marching', kit='M:48', levels=dict(s=-26), rev=dict(s=-14))
     ms.grid(0, 8, s="g.ggo.ggg.ggo.gg")
     s.master = dict(space='hall', wet=-3)
     return s
