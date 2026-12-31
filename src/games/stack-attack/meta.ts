@@ -1,0 +1,19 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'stack-attack',
+  channel: 13,
+  title: 'Stack Attack',
+  tagline: 'Affordable housing, one shaky floor at a time.',
+  mode: 'ffa',
+  category: 'reflex',
+  view: '3d',
+  look: 'Voxel city',
+  charStyle: 'voxel',
+  color: '#ff6f59',
+  color2: '#ffd94a',
+  music: 'chiptune_b',
+  duration: 55,
+  howTo: ['Build the tallest tower. Tap to drop your floor.', 'Whatever hangs over the edge is sliced off.', 'Three perfect drops grow it back. Five send a wrecking ball at the leader.'],
+  controls: [{ icon: 'tap', label: 'Drop' }],
+});

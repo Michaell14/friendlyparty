@@ -70,7 +70,8 @@ async function main() {
     stage.buffer.push(runner.time, JSON.parse(text), first);
   };
   const drawHud = () => {
-    hud.value = (runner.snapshot()._hud ?? {}) as HudState;
+    // A copy: the runner keeps changing the same object, and a signal only reports new ones.
+    hud.value = structuredClone(runner.snapshot()._hud ?? {}) as HudState;
     const b = banner && banner.until > stage.buffer.time ? banner : null;
     bannerEl.textContent = b?.text ?? '';
     bannerEl.style.color = b?.color ?? '#fff';
