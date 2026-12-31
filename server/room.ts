@@ -75,7 +75,11 @@ export class Room {
   private freePlay = false;
   private loading = false;
   emptySince = Date.now();
+  /** Last time a person did something; idle rooms are closed by the clock in app.ts. */
+  lastTouch = Date.now();
   closed = false;
+  /** A minigame is running and needs the 60 Hz clock. */
+  get busy() { return this.runner !== null && !this.paused; }
 
   constructor(code: string) { this.code = code; }
 
@@ -85,6 +89,7 @@ export class Room {
 
   attach(conn: Conn, msg: Extract<ClientMsg, { t: 'hello' | 'create' }>) {
     this.conns.add(conn);
+    this.lastTouch = Date.now();
     conn.view = msg.view;
     conn.isTv = msg.t === 'create' || msg.as === 'tv';
     conn.needFull = true;
@@ -164,6 +169,7 @@ export class Room {
   /* ------------------------------------------------------------- messages */
 
   onMessage(conn: Conn, msg: ClientMsg) {
+    this.lastTouch = Date.now();
     const seat = conn.pid ? this.seats.find((s) => s.id === conn.pid) : undefined;
     switch (msg.t) {
       case 'p': {
@@ -187,6 +193,7 @@ export class Room {
       }
       case 'ui':
         this.onUi(conn, seat, msg.u);
+        this.flush(); // menus run on the slow clock; answer taps right away
     }
   }
 
@@ -476,8 +483,10 @@ export class Room {
       if (this.phase === 'play') this.updateGame(dt, now);
       else if (this.endsAt !== null && now >= this.endsAt) this.advance();
     }
-    if (this.dirty) { this.dirty = false; this.toAll({ t: 'shell', s: this.shell() }); }
+    this.flush();
   }
+
+  private flush() { if (this.dirty) { this.dirty = false; this.toAll({ t: 'shell', s: this.shell() }); } }
 
   private advance() {
     switch (this.phase) {

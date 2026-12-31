@@ -9,11 +9,19 @@ import type { ClientMsg, ServerMsg } from '../src/shared/protocol';
 const CODE_CHARS = 'CDFGHJKLMNPQRTVWXZ';
 const MAX_ROOMS = 400;
 const EMPTY_ROOM_MS = 5 * 60_000;
+/** A party nobody has touched for this long is closed, so forgotten tabs do not keep a paid machine awake. */
+const IDLE_ROOM_MS = Number(process.env.FP_IDLE_MINUTES ?? 25) * 60_000;
+const FAST_MS = 1000 / 60, SLOW_MS = 100;
 const MAX_MSGS_PER_SEC = 140;
 
 export function attachParty(server: Server) {
   const rooms = new Map<string, Room>();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: { threshold: 2048, zlibDeflateOptions: { level: 1 }, concurrencyLimit: 4 } });
+  const wss = new WebSocketServer({
+    noServer: true, maxPayload: 256 * 1024,
+    // Snapshots repeat the same keys over and over: level 1 with a shared window shrinks them 3-5x for
+    // a few dozen microseconds each. Bandwidth is the only running cost that grows with players.
+    perMessageDeflate: { threshold: 400, zlibDeflateOptions: { level: 1, memLevel: 7, windowBits: 13 }, clientMaxWindowBits: 13, serverMaxWindowBits: 13, concurrencyLimit: 8 },
+  });
   let nextId = 1;
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
@@ -25,7 +33,7 @@ export function attachParty(server: Server) {
     if (rooms.size >= MAX_ROOMS) return null;
     for (let tries = 0; tries < 200; tries++) {
       const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
-      if (!rooms.has(code)) { const r = new Room(code); rooms.set(code, r); return r; }
+      if (!rooms.has(code)) { const r = new Room(code); rooms.set(code, r); wake(); return r; }
     }
     return null;
   }
@@ -68,18 +76,33 @@ export function attachParty(server: Server) {
     });
   }
 
-  let last = performance.now();
-  const clock = setInterval(() => {
+  // One clock for all rooms. 60 Hz only while a minigame is running somewhere, 10 Hz for menus,
+  // and no timer at all when there are no rooms – an idle server costs nothing.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last = performance.now(), due = 0, housekeeping = 0;
+  function wake() { if (!timer) { last = performance.now(); due = last; timer = setTimeout(beat, 0); } }
+  function beat() {
+    timer = null;
     const t = performance.now(), dt = Math.min(0.25, (t - last) / 1000);
     last = t;
+    let busy = false;
     for (const [code, room] of rooms) {
       try { if (room.conns.size) room.update(dt); } catch (err) { console.error(`[room ${code}]`, err); }
-      if (!room.conns.size && Date.now() - room.emptySince > EMPTY_ROOM_MS) { room.close(); rooms.delete(code); }
+      if (room.busy) busy = true;
     }
-  }, 1000 / 60);
+    if (t > housekeeping) {
+      housekeeping = t + 5000;
+      const now = Date.now();
+      for (const [code, room] of rooms) if ((!room.conns.size && now - room.emptySince > EMPTY_ROOM_MS) || now - room.lastTouch > IDLE_ROOM_MS) { room.close(); rooms.delete(code); }
+    }
+    if (!rooms.size) return;
+    // Aim at a fixed grid so timer jitter does not add up.
+    due = Math.max(due + (busy ? FAST_MS : SLOW_MS), t);
+    timer = setTimeout(beat, Math.max(0, due - performance.now()));
+  }
 
   return {
     rooms,
-    stop() { clearInterval(clock); for (const r of rooms.values()) r.close(); rooms.clear(); wss.close(); },
+    stop() { if (timer) clearTimeout(timer); for (const r of rooms.values()) r.close(); rooms.clear(); wss.close(); },
   };
 }

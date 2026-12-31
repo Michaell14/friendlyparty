@@ -1,6 +1,6 @@
 # The channels
 
-67 minigames: 47 free-for-all, 9 team, 9 one-versus-all and 1 co-op.
+67 minigames: 47 free-for-all, 9 team, 9 one-versus-all and 2 co-op.
 
 Design specs. `mode` / `view` / `charStyle` / `music` / `duration` go straight into `meta.ts`; the channel number is the heading.
 The spec is the floor, not the ceiling: keep the hook, improve everything else.
