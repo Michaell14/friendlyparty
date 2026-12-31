@@ -53,7 +53,7 @@ What free means ([terms](https://render.com/docs/free), [traffic](https://render
 - It falls asleep after 15 minutes without players and takes about a minute to wake up. Open the page before the guests arrive. A running party keeps it awake.
 - 750 hours a month, enough for one game server running all month.
 - 5 GB of traffic a month, roughly 80 hours of play. Without a payment method the service pauses until next month when that is used up. With one, extra traffic costs $0.15 per GB.
-- A tenth of a processor. @@RENDER@@
+- A tenth of a processor. We tried four parties at once in a container with that limit: playable, with small hitches (one picture in a hundred came 70 ms late or worse, even with a game on only a third of the time). Two parties were no smoother, so expect a hitch now and then. For more than one or two parties take a paid plan.
 - Render may restart a free service at any time. That ends the parties on it.
 
 The same thing without sleep and with a bigger share of a processor starts at $7 a month ([prices](https://render.com/pricing)): change `plan` in `render.yaml`.
@@ -69,7 +69,7 @@ The same thing without sleep and with a bigger share of a processor starts at $7
 
 To update: `fly deploy --ha=false`. Do it when nobody is playing, because it ends running parties. `--ha=false` matters: parties live in the memory of one machine, and a second machine would answer "room not found" to half of the phones. If there are two, `fly scale count 1` fixes it.
 
-What it costs ([prices](https://docs.fly.io/about/pricing)): $0.0030 an hour while awake ($2.19 for a full month, in the cheapest US regions), $0.15 per GB a month for the stored program (@@IMAGE@@), $0.02 per GB of traffic to North America and Europe ($0.04 to Asia Pacific, Oceania and South America, $0.12 to Africa and India). An https address is included. With a card on file, the free plan covers the first $5 of usage each month.
+What it costs ([prices](https://docs.fly.io/about/pricing)): $0.0030 an hour while awake ($2.19 for a full month, in the cheapest US regions), $0.15 per GB a month for the stored program (about 0.2 GB, so 3 cents), $0.02 per GB of traffic to North America and Europe ($0.04 to Asia Pacific, Oceania and South America, $0.12 to Africa and India). An https address is included. With a card on file, the free plan covers the first $5 of usage each month.
 
 | Per month | Awake | Traffic | Before the $5 allowance |
 |---|---|---|---|
@@ -78,9 +78,9 @@ What it costs ([prices](https://docs.fly.io/about/pricing)): $0.0030 an hour whi
 | 1,000 hours of parties, awake all month | 730 h | 60 GB | about $3.50 |
 | 3,000 hours of parties, awake all month | 730 h | 180 GB | about $6 |
 
-This counts 60 MB per party-hour: @@TRAFFIC@@ MB measured for playing, the rest for pages and music.
+This counts 60 MB per party-hour: 40 MB measured for playing, the rest for pages and music.
 
-A shared processor on Fly is guaranteed 6.25 % of a core and saves up unused time for busy moments ([details](https://fly.io/docs/machines/cpu-performance/)). By our measurements that carries about @@BASE@@ full parties around the clock, and several dozen for the length of an evening's peak. When it falls behind, the server turns away new parties before the running ones suffer. The next step up is `size = "shared-cpu-2x"`.
+A shared processor on Fly is guaranteed 6.25 % of a core and saves up unused time for busy moments ([details](https://fly.io/docs/machines/cpu-performance/)). If its core is as fast as the one we measured on, that carries about nine full parties around the clock, and several dozen for the half hour that the savings last. We have not run it on Fly itself yet. When it falls behind, the server turns away new parties before the running ones suffer. The next step up is `size = "shared-cpu-2x"`.
 
 ## Any other server
 
@@ -95,24 +95,24 @@ Put something in front that provides https, for example [Caddy](https://caddyser
 
 ## What we measured
 
-`npm run load` connects a TV and eight phones per party to the real server with real sockets and lets them play. One laptop-class cloud core, Node 22, an action game with eight players and 24 moving objects on screen @@SHARE@@ % of the time, 31 December 2026:
+`npm run load` connects a TV and eight phones per party to the real server with real sockets and lets them play. A shared four-core cloud machine, Node 22, a stand-in action game with eight players and 24 moving objects on screen 84 % of the time, 31 December 2026:
 
 | 40 parties at once, 360 connections | |
 |---|---|
-| Processor | @@CPU@@ % of one core, @@CPUP@@ % per party |
-| Memory | @@MEM0@@ MB empty, @@MEM@@ MB at most |
-| Traffic | @@MB@@ MB per party-hour, about @@MBT@@ with network overhead (the goal was 80) |
-| Smoothness | 30 pictures a second; 99 % arrive within @@P99@@ ms of the one before |
+| Processor | 27 % of one core, 0.7 % per party |
+| Memory | 51 MB empty, 106 MB at most (114 MB in a second run with the memory limit from the Dockerfile) |
+| Traffic | 27 MB per party-hour, about 40 with network overhead (the goal was 80) |
+| Smoothness | 30 pictures a second; 99 % arrive within 57 ms of the one before |
 
 Compression, compared with 10 parties (traffic without network overhead):
 
-| | Processor per party | Traffic per party-hour | Peak memory |
-|---|---|---|---|
-| none | 0.78 % | 210 MB | 95 MB |
-| the usual WebSocket compression | 1.84 % | 41 MB | 106 MB |
-| ours (`server/deflate.ts`) | 0.88 % | 21 MB | 93 MB |
+| | Game on screen | Processor per party | Traffic per party-hour | Peak memory |
+|---|---|---|---|---|
+| none | 81 % | 0.78 % | 210 MB | 95 MB |
+| the usual WebSocket compression | 82 % | 1.84 % | 41 MB | 106 MB |
+| ours (`server/deflate.ts`) | 61 % | 0.88 % | 21 MB | 93 MB |
 
-These runs had a game on screen 81, 82 and 61 % of the time, so the last line flatters traffic somewhat. The first table is the fairer figure for it. With nobody connected the server does next to nothing: @@IDLE@@ % of a core.
+The last run spent less time in games, which flatters its traffic; the first table is the fairer figure. The finished games will differ from the stand-in, so run the test again with them. A TV downloads about 2 MB for its first lobby and up to 19 MB of music and voices over a long party, a phone 0.2 MB; later visits use the browser's cache. With nobody connected the server does next to nothing: about 0.1 % of a core.
 
 To test your own server: `npm run load -- --url http://localhost:3000 --rooms 5 --secs 90`. Only do this to a server that is yours.
 

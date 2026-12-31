@@ -5,18 +5,16 @@ import {
   DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, PACKS, PLAYER_COLORS, REACTIONS,
   type ClientMsg, type FinaleAward, type PackId, type PartySettings, type RoomPlayer, type ServerMsg, type ShellState, type UiAction,
 } from '../src/shared/protocol';
-import { COUNTDOWN_SEC, GameRunner } from '../src/shared/runner';
+import { COUNTDOWN_SEC, GameRunner, STEP } from '../src/shared/runner';
 import { createRng } from '../src/shared/rng';
 import { awardPoints, makeTeams } from '../src/shared/scoring';
-import type { GameMeta, Pid, PlayerInfo } from '../src/shared/types';
-import { GAMES, gameMeta } from '../src/games/registry';
-import { loadLogic } from '../src/games/logics';
+import type { GameLogic, GameMeta, Pid, PlayerInfo } from '../src/shared/types';
 import { ROSTER } from '../src/characters/roster';
 import { cleanName } from './names';
 
 export interface Conn {
   id: number;
-  send(text: string): void;
+  send(data: string | Buffer): void;
   /** Bytes waiting in the socket; used to skip snapshots for slow screens. */
   backlog(): number;
   close(): void;
@@ -25,6 +23,37 @@ export interface Conn {
   isTv: boolean;
   /** Next snapshot must be a full one. */
   needFull: boolean;
+  /** When the last full snapshot went out: they are big, so there is a limit on how often one can be asked for. */
+  fullAt: number;
+  /** Epoch ms of the last message, pings included. The client pings every 5 s. */
+  heardAt: number;
+}
+
+/** Everything in seconds. Tests run the same party with much shorter ones. */
+export const TIMINGS = {
+  /** Voting, and the short version when there is nothing to vote on. */
+  guide: 16, guideShort: 3.2,
+  /** Time to enjoy which channel won. */
+  reveal: 2.8,
+  /** Instructions wait for everyone to press ready, but not forever. */
+  intro: 45, introAlone: 6,
+  countdown: COUNTDOWN_SEC, opening: 1.2,
+  results: 8.5, standings: 7,
+  /** Pause between the last vote / ready and moving on. */
+  allVoted: 1.2, allReady: 0.7,
+  /** A dropped player is played by a bot after this long, and loses the menus and the lobby seat after these. */
+  dropToBot: 4, vipGrace: 6, lobbyDrop: 25,
+  /** In a full party, somebody else may have the seat after this. */
+  abandoned: 120,
+  /** No ping for this long means the phone is locked or the laptop lid is shut, whatever the socket says. */
+  quiet: 12,
+};
+export type RoomTimings = typeof TIMINGS;
+
+export interface RoomDeps {
+  games: GameMeta[];
+  loadLogic(id: string): Promise<GameLogic>;
+  timings: RoomTimings;
 }
 
 interface Seat extends RoomPlayer {
@@ -33,16 +62,14 @@ interface Seat extends RoomPlayer {
   droppedAt: number;
   stats: Record<string, number>;
   lastReact: number;
+  /** Bot that only makes up the numbers: first to go when a person wants in. */
+  filler: boolean;
 }
 
 /** Screens show the action this much later than the server simulates it (interpolation buffer). */
 const VIEW_LAG = 0.07;
-const GUIDE_SEC = 16;
-const INTRO_MAX_SEC = 45;
-const RESULTS_SEC = 8.5;
-const STANDINGS_SEC = 7;
-const DROP_TO_BOT_MS = 4000;
-const LOBBY_DROP_MS = 25_000;
+const FULL_EVERY_MS = 250;
+const SLOW_SCREEN_BYTES = 200_000;
 
 export class Room {
   readonly code: string;
@@ -74,6 +101,18 @@ export class Room {
   private rng = createRng(randomInt(2 ** 31));
   private freePlay = false;
   private loading = false;
+  /** Games that crashed in this room, and games the party quit: neither is offered again (the latter: until the next party). */
+  private broken = new Set<string>();
+  private skipped = new Set<string>();
+  /** Everything this room has played, over several parties, so the second party feels new. */
+  private history = new Set<string>();
+  /** Seats given up in the lobby, by token: a phone that was locked for a minute gets its character back. */
+  private gone = new Map<string, Pick<Seat, 'name' | 'char' | 'slot' | 'entered'>>();
+  private readonly metas: Map<string, GameMeta>;
+  private lastBeat = 0;
+  private flushedAt = 0;
+  /** Set by the clock in app.ts. */
+  nextBeat = 0;
   emptySince = Date.now();
   /** Last time a person did something; idle rooms are closed by the clock in app.ts. */
   lastTouch = Date.now();
@@ -81,11 +120,18 @@ export class Room {
   /** A minigame is running and needs the 60 Hz clock. */
   get busy() { return this.runner !== null && !this.paused; }
 
-  constructor(code: string) { this.code = code; }
+  constructor(code: string, private readonly deps: RoomDeps) {
+    this.code = code;
+    this.metas = new Map(deps.games.map((g) => [g.id, g]));
+  }
 
   /* ------------------------------------------------------------- connections */
 
   get humans() { return this.seats.filter((s) => !s.bot); }
+  get people() { let n = 0; for (const s of this.seats) if (!s.bot && s.connected) n++; return n; }
+  private get t() { return this.deps.timings; }
+  /** Party time: stands still while paused, so every deadline set during a pause still has its full length afterwards. */
+  private clock() { return this.paused ? this.pausedAt : Date.now(); }
 
   attach(conn: Conn, msg: Extract<ClientMsg, { t: 'hello' | 'create' }>) {
     this.conns.add(conn);
@@ -93,17 +139,24 @@ export class Room {
     conn.view = msg.view;
     conn.isTv = msg.t === 'create' || msg.as === 'tv';
     conn.needFull = true;
-    let seat: Seat | undefined;
-    if (msg.t === 'hello' && msg.token) seat = this.seats.find((s) => s.token === msg.token && !s.bot);
+    let seat: Seat | undefined, full = false;
+    if (msg.t === 'hello' && msg.token) {
+      seat = this.seats.find((s) => s.token === msg.token && !s.bot);
+      // Tabs of one browser share their stored seat. A shared screen may pick up its own seat again, but never
+      // takes one from under a player who is holding it in another window.
+      if (seat && conn.isTv && seat.conn && !seat.conn.isTv && seat.connected) seat = undefined;
+    }
     if (!seat && msg.t === 'hello' && msg.as === 'player') {
-      if (this.seats.length >= MAX_PLAYERS && !this.dropOneBot()) {
-        // A full room still gets to watch.
-        this.sendTo(conn, { t: 'error', code: 'full', text: 'This party is full (8 players). You can still watch.' });
-      } else seat = this.addSeat(false);
+      seat = this.takeSeat(msg.token);
+      full = !seat;
     }
     if (seat) this.bind(seat, conn);
     this.welcome(conn, seat);
+    // A full room still gets to watch.
+    if (full) this.sayFull(conn);
   }
+
+  private sayFull(conn: Conn) { this.sendTo(conn, { t: 'error', code: 'full', text: 'This party is full (8 players). You can still watch.' }); }
 
   private welcome(conn: Conn, seat: Seat | undefined) {
     this.sendTo(conn, { t: 'welcome', code: this.code, you: seat?.id ?? null, token: seat?.token ?? null, now: Date.now() });
@@ -112,25 +165,99 @@ export class Room {
   }
 
   private bind(seat: Seat, conn: Conn) {
-    if (seat.conn && seat.conn !== conn) { const old = seat.conn; old.pid = null; this.sendTo(old, { t: 'error', code: 'closed', text: 'You opened the party on another tab.' }); if (!old.isTv) old.close(); }
-    seat.conn = conn; conn.pid = seat.id; seat.connected = true; seat.droppedAt = 0;
+    const old = seat.conn;
+    if (old && old !== conn) this.unseat(old, { t: 'error', code: 'closed', text: 'You opened the party on another tab.' });
+    seat.conn = conn; conn.pid = seat.id;
+    this.present(seat);
+  }
+
+  /** The device keeps its picture if it is a shared screen; a phone is told why and hung up on. */
+  private unseat(conn: Conn, why: ServerMsg) {
+    conn.pid = null;
+    if (conn.isTv) this.welcome(conn, undefined); else { this.sendTo(conn, why); conn.close(); }
+  }
+
+  private present(seat: Seat) {
+    seat.connected = true; seat.droppedAt = 0;
     this.runner?.setAuto(seat.id, false);
-    if (!this.vip || !this.seats.some((s) => s.id === this.vip && s.connected && !s.bot)) this.vip = seat.id;
+    this.electVip();
     this.dirty = true;
+  }
+
+  private absent(seat: Seat, since: number) {
+    seat.connected = false; seat.droppedAt = since;
+    // The person everyone was waiting for may be the one who left.
+    if (this.guide && !this.guide.picked && this.guide.chooser === seat.id) this.guide.chooser = null;
+    this.electVip();
+    this.hurry();
+    this.dirty = true;
+  }
+
+  /** Any sign of life, pings included. Wakes a seat that had gone quiet without its socket closing. */
+  hear(conn: Conn) {
+    if (!conn.pid) return;
+    const seat = this.seats.find((s) => s.conn === conn);
+    if (seat && !seat.connected) { this.lastTouch = Date.now(); this.present(seat); }
   }
 
   detach(conn: Conn) {
     this.conns.delete(conn);
     const seat = this.seats.find((s) => s.conn === conn);
-    if (seat) {
-      seat.conn = null; seat.connected = false; seat.droppedAt = Date.now();
-      if (this.vip === seat.id) this.vip = this.humans.find((s) => s.connected)?.id ?? this.vip;
-      this.dirty = true;
+    if (seat) { seat.conn = null; if (seat.connected) this.absent(seat, Date.now()); }
+    if (this.conns.size === 0) {
+      this.emptySince = Date.now();
+      // The clock skips empty rooms. Freeze, or every deadline would have passed when somebody comes back.
+      if (this.phase !== 'lobby' && !this.paused) this.pause('noscreen', '');
     }
-    if (this.conns.size === 0) this.emptySince = Date.now();
   }
 
-  private addSeat(bot: boolean): Seat {
+  /** The menus belong to one connected person. A short absence (page reload, tunnel) does not cost them the job. */
+  private electVip() {
+    const cur = this.seats.find((s) => s.id === this.vip && !s.bot);
+    if (cur && (cur.connected || Date.now() - cur.droppedAt < this.t.vipGrace * 1000)) return;
+    const next = this.humans.find((s) => s.connected)?.id ?? cur?.id ?? null;
+    if (next !== this.vip) { this.vip = next; this.dirty = true; }
+  }
+
+  /** A place for a newcomer, or undefined when all eight belong to people who are here or may still come back. */
+  private takeSeat(token?: string): Seat | undefined {
+    if (this.phase === 'lobby') {
+      const old = token ? this.gone.get(token) : undefined;
+      if (this.seats.length >= MAX_PLAYERS && !this.dropOneBot()) return undefined;
+      const seat = this.addSeat(false);
+      if (old && token) {
+        this.gone.delete(token);
+        seat.token = token; seat.name = old.name; seat.entered = old.entered;
+        if (!this.seats.some((s) => s !== seat && s.char === old.char)) seat.char = old.char;
+        if (!this.seats.some((s) => s !== seat && s.slot === old.slot)) { seat.slot = old.slot; this.paintSeat(seat); this.seats.sort((a, b) => a.slot - b.slot); }
+      }
+      return seat;
+    }
+    // Mid-party a newcomer takes over the worst-placed bot: they are in the running game at once, controller and all.
+    let seat: Seat | undefined = this.seats.filter((s) => s.bot).sort((a, b) => a.score - b.score)[0];
+    if (!seat && this.seats.length >= MAX_PLAYERS) seat = this.seats.find((s) => !s.connected && Date.now() - s.droppedAt > this.t.abandoned * 1000);
+    if (seat) { seat.bot = false; seat.filler = false; seat.token = newToken(); seat.stats = {}; } else {
+      if (this.seats.length >= MAX_PLAYERS) return undefined;
+      seat = this.addSeat(false);
+      if (this.phase === 'intro') this.enlist(seat.id);
+    }
+    seat.name = `Player ${seat.slot + 1}`; seat.entered = false; seat.ready = false;
+    return seat;
+  }
+
+  /** Somebody joined while the instructions were up: there is still time to put them in a team. */
+  private enlist(pid: Pid) {
+    const g = this.game, meta = g && this.metas.get(g.id);
+    if (!g || !meta || this.seats.length > (meta.maxPlayers ?? MAX_PLAYERS)) return;
+    if (meta.mode === 'ffa') g.teams.push([pid]);
+    else if (meta.mode === 'coop') g.teams[0]!.push(pid);
+    else if (meta.mode === '1vAll') g.teams[1]!.push(pid);
+    else g.teams[g.teams[0]!.length <= g.teams[1]!.length ? 0 : 1]!.push(pid);
+  }
+
+  private paintSeat(seat: Seat) { const c = PLAYER_COLORS[seat.slot]!; seat.color = c.color; seat.shape = c.shape; }
+
+  private addSeat(bot: boolean, filler = false): Seat {
     const slots = new Set(this.seats.map((s) => s.slot));
     let slot = 0;
     while (slots.has(slot)) slot++;
@@ -139,8 +266,8 @@ export class Room {
     const colors = PLAYER_COLORS[slot]!;
     const lowest = this.seats.length ? Math.min(...this.seats.map((s) => s.score)) : 0;
     const seat: Seat = {
-      id: `p${randomBytes(4).toString('hex')}`, token: randomBytes(12).toString('hex'),
-      name: bot ? char.name.split(' ').slice(-1)[0]!.slice(0, NAME_MAX) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot,
+      id: `p${randomBytes(4).toString('hex')}`, token: bot ? '' : newToken(),
+      name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler,
       connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: 1, prevRank: 1, gained: 0,
       conn: null, droppedAt: 0, stats: {}, lastReact: 0,
     };
@@ -151,8 +278,7 @@ export class Room {
   }
 
   private dropOneBot(): boolean {
-    if (this.phase !== 'lobby') return false;
-    const i = this.seats.findLastIndex((s) => s.bot);
+    const i = this.phase === 'lobby' ? this.seats.findLastIndex((s) => s.bot) : -1;
     if (i < 0) return false;
     this.seats.splice(i, 1);
     this.dirty = true;
@@ -162,8 +288,18 @@ export class Room {
   private removeSeat(seat: Seat) {
     this.seats = this.seats.filter((s) => s !== seat);
     if (seat.conn) { seat.conn.pid = null; seat.conn = null; }
-    if (this.vip === seat.id) this.vip = this.humans.find((s) => s.connected)?.id ?? null;
+    if (this.vip === seat.id) this.vip = null;
+    this.electVip();
     this.dirty = true;
+  }
+
+  /** Lobby seat of somebody who wandered off. Their place is free, but who they were is remembered. */
+  private expireSeat(seat: Seat) {
+    this.gone.set(seat.token, { name: seat.name, char: seat.char, slot: seat.slot, entered: seat.entered });
+    if (this.gone.size > 16) this.gone.delete(this.gone.keys().next().value!);
+    const conn = seat.conn;
+    this.removeSeat(seat);
+    if (conn) { if (conn.isTv) this.welcome(conn, undefined); else conn.close(); } // reconnects by itself when the phone wakes up
   }
 
   /* ------------------------------------------------------------- messages */
@@ -173,8 +309,8 @@ export class Room {
     const seat = conn.pid ? this.seats.find((s) => s.id === conn.pid) : undefined;
     switch (msg.t) {
       case 'p': {
-        if (!seat || !this.runner || this.paused) return;
-        this.runner.input(seat.id, msg.x, msg.y, msg.b | 0, this.gameTimeAt(msg.at));
+        // Also while paused: a stick let go during a pause must not still be pushed when the game goes on.
+        if (seat && this.runner) this.runner.input(seat.id, msg.x, msg.y, msg.b, this.gameTimeAt(msg.at));
         return;
       }
       case 'act':
@@ -185,25 +321,25 @@ export class Room {
         return;
       case 'sit': {
         if (seat) return;
-        if (this.seats.length >= MAX_PLAYERS && !this.dropOneBot()) return;
-        const s = this.addSeat(false);
+        const s = this.takeSeat();
+        if (!s) { this.sayFull(conn); return; }
         this.bind(s, conn);
         this.welcome(conn, s);
         return;
       }
       case 'ui':
         this.onUi(conn, seat, msg.u);
-        this.flush(); // menus run on the slow clock; answer taps right away
+        // Menus run on the slow clock; answer taps right away, but let a burst of them share one update.
+        if (Date.now() - this.flushedAt > 40) this.flush();
     }
   }
 
   private gameTimeAt(serverMs: number): number {
-    const age = Math.min(0.25, Math.max(0, (Date.now() - (Number(serverMs) || Date.now())) / 1000));
+    const age = serverMs ? Math.min(0.25, Math.max(0, (Date.now() - serverMs) / 1000)) : 0;
     return (this.runner?.time ?? 0) - age - VIEW_LAG;
   }
 
   private onUi(conn: Conn, seat: Seat | undefined, u: UiAction) {
-    if (!u || typeof u !== 'object') return;
     // Menus can be driven by the VIP's phone or by the shared screen itself.
     const boss = conn.isTv || (!!seat && seat.id === this.vip);
     switch (u.a) {
@@ -213,7 +349,7 @@ export class Room {
         if (typeof u.char === 'string' && ROSTER.some((c) => c.id === u.char)) {
           const holder = this.seats.find((s) => s.char === u.char && s !== seat);
           if (!holder) seat.char = u.char;
-          else if (holder.bot) { holder.char = seat.char; seat.char = u.char; }
+          else if (holder.bot) { holder.char = seat.char; holder.name = botName(holder.char); seat.char = u.char; }
         }
         if (u.done && seat.name) seat.entered = true;
         this.dirty = true;
@@ -225,33 +361,54 @@ export class Room {
       case 'kick': {
         const target = this.seats.find((s) => s.id === u.pid);
         if (!boss || !target || target === seat) return;
-        if (target.conn) { this.sendTo(target.conn, { t: 'error', code: 'kicked', text: 'The host removed you from the party.' }); if (!target.conn.isTv) target.conn.close(); }
+        const conn = target.conn;
         if (this.phase === 'lobby') this.removeSeat(target);
-        else { target.bot = true; target.token = ''; target.conn = null; target.connected = true; this.runner?.setAuto(target.id, true); this.dirty = true; }
+        else if (!target.bot) {
+          // The seat plays on as a bot under a bot's name: the old one may be the reason for the kick.
+          target.bot = true; target.token = ''; target.conn = null; target.name = botName(target.char); target.entered = true; target.ready = true;
+          if (this.guide) delete this.guide.votes[target.id];
+          this.absent(target, 0);
+          target.connected = true;
+          this.runner?.setAuto(target.id, true);
+        }
+        if (conn) this.unseat(conn, { t: 'error', code: 'kicked', text: 'The host removed you from the party.' });
         return;
       }
       case 'start': if (boss && this.phase === 'lobby') this.startParty(); return;
-      case 'playGame': if (boss && (this.phase === 'lobby' || this.phase === 'finale') && gameMeta(u.id)) this.startFree(u.id); return;
+      case 'playGame': {
+        const meta = this.metas.get(u.id);
+        if (!boss || !meta || (this.phase !== 'lobby' && this.phase !== 'finale')) return;
+        const max = meta.maxPlayers ?? MAX_PLAYERS;
+        if (this.seats.filter((s) => !s.filler).length > max) this.sendTo(conn, { t: 'error', code: 'bad', text: `That one is for up to ${max} players. Pick another.` });
+        else this.startFree(meta);
+        return;
+      }
       case 'vote': {
-        if (this.phase !== 'guide' || !this.guide || this.guide.picked || !this.guide.options.includes(u.id)) return;
-        if (this.guide.chooser) { if (seat?.id === this.guide.chooser || conn.isTv) this.pickGame(u.id); return; }
-        if (!seat) return;
-        this.guide.votes[seat.id] = u.id; this.dirty = true;
-        const voters = this.humans.filter((s) => s.connected);
-        if (voters.every((s) => this.guide!.votes[s.id])) this.endsAt = Math.min(this.endsAt ?? Infinity, Date.now() + 1200);
+        const g = this.guide;
+        if (this.phase !== 'guide' || !g || g.picked || !g.options.includes(u.id)) return;
+        if (g.chooser) { if (seat?.id === g.chooser || conn.isTv) this.pickGame(u.id); return; }
+        if (!seat || this.settings.pick === 'shuffle') return;
+        g.votes[seat.id] = u.id; this.dirty = true;
+        this.hurry();
         return;
       }
-      case 'ready': {
-        if (!seat || this.phase !== 'intro') return;
-        seat.ready = true; this.dirty = true;
-        if (this.humans.filter((s) => s.connected).every((s) => s.ready)) this.endsAt = Math.min(this.endsAt ?? Infinity, Date.now() + 700);
-        return;
-      }
-      case 'skip': if (boss && !this.paused && this.phase !== 'lobby' && this.phase !== 'play') this.endsAt = Date.now(); return;
+      case 'ready': if (seat && this.phase === 'intro') { seat.ready = true; this.dirty = true; this.hurry(); } return;
+      case 'skip': if (boss && !this.paused && this.endsAt !== null) { this.endsAt = Date.now(); this.dirty = true; } return;
       case 'pause': if (boss && !this.paused && this.phase !== 'lobby' && this.phase !== 'finale') this.pause('vip', seat?.name || 'the TV'); return;
-      case 'resume': if (boss && this.paused) this.resume(); return;
-      case 'quitGame': if (boss && this.phase === 'play' && this.runner) { this.resume(); if (this.freePlay) this.toLobby(); else { this.round--; this.stopGame(); this.toGuide(); } } return;
-      case 'endParty': if (boss && this.phase !== 'lobby') { this.resume(); if (this.freePlay || this.round <= 1) this.toLobby(); else { this.stopGame(); this.toFinale(); } } return;
+      case 'resume': if (boss) this.resume(); return;
+      case 'quitGame': {
+        if (!boss || !this.game || (this.phase !== 'play' && this.phase !== 'intro')) return;
+        this.resume();
+        this.skipped.add(this.game.id);
+        this.replayRound();
+        return;
+      }
+      case 'endParty': {
+        if (!boss || this.phase === 'lobby') return;
+        this.resume(); this.stopGame();
+        if (this.freePlay || this.phase === 'finale' || !this.played.length) this.toLobby(); else this.toFinale();
+        return;
+      }
       case 'again': if (boss && this.phase === 'finale') this.toLobby(); return;
       case 'react': {
         if (!seat || !(REACTIONS as readonly string[]).includes(u.emoji) || Date.now() - seat.lastReact < 350) return;
@@ -259,57 +416,94 @@ export class Room {
         this.toViews({ t: 'react', pid: seat.id, emoji: u.emoji });
         return;
       }
-      case 'leave': if (seat) { if (this.phase === 'lobby') this.removeSeat(seat); else { seat.connected = false; seat.conn = null; conn.pid = null; seat.droppedAt = 1; this.dirty = true; } } return;
+      case 'leave': {
+        if (!seat) return;
+        if (this.phase === 'lobby') this.removeSeat(seat);
+        else { seat.conn = null; conn.pid = null; this.absent(seat, 1); } // a bot plays on for them from now
+        if (conn.isTv) this.welcome(conn, undefined);
+        return;
+      }
+      // The board game mode has no rules yet; a party in that mode runs as a tour.
+      case 'board': return;
     }
+  }
+
+  /** Everyone who is here has answered: do not make them wait for the clock, or for a newcomer still choosing a hat. */
+  private hurry() {
+    const here = this.humans.filter((s) => s.connected && s.entered);
+    if (!here.length) return;
+    const cut = (sec: number) => { this.endsAt = Math.min(this.endsAt ?? Infinity, this.clock() + sec * 1000); this.dirty = true; };
+    const g = this.guide;
+    if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.every((s) => g.votes[s.id])) cut(this.t.allVoted);
+    else if (this.phase === 'intro' && here.every((s) => s.ready)) cut(this.t.allReady);
   }
 
   /* ------------------------------------------------------------- phases */
 
   private go(phase: ShellState['phase'], seconds: number | null) {
-    this.phase = phase; this.phaseId++; this.startedAt = Date.now();
-    this.endsAt = seconds === null ? null : Date.now() + seconds * 1000;
+    this.phase = phase; this.phaseId++; this.startedAt = this.clock();
+    this.endsAt = seconds === null ? null : this.startedAt + seconds * 1000;
     this.dirty = true;
   }
 
-  private fillSeats() {
+  private fillSeats(want = MIN_PLAYERS) {
     for (const s of this.humans) if (!s.entered) { s.name ||= `Player ${s.slot + 1}`; s.entered = true; }
-    while (this.seats.length < MIN_PLAYERS) this.addSeat(true);
+    while (this.seats.length < Math.min(want, MAX_PLAYERS)) this.addSeat(true, true);
+  }
+
+  private resetScores() {
+    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; }
+    this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined;
   }
 
   private startParty() {
-    if (!this.seats.some((s) => !s.bot) && !this.seats.length) return;
+    if (!this.seats.length) return;
     this.fillSeats();
+    this.resetScores();
+    if (this.settings.mode === 'free') { this.startFree(this.metas.get(this.lineup()[0]!)!); return; }
     this.freePlay = false;
-    this.round = 0; this.rounds = this.settings.rounds; this.played = []; this.soloCount = {};
-    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; }
+    this.round = 0; this.rounds = this.settings.rounds; this.played = []; this.soloCount = {}; this.skipped.clear();
     this.toGuide();
   }
 
-  private startFree(id: string) {
-    this.fillSeats();
+  private startFree(meta: GameMeta) {
+    while (this.seats.length > (meta.maxPlayers ?? MAX_PLAYERS) && this.seats.some((s) => s.filler)) this.seats.splice(this.seats.findLastIndex((s) => s.filler), 1);
+    this.fillSeats(Math.max(MIN_PLAYERS, meta.minPlayers ?? 0));
+    this.resetScores();
     this.freePlay = true; this.round = 1; this.rounds = 1;
-    this.guide = undefined;
-    this.toIntro(id);
+    this.toIntro(meta.id);
+  }
+
+  /** The round did not count (quit, or the game broke): offer something else instead. */
+  private replayRound() {
+    this.stopGame();
+    if (this.freePlay) { this.toLobby(); return; }
+    this.round--;
+    this.toGuide();
   }
 
   private pool(): GameMeta[] {
-    const n = this.seats.length;
+    const n = this.seats.length, all = this.deps.games;
+    const whole = all.filter((g) => !this.broken.has(g.id) && !this.skipped.has(g.id));
+    const fits = (whole.length ? whole : all).filter((g) => n >= (g.minPlayers ?? MIN_PLAYERS) && n <= (g.maxPlayers ?? MAX_PLAYERS));
     const cats = new Set((Object.keys(PACKS) as PackId[]).filter((p) => this.settings.packs[p]).flatMap((p) => PACKS[p].categories as readonly string[]));
-    const fits = GAMES.filter((g) => cats.has(g.category) && n >= (g.minPlayers ?? MIN_PLAYERS) && n <= (g.maxPlayers ?? MAX_PLAYERS));
-    const list = fits.length >= 3 ? fits : GAMES;
-    const fresh = list.filter((g) => !this.played.includes(g.id));
-    return fresh.length >= 3 ? fresh : list.filter((g) => !this.played.slice(-6).includes(g.id));
+    const wanted = fits.filter((g) => cats.has(g.category));
+    const recent = this.played.slice(-6);
+    // The first list with a real choice in it, giving up the least important wish first.
+    const wishes = [wanted.filter((g) => !this.played.includes(g.id)), wanted.filter((g) => !recent.includes(g.id)), wanted, fits];
+    return wishes.find((l) => l.length >= 3) ?? wishes.find((l) => l.length) ?? all;
   }
 
   /** Three options that feel different from each other and from what was just played. */
   private lineup(): string[] {
     const pool = this.rng.shuffle(this.pool());
-    const last = this.played.slice(-2).map((id) => gameMeta(id));
+    const last = this.played.slice(-2).map((id) => this.metas.get(id));
     const chosen: GameMeta[] = [];
     while (chosen.length < 3 && pool.length) {
       let best = 0, bestScore = -Infinity;
       pool.forEach((g, i) => {
         let s = this.rng.next();
+        if (this.history.has(g.id)) s -= 2;
         for (const c of chosen) { if (c.category === g.category) s -= 3; if (c.mode === g.mode) s -= 1.2; if (c.view === g.view) s -= 0.4; }
         for (const l of last) if (l) { if (l.category === g.category) s -= 1.5; if (l.mode === g.mode && g.mode !== 'ffa') s -= 1; }
         if (s > bestScore) { bestScore = s; best = i; }
@@ -328,7 +522,7 @@ export class Room {
     // "vip" mode: the player in last place picks the channel – a small catch-up perk.
     const last = connected.slice().sort((a, b) => a.score - b.score || a.slot - b.slot)[0];
     this.guide = { options, votes: {}, picked: null, chooser: this.settings.pick === 'vip' ? last?.id ?? null : null };
-    this.go('guide', this.settings.pick === 'shuffle' || !connected.length ? 3.2 : GUIDE_SEC);
+    this.go('guide', this.settings.pick === 'shuffle' || !connected.length ? this.t.guideShort : this.t.guide);
   }
 
   private settleGuide() {
@@ -341,33 +535,37 @@ export class Room {
 
   private pickGame(id: string) {
     this.guide!.picked = id;
-    this.endsAt = Date.now() + 2800; // time for the reveal
+    this.endsAt = this.clock() + this.t.reveal * 1000;
     this.dirty = true;
   }
 
   private toIntro(id: string) {
-    const meta = gameMeta(id)!;
+    const meta = this.metas.get(id)!;
     const ids = this.seats.map((s) => s.id);
     const scores = Object.fromEntries(this.seats.map((s) => [s.id, s.score]));
     const { teams, solo } = makeTeams(meta.mode, ids, this.rng, this.soloCount, scores);
-    if (solo) this.soloCount[solo] = (this.soloCount[solo] ?? 0) + 1;
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
-    this.go('intro', this.humans.some((s) => s.connected) ? INTRO_MAX_SEC : 6);
+    this.go('intro', this.people ? this.t.intro : this.t.introAlone);
+    // Warm the code up while people read, so the first round of a game does not start with a hiccup.
+    this.deps.loadLogic(id).catch(() => { /* reported when it is needed */ });
   }
 
   private async toPlay() {
     if (this.loading) return;
     const game = this.game!;
-    const meta = gameMeta(game.id)!;
+    const meta = this.metas.get(game.id)!;
     this.loading = true;
     try {
-      const logic = await loadLogic(game.id);
+      const logic = await this.deps.loadLogic(game.id);
+      // Loading takes a moment, and in that moment people quit, leave and end parties.
       if (this.closed || this.game !== game || this.phase !== 'intro') return;
-      const players: PlayerInfo[] = this.seats.map((s) => ({ id: s.id, name: s.name, char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: s.bot || !s.connected }));
+      const playing = new Set(game.teams.flat());
+      const players: PlayerInfo[] = this.seats.filter((s) => playing.has(s.id))
+        .map((s) => ({ id: s.id, name: s.name, char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: s.bot || !s.connected }));
       const send = (pid: Pid, m: ServerMsg) => { const c = this.seats.find((s) => s.id === pid)?.conn; if (c) this.sendTo(c, m); };
-      this.encoder = new DeltaEncoder(); this.snapN = 0; this.snapWait = 0; this.acc = 0;
-      let runner: GameRunner | null = null;
+      this.encoder = new DeltaEncoder(meta.view === '2d'); this.snapN = 0; this.snapWait = 0; this.acc = 0;
+      let runner: GameRunner | null = null, faults = 0;
       runner = new GameRunner({
         meta, logic, players, teams: game.teams, solo: game.solo, seed: game.seed,
         hooks: {
@@ -375,21 +573,28 @@ export class Room {
           event: (ev) => this.toViews({ t: 'ev', g: game.run, time: runner?.time ?? 0, ev }),
           buzz: (pid, p) => send(pid, { t: 'buzz', p }),
         },
-        onError: (err, where) => console.error(`[game ${meta.id}] ${where}`, err),
+        // A game that throws every tick would fill the log 60 times a second.
+        onError: (err, where) => { if (++faults <= 3) console.error(`[game ${meta.id}] ${where}`, err); },
       });
       this.runner = runner;
       if (this.settings.bots !== 'normal') {
         const shift = this.settings.bots === 'easy' ? -0.25 : 0.25, base = runner.ctx.skill;
         runner.ctx.skill = (pid) => Math.min(0.98, Math.max(0.08, base(pid) + shift));
       }
-      for (const c of this.conns) c.needFull = true;
-      const wait = meta.countdown === false ? 1.2 : COUNTDOWN_SEC;
-      game.goAt = Date.now() + wait * 1000;
+      for (const c of this.conns) { c.needFull = true; c.fullAt = 0; }
+      game.goAt = this.clock() + (meta.countdown === false ? this.t.opening : this.t.countdown) * 1000;
       this.go('play', null);
     } catch (err) {
-      console.error(`[game ${meta.id}] failed to load`, err);
-      if (this.freePlay) this.toLobby(); else { this.round--; this.toGuide(); }
+      if (this.closed || this.game !== game) return;
+      this.scrapGame(err);
     } finally { this.loading = false; }
+  }
+
+  /** The game is beyond saving. The party is not: say what happened in the log and offer another channel. */
+  private scrapGame(err: unknown) {
+    console.error(`[game ${this.game?.id}] scrapped`, err);
+    if (this.game) this.broken.add(this.game.id);
+    this.replayRound();
   }
 
   private stopGame() {
@@ -399,7 +604,7 @@ export class Room {
   }
 
   private toResults() {
-    const runner = this.runner!, game = this.game!, meta = gameMeta(game.id)!;
+    const runner = this.runner!, game = this.game!, meta = this.metas.get(game.id)!;
     const result = runner.result ?? { scores: {} };
     const ids = runner.ctx.ids.filter((id) => this.seats.some((s) => s.id === id));
     const multiplier = !this.freePlay && this.round === this.rounds && this.rounds > 1 ? 2 : 1;
@@ -416,10 +621,11 @@ export class Room {
     const sorted = this.seats.slice().sort((a, b) => b.score - a.score);
     sorted.forEach((s, i) => { s.rank = i > 0 && sorted[i - 1]!.score === s.score ? sorted[i - 1]!.rank : i + 1; });
     for (const s of this.seats) s.stats.climb = Math.max(s.stats.climb ?? 0, s.prevRank - s.rank);
-    this.played.push(game.id);
+    if (game.solo) this.soloCount[game.solo] = (this.soloCount[game.solo] ?? 0) + 1;
+    this.played.push(game.id); this.history.add(game.id);
     this.results = { gameId: game.id, result, points, teams: game.teams, solo: game.solo, multiplier };
     this.stopGame();
-    this.go('results', RESULTS_SEC);
+    this.go('results', this.t.results);
   }
 
   private toFinale() {
@@ -457,42 +663,58 @@ export class Room {
 
   private toLobby() {
     this.stopGame();
-    this.freePlay = false; this.round = 0; this.rounds = 0;
-    this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined;
-    for (const s of this.seats) { s.score = 0; s.wins = 0; s.gained = 0; s.rank = 1; s.prevRank = 1; s.ready = s.bot; s.stats = {}; }
+    this.freePlay = false; this.round = 0; this.rounds = 0; this.played = [];
+    this.resetScores();
+    this.seats = this.seats.filter((s) => !s.filler);
+    for (const s of this.seats) s.ready = s.bot;
     this.go('lobby', null);
   }
 
-  private pause(reason: 'vip' | 'noscreen', by: string) { this.paused = { by, reason }; this.pausedAt = Date.now(); this.dirty = true; }
+  /** Last resort for a fault outside the games: the same people, back in the lobby, instead of a frozen screen. */
+  rescue(err: unknown) {
+    console.error('[room] back to the lobby after', err);
+    this.paused = null; this.runner = null;
+    this.toLobby();
+  }
+
+  private pause(reason: 'vip' | 'noscreen', by: string) { this.pausedAt = Date.now(); this.paused = { by, reason }; this.dirty = true; }
   private resume() {
     if (!this.paused) return;
     const d = Date.now() - this.pausedAt;
     if (this.endsAt !== null) this.endsAt += d;
     this.startedAt += d;
     if (this.game?.goAt) this.game.goAt += d;
+    this.lastBeat = 0;
+    this.runner?.forgetTaps();
     this.paused = null; this.dirty = true;
   }
 
   /* ------------------------------------------------------------- clock */
 
-  /** Called ~60 times a second with the real elapsed seconds. */
-  update(dt: number) {
-    const now = Date.now();
+  /** Called ~60 times a second while `busy`, ~10 times otherwise. `t` is a monotonic clock in ms. */
+  update(t: number) {
+    const now = Date.now(), dt = this.lastBeat ? Math.min(0.25, (t - this.lastBeat) / 1000) : 1 / 60;
+    this.lastBeat = t;
     this.watchSeats(now);
     if (!this.paused) {
-      if (this.phase === 'play') this.updateGame(dt, now);
+      if (this.phase === 'play') { try { this.updateGame(dt, now); } catch (err) { this.scrapGame(err); } }
       else if (this.endsAt !== null && now >= this.endsAt) this.advance();
-    }
-    this.flush();
+    } else if (this.runner && [...this.conns].some((c) => c.view && c.needFull)) this.sendSnapshot(this.runner, now); // a screen that connects during a pause
+    if (this.dirty) this.flush();
   }
 
-  private flush() { if (this.dirty) { this.dirty = false; this.toAll({ t: 'shell', s: this.shell() }); } }
+  private flush() {
+    if (!this.dirty) return;
+    this.dirty = false; this.flushedAt = Date.now();
+    const data = Buffer.from(JSON.stringify({ t: 'shell', s: this.shell() } satisfies ServerMsg));
+    for (const c of this.conns) c.send(data);
+  }
 
   private advance() {
     switch (this.phase) {
       case 'guide': this.settleGuide(); break;
       case 'intro': void this.toPlay(); break;
-      case 'results': if (this.freePlay) this.toLobby(); else this.go('standings', STANDINGS_SEC); break;
+      case 'results': if (this.freePlay) this.toLobby(); else this.go('standings', this.t.standings); break;
       case 'standings': if (this.round >= this.rounds) this.toFinale(); else this.toGuide(); break;
       default: this.endsAt = null;
     }
@@ -502,36 +724,54 @@ export class Room {
     const runner = this.runner;
     if (!runner || !this.game) return;
     if (runner.phase === 'ready' && this.game.goAt && now >= this.game.goAt) runner.begin();
-    this.acc = Math.min(this.acc + dt, 0.25);
-    while (this.acc >= 1 / 60) { runner.step(); this.acc -= 1 / 60; }
-    this.snapWait -= dt;
-    if (this.snapWait <= 0) {
-      this.snapWait = Math.max(0, this.snapWait + 1 / (gameMeta(this.game.id)!.snapHz ?? 30));
-      this.sendSnapshot(runner);
+    // Snapshots are counted in game steps, not in wall time: screens then get them evenly spaced on the clock they
+    // interpolate with. During the countdown no steps are made, and real time stands in.
+    if (runner.phase === 'ready') this.snapWait -= dt;
+    else {
+      this.acc = Math.min(this.acc + dt, 0.25);
+      // Timers fire up to a millisecond or two early; without the tolerance that beat would do nothing and the next one twice as much.
+      while (this.acc >= STEP - 0.002) { runner.step(); this.acc -= STEP; this.snapWait -= STEP; }
+    }
+    if (this.snapWait <= 0.001) {
+      this.snapWait = Math.max(0, this.snapWait + 1 / (this.metas.get(this.game.id)!.snapHz ?? 30));
+      this.sendSnapshot(runner, now);
     }
     if (runner.phase === 'done') this.toResults();
   }
 
-  private sendSnapshot(runner: GameRunner) {
+  private sendSnapshot(runner: GameRunner, now: number) {
     const delta = this.encoder.encode(runner.snapshot());
+    // Nothing moved and the clock stands still (countdown, pause): only screens that lack the picture need a message.
+    const still = delta === '{}' && (runner.phase === 'ready' || this.paused !== null);
     const head = `{"t":"snap","g":${this.game!.run},"n":${this.snapN++},"time":${Math.round(runner.time * 1000) / 1000},"d":`;
-    let full: string | null = null;
+    // Encoded once, however many screens there are.
+    let full: Buffer | null = null, part: Buffer | null = null;
     for (const c of this.conns) {
       if (!c.view) continue;
-      if (c.backlog() > 200_000) { c.needFull = true; continue; }
-      if (c.needFull) { full ??= head + this.encoder.full() + ',"full":1}'; c.send(full); c.needFull = false; } else c.send(head + delta + '}');
+      if (c.backlog() > SLOW_SCREEN_BYTES) { c.needFull = true; continue; }
+      if (c.needFull) {
+        if (now - c.fullAt < FULL_EVERY_MS) continue;
+        c.send(full ??= Buffer.from(head + this.encoder.full() + ',"full":1}'));
+        c.needFull = false; c.fullAt = now;
+      } else if (!still) c.send(part ??= Buffer.from(head + delta + '}'));
     }
   }
 
   private watchSeats(now: number) {
-    for (const s of this.seats.slice()) {
-      if (s.bot || s.connected || !s.droppedAt) continue;
-      const gone = now - s.droppedAt;
-      if (this.phase === 'lobby') { if (gone > LOBBY_DROP_MS) this.removeSeat(s); } else if (this.runner && gone > DROP_TO_BOT_MS && !this.runner.ctx.isBot(s.id)) this.runner.setAuto(s.id, true);
+    const quiet = this.t.quiet * 1000;
+    let seen = false;
+    for (const c of this.conns) if (c.view && now - c.heardAt < quiet) { seen = true; break; }
+    for (const s of this.seats) {
+      if (s.bot) continue;
+      if (s.connected && s.conn && now - s.conn.heardAt > quiet) this.absent(s, s.conn.heardAt);
+      if (s.connected) continue;
+      const gone = (now - s.droppedAt) / 1000;
+      if (this.phase === 'lobby') { if (gone > this.t.lobbyDrop) { this.expireSeat(s); break; } } // one per beat: the list just changed
+      else if (this.runner && gone > this.t.dropToBot && !this.runner.ctx.isBot(s.id)) this.runner.setAuto(s.id, true);
+      if (s.id === this.vip) this.electVip();
     }
     // Nobody can see the action: hold it until a screen is back.
-    const seen = [...this.conns].some((c) => c.view);
-    if (this.phase !== 'lobby' && !seen && !this.paused && this.conns.size) this.pause('noscreen', '');
+    if (this.phase !== 'lobby' && !seen && !this.paused) this.pause('noscreen', '');
     else if (this.paused?.reason === 'noscreen' && seen) this.resume();
   }
 
@@ -540,7 +780,11 @@ export class Room {
   private shell(): ShellState {
     return {
       code: this.code, phase: this.phase, phaseId: this.phaseId, endsAt: this.endsAt, startedAt: this.startedAt,
-      players: this.seats.map(({ token: _t, conn: _c, droppedAt: _d, stats: _s, lastReact: _l, ...p }) => p),
+      // Field by field: a seat also holds its secret token.
+      players: this.seats.map((s) => ({
+        id: s.id, name: s.name, char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: s.bot, connected: s.connected, entered: s.entered,
+        ready: s.ready, score: s.score, wins: s.wins, rank: s.rank, prevRank: s.prevRank, gained: s.gained,
+      })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds,
       paused: this.paused, guide: this.guide, game: this.game, results: this.results, finale: this.finale, played: this.played,
@@ -548,11 +792,20 @@ export class Room {
   }
 
   private sendTo(conn: Conn, msg: ServerMsg) { conn.send(JSON.stringify(msg)); }
-  private toAll(msg: ServerMsg) { const s = JSON.stringify(msg); for (const c of this.conns) c.send(s); }
-  private toViews(msg: ServerMsg) { const s = JSON.stringify(msg); for (const c of this.conns) if (c.view) c.send(s); }
+  private toViews(msg: ServerMsg) {
+    let data: Buffer | null = null;
+    for (const c of this.conns) if (c.view && c.backlog() < SLOW_SCREEN_BYTES) c.send(data ??= Buffer.from(JSON.stringify(msg)));
+  }
 
-  close() { this.closed = true; for (const c of [...this.conns]) { this.sendTo(c, { t: 'error', code: 'closed', text: 'This party has ended.' }); c.close(); } this.conns.clear(); }
+  close(text = 'This party has ended.') {
+    this.closed = true; this.runner = null;
+    for (const c of [...this.conns]) { this.sendTo(c, { t: 'error', code: 'closed', text }); c.close(); }
+    this.conns.clear();
+  }
 }
+
+const newToken = () => randomBytes(12).toString('hex');
+const botName = (char: string) => (ROSTER.find((c) => c.id === char)?.name.split(' ').slice(-1)[0] ?? 'Bot').slice(0, NAME_MAX);
 
 function mergeSettings(old: PartySettings, patch: Partial<PartySettings>): PartySettings {
   const s = structuredClone(old);
@@ -562,7 +815,7 @@ function mergeSettings(old: PartySettings, patch: Partial<PartySettings>): Party
   if (patch.pick === 'vote' || patch.pick === 'shuffle' || patch.pick === 'vip') s.pick = patch.pick;
   if (patch.bots === 'easy' || patch.bots === 'normal' || patch.bots === 'hard') s.bots = patch.bots;
   if (typeof patch.family === 'boolean') s.family = patch.family;
-  if (patch.packs) for (const k of Object.keys(PACKS) as PackId[]) if (typeof patch.packs[k] === 'boolean') s.packs[k] = patch.packs[k];
+  if (patch.packs && typeof patch.packs === 'object') for (const k of Object.keys(PACKS) as PackId[]) if (typeof patch.packs[k] === 'boolean') s.packs[k] = patch.packs[k];
   if (!Object.values(s.packs).some(Boolean)) s.packs = { ...old.packs };
   return s;
 }

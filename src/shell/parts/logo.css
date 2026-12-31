@@ -1,0 +1,11 @@
+.logo { overflow: visible; }
+.logo-letter, .logo-ears, .logo-set { transform-box: fill-box; }
+.logo-letter { transform-origin: 50% 80%; }
+.logo-ears { transform-origin: 50% 100%; }
+.logo-set { transform-origin: 50% 50%; }
+.logo-in .logo-letter { animation: logo-letter 460ms var(--out-back) both; }
+.logo-in .logo-set { animation: logo-set 380ms var(--out-back) both; }
+.logo-in .logo-ears { animation: logo-ears 700ms 260ms var(--out-back) both; }
+@keyframes logo-letter { from { transform: translateY(40%) scale(0.2); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes logo-set { from { transform: scale(1.02, 0.02); } to { transform: none; } }
+@keyframes logo-ears { from { transform: scaleY(0); } to { transform: none; } }

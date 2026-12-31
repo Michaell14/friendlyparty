@@ -1,0 +1,17 @@
+.host { position: absolute; width: calc(var(--u) * 300); }
+/* The canvas is wider than she is: arms go out to the sides. */
+.host-body { width: 140%; margin-left: -20%; aspect-ratio: 14 / 15; }
+.host-bubble {
+  position: absolute; width: max-content; max-width: calc(var(--u) * 460); padding: calc(var(--u) * 22) calc(var(--u) * 32) calc(var(--u) * 26);
+  background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 38);
+  font-size: calc(var(--u) * 34); font-weight: 700; line-height: 1.18; text-wrap: balance;
+  transform: scale(0.2); opacity: 0; transition: transform 160ms var(--in), opacity 120ms;
+}
+.host-bubble.is-on { transform: none; opacity: 1; transition: transform 340ms var(--out-back), opacity 80ms; }
+.host-bubble::after { content: ''; position: absolute; width: calc(var(--u) * 34); height: calc(var(--u) * 34); background: inherit; border: inherit; border-left: 0; border-top: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%, 0 calc(100% - 1px), calc(100% - 1px) 0); }
+.host-left .host-bubble { right: 92%; top: 12%; transform-origin: 100% 60%; }
+.host-left .host-bubble::after { right: calc(var(--u) * -21); top: 46%; transform: rotate(-45deg) skew(12deg, 12deg); }
+.host-right .host-bubble { left: 92%; top: 12%; transform-origin: 0 60%; }
+.host-right .host-bubble::after { left: calc(var(--u) * -21); top: 46%; transform: rotate(135deg) skew(12deg, 12deg); }
+.host-top .host-bubble { right: 0; bottom: 101%; transform-origin: 60% 100%; }
+.host-top .host-bubble::after { right: 38%; bottom: calc(var(--u) * -21); transform: rotate(45deg) skew(12deg, 12deg); }

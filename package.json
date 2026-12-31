@@ -10,11 +10,12 @@
   "scripts": {
     "dev": "node server/dev.mjs",
     "build": "vite build && vite build --ssr server/main.ts --outDir dist/server --emptyOutDir",
-    "start": "NODE_ENV=production node dist/server/main.js",
+    "start": "node server/start.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "shot": "node scripts/shot.mjs",
     "sim": "node scripts/sim.mjs",
+    "load": "node scripts/load.mjs",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {

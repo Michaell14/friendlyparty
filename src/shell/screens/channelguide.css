@@ -1,0 +1,32 @@
+.cg { position: absolute; inset: 0; z-index: 10; background: var(--ink); color: var(--phosphor); box-shadow: 0 0 0 calc(var(--u) * 400) var(--ink); animation: cg-in 300ms var(--out) both; outline: 0; }
+@keyframes cg-in { from { transform: translateY(6%); opacity: 0; } }
+.cg-head { position: absolute; left: calc(var(--u) * 60); right: calc(var(--u) * 60); top: calc(var(--u) * 36); height: calc(var(--u) * 90); display: flex; align-items: center; gap: calc(var(--u) * 44); }
+.cg-head h2 { font-size: calc(var(--u) * 76); color: var(--yellow); }
+.cg-tabs { display: flex; gap: calc(var(--u) * 10); font-size: calc(var(--u) * 32); font-weight: 700; }
+.cg-tabs button { display: flex; gap: 0.5em; padding: 0.42em 0.95em 0.5em; border-radius: 9em; background: var(--ink-2); }
+.cg-tabs i { font-style: normal; opacity: 0.7; font-weight: 500; }
+.cg-tabs button[aria-selected='true'] { background: var(--phosphor); color: var(--ink); }
+.cg-close { margin-left: auto; display: grid; place-items: center; width: calc(var(--u) * 80); height: calc(var(--u) * 80); border-radius: 50%; background: var(--ink-2); font-size: calc(var(--u) * 40); }
+.cg-close:hover { background: var(--red); color: var(--ink); }
+.cg :focus-visible { outline: calc(var(--u) * 6) solid var(--yellow); outline-offset: calc(var(--u) * 4); }
+.cg-list { position: absolute; left: 0; top: calc(var(--u) * 148); bottom: 0; width: calc(var(--u) * 1230); padding: calc(var(--u) * 12) calc(var(--u) * 30) calc(var(--u) * 50) calc(var(--u) * 60); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: calc(var(--u) * 22) calc(var(--u) * 20); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+.cg-card { display: block; width: 100%; text-align: left; border-radius: calc(var(--u) * 26); transition: transform 140ms var(--out-back); content-visibility: auto; contain-intrinsic-size: calc(var(--u) * 270) calc(var(--u) * 228); }
+.cg-card:hover { transform: translateY(calc(var(--u) * -6)); }
+.cg-cover { height: calc(var(--u) * 172); border-radius: calc(var(--u) * 26); }
+.cg-card.is-on .cg-cover { box-shadow: 0 0 0 calc(var(--u) * 7) var(--ink), 0 0 0 calc(var(--u) * 13) var(--yellow); }
+.cg-card > span { display: block; padding: calc(var(--u) * 10) calc(var(--u) * 8) 0; font-size: calc(var(--u) * 30); font-weight: 700; }
+.cg-info { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 160); width: calc(var(--u) * 600); height: calc(var(--u) * 870); color: var(--ink); display: flex; flex-direction: column; overflow: hidden; box-shadow: none !important; animation: cg-info 260ms var(--out-back) both; }
+@keyframes cg-info { from { transform: scale(0.97); } }
+.cg-big { height: calc(var(--u) * 270); flex: none; border-bottom: calc(var(--u) * 5) solid var(--ink); }
+.cg-text { flex: 1; min-height: 0; padding: calc(var(--u) * 20) calc(var(--u) * 32) 0; display: flex; flex-direction: column; gap: calc(var(--u) * 10); }
+.cg-tags { display: flex; gap: calc(var(--u) * 10); font-size: calc(var(--u) * 28); margin-top: calc(var(--u) * -48); position: relative; z-index: 1; }
+.cg-title { font-size: calc(var(--u) * 58); line-height: 1.05; font-weight: 400; }
+.cg-tag { font-size: calc(var(--u) * 31); line-height: 1.18; font-weight: 700; }
+.cg-how { font-size: calc(var(--u) * 28); font-weight: 500; line-height: 1.2; display: grid; gap: calc(var(--u) * 4); }
+.cg-how li { padding-left: 1em; position: relative; }
+.cg-how li::before { content: ''; position: absolute; left: 0; top: 0.36em; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--magenta); }
+.cg-ctl { display: flex; gap: calc(var(--u) * 24); font-size: calc(var(--u) * 28); font-weight: 700; }
+.cg-ctl li { display: flex; align-items: center; gap: 0.35em; }
+.cg-ctl .ctli { width: calc(var(--u) * 56); height: calc(var(--u) * 56); }
+.cg-look { font-size: calc(var(--u) * 28); color: var(--ink-3); font-weight: 500; line-height: 1.2; }
+.cg-play { margin: calc(var(--u) * 14) calc(var(--u) * 28) calc(var(--u) * 24); width: auto !important; }

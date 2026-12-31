@@ -1,0 +1,35 @@
+# Fly.io: the smallest machine, asleep whenever nobody is playing. Step by step: docs/HOSTING.md
+# Parties live in the memory of one machine, so there must be exactly one: deploy with `fly deploy --ha=false`.
+app = "friendly-party"      # has to be unique on Fly; `fly launch` asks for another one if it is taken
+primary_region = "iad"      # the region closest to your players feels best: https://fly.io/docs/reference/regions/
+kill_signal = "SIGTERM"
+kill_timeout = 5
+
+[env]
+  PORT = "3000"
+  FP_TRUST_PROXY = "fly-client-ip"
+  FP_MAX_ROOMS = "60"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # An open party holds its connections, and a machine with connections is never put to sleep.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 800
+    hard_limit = 1000
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "4s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

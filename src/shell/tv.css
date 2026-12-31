@@ -1,0 +1,66 @@
+/* Shared look of the big screen. Lengths in --u: 1/1920 of the frame's width. */
+.tv { color: var(--ink); user-select: none; -webkit-user-select: none; }
+.tv-frame.tv-open { overflow: visible; }
+/* Isolated, so nothing inside a screen can climb over the pause card or the host controls. */
+.tv-screen { position: absolute; inset: 0; isolation: isolate; }
+.motif { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tv-cover { position: absolute; inset: 0; }
+/* Without this the measured text would be stretched to its box and always look as if it fits. */
+:where(.fit) { align-items: flex-start; }
+.tv .card { background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 40); box-shadow: 0 calc(var(--u) * 10) 0 var(--ink); }
+.tv .pill { display: inline-flex; align-items: center; gap: 0.4em; padding: 0.28em 0.8em 0.32em; border-radius: 99em; background: var(--ink); color: var(--phosphor); font-weight: 700; line-height: 1.1; white-space: nowrap; }
+
+/* Entrances: everything arrives from below with a little overshoot, one after the other (--i). */
+.in { animation: in-up 380ms calc(var(--i, 0) * 60ms + var(--wait, 180ms)) var(--out-back) both; }
+.in-pop { animation: in-pop 340ms calc(var(--i, 0) * 60ms + var(--wait, 180ms)) var(--out-back) both; }
+.in-left { animation: in-left 420ms calc(var(--i, 0) * 60ms + var(--wait, 180ms)) var(--out-back) both; }
+@keyframes in-up { from { transform: translateY(calc(var(--u) * 70)); opacity: 0; } 50% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes in-pop { from { transform: scale(0.3); opacity: 0; } 50% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes in-left { from { transform: translateX(calc(var(--u) * -160)); opacity: 0; } 50% { opacity: 1; } to { transform: none; opacity: 1; } }
+
+/* Full-frame covers */
+.veil { position: absolute; inset: calc(var(--u) * -400); display: grid; place-items: center; background: rgb(23 18 43 / 0.72); color: var(--phosphor); text-align: center; animation: veil 160ms both; }
+@keyframes veil { from { opacity: 0; } }
+.paused-card { display: grid; justify-items: center; gap: calc(var(--u) * 22); padding: calc(var(--u) * 60) calc(var(--u) * 90) calc(var(--u) * 70); border-radius: calc(var(--u) * 60); background: var(--ink); font-size: calc(var(--u) * 40); animation: in-pop 320ms var(--out-back) both; }
+.paused-card h2 { font-size: calc(var(--u) * 150); }
+.paused-card .btn { margin-top: calc(var(--u) * 24); }
+.paused-ic { font-size: calc(var(--u) * 120); color: var(--yellow); }
+
+.offair { background: var(--ink); }
+.offair-bars { position: absolute; inset: 0; height: auto; }
+.offair-card { position: relative; display: grid; justify-items: center; gap: calc(var(--u) * 24); width: calc(var(--u) * 1240); padding: calc(var(--u) * 70) calc(var(--u) * 80) calc(var(--u) * 80); background: var(--ink); border-radius: calc(var(--u) * 60); font-size: calc(var(--u) * 40); text-wrap: balance; }
+.offair-card h1 { font-size: calc(var(--u) * 116); color: var(--yellow); }
+.offair-mark { width: calc(var(--u) * 170); margin-top: calc(var(--u) * -150); }
+.offair-keys { display: flex; gap: calc(var(--u) * 28); margin-top: calc(var(--u) * 26); }
+.warmup { background: var(--ink); align-content: center; gap: calc(var(--u) * 30); }
+.warmup .display { font-size: calc(var(--u) * 64); }
+.warmup-mark { width: calc(var(--u) * 220); animation: warm 900ms ease-in-out infinite alternate; }
+@keyframes warm { to { transform: translateY(calc(var(--u) * -18)) rotate(3deg); } }
+.lost { position: absolute; left: 50%; bottom: calc(var(--u) * 40); transform: translateX(-50%); display: flex; align-items: center; gap: 0.6em; padding: 0.5em 1.1em 0.55em; border-radius: 99em; background: var(--ink); color: var(--phosphor); border: calc(var(--u) * 4) solid var(--yellow); font-size: calc(var(--u) * 36); white-space: nowrap; }
+.lost i { width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--yellow); animation: warm 400ms ease-in-out infinite alternate; }
+.tv-tap { position: absolute; left: 50%; translate: -50%; bottom: calc(var(--u) * 24); display: flex; align-items: center; gap: 0.5em; padding: 0.4em 1em 0.46em; border-radius: 99em; background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 30); animation: in-pop 340ms 1.2s var(--out-back) both; pointer-events: none; }
+
+.tv[data-phase='finale'] .tv-tap { bottom: auto; top: calc(var(--u) * 12); }
+.tv[data-phase='results'] .tv-tap { left: auto; right: calc(var(--u) * 40); translate: none; bottom: auto; top: calc(var(--u) * 36); }
+/* Straddles the top edge of the how-to card, above its text. */
+.tv[data-phase='intro'] .tv-tap { left: auto; right: calc(var(--u) * 120); translate: none; bottom: auto; top: calc(var(--u) * 12); border: calc(var(--u) * 4) solid var(--phosphor); }
+.tv[data-phase='standings'] .tv-tap { left: auto; right: calc(var(--u) * 80); translate: none; }
+.tv[data-phase='lobby'] .tv-tap { left: calc(var(--u) * 60); translate: none; bottom: auto; top: calc(var(--u) * 342); }
+
+/* Host controls */
+.hm { position: absolute; left: 50%; bottom: calc(var(--u) * 26); display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 10); background: var(--ink); border: calc(var(--u) * 4) solid var(--phosphor); border-radius: calc(var(--u) * 34); color: var(--phosphor); font-size: calc(var(--u) * 29); transform: translate(-50%, 180%); opacity: 0; transition: transform 200ms var(--in), opacity 160ms; pointer-events: none; white-space: nowrap; }
+.hm.is-on, .hm:focus-within { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; transition: transform 300ms var(--out-back), opacity 80ms; }
+.hm-key { display: flex; align-items: center; gap: 0.45em; padding: 0.55em 0.95em 0.6em; border-radius: calc(var(--u) * 24); font-weight: 700; }
+.hm-key:hover, .hm-key:focus-visible { background: var(--phosphor); color: var(--ink); }
+.hm-hot { background: var(--yellow); color: var(--ink); }
+.hm-ask { padding: 0 1em; font-weight: 700; }
+.hm :focus-visible { outline: calc(var(--u) * 5) solid var(--yellow); outline-offset: calc(var(--u) * -5); border-radius: calc(var(--u) * 24); }
+
+/* Sliders */
+.snd { display: flex; gap: calc(var(--u) * 34); padding: 0 calc(var(--u) * 24); }
+.snd label { display: flex; align-items: center; gap: 0.7em; font-weight: 700; }
+.snd input { -webkit-appearance: none; appearance: none; width: calc(var(--u) * 210); height: calc(var(--u) * 52); background: none; cursor: pointer; }
+.snd input::-webkit-slider-runnable-track { height: calc(var(--u) * 18); border-radius: 99em; background: linear-gradient(90deg, var(--yellow) calc(var(--v) * 100%), var(--ink-3) 0); }
+.snd input::-moz-range-track { height: calc(var(--u) * 18); border-radius: 99em; background: linear-gradient(90deg, var(--yellow) calc(var(--v) * 100%), var(--ink-3) 0); }
+.snd input::-webkit-slider-thumb { -webkit-appearance: none; width: calc(var(--u) * 42); height: calc(var(--u) * 42); margin-top: calc(var(--u) * -12); border-radius: 50%; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); }
+.snd input::-moz-range-thumb { width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: 50%; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); }

@@ -1,5 +1,5 @@
 /** Tiny router: '/', '/tv', '/tv/CODE' (extra screen) and '/CODE' (join). */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 
 export type Route = { page: 'home' } | { page: 'tv'; code: string | null } | { page: 'join'; code: string };
 
@@ -15,6 +15,18 @@ export function navigate(path: string, replace = false) {
   history[replace ? 'replaceState' : 'pushState'](null, '', path);
   route.value = parse(path);
 }
+/** The party this device opened last, so the front page can offer the way back after a closed tab. */
+const LAST = 'fp:last', FRESH = 3 * 3600_000;
+export function lastParty(): string | null {
+  try {
+    const [code = '', at = '0'] = (localStorage.getItem(LAST) ?? '').split('|');
+    return Date.now() - Number(at) < FRESH && localStorage.getItem(`fp:seat:${code}`) ? code : null;
+  } catch { return null; }
+}
+effect(() => {
+  const r = route.value;
+  if (r.page === 'join') try { localStorage.setItem(LAST, `${r.code}|${Date.now()}`); } catch { /* private mode */ }
+});
 addEventListener('popstate', () => { route.value = parse(location.pathname); });
 
 /** Computers with a real keyboard and a wide window show the big picture next to the controls. */

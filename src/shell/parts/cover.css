@@ -1,0 +1,12 @@
+.cover { position: relative; overflow: hidden; container-type: size; }
+.cover-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover-no { position: absolute; left: -2cqw; bottom: -10cqh; font-size: 92cqh; line-height: 0.8; letter-spacing: -0.06em; }
+.cover-emb { position: absolute; right: 7cqw; top: 50%; height: 84cqh; width: 84cqh; margin-top: -42cqh; }
+/* Emblems, 100×100. a = the game's second colour, c = its main colour, w = light, k = ink, r y g b m = fixed colours,
+   l = line only, n = no outline (shading). */
+.emb { overflow: visible; }
+.emb * { stroke: #17122b; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; fill: #f6f7ff; }
+.emb .a { fill: var(--a); } .emb .c { fill: var(--c); } .emb .w { fill: #f6f7ff; } .emb .k { fill: #17122b; }
+.emb .r { fill: #ff4438; } .emb .y { fill: #ffd60a; } .emb .g { fill: #35d07f; } .emb .b { fill: #3d5bff; } .emb .m { fill: #f53d9b; } .emb .t { fill: #12d6df; } .emb .o { fill: #ff8b2b; } .emb .u { fill: #b9764a; } .emb .e { fill: #aeb8cc; }
+.emb .l { fill: none; } .emb .n { stroke: none; } .emb .s { fill: #17122b; opacity: 0.2; stroke: none; }
+.emb .h { stroke-width: 2.5; } .emb .wl { fill: none; stroke: #f6f7ff; }
