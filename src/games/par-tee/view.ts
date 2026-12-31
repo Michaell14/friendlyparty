@@ -1,0 +1,273 @@
+import * as THREE from 'three';
+import { defineView3D, type View3D } from '@/engine/view';
+import { clamp, damp, dampAngle } from '@/shared/math';
+import type { Pid } from '@/shared/types';
+import { BALL, body, CUP, height, HEAVY, HOLES, launch, onGreen, step, type Hole } from './course';
+import { BIG_CUP, SEA, type Ball, type State } from './logic';
+import { buildHole, type Course } from './set';
+
+const APART = 60;       // distance between the holes
+const DOTS = 11;        // aiming dots per player
+const SIZE = 1.34;      // how big the golfers are
+const STEP_UP = 0.95;   // height of the winner's podium
+/** Where the others stand around the last cup. There is a rail close by on the right. */
+const LOSERS = [[-2.1, -0.5], [1.75, -0.7], [-3.6, 0.3], [-3.3, -1.9], [-0.9, -2.3], [-5.1, -0.8], [1, -2.6]] as const;
+
+interface Actor {
+  id: Pid; color: string;
+  rig: ReturnType<View3D['char']>; club: THREE.Group; ball: THREE.Group; skin: THREE.Object3D; iron: THREE.Object3D; ring: THREE.Mesh;
+  x: number; y: number; z: number; face: number;
+  /** Where the golfer stands relative to the ball. */
+  side: number; look: number; wasAiming: boolean;
+  bx: number; bz: number; tp: number; sink: number;
+  /** Leap in progress: 0..1, from and to. */
+  leap: number; fx: number; fz: number; fy: number; tx: number; tz: number; time: number;
+  swing: 'none' | 'up' | 'hit'; swingT: number; mood: number; happy: number;
+  /** seconds the club has been held back */
+  held: number; aimed: string; dots: number; dx: Float32Array; dy: Float32Array; dz: Float32Array;
+}
+
+export default defineView3D<State>((v) => {
+  const { kit, scene } = v, n = v.players.length;
+  kit.env('candy', { low: '#ff9cc8', bottom: '#ffe3ef', horizon: 'none', below: 'none', fogNear: 60, fogFar: 170, shadowArea: 14, ground: -0.4, sun: [-0.5, 1, 0.55], ambient: 1.08 });
+  const shore: { x: number; z: number; w?: number; d?: number; r?: number }[] = [];
+  kit.floor(260, 120, '#ffe3f0', { x: APART, y: SEA - 0.25, kind: 'flat', receive: false });
+  kit.liquid(260, 120, { color: '#ffb4d8', foam: '#fff0f7', y: SEA, wave: 0.16, speed: 0.7, scale: 0.62, opacity: 0.55, shore }).position.x = APART;
+
+  const courses: Course[] = [], holes: Hole[] = [];
+  const dots = kit.pool(kit.geo.ball(0.15, 8), '#ffffff', n * DOTS, { cast: false, outline: 0.035 });
+  const quat = new THREE.Quaternion(), axis = new THREE.Vector3();
+
+  const actors: Actor[] = v.players.map((p) => {
+    const rig = v.char(p.id, { castShadow: true }); scene.add(rig.group);
+    rig.group.scale.setScalar(Math.min(SIZE, 2.5 / rig.height));
+    const club = new THREE.Group();
+    kit.tube(0.035, 0.03, 0.95, '#f4f1ff', { y: -0.35, parent: club, segments: 6, kind: 'metal' });
+    kit.tube(0.055, 0.05, 0.34, p.color, { y: 0.02, parent: club, segments: 7, outline: 0.02 });
+    kit.box(0.13, 0.17, 0.36, p.color, { y: -0.84, z: 0.1, parent: club, round: 0.05, outline: 0.02 });
+    rig.hold(club);
+    const ball = new THREE.Group(), skin = new THREE.Group(), iron = new THREE.Group(); scene.add(ball); ball.add(skin, iron);
+    kit.ball(BALL, p.color, { parent: skin, segments: 16, outline: true });
+    for (const s of [-1, 1]) { const cap = kit.ball(BALL * 0.55, '#ffffff', { parent: skin, y: s * BALL * 0.56, segments: 12 }); cap.scale.y = 0.86; }
+    kit.ball(HEAVY, '#5b5670', { parent: iron, segments: 18, outline: true, kind: 'metal' });
+    kit.ringMesh(HEAVY * 0.98, 0.085, p.color, { parent: iron, segments: 22, rx: Math.PI / 2, outline: 0.02 });
+    const ring = kit.ringMesh(0.72, 0.055, p.color, { rx: Math.PI / 2, segments: 24, cast: false, kind: 'glow' });
+    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: -Math.PI / 2, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
+  });
+  // The winner rises out of the last cup.
+  const podium = new THREE.Group(); scene.add(podium); podium.visible = false;
+  kit.tube(0.95, 1.05, STEP_UP, '#ffc61a', { y: STEP_UP / 2, parent: podium, segments: 26, outline: true, kind: 'metal' }); kit.ringMesh(1, 0.1, '#ff6fae', { y: STEP_UP - 0.06, rx: Math.PI / 2, parent: podium, segments: 26, outline: 0.02 }); kit.prop('star', { y: STEP_UP * 0.5 - 0.3, z: 1, scale: 0.55, parent: podium });
+  const splashes: { due: number; x: number; z: number }[] = [];
+  const byId = new Map(actors.map((a) => [a.id, a]));
+  let cur = -1, over = false, champ: Pid | null = null, big = CUP, stage = 0;
+
+  const SHOT: [number, number, number] = [0, 16.9, 16.6], LOOK: [number, number, number] = [0, 0, -1.2], FOV = 38;
+  function goTo(i: number, sec: number) {
+    cur = i;
+    const x = i * APART, pos: [number, number, number] = [x + SHOT[0], SHOT[1], SHOT[2]], look: [number, number, number] = [x + LOOK[0], LOOK[1], LOOK[2]];
+    if (sec) kit.cam.to(pos, look, sec, FOV); else kit.cam.set(pos, look, FOV);
+    kit.shadowAt(x, 0);
+    shore.length = 0;
+    for (const f of holes[i]!.floors) { const xs = f.p.map((p) => p[0]), zs = f.p.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); shore.push({ x: x + (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2 - 0.3, d: (z1 - z0) / 2 - 0.3 }); }
+    for (const [cx, cz, r] of [[-8.5, -8.6, 1.6], [-2.6, -9.5, 1.4], [3.4, -8.9, 1.7], [9.4, -8.7, 1.6], [-13.6, -4.6, 1.5], [13.9, -3.6, 1.4], [-13.2, 6.6, 1.4], [13.4, 6.4, 1.6]] as const) shore.push({ x: x + cx, z: cz, r });
+  }
+  kit.cam.drift(0.25);
+
+  /** A free place to stand next to the ball: beside the line of the shot, on the far side so the ball stays visible, and not on somebody's toes. */
+  function place(h: Hole, b: Ball, a: Actor, t: number, at: number, dt: number) {
+    const d = (b.heavy ? HEAVY : BALL) + 0.66, aiming = Math.hypot(b.ax, b.az) > 0.1;
+    let want = a.side;
+    if (aiming) { want = Math.atan2(b.az, b.ax) - Math.PI / 2; if (Math.sin(want) > 0.35) want += Math.PI; }
+    if ((a.look -= dt) <= 0 || aiming !== a.wasAiming) {
+      a.look = 0.35; a.wasAiming = aiming;
+      let best = 1e9, side = a.side;
+      for (let i = 0; i < 9; i++) {
+        const s = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62, x = b.x + Math.cos(s) * d, z = b.z + Math.sin(s) * d;
+        let bad = i * 0.13 + Math.max(0, Math.sin(s)) * 0.5 + (onGreen(h, x, z, t) ? 0 : 6);
+        for (const o of actors) if (o !== a) bad += Math.max(0, 1.25 - Math.hypot(o.x - at - x, o.z - z)) * 1.1 + Math.max(0, 0.75 - Math.hypot(o.bx - x, o.bz - z)) * 1.5;
+        if (bad < best - 0.01) { best = bad; side = s; }
+      }
+      a.side = side;
+    }
+    a.tx = b.x + Math.cos(a.side) * d; a.tz = b.z + Math.sin(a.side) * d;
+  }
+  function jumpTo(a: Actor, x: number, z: number, time: number) { a.fx = a.x; a.fz = a.z; a.fy = a.y; a.tx = x; a.tz = z; a.leap = 0; a.time = time; a.rig.play('jump', { restart: true }); a.rig.squash(1.2); }
+
+  function aimDots(a: Actor, b: Ball, h: Hole, t: number, at: number) {
+    const p = Math.hypot(b.ax, b.az), base = v.players.findIndex((q) => q.id === a.id) * DOTS;
+    const show = p > 0.1 && !over;
+    const key = show ? `${b.ax},${b.az},${b.x},${b.z}` : '';
+    // Moving gimmicks change the picture too, but a fresh look four times a second is plenty.
+    if (show && (key !== a.aimed || Math.floor(t * 4) !== a.dots)) {
+      const g = body(b.x, b.z), s = launch(p) * (b.heavy ? 0.92 : 1); g.vx = (b.ax / p) * s; g.vz = (b.az / p) * s; g.sinks = !b.heavy; g.r = b.heavy ? HEAVY : BALL;
+      const gap = 0.32 + p * 0.34; let run = 0, k = 0, lx = b.x, lz = b.z;
+      for (let i = 0; i < 90 && k < DOTS; i++) {
+        step(h, g, t + i / 60, 1 / 60, big);
+        run += Math.hypot(g.x - lx, g.z - lz); lx = g.x; lz = g.z;
+        if (run > 0.62 + k * gap || g.m === 'cup') { a.dx[k] = g.x; a.dy[k] = g.y; a.dz[k] = g.z; k++; if (g.m === 'cup' || g.m === 'fall') break; }
+      }
+      for (; k < DOTS; k++) a.dy[k] = -99;
+      a.dots = Math.floor(t * 4);
+    }
+    a.aimed = key;
+    for (let k = 0; k < DOTS; k++) {
+      if (!show || a.dy[k]! < -20) { dots.hide(base + k); continue; }
+      const wave = b.ready ? 0.75 + 0.35 * Math.sin(v.clock * 14 - k * 0.8) : 1 + 0.16 * Math.sin(v.clock * 9 - k * 0.9);
+      dots.set(base + k, at + a.dx[k]!, a.dy[k]! + 0.17, a.dz[k]!, { s: (1.15 - k * 0.055) * wave, color: k === 0 ? '#ffffff' : a.color });
+    }
+  }
+
+  return {
+    frame(s, dt) {
+      const t = v.time, clock = v.clock;
+      if (!courses.length) {
+        s.course.forEach((id, i) => { const h = HOLES.find((q) => q.id === id)!; holes.push(h); const c = buildHole(kit, h, i * APART, i); scene.add(c.group); courses.push(c); });
+        goTo(0, 0);
+      }
+      if (s.now.hole !== cur) { goTo(s.now.hole, 2.1); big = CUP; }
+      courses.forEach((c, i) => { c.group.visible = i === cur || (s.now.ph === 'fly' && i === cur - 1); });
+      const h = holes[cur]!, course = courses[cur]!, at = cur * APART;
+      course.update(t, clock, dt);
+      big = damp(big, s.now.big ? BIG_CUP : CUP, 7, dt);
+      course.setCup(big * (s.now.big ? 1 + Math.sin(clock * 7) * 0.04 : 1));
+      if (over) { stage += dt; const k = clamp(stage / 0.6, 0, 1); podium.scale.y = Math.max(0.01, k < 1 ? k * (1.25 - 0.25 * k) : 1); }
+      while (splashes.length && clock >= splashes[0]!.due) { const p = splashes.shift()!; kit.fx.splash({ x: p.x, y: SEA, z: p.z }, { size: 1.5, color: '#ffb3d6' }); }
+
+      for (const b of s.balls) {
+        const a = byId.get(b.id)!, rig = a.rig, r = b.heavy ? HEAVY : BALL;
+        const fresh = a.tp !== b.tp;
+        if (fresh) {
+          a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = 0; a.side = -Math.PI / 2; a.look = 0;
+          place(h, b, a, t, at, dt);
+          if (Math.abs(a.x - at - a.tx) > 14 || a.x === 0) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
+        }
+        // ---- Ball
+        const gone = b.st === 'off' || (b.st === 'in' && a.sink > 1), moved = Math.hypot(b.x - a.bx, b.z - a.bz);
+        if (b.st === 'in') a.sink += dt * 5;
+        a.ball.visible = !gone && !(b.st === 'wet' && b.y < SEA - 0.4);
+        a.skin.visible = !b.heavy; a.iron.visible = b.heavy;
+        a.ball.position.set(at + b.x, b.y + r - (b.st === 'in' ? a.sink * 0.8 : 0), b.z);
+        if (moved > 1e-4) { axis.set((b.z - a.bz) / moved, 0, -(b.x - a.bx) / moved); quat.setFromAxisAngle(axis, moved / r); a.skin.quaternion.premultiply(quat); a.iron.quaternion.premultiply(quat); }
+        a.bx = b.x; a.bz = b.z;
+        const ringOn = b.st === 'rest' && s.now.ph === 'play' && !over;
+        a.ring.visible = ringOn;
+        if (ringOn) { a.ring.position.set(at + b.x, b.y + 0.05, b.z); a.ring.scale.setScalar((b.heavy ? 1.25 : 1) * (1 + 0.1 * Math.sin(clock * 6))); }
+        aimDots(a, b, h, t, at);
+
+        // ---- Golfer
+        a.mood -= dt; a.happy -= dt; a.swingT -= dt;
+        const aiming = b.st === 'rest' && Math.hypot(b.ax, b.az) > 0.1;
+        if (over) { a.ball.visible = a.ring.visible = false; staged(a, at, h, dt); continue; }
+        if (a.leap < 1) {
+          a.leap = Math.min(1, a.leap + dt / a.time);
+          const k = a.leap, gy = height(h, a.tx - at, a.tz);
+          a.x = a.fx + (a.tx - a.fx) * k; a.z = a.fz + (a.tz - a.fz) * k; a.y = a.fy + (gy - a.fy) * k + 4 * k * (1 - k) * (1 + a.time * 1.4);
+          if (a.leap >= 1) { rig.play('land', { once: true }); rig.squash(0.72); kit.fx.dust({ x: a.x, y: gy, z: a.z }, { n: 5, color: '#fff4fa' }); a.swing = 'none'; }
+          a.face = dampAngle(a.face, Math.atan2(a.tx - a.fx, a.tz - a.fz), 10, dt);
+        } else {
+          let walking = 0;
+          if (b.st === 'rest' || b.st === 'roll') {
+            place(h, b, a, t, at, dt);
+            const dx = at + a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+            const far = b.st === 'rest' && d > 3.2;
+            if (far) jumpTo(a, at + a.tx, a.tz, clamp(d * 0.09, 0.45, 0.95));
+            else if (d > 0.07 && a.swingT <= 0) {
+              const v0 = b.st === 'roll' && moved / Math.max(dt, 1e-3) > 1 ? 5.2 : Math.max(2.2, d * 6), go = Math.min(d, v0 * dt), nx = a.x + (dx / d) * go, nz = a.z + (dz / d) * go;
+              // Follows the ball as far as the lawn goes; the rest is a leap once it has stopped.
+              if (onGreen(h, nx - at, nz, t) || !onGreen(h, a.x - at, a.z, t)) { a.x = nx; a.z = nz; walking = go / Math.max(dt, 1e-3); }
+            }
+          }
+          if (h.ferry && Math.abs(a.x - at) < 2.8) a.z += (Math.sin((t + dt) * h.ferry.w) - Math.sin(t * h.ferry.w)) * h.ferry.swing;
+          a.y = height(h, a.x - at, a.z);
+          const face = walking > 1.4 && b.st === 'roll' ? Math.atan2(at + a.tx - a.x, a.tz - a.z) : Math.atan2(at + b.x - a.x, b.z - a.z);
+          if (b.st !== 'off') a.face = dampAngle(a.face, face, 12, dt); else a.face = dampAngle(a.face, 0, 6, dt);
+          if (a.swing === 'hit') { rig.play('swing', { speed: 1.5 }); rig.mood('focus'); if (a.swingT <= 0) a.swing = 'none'; }
+          else if (aiming && walking < 1.4) {
+            // Club goes back and stays there while the player pulls.
+            if (a.swing !== 'up') { a.swing = 'up'; a.happy = 0; rig.play('swing', { restart: true, speed: 1 }); a.swingT = 0; a.held = 0; }
+            a.held += dt; rig.play('swing', { speed: a.held < 0.23 ? 1 : 0.0001 }); rig.mood('focus');
+          } else {
+            a.swing = 'none';
+            if (a.happy > 0) { rig.play(b.st === 'in' ? 'dance' : 'cheer'); rig.mood('happy'); }
+            else if (b.st === 'wet') { rig.play(a.mood > 0 ? 'hit' : 'sad'); rig.mood('sad'); }
+            else if (b.st === 'in' || b.st === 'off') { rig.play('cheer'); rig.mood('happy'); }
+            else if (a.mood > 0) { rig.play('shrug'); rig.mood('angry'); }
+            else if (walking > 0.9) { rig.play('run', { speed: clamp(walking / 4.4, 0.7, 1.6) }); rig.mood('normal'); }
+            else { rig.play(s.now.ph === 'sum' ? ((s.got[b.id] ?? 0) > 0 ? 'cheer' : 'shrug') : 'idle'); rig.mood(b.heavy ? 'smug' : s.now.big ? 'shock' : 'normal'); }
+          }
+        }
+        rig.group.position.set(a.x, a.y, a.z); rig.group.rotation.y = a.face;
+        if (s.now.ph !== 'fly') v.tag3(a.id, { x: a.x, y: a.y + rig.height * rig.group.scale.x + 0.18, z: a.z }, { size: n > 5 ? 24 : 28, compact: n > 5 });
+      }
+      dots.commit();
+    },
+
+    event(name, d, s) {
+      const h = holes[cur], at = cur * APART;
+      if (!h) return;
+      if (name === 'hit') {
+        const a = byId.get(d.id)!; if (a.swing !== 'up') a.rig.play('swing', { restart: true, speed: 1.5 });
+        a.swing = 'hit'; a.swingT = 0.42;
+        const p = { x: at + d.x, y: height(h, d.x, d.z) + 0.2, z: d.z };
+        kit.fx.dust(p, { n: 4 + Math.round(d.p * 5), color: '#fff6d8', size: 0.24 + d.p * 0.2 });
+        if (d.p > 0.55) { kit.fx.burst(p, { n: 8, kind: 'spark', color: ['#ffffff', a.color], speed: 7, size: 0.16 }); }
+        if (d.p > 0.9) kit.cam.shake(0.15, 0.2);
+      } else if (name === 'knock') {
+        const p = { x: at + d.x, y: height(h, d.x, d.z) + 0.35, z: d.z };
+        kit.fx.burst(p, { n: 5 + Math.round(d.p * 12), kind: 'star', color: [v.player(d.a).color, '#ffffff', v.player(d.b).color], speed: 3 + d.p * 6, size: 0.24 });
+        if (d.p > 0.35) { kit.fx.ring({ ...p, y: p.y - 0.3 }, { to: 1.6 + d.p, color: '#ffffff' }); byId.get(d.b)!.mood = 0.9; byId.get(d.b)!.rig.squash(0.8); kit.cam.shake(d.p * 0.35, 0.25); }
+      } else if (name === 'bonk') kit.fx.burst({ x: at + d.x, y: 0.4, z: d.z }, { n: 2 + Math.round(d.p * 6), kind: 'spark', color: '#fff6f0', speed: 3 + d.p * 5, size: 0.13 });
+      else if (name === 'kick') { courses[cur]!.poke(d.i); const p = h.posts![d.i]!; kit.fx.ring({ x: at + p.x, y: 0.5, z: p.z }, { color: '#fffbe0', to: p.r * 2.4, width: 0.3 }); kit.fx.burst({ x: at + d.x, y: 0.5, z: d.z }, { n: 9, kind: 'star', speed: 5, size: 0.22 }); }
+      else if (name === 'jelly') { courses[cur]!.poke(d.i); const p = h.jelly![d.i]!; kit.fx.burst({ x: at + p.x, y: 0.5, z: p.z }, { n: 10, kind: 'drop', color: ['#ffffff', '#ffd0e4'], speed: 5, size: 0.14, up: 0.9 }); }
+      else if (name === 'land') kit.fx.dust({ x: at + d.x, y: 0.05, z: d.z }, { n: 7, color: '#fff4fa' });
+      else if (name === 'lip') { const q = v.project({ x: at + h.cup[0], y: 1.4, z: h.cup[1] }); v.fx.text(q.x, q.y, 'TOO FAST', { color: '#ffffff', size: 40 }); }
+      else if (name === 'wet') {
+        const a = byId.get(d.id)!; a.mood = 0.8; a.happy = 0;
+        splashes.push({ due: v.clock + 0.34, x: at + d.x, z: d.z });
+      } else if (name === 'sunk') {
+        const a = byId.get(d.id)!, p = { x: at + h.cup[0], y: height(h, h.cup[0], h.cup[1]) + 0.3, z: h.cup[1] };
+        a.happy = 2.2; a.rig.flash(0.12);
+        jumpTo(a, p.x + (d.place % 2 ? 1 : -1) * (1.7 + (d.place >> 1) * 0.35), h.cup[1] + (d.place % 3) * 0.9 - 1.1, 0.6);
+        a.tx = clamp(a.tx, at - 11, at + 10.4);
+        kit.fx.burst(p, { n: d.place ? 26 : 46, kind: 'confetti', color: [a.color, '#ffffff', a.color, '#ffd23f'], speed: 8, up: 1.5, size: 0.3 });
+        kit.fx.ring({ ...p, y: p.y - 0.25 }, { color: a.color, to: 3, width: 0.4 });
+        const q = v.project({ x: p.x, y: p.y + 2.6, z: p.z });
+        q.x = clamp(q.x, 200, 1720); q.y = Math.max(190, q.y);
+        v.fx.text(q.x, q.y, `+${d.pts}`, { color: a.color, size: d.place ? 70 : 100 });
+        if (d.by) v.fx.text(q.x, q.y + 74, `Thanks, ${v.player(d.by).name}`, { color: v.player(d.by).color, size: 40 });
+        if (!d.place || d.ace) { kit.cam.punch(0.5); kit.cam.shake(0.25, 0.3); }
+      } else if (name === 'heavy') { const a = byId.get(d.id)!, b = s.balls.find((q) => q.id === d.id)!; kit.fx.ring({ x: at + b.x, y: 0.05, z: b.z }, { color: '#5b5670', to: 2.2 }); kit.fx.dust({ x: at + b.x, y: 0.05, z: b.z }, { n: 8 }); a.happy = 0; }
+      else if (name === 'sum') {
+        for (const b of s.balls) { const a = byId.get(b.id)!, got = s.got[b.id] ?? 0; if (b.st === 'rest' || b.st === 'roll') { if (b.heavy) continue; const q = v.project({ x: a.x, y: a.y + 2.9, z: a.z }); v.fx.text(q.x, q.y, got ? `+${got}` : 'So close', { color: got ? a.color : '#ffffff', size: got ? 60 : 38 }); } }
+      } else if (name === 'finish') {
+        over = true; champ = d.winners[0] ?? null;
+        const c = h.cup, cy = height(h, c[0], c[1]), order = [...actors].sort((p, q) => Number(q.id === champ) - Number(p.id === champ));
+        order.forEach((a, i) => {
+          a.happy = 0;
+          if (i === 0) { jumpTo(a, at + c[0], c[1], 0.85); return; }
+          const [x, z] = LOSERS[i - 1]!;
+          jumpTo(a, at + c[0] + x, clamp(c[1] + z, -4.9, 4.9), 0.65 + (i % 3) * 0.12);
+        });
+        podium.position.set(at + c[0], cy, c[1]); podium.visible = true;
+        kit.cam.to([at + c[0] - 0.9, cy + 4.6, c[1] + 11.4], [at + c[0] - 0.9, cy + 1.75, c[1]], 1.3, 36);
+      }
+    },
+  };
+
+  /** Winner on the last cup, everybody else around, clapping or not. */
+  function staged(a: Actor, at: number, h: Hole, dt: number) {
+    const won = a.id === champ;
+    if (a.leap < 1) {
+      a.leap = Math.min(1, a.leap + dt / a.time);
+      const k = a.leap, gy = height(h, a.tx - at, a.tz) + (won ? STEP_UP : 0);
+      a.x = a.fx + (a.tx - a.fx) * k; a.z = a.fz + (a.tz - a.fz) * k; a.y = a.fy + (gy - a.fy) * k + 4 * k * (1 - k) * 2.6;
+      if (a.leap >= 1) {
+        a.rig.squash(0.65); kit.fx.dust({ x: a.x, y: a.y, z: a.z }, { n: 7 });
+        if (won) { for (const s of [-1, 1]) kit.fx.burst({ x: a.x + s * 2.2, y: a.y + 0.3, z: a.z }, { n: 44, kind: 'confetti', speed: 11, up: 1.6, size: 0.3 }); kit.cam.shake(0.3); v.sfx('fanfare_small', { vol: 0.6 }); }
+      }
+    } else { a.rig.play(won ? (stage > 2 ? 'star' : 'cheer') : a.x % 2 > 1 ? 'shrug' : 'sad'); a.rig.mood(won ? 'happy' : 'sad'); }
+    a.face = dampAngle(a.face, 0, 8, dt);
+    a.rig.group.position.set(a.x, a.y, a.z); a.rig.group.rotation.y = a.face;
+    if (a.leap >= 1) v.tag3(a.id, { x: a.x, y: a.y + a.rig.height * a.rig.group.scale.x + 0.15, z: a.z }, { size: won ? 40 : 26, compact: !won && n > 5 });
+  }
+});

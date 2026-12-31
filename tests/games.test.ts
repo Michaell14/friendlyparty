@@ -30,9 +30,14 @@ describe.each(games.map((g) => [g.id, g] as const))('%s', (id, meta) => {
     expect(meta.title.length).toBeLessThanOrEqual(24);
     expect(meta.tagline.length).toBeGreaterThan(4);
     expect(meta.tagline.length).toBeLessThanOrEqual(72);
-    expect(meta.howTo.length).toBeGreaterThanOrEqual(1);
-    expect(meta.howTo.length).toBeLessThanOrEqual(3);
-    for (const line of meta.howTo) expect(line.length, line).toBeLessThanOrEqual(90);
+    // Nobody reads more than this between a vote and a countdown: docs/GAME_GUIDE.md, "The words on the card".
+    const words = (s: string) => s.trim().split(/\s+/).length, roles = meta.roles ? [meta.roles.solo, meta.roles.crew] : [];
+    expect(words(meta.does ?? ''), `does: "${meta.does}" should be 2 to 4 words with a verb`).toBeGreaterThanOrEqual(2); expect(words(meta.does), meta.does).toBeLessThanOrEqual(4);
+    expect(meta.howTo.length, 'howTo: the goal and at most one more line; the rest goes into tips').toBeLessThanOrEqual(2); expect(meta.howTo.length).toBeGreaterThanOrEqual(1);
+    for (const line of [...meta.howTo, ...roles.map((r) => r.howTo)]) expect(words(line), `at most 8 words: "${line}"`).toBeLessThanOrEqual(8);
+    expect(meta.tips?.length ?? 0).toBeLessThanOrEqual(3);
+    for (const line of [...(meta.tips ?? []), ...roles.map((r) => r.tip ?? '')]) expect(words(line), `at most 14 words: "${line}"`).toBeLessThanOrEqual(14);
+    for (const line of [...meta.howTo, ...(meta.tips ?? []), ...roles.flatMap((r) => [r.howTo, r.tip ?? ''])]) expect(line, 'no key is called A on a phone: use the word on it').not.toMatch(/\b(hold|press|tap|hit|use|with) [ABCD]\b/i);
     expect(meta.controls.length).toBeGreaterThan(0);
     expect(meta.color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(meta.color2).toMatch(/^#[0-9a-f]{6}$/i);

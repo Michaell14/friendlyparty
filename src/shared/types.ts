@@ -47,6 +47,8 @@ export interface ControlHint {
   label: string;
 }
 
+export interface Role { name: string; howTo: string; tip?: string; controls: ControlHint[] }
+
 export interface GameMeta {
   /** kebab-case, equal to the folder name. */
   id: string;
@@ -71,11 +73,15 @@ export interface GameMeta {
   /** How loud and busy it is, how much there is to read, write or say (1 to 3). Only where the category's usual mark is wrong, see shared/lineup.ts. */
   noise?: 1 | 2 | 3;
   words?: 1 | 2 | 3;
-  /** Two or three short imperative sentences. The first one is the goal. */
+  /** What you do, in 2 to 4 words with a verb: "Dodge the wall". On the voting cards. */
+  does: string;
+  /** The whole card on the TV: the goal in 8 words at most, then at most one more line of 8. Name keys by their word on the phone, never by letter. */
   howTo: string[];
+  /** Up to three finer points (14 words each) for those who want to know more: behind "More" on the phone and in the channel guide. */
+  tips?: string[];
   controls: ControlHint[];
-  /** For 1vAll: separate instructions per side. */
-  roles?: { solo: { name: string; howTo: string; controls: ControlHint[] }; crew: { name: string; howTo: string; controls: ControlHint[] } };
+  /** For 1vAll: separate instructions per side. `howTo` is the side's goal in 8 words at most, `tip` one finer point for its phones (14). */
+  roles?: { solo: Role; crew: Role };
   /** For 1vAll: who plays alone is itself the secret. Screens, phones and the view then see one team and `solo: null` until the results; the logic still knows and tells the player through `secret`. */
   secretRoles?: boolean;
   /** Default 4 and 8. */

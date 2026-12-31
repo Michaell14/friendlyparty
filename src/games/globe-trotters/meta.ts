@@ -14,6 +14,8 @@ export default defineMeta({
   color2: '#ffd98a',
   music: 'action_b',
   duration: 60,
-  howTo: ['Bash everyone else off the ice.', 'Hit them at full speed: faster means further.', 'The edge cracks off. You have two lives.'],
+  does: 'Bash them off',
+  howTo: ['Bash everyone else off the ice.', 'Hit at full speed. You have two lives.'],
+  tips: ['The edge cracks off.', 'Out? Throw snowballs at whoever is left.'],
   controls: [{ icon: 'stick', label: 'Roll' }, { icon: 'a', label: 'Dash' }],
 });

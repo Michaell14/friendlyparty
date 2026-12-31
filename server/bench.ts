@@ -9,7 +9,7 @@ import { defineLogic, defineMeta, type GameMeta } from '../src/shared/types';
 
 const typical = (n: number): GameMeta => defineMeta({
   id: `bench-${n}`, channel: 900 + n, title: 'Bench', tagline: 'Eight runners, forty things', mode: 'ffa', category: (['action', 'sport', 'trivia'] as const)[n % 3]!, view: '2d', look: 'none', charStyle: 'toon',
-  color: '#12d6df', color2: '#ffd60a', music: 'action_a', duration: 50, howTo: ['Run'], controls: [{ icon: 'stick', label: 'Run' }],
+  color: '#12d6df', color2: '#ffd60a', music: 'action_a', duration: 50, does: 'Play along', howTo: ['Run'], controls: [{ icon: 'stick', label: 'Run' }],
 });
 
 /** Eight players with physics, 24 moving objects, a score table, static level data, sounds and controller updates: a busy action game. */

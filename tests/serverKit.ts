@@ -15,7 +15,7 @@ export const FAST: RoomTimings = {
 
 export const tinyMeta = (id: string, mode: GameMode, extra: Partial<GameMeta> = {}): GameMeta => defineMeta({
   id, channel: 1, title: id, tagline: 'Test card', mode, category: 'action', view: '2d', look: 'none', charStyle: 'toon', color: '#12d6df', color2: '#ffd60a',
-  music: 'action_a', duration: 1, howTo: ['Wait'], controls: [{ icon: 'a', label: 'Go' }], ...extra,
+  music: 'action_a', duration: 1, does: 'Play along', howTo: ['Wait'], controls: [{ icon: 'a', label: 'Go' }], ...extra,
 });
 
 /** Runs for `sec`, scores by slot, and shows on the screen what the server believes about every player. */

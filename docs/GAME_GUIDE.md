@@ -11,6 +11,15 @@ A minigame is a folder `src/games/<id>/` with three files. It is discovered auto
 Extra files in the folder are fine (levels, helpers, sub-views). Import shared code with `@/…`. Read `src/shared/types.ts` and `src/engine/view.ts` first: they are the contract and are commented.
 Do **not** edit anything outside your game folders. If shared code has a bug, work around it and say so in your report.
 
+### The words on the card
+Between the vote and the first move people have about half a minute, and they use it to talk. So (reasons in `docs/UX.md`, tests enforce it):
+- `does`: what you do, 2 to 4 words with a verb, for the voting card. "Dodge the wall".
+- `howTo`: the goal in at most 8 words, then at most one more line of 8. Nothing else is shown on the TV.
+- `tips`: up to three finer points of 14 words, only for those who press "More" on the phone.
+- `roles` (1vAll): `howTo` is that side's goal in at most 8 words, `tip` one finer point.
+- Keys by the word on them, in capitals ("Hold DRIFT"), never "press A": no key is called A on a phone or a laptop. The labels in `controls` say the same words as the pad.
+- If two lines are not enough, the game is too complicated or its first ten seconds do not explain themselves. Fix that, not the text.
+
 ## Logic
 ```ts
 export default defineLogic<State>({
@@ -102,6 +111,10 @@ The reasons are in `docs/PACING.md`. Reviewers check these.
 - **Sound:** at most about 12 at once; frequent sounds quiet (`vol` 0.3 to 0.5), the ones that tell the story clear.
 - **Camera:** moves take 0.8 s or more, no spinning, no first person.
 - **Length:** fast games 45–75 s, 90 s in rounds or for chases; `duration` in `meta.ts` is what `npm run sim` really measures (median, 6 players), because the party promises its length with it.
+- **Finding yourself:** full names over the heads for the first 3 s, and 2 to 3 s of harmless moving before anything counts. Never set the blue player against the purple one as sides: use the two team colours.
+- **Text in the picture:** 50 units for what people need, 40 for what is nice to know, never under 30. Never straight on a busy background: put a plate behind it.
+- **On the phone:** at most a few words, and nothing to read there while the TV can hurt you. A note (`note`) appears when something changes, in about 5 words.
+- **Big sounds and flashes are for success.** A shot that misses gets a small answer.
 - **Reading, writing, drawing, choosing:** half as long again as people need, over as soon as everyone is done, and multiplied by `ctx.patience`.
 - **Loud and quiet:** the party alternates games by category. If yours is unusually calm or loud for its category, or needs a lot of reading, set `noise` or `words` (1 to 3) in `meta.ts`.
 

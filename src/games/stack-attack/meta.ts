@@ -14,6 +14,8 @@ export default defineMeta({
   color2: '#ffd94a',
   music: 'chiptune_b',
   duration: 55,
-  howTo: ['Build the tallest tower. Tap to drop your floor.', 'Whatever hangs over the edge is sliced off.', 'Three perfect drops grow it back. Five send a wrecking ball at the leader.'],
+  does: 'Stack the tallest tower',
+  howTo: ['Build the tallest tower.', 'Tap to DROP. What hangs over falls off.'],
+  tips: ['Three perfect drops grow it back.', 'Five send a wrecking ball at the leader.'],
   controls: [{ icon: 'tap', label: 'Drop' }],
 });

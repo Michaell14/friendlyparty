@@ -14,7 +14,9 @@ export default defineMeta({
   color2: '#ffb35c',
   music: 'cozy',
   duration: 75,
-  howTo: ['Aim at a shadow, hold A to cast. Bigger shadow, heavier fish.', 'Small nibbles: wait. Big dip: press A, then mash to reel.', 'When the fish thrashes, stop, or the line snaps.'],
+  does: 'Catch the heaviest fish',
+  howTo: ['Catch the heaviest haul of fish.', 'Small nibbles: wait. Big dip: hook it!'],
+  tips: ['Hold to cast at a shadow. Bigger shadow, heavier fish.', 'When the fish thrashes, stop, or the line snaps.'],
   controls: [{ icon: 'stick', label: 'Aim' }, { icon: 'hold', label: 'Cast, then press to hook' }],
   lerp: ['tens'],
 });

@@ -16,7 +16,7 @@ import {
 import type { GameLogic, GameMeta, GameResult, Pid, PlayerInfo } from '../src/shared/types';
 import { ROSTER } from '../src/characters/roster';
 import { cleanText } from '../src/content/family';
-import { roundTitle } from '../src/content/titles';
+import { roundTitle, sideRank } from '../src/content/titles';
 import { cleanName } from './names';
 
 export interface Conn {
@@ -831,6 +831,9 @@ export class Room {
 
   private makeTitles(meta: GameMeta, ids: Pid[], points: RoundPoints, result: GameResult, solo: Pid | null): Record<Pid, string> {
     const last = Math.max(...ids.map((id) => points.place[id] ?? 1)), out: Record<Pid, string> = {};
+    const sides = meta.mode === 'teams' || meta.mode === '1vAll' ? this.game!.teams : [];
+    // Only the best of a side. Its weakest is not pointed out on a result screen.
+    const best = (id: Pid): Record<string, number> => { const side = sides.find((t) => t.includes(id)); return side && sideRank(id, side.filter((x) => x in points.place), result.scores).best ? { best: 1 } : {}; };
     for (const s of this.seats) {
       const place = points.place[s.id];
       if (!place) continue;
@@ -839,7 +842,7 @@ export class Room {
       s.streak.last = !won && place === last && last > 1 ? s.streak.last + 1 : 0;
       if (place === 2 && (meta.mode === 'ffa' || meta.mode === 'coop')) s.streak.seconds++; // a crew beaten by one player is "second" on paper only
       out[s.id] = roundTitle({
-        place, total: ids.length, won, mode: meta.mode, category: meta.category, gameId: meta.id, solo: s.id === solo, stats: result.stats?.[s.id] ?? {},
+        place, total: ids.length, won, mode: meta.mode, category: meta.category, gameId: meta.id, solo: s.id === solo, stats: { ...result.stats?.[s.id], ...best(s.id) },
         winStreak: s.streak.win, lastStreak: s.streak.last, seconds: s.streak.seconds, climbed: s.prevRank - s.rank,
       }, this.rng, this.titlesUsed);
     }

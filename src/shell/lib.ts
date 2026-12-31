@@ -1,7 +1,7 @@
 /** Helpers shared by the big-screen shell. */
 import { computed, signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
-import { isVip } from '@/engine/net';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { isVip, serverNow } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -53,10 +53,12 @@ export const CATEGORY_NAMES: Record<GameCategory, string> = {
 export const channelNo = (n: number) => String(n).padStart(2, '0');
 export const nameOf = (p: Pick<RoomPlayer, 'name' | 'slot'> | undefined) => p?.name || `Player ${(p?.slot ?? 0) + 1}`;
 export const listNames = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+/** For one line on the TV: three names at most, the others are counted. */
+export const someNames = (names: string[]) => (names.length < 4 ? listNames(names) : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
 
 /** Keeps a screen alive when a game is missing from this build (an old tab after an update). */
 export const metaOf = (id: string): GameMeta => gameMeta(id) ?? {
-  id, channel: 0, title: 'Surprise show', tagline: 'The listing got lost in the post.', mode: 'ffa', category: 'action', view: '2d', look: 'Unknown', charStyle: 'toon', color: '#12d6df', color2: '#ffd60a', music: 'guide', duration: 60, howTo: ['Watch the screen and your phone.'], controls: [],
+  id, channel: 0, title: 'Surprise show', tagline: 'The listing got lost in the post.', mode: 'ffa', category: 'action', view: '2d', look: 'Unknown', charStyle: 'toon', color: '#12d6df', color2: '#ffd60a', music: 'guide', duration: 60, does: 'Play along', howTo: ['Watch the screen and your phone.'], controls: [],
 };
 
 /** Intro cards are drawn in 2D: games with 3D characters fall back to the house style. */
@@ -66,6 +68,38 @@ export const style2d = (m: GameMeta): CharStyle2D => (m.charStyle in FLAT ? (m.c
 export const byId = (s: ShellState, pid: Pid | null | undefined) => s.players.find((p) => p.id === pid);
 /** Repeatable "random" pick, so every screen in the room shows the same joke. */
 export const pickBy = <T,>(list: readonly T[], n: number): T => list[(((n * 2654435761) >>> 0) >>> 7) % list.length]!;
+
+/* ------------------------------------------------------------------ time */
+
+/** Seconds since `from` (normally: since this screen began) by the server's clock. Right after a reload too, and it stands still during a pause. */
+export function useClock(s: ShellState, from = s.startedAt): () => number {
+  const c = useRef({ from, held: 0 });
+  c.current.from = from;
+  if (!s.paused) c.current.held = 0; else c.current.held ||= serverNow();
+  return useRef(() => ((c.current.held || serverNow()) - c.current.from) / 1000).current;
+}
+
+/** How many of these moments (seconds on `clock`, ascending) have passed. `on` hears about each one as it happens; what was over before this screen opened stays quiet. */
+export function useCues(clock: () => number, times: number[], on?: (i: number) => void): number {
+  const list = useRef(times), hear = useRef(on), time = useRef(clock), told = useRef(0);
+  list.current = times; hear.current = on; time.current = clock;
+  const count = () => { const t = time.current(); let n = 0; while (n < list.current.length && t >= list.current[n]!) n++; return n; };
+  const [n, set] = useState(count);
+  useEffect(() => {
+    // Looks at the clock instead of setting timers: a pause, a skip or a better idea of the server's time cannot leave it behind.
+    const look = () => {
+      const k = count();
+      for (; told.current < k; told.current++) if (time.current() - list.current[told.current]! < 0.4) hear.current?.(told.current);
+      set(k);
+    };
+    look();
+    const id = setInterval(look, 50);
+    return () => clearInterval(id);
+  }, []);
+  return n;
+}
+/** 0 to 1 while `t` runs from `at` for `sec` seconds. With reduced motion there is only before and after. */
+export const during = (t: number, at: number, sec: number) => (calm.value ? Number(t >= at) : Math.max(0, Math.min(1, (t - at) / sec)));
 
 /* ------------------------------------------------------------------ canvas */
 

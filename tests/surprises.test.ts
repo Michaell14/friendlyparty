@@ -93,10 +93,12 @@ describe('in a real party', () => {
   const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
   it.concurrent('pirates bring another game than the one voted for, and double points', async ({ expect }) => {
-    const { tv, ps } = await party('pirate'); voteAll(ps);
+    // Enough loud games that the pirates always have one of their own left.
+    const games = ['one', 'two', 'three', 'four', 'five'].map((id) => tinyMeta(id, 'ffa'));
+    const { tv, ps } = await party('pirate', { games }); voteAll(ps);
     await second(tv, 'intro');
     const voted = tv.shell!.guide!.picked;
-    expect(tv.shell!.twist).toEqual({ k: 'pirate' }); expect(tv.shell!.game!.id).not.toBe(voted); expect(['ffa', 'duo']).toContain(tv.shell!.game!.id);
+    expect(tv.shell!.twist).toEqual({ k: 'pirate' }); expect(tv.shell!.game!.id).not.toBe(voted);
     await second(tv, 'results');
     expect(tv.shell!.results!.multiplier).toBe(2);
     await tv.until(() => tv.shell!.round === 3, 'round 3', 8000);

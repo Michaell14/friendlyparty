@@ -46,7 +46,9 @@ async function main() {
   let banner: { text: string; until: number; color?: string } | null = null;
   const errors: string[] = [];
   let events: { time: number; ev: GameEvent }[] = [];
-  const runner: GameRunner = new GameRunner({
+  // Games may emit while they are being created, before there is a runner.
+  let runner!: GameRunner;
+  runner = new GameRunner({
     meta, logic, players, teams, solo, seed,
     hooks: { control: (pid, s) => { specs[pid] = s; }, event: (ev) => { events.push({ time: runner?.time ?? 0, ev }); }, buzz() {} },
     onError: (err, where) => { errors.push(`${where}: ${(err as Error)?.stack ?? err}`); console.error(where, err); },

@@ -14,6 +14,8 @@ export default defineMeta({
   color2: '#ff7a4d',
   music: 'space',
   duration: 60,
-  howTo: ['Fall through the rings. First one through gets the points.', 'Hold DIVE to go first and score double, but you barely steer.', 'Last ten seconds: float down onto the target.'],
+  does: 'Dive through the rings',
+  howTo: ['Be first through each ring.', 'Hold DIVE: faster, double points, hardly any steering.'],
+  tips: ['Last ten seconds: float down onto the target.'],
   controls: [{ icon: 'stick', label: 'Steer' }, { icon: 'hold', label: 'Dive' }],
 });
