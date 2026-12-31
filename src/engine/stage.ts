@@ -11,6 +11,7 @@ import { audio } from './audio';
 import { createFx2D } from './fx2d';
 import { drawTag } from './tag';
 import { SnapshotBuffer } from './snapshots';
+import { Governor, MIN_GAP_MS } from './governor';
 import { H, W, type GameView, type Quality, type View2D, type View3D, type ViewFactory } from './view';
 
 /** Looks over the stage's shoulder and photographs the good moments, see shell/albumShutter.ts. */
@@ -58,9 +59,7 @@ export class Stage {
   private resizeGl: ((w: number, h: number, scale: number) => void) | null = null;
   private renderFrame: (dt: number, state: any) => void = () => {};
   private disposers: (() => void)[] = [];
-  private slowFor = 0;
-  private fastFor = 0;
-  private emaMs = 16;
+  private governor = new Governor(this.stats);
   private failures = 0;
 
   constructor(parent: HTMLElement, opts: StageOpts) {
@@ -167,6 +166,7 @@ export class Stage {
       const loop = (now: number) => {
         if (this.dead) return;
         this.raf = requestAnimationFrame(loop);
+        if (now - this.last < MIN_GAP_MS) return;
         const dt = Math.min(0.1, (now - this.last) / 1000);
         this.last = now;
         this.tick(dt);
@@ -194,7 +194,7 @@ export class Stage {
       else this.safe(() => this.view!.event?.(ev.name, ev.data, state));
     }
     this.safe(() => this.renderFrame(dt, state));
-    if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.slowFor > 0.4 || dt > 0.05);
+    if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.governor.slowFor > 0.4 || dt > 0.05);
     this.stats.frameMs += (performance.now() - t0 - this.stats.frameMs) * 0.08;
   }
 
@@ -204,18 +204,10 @@ export class Stage {
     }
   }
 
-  /** Trades resolution and decoration for frame rate, and climbs back when there is headroom. */
   private govern(dt: number) {
     if (document.hidden || dt > 0.09) return;
-    this.emaMs += (dt * 1000 - this.emaMs) * 0.05;
-    this.stats.fps = 1000 / this.emaMs;
-    if (this.emaMs > 20.5) { this.slowFor += dt; this.fastFor = 0; } else if (this.emaMs < 17.6) { this.fastFor += dt; this.slowFor = Math.max(0, this.slowFor - dt); } else { this.slowFor = Math.max(0, this.slowFor - dt * 0.5); this.fastFor = 0; }
-    const s = this.stats;
-    if (this.slowFor > 1.1) {
-      this.slowFor = 0;
-      if (s.scale > 0.86) s.scale = 0.8; else if (s.quality === 'high') s.quality = 'medium'; else if (s.scale > 0.66) s.scale = 0.62; else if (s.quality === 'medium') s.quality = 'low'; else if (s.scale > 0.5) s.scale = 0.48; else return;
-      this.resize();
-    } else if (this.fastFor > 12 && s.scale < 0.8 && s.quality !== 'low') { this.fastFor = 0; s.scale = 0.8; this.resize(); }
+    if (this.governor.frame(dt)) this.resize();
+    this.stats.fps = 1000 / this.governor.emaMs;
   }
 
   private resize() {
@@ -233,7 +225,7 @@ export class Stage {
   }
 
   /** Force a quality level (settings menu, tests). */
-  setQuality(q: Quality, scale = q === 'high' ? 1 : q === 'medium' ? 0.8 : 0.6) { this.stats.quality = q; this.stats.scale = scale; this.resize(); }
+  setQuality(q: Quality, scale = q === 'high' ? 1 : q === 'medium' ? 0.8 : 0.6) { this.stats.quality = q; this.stats.scale = scale; this.governor.chosen(); this.resize(); }
 
   dispose() {
     this.dead = true;

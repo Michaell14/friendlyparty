@@ -9,7 +9,7 @@ function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, t: 
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
-    let raf = 0, visible = true, last = 0;
+    let raf = 0, timer = 0, visible = true;
     const paint = (t: number) => {
       const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
       if (!w || !h) return;
@@ -19,12 +19,14 @@ function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, t: 
       g.clearRect(0, 0, w, h);
       draw(g, w, h, t);
     };
-    const loop = (now: number) => { raf = requestAnimationFrame(loop); if (!visible || now - last < 40) return; last = now; paint(now / 1000); };
+    // Sleeps between pictures and while out of sight: phones show this for minutes, and every wake-up costs battery.
+    const loop = (now: number) => { paint(now / 1000); timer = window.setTimeout(next, 36); };
+    const next = () => { if (visible) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); } else timer = 0; };
     const ro = new ResizeObserver(() => paint(performance.now() / 1000));
     ro.observe(c);
-    const io = new IntersectionObserver((e) => { visible = e[0]!.isIntersecting; });
+    const io = new IntersectionObserver((e) => { const was = visible; visible = e.at(-1)!.isIntersecting; if (visible && !was && !timer) next(); });
     if (live) { io.observe(c); raf = requestAnimationFrame(loop); }
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); ro.disconnect(); io.disconnect(); };
   }, deps);
   return ref;
 }
