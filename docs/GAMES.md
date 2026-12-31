@@ -422,3 +422,70 @@ Everyone packs the same odd items (guitar, cactus, surfboard, cheese) into a 6 �
 ### 85 · sew-fast — "Sew Fast, Sew Furious"
 ffa · race · 2d · stitch · music `race` · 60 s
 You ride the needle of a sewing machine along a dotted line on a giant quilt. Hold A = pedal down (faster and wilder), stick-x steers the cloth. Stitches near the line keep the speed combo; far off the line the thread snaps (1.2 s to re-thread, tap fast). All race on parallel lines of the same shape, which weave through each other, so whoever is ahead leaves a seam that bumps the ones behind. Shortcuts across button bridges; a cat's paw bats at the leader. The finished seams form a picture when the camera pulls back at the end. Score = finish order, then neatness. Look: patchwork, embroidery floss, pins and buttons, everything hand-sewn.
+
+---
+# Third season
+
+Twelve ideas (86–97), planned and not built yet. They lean towards playing with each other: 4 free-for-all, 3 team, 3 one-versus-all, 2 co-op,
+7 of them in 3D. Together with the first two seasons: 94 games, 59 free-for-all, 16 team, 14 one-versus-all, 5 co-op. Numbers for error rates and
+balance are starting values from small simulations: tune them with `npm run sim` and with people. "Was It Something I Did?" is the riskiest.
+
+---
+## Batch AB
+
+### 86 · staged-fight — "Staged Fight"
+ffa · reflex · 3d · plush · music `action_a` · 65 s
+TV wrestling is fake, so you need a partner. Stick walks, PUNCH winds up for 0.7 s at whoever you face (a ring closes on them); they press FLY as the fist arrives and sail 2 to 6 m. Within 0.08 / 0.16 / 0.3 s pays both 3 / 2 / 1, the flyer 1 more, so the room shouts "Hit me!". Too early: you fall over nothing. Too late: only the puncher suffers (sore hand, 1 s), so ambushes never pay. Same partner twice running: half. A referee swings at anyone left alone for 6 s. Half time: a cardboard chair lands beside the last player, three double hits. Last ten seconds: the last player swings a foam hammer once round the ring, 1 point per person who flies. Look: glitter capes, sagging ropes, paper crowd on sticks.
+
+### 87 · story-straight — "Get Your Story Straight"
+1vAll · social · 2d · comic · music `cozy` · 90 s · countdown false
+The gang invents an alibi while the inspector (Solo) listens. A scene appears ("Last night you were all at the zoo"), 20 s to agree on everything; the Solo marks on eight question cards what is covered. Then silence and four questions: every suspect picks one of four pictures (`choice`, 6 s), in another order on every phone, so "always the first" is no plan. Everyone outside the largest group costs a pair of handcuffs; the Solo wins when all 4 / 5 / 7 / 8 / 10 pairs (crew of 3 to 7) are gone. After question two: 6 s to whisper repairs, in front of the inspector. The last question is about one of you ("Who fell in?") and counts double. New list `@/content/alibis`: 15 scenes, eight questions each. Look: newspaper comic, one panel per suspect, contradictions drawn in.
+
+### 88 · no-offence — "No Offence"
+teams · action · 3d · toon3d · music `western` · 75 s
+You are not the farmer, you are the fence. Each team is one loop of elastic: a wooden post at its own edge, every other post is a person (stick). Thirty piglets follow the feed, which lands somewhere new after every bell. Every 10 s, after three-two-one, a bell: all piglets inside your loop are yours, inside both loops nobody's. WHISTLE calls piglets nearby (4 s pause). The elastic is 29 / 25 / 24 m for 2 / 3 / 4 people, which fences in the same area. Swap places and it knots: zero, shown live. A skunk inside spoils the catch, so dent the fence around him; from bell four he wears a pig's snout. Seven bells, the last counts double, in a stampede. Look: farmyard after rain, glossy mud, tinted loops with a live count, high still camera.
+
+---
+## Batch AC
+
+### 89 · but-wait — "But Wait, There's More!"
+ffa · luck · 2d · flat · music `results` · 70 s
+A shopping channel offer starts with a frying pan worth 1; every 1.3 s something lands: good things +2 to +8, a goose −4, a five-year subscription −6, the total big above the heap. One key: BUY takes the heap exactly as it lies there. The offer goes on for the others, but there is always one heap too few, and from the fifth thing on the gong ends it one time in four: no heap, no points. Six offers. Three is under a cloth (one bulge honks), five has a single heap for everybody, six starts with two geese and counts double. A tie for the last heap (0.15 s) goes to whoever has less. The next thing is never in the state before it lands. Look: late-night TV in peach and gold, living rooms filling with purchases.
+
+### 90 · half-baked — "Half-Baked"
+1vAll · action · 3d · jelly · music `kitchen` · 75 s
+The crew stand on a giant biscuit in cocoa; the Solo snaps it (`cut`, one line, 5 s to decide). The crack creeps for 1.8 s, the smaller piece sags for 0.5 s, then sinks: run (stick) and JUMP the gap. A cherry marks one piece, an almond the other: something to shout. Closer to half than 48 to 52 and icing glues it back: cut wasted, never a coin toss. Three biscuits (round, heart, gingerbread man), four cuts each, everyone back each time. The Solo wins with as many duckings as the crew has heads. Sugar lumps near the edge pay the greedy. The dunked see the right piece on their phones and shout it; the Solo shouts lies. On the last biscuit only a third of each crack shows. Look: breakfast table from very close, steam, gummy characters.
+
+### 91 · rock-the-boat — "Rock the Boat"
+coop · rhythm · 3d · cardboard · music `action_b` · 65 s
+Everyone leans left and right (`tilt` or stick) until the pirate ship goes over the top. One pendulum: leaning the way it moves pushes, against it brakes, as a share of the crew, so 4 and 8 feel alike. Bells at 60° and 90°, the first full loop after 25 to 35 s. The higher it goes, the longer each swing takes, so whoever keeps the old beat spoils it. Every loop is a star and drops the ship back to 60°. At 20 s fog hides all but the ropes: somebody must call "left, right"; at 40 s a seasick hippo gets on and always leans wrong. Last ten seconds: the pier lights go out one by one. Success = one loop; ranked by timing. Look: painted pier at dusk, plywood waves, a figurehead turning pale, still camera.
+
+---
+## Batch AD
+
+### 92 · hold-your-horses — "Hold Your Horses"
+teams · race · 2d · stitch · music `sport` · 65 s
+Show jumping in a horse costume: each team is one very long horse, you are one pair of its legs. One key, JUMP. A fence passes under the horse from front to back, 0.35 s from pair to pair: jump when it reaches your own feet (within 0.18 s). Miss and the horse stretches like an accordion, then stumbles. Every clean wave gallops faster. Water ditches need all legs up together: somebody must count aloud. A mistake costs speed divided by the number of pairs and the longer horse gets a wider ditch window, so 2 v 3 stays fair. Half time: too long to turn round, they gallop back, rear first. The finish is one wide ditch. Score = finish order, then distance. Look: felt, a zip, wooden teeth, players' heads on top, one horse above the other.
+
+### 93 · something-i-did — "Was It Something I Did?"
+ffa · social · 3d · voxel · music `tropical` · 85 s · noise 3 · words 2
+Six ways to earn coins at a garden party: JUMP for lanterns, wade in the pond, wear a hat, pose for the photographer, bump into guests, HONK at the band. One of them makes you explode, and you do not know which. Somebody does: before each round every phone shows one face, one picture and POP or SAFE (6 s, the TV rests). Make it come true for 6 coins. So "Mia, not the hat!" is kindness or a lie. You start with 10; a burst scatters 8, early or late, so testing is no bargain, but afterwards you are free. Three rounds of 20 s; in the last, coins double and a golden cake stands in the pond. Fuses stay out of the state until they blow. Look: voxel lawn, brass band, confetti cubes and empty shoes.
+
+### 94 · after-you — "After You"
+coop · social · 3d · clay · music `sneaky` (the view fades it out at GO) · 70 s · noise 1 · words 1
+Far too polite guests leave a grand hotel in silence: no talking, only shushing. One key, GO. A doorway takes one person for 0.9 s; if two go at once they jam for 2.5 s and pop back out. All you have is each other's eyebrows. Door one: one at a time. The lift leaves only with exactly two (an odd one gets the porter). Door three is dark, only eyes show, the queue is shuffled. Whoever is through gets PULL and tugs jams loose. The last door opens only when everyone goes within 0.5 s; each failed try adds 0.1 s. Below six people computer guests fill up, leaning forward before they go. Success = all outside before the porter has put out his lamps (the clock); ranked by clean passes. Look: hotel in cross-section, brass, top hats, door-shaped guests.
+
+---
+## Batch AE
+
+### 95 · mow-problems — "Mow Problems"
+teams · action · 3d · lowpoly · music `cartoon` · 80 s
+One ride-on mower per team, and each of you can only drive it one way. Hold your giant arrow and it goes there; two arrows make a diagonal, opposite ones cancel out. Four people: one arrow each; three: one has UP and DOWN; two: an axis each. Fewer heads agree faster, so the bigger team gets the wider mower (1.1 / 1.2 / 1.35 m). Chalked on each lawn is a picture: heart, cat, then the host's face, 22 s each. Score = share of the shape cut minus share ruined outside; each gnome costs 3 points. Before every picture the arrows are dealt again; for the last ten seconds the mower sticks in turbo. Finally both lawns from the air. Look: suburban Sunday, instanced grass on a 48 × 48 grid, the team stacked on bunk seats so nobody hides the lawn.
+
+### 96 · who-started-it — "Who Started It?"
+1vAll · social · 2d · sketch · music `quiz` · 70 s · noise 2 · words 1
+In a serious ballet somebody keeps starting silly dances. The crew are swans (computer swans fill up to six and may lead); swipe for chicken, robot, disco or sumo. The secret card shows who leads. At every cymbal (each 5 s, after three-two-one) each swan doing the leader's dance earns a point. In between dance anything: the Solo must find out whom the others follow, not who moves first. Leaders who repeat a dance get hiccups: no points. The Solo moves a spotlight (stick-x) and ACCUSEs, five tries, three hits win. After a hit the curtain falls for 3 s and the lead moves on. The crew wins with 60 % of all points after ten cymbals. The last three have two leaders, half the swans each. Keep the leader out of the state. Look: pastel on toned paper, falling tutus.
+
+### 97 · piece-of-cake — "Piece of Cake"
+ffa · social · 2d · paper · music `spooky` · 70 s · noise 2 · words 1
+Together you carry a wedding cake through a castle with bad wiring. One key: hold = carry, let go = eat (or tap to switch). Every 5 s or so the lamps fail for 2 to 4 s, and in the dark each 0.8 s without hands is a bite. Be back before the light, or they do not count and everybody sees your open mouth. If fewer than half are carrying, a tier slides off. The cake can spare three bites per person; the TV shows only the total, so watch each other's thumbs. If it arrives, whoever ate most wins; if not, whoever ate least. The other clue: after each blackout the greediest has cream on the nose. Seven blackouts, two false flickers, the longest at the chapel door. Look: cut-paper castle lit like a lantern, soft fades.
