@@ -1,6 +1,7 @@
 /** One connection per page: reconnects by itself, keeps the seat, exposes state as signals. */
 import { computed, signal } from '@preact/signals';
 import type { ClientMsg, RoomPlayer, ServerMsg, ShellState, UiAction } from '@/shared/protocol';
+import { NO_NOTE, type PrivateNote } from '@/shared/surprises';
 import type { Action, ControllerSpec, Pid } from '@/shared/types';
 
 export type NetStatus = 'idle' | 'connecting' | 'online' | 'retrying' | 'failed';
@@ -10,6 +11,8 @@ export const shell = signal<ShellState | null>(null);
 export const you = signal<Pid | null>(null);
 /** The controller the server wants this player to see, plus the clock needed for its countdown. */
 export const controller = signal<{ spec: ControllerSpec | null; time: number; at: number }>({ spec: null, time: 0, at: 0 });
+/** What only this player may know: side job, own bet, own choice in Split or Steal. */
+export const note = signal<PrivateNote>(NO_NOTE);
 export const netError = signal<Extract<ServerMsg, { t: 'error' }> | null>(null);
 export const me = computed<RoomPlayer | null>(() => shell.value?.players.find((p) => p.id === you.value) ?? null);
 export const isVip = computed(() => !!you.value && shell.value?.vip === you.value);
@@ -95,6 +98,7 @@ function receive(m: ServerMsg) {
     case 'snap': case 'ev': case 'react': for (const f of streams) f(m); return;
     case 'buzz': vibrate(m.p); for (const f of streams) f(m); return;
     case 'shell': shell.value = m.s; return;
+    case 'note': note.value = m.n; return;
     case 'ctl': controller.value = { spec: m.spec, time: m.time, at: performance.now() }; return;
     case 'pong': {
       const rtt = performance.now() - m.c;

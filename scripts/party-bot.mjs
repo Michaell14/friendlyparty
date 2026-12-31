@@ -7,6 +7,7 @@
  *          --start       the first player starts the party (and the next one after the finale)
  *          --game ID     the first player plays this one game from the lobby
  *          --rounds 5    length for --start: 5, 8, 14 or 22
+ *          --surprise K  every round but the first gets this surprise: pirate, envelope, mission, allin, antenna, duel (dev server only)
  *          --idle        join only: no votes, no ready, no play        --no-ready   leave the intro to its timer
  *          --finale N    the first player ends the party after N games  --secs 600  leave after this time
  * Stop with Ctrl+C: the players keep their seats for a while, as phones with a dead battery would.
@@ -69,6 +70,7 @@ async function player(i, room) {
     if (m.t === 'welcome') { me = m.you; offset = m.now - Date.now(); }
     if (m.t === 'ctl') spec = m.spec;
     if (m.t !== 'shell') return;
+    if (m.s.twist?.state === 'live' && shell?.twist?.state !== 'live' && !has('idle')) setTimeout(() => ui({ a: 'grab' }), rnd(900, 5000));
     shell = m.s;
     if (shell.phaseId === seen) return;
     seen = shell.phaseId;
@@ -82,7 +84,8 @@ async function player(i, room) {
     await sleep(rnd(500, 3200));
     if (!still()) return;
     if (s.phase === 'guide' && s.guide && (!s.guide.chooser || s.guide.chooser === me)) ui({ a: 'vote', id: pick(s.guide.options) });
-    if (s.phase === 'intro' && !has('no-ready')) ui({ a: 'ready' });
+    if (s.phase === 'intro' && !has('no-ready')) ui(s.twist?.k === 'allin' ? { a: 'bet', v: pick(['safe', 'all']) } : { a: 'ready' });
+    if (s.phase === 'duel' && s.duel?.pids.includes(me)) { await sleep(rnd(2000, 6000)); if (still()) ui({ a: 'duel', v: pick(['split', 'steal']) }); }
     if (s.phase === 'results' && Math.random() < 0.5) ui({ a: 'react', emoji: pick(['😂', '🔥', '👏', '😱', '💀', '😭']) });
     if (!lead) return;
     if (s.phase === 'standings' && s.round >= Number(opt('finale', '99'))) ui({ a: 'endParty' });
@@ -109,6 +112,7 @@ const crowd = [];
 for (let i = 0; i < n; i++) { crowd.push(await player(i, room)); await sleep(250); }
 console.log(`${crowd.filter(Boolean).length} players are in party ${room}.`);
 await sleep(1500);
+if (opt('surprise')) { const r = await fetch(`${base}/api/dev/surprise?code=${room}&kind=${opt('surprise')}`); if (!r.ok) console.error('No surprise: that only works with the dev server.'); }
 if (crowd[0] && opt('rounds')) crowd[0].ui({ a: 'settings', patch: { rounds: Number(opt('rounds')) } });
 if (crowd[0] && opt('game')) crowd[0].ui({ a: 'playGame', id: opt('game') }); else if (crowd[0] && has('start')) crowd[0].ui({ a: 'start' });
 setTimeout(() => process.exit(0), Number(opt('secs', '3600')) * 1000);

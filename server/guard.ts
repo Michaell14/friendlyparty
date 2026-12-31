@@ -1,6 +1,6 @@
 /** Everything between the open internet and a room: message shapes, budgets, who may connect. */
 import type { IncomingMessage } from 'node:http';
-import type { ClientMsg } from '../src/shared/protocol';
+import { PHOTO_CHARS, type ClientMsg } from '../src/shared/protocol';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -21,6 +21,7 @@ export function readMessage(text: string): ClientMsg | null {
     case 'ping': return { t: 'ping', c: num(m.c) };
     case 'act': return isObj(m.act) && typeof m.act.k === 'string' ? { t: 'act', act: m.act as any, at: num(m.at) } : null;
     case 'ui': return isObj(m.u) && typeof m.u.a === 'string' ? { t: 'ui', u: m.u as any } : null;
+    case 'photo': return typeof m.data === 'string' && m.data.length <= PHOTO_CHARS ? { t: 'photo', i: num(m.i), n: num(m.n), caption: str(m.caption, 90) ?? '', data: m.data } : null;
     case 'view': return { t: 'view', on: m.on === true };
     case 'sit': return { t: 'sit' };
     case 'create': return { t: 'create', view: true };

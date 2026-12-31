@@ -9,6 +9,7 @@ import { defineLogic, defineMeta, type ControllerSpec, type GameLogic, type Game
 
 export const FAST: RoomTimings = {
   ...TIMINGS, guide: 1.2, guideShort: 0.1, reveal: 0.08, intro: 1.5, introAlone: 0.1, countdown: 0.15, opening: 0.05, results: 0.12, standings: 0.1,
+  reveals: 0.05, pirate: 0.2, duel: 0.6, duelHush: 0.05, duelOutcome: 0.15, antenna: 0.5,
   allVoted: 0.05, allReady: 0.05, dropToBot: 0.12, vipGrace: 0.25, lobbyDrop: 0.35, abandoned: 0.4,
 };
 
@@ -44,7 +45,7 @@ export async function host(opts: Partial<PartyOptions> & { sec?: number } = {}):
   const { sec = 0.25, ...rest } = opts;
   const server = createServer((_req, res) => res.end('page'));
   const logic = tinyLogic(sec);
-  const party = attachParty(server, { games: TINY, loadLogic: async () => logic, menuMs: 10, maxPerIp: 0, trustProxy: '', origins: [], ...rest, timings: { ...FAST, ...rest.timings } });
+  const party = attachParty(server, { games: TINY, loadLogic: async () => logic, menuMs: 10, maxPerIp: 0, surprise: () => null, trustProxy: '', origins: [], ...rest, timings: { ...FAST, ...rest.timings } });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   return {
     port: (server.address() as AddressInfo).port, party, server,

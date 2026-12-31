@@ -2,10 +2,13 @@
 import type { Action, ControllerSpec, GameResult, Pid, PlayerShape } from './types';
 import type { GameEvent } from './runner';
 import type { RoundPoints } from './scoring';
+import type { Duel, DuelChoice, PrivateNote, RoundBonus, SurpriseLevel, Twist } from './surprises';
 
 export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 4;
 export const NAME_MAX = 12;
+/** The album: how many photos a party keeps, and how long one may be as a data URL (about 110 KB of JPEG). */
+export const ALBUM_MAX = 8, PHOTO_CHARS = 150_000;
 
 export const PLAYER_COLORS: { color: string; dark: string; name: string; shape: PlayerShape; glyph: string }[] = [
   { color: '#ff4d4d', dark: '#b81f2d', name: 'Red', shape: 'circle', glyph: '●' },
@@ -36,10 +39,12 @@ export interface PartySettings {
   bots: 'easy' | 'normal' | 'hard';
   /** Filter rude words out of player-written text. */
   family: boolean;
+  /** Mysteries and bonuses around the games, see shared/surprises.ts. */
+  surprises: SurpriseLevel;
 }
 
 export const DEFAULT_SETTINGS: PartySettings = {
-  mode: 'tour', rounds: 8, pick: 'vote', packs: { action: true, skill: true, brain: true, creative: true }, bots: 'normal', family: true,
+  mode: 'tour', rounds: 8, pick: 'vote', packs: { action: true, skill: true, brain: true, creative: true }, bots: 'normal', family: true, surprises: 'some',
 };
 
 export interface RoomPlayer {
@@ -63,7 +68,7 @@ export interface RoomPlayer {
   gained: number;
 }
 
-export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'board' | 'finale';
+export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'duel' | 'board' | 'finale';
 
 export interface FinaleAward { id: string; title: string; blurb: string; pid: Pid; points: number }
 
@@ -88,8 +93,18 @@ export interface ShellState {
   paused: null | { by: string; reason: 'vip' | 'noscreen' };
   guide?: { options: string[]; votes: Record<Pid, string>; picked: string | null; chooser: Pid | null };
   game?: { id: string; teams: Pid[][]; solo: Pid | null; seed: number; run: number; /** server ms when the countdown ends */ goAt: number | null };
-  results?: { gameId: string; result: GameResult; points: RoundPoints; teams: Pid[][]; solo: Pid | null; multiplier: number };
-  finale?: { order: Pid[]; awards: FinaleAward[] };
+  results?: { gameId: string; result: GameResult; points: RoundPoints; teams: Pid[][]; solo: Pid | null;
+    /** What `points` were multiplied by: last game, pirate broadcast, sealed envelope. */
+    multiplier: number;
+    /** Extra points on top, already part of everybody's `gained` and `score`. */
+    bonus: RoundBonus[];
+    /** A silly title for everybody who played; empty when surprises are off. */
+    titles: Record<Pid, string> };
+  /** The surprise of this round, from the instructions to the results. */
+  twist?: Twist;
+  /** Split or Steal, in the 'duel' phase. */
+  duel?: Duel;
+  finale?: { order: Pid[]; awards: FinaleAward[]; /** Captions of the photos the shared screen took tonight; null while one is still on its way. Get one with { a: 'photo' }. */ album: (string | null)[] };
   board?: unknown;
   /** Ids of games already played this party. */
   played: string[];
@@ -106,6 +121,13 @@ export type UiAction =
   | { a: 'start' }
   | { a: 'vote'; id: string }
   | { a: 'ready' }
+  /** All in: counts as ready. */
+  | { a: 'bet'; v: 'safe' | 'all' }
+  /** The golden antenna. */
+  | { a: 'grab' }
+  /** Send me photo i of the album. */
+  | { a: 'photo'; i: number }
+  | { a: 'duel'; v: DuelChoice }
   | { a: 'skip' }
   | { a: 'pause' }
   | { a: 'resume' }
@@ -130,6 +152,8 @@ export type ClientMsg =
   /** Gamepad: stick, button bitmask (a=1 b=2 c=4 d=8), server time of the event. */
   | { t: 'p'; x: number; y: number; b: number; at: number }
   | { t: 'act'; act: Action; at: number }
+  /** A shared screen hands in what it photographed, one by one, when the finale starts. JPEG as a data URL. */
+  | { t: 'photo'; i: number; n: number; caption: string; data: string }
   | { t: 'ping'; c: number };
 
 /* ------------------------------------------------------------- server → client */
@@ -137,6 +161,8 @@ export type ClientMsg =
 export type ServerMsg =
   | { t: 'welcome'; code: string; you: Pid | null; token: string | null; now: number }
   | { t: 'shell'; s: ShellState }
+  /** Secrets for this phone alone: side job, own bet, own choice in the duel. Sent when it changes and after every welcome. */
+  | { t: 'note'; n: PrivateNote }
   /** Your controller, or null when no game needs one. `time`: game time now, for endsAt. */
   | { t: 'ctl'; spec: ControllerSpec | null; time: number }
   /** Snapshot: n = running number, g = game run id, time = game time, d = changed keys, full = replaces everything */
@@ -144,6 +170,7 @@ export type ServerMsg =
   | { t: 'ev'; g: number; time: number; ev: GameEvent }
   | { t: 'buzz'; p: 'tick' | 'hit' | 'win' | 'lose' | number[] }
   | { t: 'react'; pid: Pid; emoji: string }
+  | { t: 'photo'; i: number; data: string }
   | { t: 'pong'; c: number; s: number }
   | { t: 'error'; code: 'no-room' | 'full' | 'kicked' | 'bad' | 'closed'; text: string };
 

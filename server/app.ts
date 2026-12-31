@@ -7,6 +7,7 @@ import { Room, TIMINGS, type Conn, type RoomDeps, type RoomTimings } from './roo
 import { DEFLATE, installFastDeflate } from './deflate';
 import { Bucket, Doorman, clientIp, originAllowed, readMessage } from './guard';
 import type { ServerMsg } from '../src/shared/protocol';
+import type { SurpriseKind } from '../src/shared/surprises';
 import { GAMES } from '../src/games/registry';
 import { loadLogic } from '../src/games/logics';
 
@@ -28,6 +29,8 @@ export interface PartyOptions {
   games: RoomDeps['games'];
   loadLogic: RoomDeps['loadLogic'];
   timings: Partial<RoomTimings>;
+  /** See RoomDeps. FP_SURPRISE=pirate (envelope, mission, allin, antenna, duel) gives every round but the first that surprise. */
+  surprise?: RoomDeps['surprise'];
   maxRooms: number;
   /** Simultaneous connections from one public address; 0 = no limit. */
   maxPerIp: number;
@@ -50,6 +53,7 @@ export interface PartyOptions {
 const minutes = (v: string | undefined, fallback: number) => (Number(v) > 0 ? Number(v) : fallback) * 60_000;
 const envOptions = (env = process.env): PartyOptions => ({
   games: GAMES, loadLogic, timings: {},
+  surprise: env.FP_SURPRISE ? (round) => (round > 1 ? (env.FP_SURPRISE as SurpriseKind) : null) : undefined,
   maxRooms: Number(env.FP_MAX_ROOMS) || 300,
   maxPerIp: env.FP_MAX_PER_IP === undefined ? 120 : Number(env.FP_MAX_PER_IP) || 0,
   trustProxy: env.FP_TRUST_PROXY ?? '',
@@ -65,7 +69,7 @@ interface Link { ws: WebSocket; conn: Conn; room: Room | null; openedAt: number;
 
 export function attachParty(server: Server, overrides: Partial<PartyOptions> = {}) {
   const opt: PartyOptions = { ...envOptions(), ...overrides };
-  const deps: RoomDeps = { games: opt.games, loadLogic: opt.loadLogic, timings: { ...TIMINGS, ...opt.timings } };
+  const deps: RoomDeps = { games: opt.games, loadLogic: opt.loadLogic, timings: { ...TIMINGS, ...opt.timings }, surprise: opt.surprise };
   const quietMs = deps.timings.quiet * 1000;
   const rooms = new Map<string, Room>();
   const links = new Set<Link>();

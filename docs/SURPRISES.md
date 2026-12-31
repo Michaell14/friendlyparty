@@ -1,7 +1,7 @@
 # Surprises
 
-Ideas for mysteries and bonuses around the minigames. Status: planned, nothing here is built yet. What exists today: the last game counts
-double, and the finale hands out up to three bonus prizes of 5 points.
+Ideas for mysteries and bonuses around the minigames. Status: 1, 2, 3, 8, 9, 12, 15 and 21 are being built, the rest
+are ideas. Always there: the last game counts double, and the finale hands out up to three bonus prizes of 5 points.
 
 Ground rules, so that surprises add laughs and not arguments:
 - They live in the party around the games, so all of them work with every game. Only the Golden Antenna needs help from a game.
@@ -44,3 +44,21 @@ Ground rules, so that surprises add laughs and not arguments:
 - **Close calls are told, not hidden.** Results say by how little ("0.2 seconds behind Zoe") and come out one place at a time.
 - **Tension, then a breath.** Never a surprise directly after a surprise; results and votes stay calm.
 - **The end is what people remember.** Album, titles, contracts and jackpot all pay out in the finale.
+
+## How it works (first eight: 1, 2, 3, 8, 9, 12, 15, 21)
+The rules live in `src/shared/surprises.ts` (pure), the party side in `server/room.ts` ("surprises"), tests in `tests/surprises.test.ts`.
+`shell.twist` tells every screen what this round's surprise is, `shell.duel` carries Split or Steal, `note` (engine/net.ts) holds what only this phone
+may know. `results.bonus` lists points on top; they are already part of `gained` and `score`. `results.titles` holds tonight's titles.
+
+| | Instructions | Game | Results |
+|---|---|---|---|
+| Pirate | TV: hijacked picture, no title, no rules, who is on whose side, "double points". Phone: the same static. 6.5 s, no ready key | normal | "Double points"; now the title is revealed |
+| Envelope | an envelope lands on the desk, sealed | nothing | opened after the winner is named: ×1, ×2 or ×3, then the points come out |
+| Mission | TV: "Everybody has a secret mission". Phone: the mission, only there | nothing | who did theirs, one after the other, +4 |
+| All In | TV: who has decided, not how. Phone: two big keys, safe or all in; choosing counts as ready | nothing | who went all in, and what it did to their points |
+| Antenna | nothing: it is a surprise | TV: a golden antenna flies across once for 6 s. Phone: one gold key above the controls. First tap gets it | +2 |
+| Duel | own phase before the vote: two chairs, one pot of 6, the room gives advice; then both cards turn over | | |
+
+Rules for the look: one thing at a time gets the attention. The surprise replaces something on the screen, it never piles on top. No flashing: static is
+drawn at low contrast and changes at most 3 times a second; with reduced motion it stands still. Everything that is only fun can be skipped by the host.
+Try one: `node scripts/party-bot.mjs --new --start --rounds 5 --n 5 --surprise envelope` against the dev server.

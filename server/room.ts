@@ -2,15 +2,20 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { DeltaEncoder } from '../src/shared/pack';
 import {
-  DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, PACKS, PLAYER_COLORS, REACTIONS,
+  ALBUM_MAX, DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, PACKS, PHOTO_CHARS, PLAYER_COLORS, REACTIONS,
   type ClientMsg, type FinaleAward, type PackId, type PartySettings, type RoomPlayer, type ServerMsg, type ShellState, type UiAction,
 } from '../src/shared/protocol';
 import { COUNTDOWN_SEC, GameRunner, STEP } from '../src/shared/runner';
 import { createRng } from '../src/shared/rng';
-import { awardPoints, makeTeams, publicSides } from '../src/shared/scoring';
-import type { GameLogic, GameMeta, Pid, PlayerInfo } from '../src/shared/types';
+import { awardPoints, makeTeams, publicSides, type RoundPoints } from '../src/shared/scoring';
+import {
+  allInChange, canPirate, dealMissions, drawKind, duelPoints, fitsGame, missionDone, schedule, WORTH,
+  type Duel, type DuelChoice, type Mission, type PrivateNote, type RoundBonus, type SurpriseKind, type Twist, type TwistKind,
+} from '../src/shared/surprises';
+import type { GameLogic, GameMeta, GameResult, Pid, PlayerInfo } from '../src/shared/types';
 import { ROSTER } from '../src/characters/roster';
 import { cleanText } from '../src/content/family';
+import { roundTitle } from '../src/content/titles';
 import { cleanName } from './names';
 
 export interface Conn {
@@ -40,6 +45,14 @@ export const TIMINGS = {
   intro: 45, introAlone: 6,
   countdown: COUNTDOWN_SEC, opening: 1.2,
   results: 8.5, standings: 7,
+  /** Extra time on the results for opening an envelope or reading who did their secret mission. */
+  reveals: 3,
+  /** Pirate broadcast: the hijacked picture instead of instructions. */
+  pirate: 6.5,
+  /** Split or Steal: time to talk each other into it, a beat of silence, and the outcome. */
+  duel: 24, duelHush: 1.4, duelOutcome: 7,
+  /** How long the golden antenna is there for the taking. */
+  antenna: 6,
   /** Pause between the last vote / ready and moving on. */
   allVoted: 1.2, allReady: 0.7,
   /** A dropped player is played by a bot after this long, and loses the menus and the lobby seat after these. */
@@ -55,6 +68,8 @@ export interface RoomDeps {
   games: GameMeta[];
   loadLogic(id: string): Promise<GameLogic>;
   timings: RoomTimings;
+  /** For tests and for trying one out: decides the surprise of a round instead of chance. */
+  surprise?: (round: number) => SurpriseKind | null;
 }
 
 interface Seat extends RoomPlayer {
@@ -63,6 +78,9 @@ interface Seat extends RoomPlayer {
   droppedAt: number;
   stats: Record<string, number>;
   lastReact: number;
+  lastPhoto: number;
+  /** For tonight's titles: wins and last places in a row, second places so far. */
+  streak: { win: number; last: number; seconds: number };
   /** Bot that only makes up the numbers: first to go when a person wants in. */
   filler: boolean;
 }
@@ -94,6 +112,21 @@ export class Room {
   private game: ShellState['game'];
   private results: ShellState['results'];
   private finale: ShellState['finale'];
+  /** Surprises: the rounds that get one, the kinds still to come, the one waiting for its game, and who knows what. */
+  private twists = new Set<number>();
+  private kinds: SurpriseKind[] = [];
+  private pending: SurpriseKind | null = null;
+  private lastKind: SurpriseKind | null = null;
+  private twist: Twist | undefined;
+  private duel: Duel | undefined;
+  private missions: Record<Pid, Mission> = {};
+  private bets: Record<Pid, 'safe' | 'all'> = {};
+  private choices: Record<Pid, DuelChoice> = {};
+  private duelled: Pid[] = [];
+  private antenna = { at: 0, ends: 0, bot: 0 };
+  private titlesUsed = new Set<string>();
+  private album: (string | undefined)[] = [];
+  private albumFrom: Conn | null = null;
   private dirty = true;
   private runner: GameRunner | null = null;
   private encoder = new DeltaEncoder();
@@ -120,6 +153,8 @@ export class Room {
   /** Last time a person did something; idle rooms are closed by the clock in app.ts. */
   lastTouch = Date.now();
   closed = false;
+  /** Development: every round but the first gets this surprise. Set through /api/dev/surprise, which only the dev server has. */
+  force: SurpriseKind | null = null;
   /** A minigame is running and needs the 60 Hz clock. */
   get busy() { return this.runner !== null && !this.paused; }
 
@@ -164,6 +199,7 @@ export class Room {
   private welcome(conn: Conn, seat: Seat | undefined) {
     this.sendTo(conn, { t: 'welcome', code: this.code, you: seat?.id ?? null, token: seat?.token ?? null, now: Date.now() });
     this.sendTo(conn, { t: 'shell', s: this.shell() });
+    if (seat) this.sendTo(conn, { t: 'note', n: this.noteFor(seat.id) });
     if (seat && this.runner) this.sendTo(conn, { t: 'ctl', spec: this.runner.specs.get(seat.id) ?? null, time: this.runner.time });
   }
 
@@ -277,7 +313,7 @@ export class Room {
       id: `p${randomBytes(4).toString('hex')}`, token: bot ? '' : newToken(),
       name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler,
       connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: 1, prevRank: 1, gained: 0,
-      conn: null, droppedAt: 0, stats: {}, lastReact: 0,
+      conn: null, droppedAt: 0, stats: {}, lastReact: 0, lastPhoto: 0, streak: { win: 0, last: 0, seconds: 0 },
     };
     this.seats.push(seat);
     this.seats.sort((a, b) => a.slot - b.slot);
@@ -336,6 +372,7 @@ export class Room {
         this.welcome(conn, s);
         return;
       }
+      case 'photo': this.takePhoto(conn, msg); return;
       case 'ui':
         this.onUi(conn, seat, msg.u);
         // Menus run on the slow clock; answer taps right away, but let a burst of them share one update.
@@ -401,7 +438,30 @@ export class Room {
         this.hurry();
         return;
       }
-      case 'ready': if (seat && this.phase === 'intro') { seat.ready = true; this.dirty = true; this.hurry(); } return;
+      case 'ready':
+        if (!seat || this.phase !== 'intro' || this.twist?.k === 'pirate') return;
+        if (this.twist?.k === 'allin' && !this.bets[seat.id]) this.bet(seat, 'safe');
+        seat.ready = true; this.dirty = true; this.hurry();
+        return;
+      case 'bet': {
+        if (!seat || this.phase !== 'intro' || this.twist?.k !== 'allin' || (u.v !== 'safe' && u.v !== 'all')) return;
+        this.bet(seat, u.v);
+        seat.ready = true; this.hurry();
+        return;
+      }
+      case 'grab': if (seat && !this.paused) this.grab(seat.id); return;
+      case 'duel': {
+        if (!seat || this.phase !== 'duel' || !this.duel || this.duel.outcome || !this.duel.pids.includes(seat.id) || (u.v !== 'split' && u.v !== 'steal')) return;
+        this.choose(seat.id, u.v);
+        return;
+      }
+      case 'photo': {
+        const data = Number.isInteger(u.i) ? this.album[u.i] : undefined;
+        if (!data || !seat || Date.now() - seat.lastPhoto < 100) return;
+        seat.lastPhoto = Date.now();
+        this.sendTo(conn, { t: 'photo', i: u.i, data });
+        return;
+      }
       case 'skip': if (boss && !this.paused && this.endsAt !== null) { this.endsAt = Date.now(); this.dirty = true; } return;
       case 'pause': if (boss && !this.paused && this.phase !== 'lobby' && this.phase !== 'finale') this.pause('vip', seat?.name || 'the TV'); return;
       case 'resume': if (boss) this.resume(); return;
@@ -445,6 +505,7 @@ export class Room {
     const g = this.guide;
     if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.every((s) => g.votes[s.id])) cut(this.t.allVoted);
     else if (this.phase === 'intro' && here.every((s) => s.ready)) cut(this.t.allReady);
+    else if (this.phase === 'duel' && this.duel && !this.duel.outcome && this.duel.pids.every((id) => this.duel!.decided.includes(id) || !here.some((s) => s.id === id))) cut(this.t.duelHush);
   }
 
   /* ------------------------------------------------------------- phases */
@@ -461,8 +522,10 @@ export class Room {
   }
 
   private resetScores() {
-    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; }
-    this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined;
+    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; s.streak = { win: 0, last: 0, seconds: 0 }; }
+    this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined; this.duel = undefined;
+    this.twists.clear(); this.kinds = []; this.pending = null; this.lastKind = null; this.duelled = []; this.titlesUsed.clear(); this.album = []; this.albumFrom = null;
+    this.clearTwist();
   }
 
   private startParty() {
@@ -472,6 +535,7 @@ export class Room {
     if (this.settings.mode === 'free') { this.startFree(this.metas.get(this.lineup()[0]!)!); return; }
     this.freePlay = false;
     this.round = 0; this.rounds = this.settings.rounds; this.played = []; this.soloCount = {}; this.skipped.clear();
+    this.twists = schedule(this.rounds, this.settings.surprises, this.rng);
     this.toGuide();
   }
 
@@ -526,6 +590,13 @@ export class Room {
     this.stopGame();
     this.round++;
     this.results = undefined; this.game = undefined;
+    this.clearTwist();
+    if (this.comesUp() === 'duel') { this.toDuel(); return; }
+    this.openGuide();
+  }
+
+  private openGuide() {
+    this.duel = undefined;
     const options = this.lineup();
     const connected = this.humans.filter((s) => s.connected);
     // "vip" mode: the player in last place picks the channel – a small catch-up perk.
@@ -548,14 +619,16 @@ export class Room {
     this.dirty = true;
   }
 
-  private toIntro(id: string) {
-    const meta = this.metas.get(id)!;
+  private toIntro(voted: string) {
+    const id = this.arrange(voted), meta = this.metas.get(id)!;
     const ids = this.seats.map((s) => s.id);
     const scores = Object.fromEntries(this.seats.map((s) => [s.id, s.score]));
     const { teams, solo } = makeTeams(meta.mode, ids, this.rng, this.soloCount, scores);
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
-    this.go('intro', this.people ? this.t.intro : this.t.introAlone);
+    this.dealSecrets(meta);
+    this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? this.t.intro : this.t.introAlone);
+    this.sendNotes();
     // Warm the code up while people read, so the first round of a game does not start with a hiccup.
     this.deps.loadLogic(id).catch(() => { /* reported when it is needed */ });
   }
@@ -591,6 +664,8 @@ export class Room {
         const shift = this.settings.bots === 'easy' ? -0.25 : 0.25, base = runner.ctx.skill;
         runner.ctx.skill = (pid) => Math.min(0.98, Math.max(0.08, base(pid) + shift));
       }
+      // Somewhere in the middle, when everybody is busy.
+      this.antenna = { at: this.twist?.k === 'antenna' ? meta.duration * this.rng.range(0.3, 0.6) : Infinity, ends: 0, bot: 0 };
       for (const c of this.conns) { c.needFull = true; c.fullAt = 0; }
       game.goAt = this.clock() + (meta.countdown === false ? this.t.opening : this.t.countdown) * 1000;
       this.go('play', null);
@@ -617,7 +692,10 @@ export class Room {
     const runner = this.runner!, game = this.game!, meta = this.metas.get(game.id)!;
     const result = runner.result ?? { scores: {} };
     const ids = runner.ctx.ids.filter((id) => this.seats.some((s) => s.id === id));
-    const multiplier = !this.freePlay && this.round === this.rounds && this.rounds > 1 ? 2 : 1;
+    const twist = this.twist;
+    if (twist?.k === 'envelope') twist.factor = this.rng.pick(WORTH.envelope);
+    if (twist?.k === 'antenna' && !twist.by) twist.state = 'gone';
+    const multiplier = !this.freePlay && this.round === this.rounds && this.rounds > 1 ? 2 : twist?.k === 'pirate' ? WORTH.pirate : twist?.k === 'envelope' ? twist.factor! : 1;
     const points = awardPoints(meta, ids, game.teams, result, multiplier);
     for (const s of this.seats) { s.prevRank = s.rank; s.gained = 0; }
     for (const id of ids) {
@@ -628,14 +706,179 @@ export class Room {
       for (const [k, v] of Object.entries(result.stats?.[id] ?? {})) s.stats[k] = (s.stats[k] ?? 0) + v;
       s.stats.lastPlaces = (s.stats.lastPlaces ?? 0) + (points.place[id] === ids.length ? 1 : 0);
     }
-    const sorted = this.seats.slice().sort((a, b) => b.score - a.score);
-    sorted.forEach((s, i) => { s.rank = i > 0 && sorted[i - 1]!.score === s.score ? sorted[i - 1]!.rank : i + 1; });
+    const bonus = this.bonuses(ids, points, game.teams, result.scores);
+    for (const b of bonus) { const s = this.seats.find((x) => x.id === b.pid)!; s.gained += b.points; s.score += b.points; }
+    this.rankSeats();
+    const titles = this.freePlay || this.settings.surprises === 'off' ? {} : this.makeTitles(meta, ids, points, result, game.solo);
     for (const s of this.seats) s.stats.climb = Math.max(s.stats.climb ?? 0, s.prevRank - s.rank);
     if (game.solo) this.soloCount[game.solo] = (this.soloCount[game.solo] ?? 0) + 1;
     this.played.push(game.id); this.history.add(game.id);
-    this.results = { gameId: game.id, result, points, teams: game.teams, solo: game.solo, multiplier };
+    this.results = { gameId: game.id, result, points, teams: game.teams, solo: game.solo, multiplier, bonus, titles };
+    if (twist) { this.lastKind = twist.k; this.pending = null; this.twists.delete(this.round); }
     this.stopGame();
-    this.go('results', this.t.results);
+    this.go('results', this.t.results + (twist && (bonus.length || twist.k === 'envelope') ? this.t.reveals : 0));
+  }
+
+  /** Equal scores share a place. */
+  private rankSeats() {
+    const sorted = this.seats.slice().sort((a, b) => b.score - a.score);
+    sorted.forEach((s, i) => { s.rank = i > 0 && sorted[i - 1]!.score === s.score ? sorted[i - 1]!.rank : i + 1; });
+  }
+
+  /* ------------------------------------------------------------- surprises (rules: shared/surprises.ts) */
+
+  private clearTwist() {
+    this.twist = undefined; this.missions = {}; this.bets = {}; this.choices = {};
+    this.sendNotes();
+  }
+
+  private noteFor(id: Pid): PrivateNote { return { mission: this.missions[id] ?? null, bet: this.bets[id] ?? null, duel: this.choices[id] ?? null }; }
+  private sendNotes() { for (const s of this.seats) if (s.conn) this.sendTo(s.conn, { t: 'note', n: this.noteFor(s.id) }); }
+  private tell(id: Pid) { const c = this.seats.find((s) => s.id === id)?.conn; if (c) this.sendTo(c, { t: 'note', n: this.noteFor(id) }); }
+
+  /** What this round has in store, if anything. A round that is played again keeps its surprise. */
+  private comesUp(): SurpriseKind | null {
+    if (this.pending) return this.pending;
+    const canDuel = this.humans.some((s) => s.connected) && this.seats.length >= 2;
+    if (this.deps.surprise) this.pending = this.deps.surprise(this.round);
+    else if (this.force) this.pending = this.round > 1 ? this.force : null;
+    else if (this.twists.has(this.round)) this.pending = drawKind(this.kinds, (k) => k !== 'duel' || canDuel, this.rng, this.lastKind);
+    return this.pending;
+  }
+
+  /** Prepares this round's surprise for the game that was voted for. Pirates bring a game of their own. */
+  private arrange(voted: string): string {
+    this.twist = undefined;
+    if (this.freePlay || !this.pending || this.pending === 'duel') return voted;
+    const meta = this.metas.get(voted)!, pirates = this.pool().filter((g) => canPirate(g) && g.id !== voted);
+    const fits = (k: SurpriseKind) => (k === 'pirate' ? pirates.length > 0 : k !== 'duel' && (!!this.deps.surprise || !!this.force || fitsGame(k, meta)));
+    if (!fits(this.pending)) {
+      const other = drawKind(this.kinds, fits, this.rng, this.lastKind);
+      this.kinds.unshift(this.pending); // its turn comes with a game it goes with
+      this.pending = other;
+    }
+    switch (this.pending as TwistKind | null) {
+      case 'pirate': this.twist = { k: 'pirate' }; return this.rng.pick(pirates).id;
+      case 'envelope': this.twist = { k: 'envelope', factor: null }; break;
+      case 'mission': this.twist = { k: 'mission' }; break;
+      case 'allin': this.twist = { k: 'allin', decided: [] }; break;
+      case 'antenna': this.twist = { k: 'antenna', state: 'waiting', by: null, at: 0, until: 0 }; break;
+    }
+    return voted;
+  }
+
+  private dealSecrets(meta: GameMeta) {
+    this.missions = {}; this.bets = {};
+    if (this.twist?.k === 'mission') this.missions = dealMissions(meta, this.game!.teams, this.game!.solo, this.seats, this.rng);
+    if (this.twist?.k === 'allin') for (const s of this.seats) if (s.bot) this.bet(s, this.rng.chance(0.35) ? 'all' : 'safe');
+  }
+
+  private bet(seat: Seat, v: 'safe' | 'all') {
+    if (this.twist?.k !== 'allin') return;
+    this.bets[seat.id] = v;
+    if (!this.twist.decided.includes(seat.id)) this.twist.decided.push(seat.id);
+    this.dirty = true;
+    this.tell(seat.id);
+  }
+
+  /** Called while a game runs. Game time, so a pause holds the antenna too. */
+  private watchAntenna(runner: GameRunner, now: number) {
+    const a = this.twist, m = this.antenna;
+    if (a?.k !== 'antenna' || a.state === 'taken' || a.state === 'gone') return;
+    if (runner.phase !== 'run') { if (runner.phase !== 'ready' && a.state === 'live') { a.state = 'gone'; this.dirty = true; } return; }
+    if (a.state === 'waiting' && runner.time >= m.at) {
+      a.state = 'live'; a.at = now; a.until = now + this.t.antenna * 1000;
+      m.ends = runner.time + this.t.antenna;
+      // People get the first chance; a bot only picks up what nobody wanted.
+      m.bot = this.rng.chance(0.4) ? runner.time + this.t.antenna * this.rng.range(0.6, 0.95) : Infinity;
+      this.dirty = true;
+    } else if (a.state === 'live' && runner.time >= m.bot) {
+      const bots = runner.ctx.ids.filter((id) => runner.ctx.isBot(id));
+      m.bot = Infinity;
+      if (bots.length) this.grab(this.rng.pick(bots));
+    } else if (a.state === 'live' && runner.time >= m.ends) { a.state = 'gone'; this.dirty = true; }
+  }
+
+  private grab(id: Pid) {
+    const a = this.twist;
+    if (a?.k !== 'antenna' || a.state !== 'live' || !this.runner?.ctx.ids.includes(id)) return;
+    a.state = 'taken'; a.by = id; this.dirty = true;
+  }
+
+  private bonuses(ids: Pid[], points: RoundPoints, teams: Pid[][], scores: Record<Pid, number>): RoundBonus[] {
+    const t = this.twist, out: RoundBonus[] = [];
+    if (t?.k === 'mission') for (const id of ids) { const m = this.missions[id]; if (m && missionDone(m, id, points, teams, scores)) out.push({ pid: id, k: 'mission', text: m.text, points: m.points }); }
+    if (t?.k === 'allin') for (const id of ids) { const d = this.bets[id] === 'all' ? allInChange(id, points) : 0; if (d) out.push({ pid: id, k: 'allin', text: d > 0 ? 'All in, and it paid off' : 'All in, and it did not', points: d }); }
+    if (t?.k === 'antenna' && t.by && ids.includes(t.by)) out.push({ pid: t.by, k: 'antenna', text: 'Caught the golden antenna', points: WORTH.antenna });
+    return out;
+  }
+
+  private makeTitles(meta: GameMeta, ids: Pid[], points: RoundPoints, result: GameResult, solo: Pid | null): Record<Pid, string> {
+    const last = Math.max(...ids.map((id) => points.place[id] ?? 1)), out: Record<Pid, string> = {};
+    for (const s of this.seats) {
+      const place = points.place[s.id];
+      if (!place) continue;
+      const won = points.winners.includes(s.id);
+      s.streak.win = won ? s.streak.win + 1 : 0;
+      s.streak.last = !won && place === last && last > 1 ? s.streak.last + 1 : 0;
+      if (place === 2) s.streak.seconds++;
+      out[s.id] = roundTitle({
+        place, total: ids.length, won, mode: meta.mode, category: meta.category, gameId: meta.id, solo: s.id === solo, stats: result.stats?.[s.id] ?? {},
+        winStreak: s.streak.win, lastStreak: s.streak.last, seconds: s.streak.seconds, climbed: s.prevRank - s.rank,
+      }, this.rng, this.titlesUsed);
+    }
+    return out;
+  }
+
+  /** Split or Steal, before the vote. Somebody from the lower half of the table and somebody who has not had a turn yet. */
+  private toDuel() {
+    this.twists.delete(this.round); this.pending = null; this.lastKind = 'duel';
+    const people = this.humans.filter((s) => s.connected), fresh = (l: Seat[]) => { const f = l.filter((s) => !this.duelled.includes(s.id)); return f.length ? f : l; };
+    const low = fresh(people).sort((a, b) => a.score - b.score);
+    const a = this.rng.pick(low.slice(0, Math.ceil(low.length / 2))), rest = people.filter((s) => s !== a), b = rest.length ? this.rng.pick(fresh(rest)) : this.rng.pick(this.seats.filter((s) => s !== a));
+    if (!a || !b) { this.openGuide(); return; }
+    this.duelled.push(a.id, b.id);
+    this.choices = {};
+    this.duel = { pids: [a.id, b.id], pot: WORTH.pot, decided: [], outcome: null };
+    this.go('duel', this.t.duel);
+    this.sendNotes();
+    for (const s of [a, b]) if (s.bot) this.choose(s.id, this.rng.chance(0.55) ? 'split' : 'steal');
+  }
+
+  private choose(id: Pid, v: DuelChoice) {
+    const d = this.duel!;
+    this.choices[id] = v;
+    if (!d.decided.includes(id)) d.decided.push(id);
+    this.dirty = true;
+    this.tell(id);
+    this.hurry();
+  }
+
+  /** Whoever said nothing is taken for a nice person. */
+  private settleDuel() {
+    const d = this.duel!;
+    if (d.outcome) { this.openGuide(); return; }
+    for (const id of d.pids) this.choices[id] ??= 'split';
+    const points = duelPoints(d.pids, this.choices, d.pot);
+    d.outcome = { choices: { ...this.choices }, points };
+    for (const id of d.pids) { const s = this.seats.find((x) => x.id === id); if (s) s.score += points[id]!; }
+    this.rankSeats();
+    this.endsAt = this.clock() + this.t.duelOutcome * 1000;
+    this.dirty = true;
+  }
+
+  /** Photos live here only while the finale is on, so phones can fetch the ones they want to keep. */
+  private takePhoto(conn: Conn, m: Extract<ClientMsg, { t: 'photo' }>) {
+    if (this.phase !== 'finale' || !this.finale || !conn.view || (this.albumFrom && this.albumFrom !== conn)) return;
+    // A laptop only hands in its pictures when there is no TV that could.
+    if (!conn.isTv && [...this.conns].some((c) => c.isTv && c.view)) return;
+    if (!Number.isInteger(m.i) || !Number.isInteger(m.n) || m.n < 1 || m.n > ALBUM_MAX || m.i < 0 || m.i >= m.n || this.album[m.i]) return;
+    if (typeof m.data !== 'string' || m.data.length > PHOTO_CHARS || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(m.data)) return;
+    this.albumFrom = conn;
+    this.album[m.i] = m.data;
+    const list = this.finale.album.length ? this.finale.album : (this.finale.album = Array.from({ length: m.n }, () => null));
+    if (m.i < list.length) list[m.i] = cleanText(String(m.caption ?? '').slice(0, 90), this.settings.family);
+    this.dirty = true;
   }
 
   private toFinale() {
@@ -643,7 +886,8 @@ export class Room {
     for (const a of awards) this.seats.find((s) => s.id === a.pid)!.score += a.points;
     const order = this.seats.slice().sort((a, b) => b.score - a.score || b.wins - a.wins).map((s) => s.id);
     order.forEach((id, i) => { const s = this.seats.find((x) => x.id === id)!; s.prevRank = s.rank; s.rank = i + 1; });
-    this.finale = { order, awards };
+    this.finale = { order, awards, album: [] };
+    this.clearTwist(); this.duel = undefined; this.album = []; this.albumFrom = null;
     this.go('finale', null);
   }
 
@@ -694,6 +938,7 @@ export class Room {
     if (this.endsAt !== null) this.endsAt += d;
     this.startedAt += d;
     if (this.game?.goAt) this.game.goAt += d;
+    if (this.twist?.k === 'antenna' && this.twist.state === 'live') { this.twist.at += d; this.twist.until += d; }
     this.lastBeat = 0;
     this.runner?.forgetTaps();
     this.paused = null; this.dirty = true;
@@ -723,6 +968,7 @@ export class Room {
   private advance() {
     switch (this.phase) {
       case 'guide': this.settleGuide(); break;
+      case 'duel': this.settleDuel(); break;
       case 'intro': void this.toPlay(); break;
       case 'results': if (this.freePlay) this.toLobby(); else this.go('standings', this.t.standings); break;
       case 'standings': if (this.round >= this.rounds) this.toFinale(); else this.toGuide(); break;
@@ -746,6 +992,7 @@ export class Room {
       this.snapWait = Math.max(0, this.snapWait + 1 / (this.metas.get(this.game.id)!.snapHz ?? 30));
       this.sendSnapshot(runner, now);
     }
+    this.watchAntenna(runner, now);
     if (runner.phase === 'done') this.toResults();
   }
 
@@ -797,7 +1044,7 @@ export class Room {
       })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds,
-      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...publicSides(this.metas.get(this.game.id)!, this.game.teams, this.game.solo) }, results: this.results, finale: this.finale, played: this.played,
+      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...publicSides(this.metas.get(this.game.id)!, this.game.teams, this.game.solo) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
     };
   }
 
@@ -825,6 +1072,7 @@ function mergeSettings(old: PartySettings, patch: Partial<PartySettings>): Party
   if (patch.pick === 'vote' || patch.pick === 'shuffle' || patch.pick === 'vip') s.pick = patch.pick;
   if (patch.bots === 'easy' || patch.bots === 'normal' || patch.bots === 'hard') s.bots = patch.bots;
   if (typeof patch.family === 'boolean') s.family = patch.family;
+  if (patch.surprises === 'off' || patch.surprises === 'some' || patch.surprises === 'lots') s.surprises = patch.surprises;
   if (patch.packs && typeof patch.packs === 'object') for (const k of Object.keys(PACKS) as PackId[]) if (typeof patch.packs[k] === 'boolean') s.packs[k] = patch.packs[k];
   if (!Object.values(s.packs).some(Boolean)) s.packs = { ...old.packs };
   return s;
