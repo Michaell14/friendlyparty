@@ -3,17 +3,20 @@ import { approach, clamp, lerp } from '@/shared/math';
 import { placeOf, ROPES, SPOT } from './hall';
 
 /** Progress is in % of the way to the diamond, speeds in % per second. */
-const V0 = 2, VMAX = 6.4, ACCEL = 2, BRAKE = 21;
+const V0 = 2, VMAX = 6.7, ACCEL = 2, BRAKE = 21;
 /** Late releases are forgiven this long after the owl has turned: Wi-Fi plus a human. */
 const GRACE = 0.22;
 /** How long a new pose takes, and how long being hooked back to the rope takes. */
 export const POSE_SEC = 0.4, CAUGHT_SEC = 1.35;
 const HOOK_AT = 0.42, HOOK_SEC = 0.5;
-const TIERS = 5;
+/** A press this early still counts: while skidding to a stop, or while the last pose is not quite done. */
+const EARLY = 0.3;
+const TIERS = 4;
 /** Seconds of open season once the diamond is gone. */
 const ALARM_SEC = 5.2;
 const COFFEE_AT = 32;
-const GEMS = [30, 18, 12, 9, 7, 5, 3, 1];
+/** The diamond outweighs a good evening of posing, but not a brilliant one. */
+const GEMS = [40, 24, 18, 14, 11, 8, 5, 3];
 const POSES = 12;
 
 export interface Thief {
@@ -27,7 +30,8 @@ export interface Thief {
   /** Place at the gems, 1 = the diamond. */
   gem: number;
 }
-export type Look = 'hum' | 'tell' | 'turn' | 'look' | 'back' | 'alarm';
+/** `squint`: half turned away, one eye still on the room. Either it was nothing, or the head comes straight back. */
+export type Look = 'hum' | 'tell' | 'turn' | 'look' | 'squint' | 'back' | 'alarm';
 export interface State {
   thieves: Thief[];
   owl: { st: Look; wired: boolean };
@@ -35,14 +39,14 @@ export interface State {
 }
 
 interface Body {
-  lane: number; v: number; t: number; from: number; pend: number; pts: number; strike: number; psst: boolean; caught: number; poses: number; stuck: boolean;
+  lane: number; v: number; t: number; from: number; pend: number; pts: number; strike: number; want: number; psst: boolean; caught: number; poses: number; stuck: boolean;
   // bots
   hold: boolean; wait: number; plan: number; nerve: number; whistle: number;
 }
 
 const pad = (psst: boolean): ControllerSpec => ({
   kind: 'pad',
-  buttons: [{ id: 'a', label: 'SNEAK' }, { id: 'b', label: 'POSE', color: '#fff1d6' }, { id: 'c', label: 'PSST!', color: '#e6482e', disabled: !psst }],
+  buttons: [{ id: 'a', label: 'SNEAK', press: 'hold' }, { id: 'b', label: 'POSE', color: '#fff1d6' }, { id: 'c', label: 'PSST!', color: '#e6482e', disabled: !psst }],
 });
 
 export default defineLogic<State>({
@@ -53,12 +57,12 @@ export default defineLogic<State>({
       owl: { st: 'hum', wired: false },
       spot: { x: 1500, y: 800 },
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p, lane) => [p.id, { lane, v: 0, t: 0, from: 0, pend: 0, pts: 0, strike: 0, psst: true, caught: 0, poses: 0, stuck: false, hold: false, wait: rng.range(0.1, 0.5), plan: 9, nerve: rng.range(0, 1), whistle: rng.range(6, 26) }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p, lane) => [p.id, { lane, v: 0, t: 0, from: 0, pend: 0, pts: 0, strike: 0, want: 0, psst: true, caught: 0, poses: 0, stuck: false, hold: false, wait: rng.range(0.1, 0.5), plan: 9, nerve: rng.range(0, 1), whistle: rng.range(6, 26) }]));
     ctx.control('all', pad(true));
 
     const owl = state.owl, spot = state.spot;
     /** Time left in this state, time spent in it, the target of the spotlight. */
-    let left = 3.4, since = 0, looks = 0, fake = false, home = 0, over = 0, whistler: Pid | null = null, wary = false, lit: Thief | null = null, dwell = 0;
+    let left = 3.4, since = 0, looks = 0, fake = false, unsure = false, squints = 0, home = 0, over = 0, whistler: Pid | null = null, wary = false, lit: Thief | null = null, dwell = 0;
 
     const score = (t: Thief) => { const b = bodies.get(t.id)!; return Math.floor(t.prog * 0.6) + (t.gem ? GEMS[t.gem - 1]! : 0) + b.pts; };
     let shown = '';
@@ -76,7 +80,7 @@ export default defineLogic<State>({
     function tell(by: Pid | null) {
       whistler = by; wary = !!by;
       fake = !by && looks > 1 && rng.chance(owl.wired ? 0.32 : 0.24);
-      to('tell', by ? 0.55 : fake ? rng.range(0.7, 1.1) : rng.range(0.7, 0.95) * (owl.wired ? 0.85 : 1));
+      to('tell', by ? 0.55 : rng.range(0.62, 1.05) * (owl.wired ? 0.88 : 1));
       ctx.emit('tell', by ? { by } : {});
       if (!by) ctx.sfx('ooh', { vol: 0.35, rate: 0.72 });
     }
@@ -147,7 +151,12 @@ export default defineLogic<State>({
           case 'hum': tell(null); break;
           case 'tell': if (fake) { ctx.emit('fake'); hum(true); } else turn(); break;
           case 'turn': to('look', rng.range(1.7, 3) * (owl.wired ? 0.88 : 1)); looks++; lit = null; aim(); ctx.sfx('freeze', { vol: 0.35, rate: 1.3 }); ctx.emit('look'); break;
-          case 'look': bank(); to('back', 0.3); ctx.sfx('whoosh', { vol: 0.5, rate: 1.2 }); break;
+          case 'look':
+            bank(); ctx.sfx('whoosh', { vol: 0.5, rate: 1.2 });
+            // On coffee it does not trust its own eyes. The first look after the mug always ends like this, so everybody learns it.
+            if (owl.wired && !unsure && (!squints || rng.chance(0.45))) { unsure = true; squints++; to('squint', rng.range(0.75, 1.2)); ctx.emit('squint'); } else { unsure = false; to('back', 0.3); }
+            break;
+          case 'squint': if (squints === 1 || whistler || rng.chance(0.55)) turn(); else { unsure = false; ctx.emit('fake'); to('back', 0.3); } break;
           case 'back': hum(owl.wired && rng.chance(0.25)); break;
         }
 
@@ -167,12 +176,12 @@ export default defineLogic<State>({
             continue;
           }
           const watched = owl.st === 'look' && since > GRACE;
-          if (p.cDown && b.psst && (owl.st === 'hum' || owl.st === 'tell')) {
+          if (p.cDown && b.psst && (owl.st === 'hum' || owl.st === 'tell' || owl.st === 'squint')) {
             // The owl does not fall for it twice in a row; nobody loses their whistle over that.
-            if (owl.st === 'hum' && (wary || since < 0.5)) ctx.emit('hush', { id: t.id });
+            if (owl.st === 'hum' ? wary || since < 0.5 : wary) ctx.emit('hush', { id: t.id });
             else {
               b.psst = false; ctx.control(t.id, pad(false)); ctx.sfx('whistle', { vol: 0.6, rate: 1.25 }); ctx.emit('psst', { id: t.id });
-              if (owl.st === 'tell') { fake = false; whistler = t.id; wary = true; } else tell(t.id);
+              if (owl.st === 'hum') tell(t.id); else { fake = false; whistler = t.id; wary = true; if (owl.st === 'squint') left = Math.min(left, 0.4); }
             }
           }
           // Whoever is still squeezing the button after the hook does not get caught twice for it.
@@ -184,11 +193,12 @@ export default defineLogic<State>({
           } else b.v = approach(b.v, 0, BRAKE * dt);
           if (b.v > 0) { t.prog = Math.min(100, t.prog + b.v * dt); if (t.pose) { t.pose = 0; t.tier = 0; b.pend = 0; } }
           if (watched && b.v > 0.8) { catchThief(t, b, 'move'); continue; }
+          b.want = p.bDown ? EARLY : Math.max(0, b.want - dt);
           if (b.strike > 0) {
             if (watched && inLight(t)) { catchThief(t, b, 'pose'); continue; }
             if ((b.strike -= dt) <= 0) { b.pend += t.tier + 1; b.poses++; ctx.emit('struck', { id: t.id, n: t.tier + 1 }); ctx.sfx(`combo${Math.min(5, t.tier)}` as 'combo1', { vol: 0.5 }); }
-          } else if (p.bDown && owl.st === 'look' && b.v <= 0 && t.tier < TIERS) {
-            b.strike = POSE_SEC; t.tier++;
+          } else if (b.want > 0 && owl.st === 'look' && b.v <= 0 && t.tier < TIERS) {
+            b.want = 0; b.strike = POSE_SEC; t.tier++;
             t.pose = 1 + ((t.pose + rng.int(1, POSES - 2)) % POSES);
             ctx.sfx('place', { vol: 0.6 });
           }
@@ -225,6 +235,8 @@ export default defineLogic<State>({
           else { b.hold = false; b.wait = rng.range(0.15, 0.6); }
           return;
         }
+        // Half a stare is a dare.
+        if (st === 'squint' && !b.hold) { if (b.wait <= 0) { b.wait = 0.45; b.hold = rng.chance(0.12 + b.nerve * 0.3); } return; }
         if (b.hold) {
           if (b.plan > 8) {
             // Some stop at the first sound, some wait for the head to move. Every now and then somebody dreams.

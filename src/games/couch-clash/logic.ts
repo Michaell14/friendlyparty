@@ -26,8 +26,8 @@ export interface State {
   fan: { ang: number };
   men: Fighter[];
   loot: Loot[];
-  /** 0 normal, 1 the last page, 2 next knock-out wins. */
-  page: { n: 0 | 1 | 2 };
+  /** 0 normal, 1 the last page, 2 tied for first: `top` are the ones it is about. */
+  page: { n: 0 | 1 | 2; top?: Pid[] };
 }
 
 const LENGTH = 80, LAST = 24, EXTRA = 12;
@@ -48,7 +48,7 @@ const MOVES: Record<Act, Move> = {
 interface Body {
   m: Fighter; slot: number; vx: number; vy: number; ground: Ledge | null; coyote: number; jbuf: number; bbuf: number; jumps: number; hopped: boolean; cut: boolean;
   act: { k: Act; t: number; hit: Set<Body>; power: number } | null; stun: number; lag: number; safe: number; frozen: number; back: number; ride: number; uses: number; drop: number;
-  last: Body | null; lastAt: number; dealt: number; score: number; kos: number; falls: number; self: number;
+  last: Body | null; lastAt: number; dealt: number; score: number; kos: number; /** Knock-outs in quick succession, and when the last one was. */ run: number; runAt: number; falls: number; self: number;
 }
 interface Brain { think: number; foe: Body | null; foeUntil: number; bold: number; hold: number; jump: number; lazy: number; want: number; hit: { x: number; y: number; hold: number } | null; loot: boolean }
 
@@ -61,7 +61,7 @@ export default defineLogic<State>({
       const k = (order[slot]! + 0.5) / n, x = room.x0 + 70 + k * (room.x1 - room.x0 - 140);
       return {
         m: { id, x, y: SEAT, tp: 0, f: x < 960 ? 1 : -1, st: 'idle', dmg: 0, item: '', inv: 0, fz: 0, n: 0 }, slot, vx: 0, vy: 0, ground: still[0]!, coyote: 0, jbuf: 0, bbuf: 0, jumps: 2, hopped: false, cut: false,
-        act: null, stun: 0, lag: 0, safe: 0, frozen: 0, back: 0, ride: 0, uses: 0, drop: 0, last: null, lastAt: -99, dealt: 0, score: 0, kos: 0, falls: 0, self: 0,
+        act: null, stun: 0, lag: 0, safe: 0, frozen: 0, back: 0, ride: 0, uses: 0, drop: 0, last: null, lastAt: -99, dealt: 0, score: 0, kos: 0, run: 0, runAt: -99, falls: 0, self: 0,
       };
     });
     const byId = new Map(bodies.map((b) => [b.m.id, b]));
@@ -69,7 +69,7 @@ export default defineLogic<State>({
     let spin = 0.75, nextLoot = 5, lootId = 1, left = LENGTH, held: string[] = [];
 
     const hud = () => ctx.hud({
-      timer: state.page.n === 2 ? null : Math.ceil(Math.max(0, left)), label: state.page.n === 2 ? 'Next one wins' : state.page.n ? 'Last page' : 'Page 1',
+      timer: state.page.n === 2 ? null : Math.ceil(Math.max(0, left)), label: state.page.n === 2 ? 'Tie-break' : state.page.n ? 'Last page' : 'Page 1',
       scores: Object.fromEntries(bodies.map((b) => [b.m.id, b.score])),
     });
     function controls() {
@@ -224,12 +224,15 @@ export default defineLogic<State>({
     /* ---- off the page and back ---- */
     function out(b: Body, side: 'l' | 'r' | 't' | 'b') {
       const m = b.m, by = b.last && ctx.time - b.lastAt < MEMORY ? b.last : null, k = state.page.n ? 2 : 1;
-      if (by) { by.score += k; by.kos++; ctx.buzz(by.m.id, 'win'); } else { b.score -= 1; b.self++; }
+      // In a tie-break everybody can decide it: a leader who is knocked off loses a point, whoever did it.
+      const fell = state.page.n === 2 && !!by && lead().includes(b);
+      if (by) { by.score += k; by.kos++; ctx.buzz(by.m.id, 'win'); if (fell) b.score -= 1; } else { b.score -= 1; b.self++; }
       b.falls++;
+      if (by) { by.run = ctx.time - by.runAt < 0.6 ? by.run + 1 : 1; by.runAt = ctx.time; if (by.run > 1) { ctx.emit('run', { p: by.m.id, n: by.run }); ctx.sfx(by.run > 2 ? 'cheer_big' : 'cheer', { vol: 0.7 }); } }
       ctx.emit('ko', { p: m.id, by: by?.m.id ?? null, x: r(clamp(m.x, 0, 1920)), y: r(clamp(m.y - T / 2, 0, 1080)), side, n: by ? k : -1, dmg: m.dmg });
       ctx.sfx(side === 'b' ? 'fall_scream' : 'explosion_small', { vol: side === 'b' ? 0.55 : 0.6 }); ctx.sfx('whoosh_big', { vol: 0.5 }); ctx.buzz(m.id, 'lose');
       Object.assign(b, { vx: 0, vy: 0, ground: null, act: null, stun: 0, lag: 0, frozen: 0, back: 1.15, uses: 0, last: null }); Object.assign(m, { st: 'out', item: '', fz: 0, inv: 0 });
-      if (state.page.n === 2 && by) end();
+      if (state.page.n === 2) { const top = lead(); if (top.length < 2) end(); else state.page = { n: 2, top: top.map((q) => q.m.id) }; }
     }
     function comeBack(b: Body) {
       const spots = [230, room.x0 + 70, room.x1 - 70, 1690, 960], free = spots.filter((x) => !bodies.some((o) => o !== b && o.m.st === 'ride' && Math.abs(o.m.x - x) < 150));
@@ -315,7 +318,7 @@ export default defineLogic<State>({
           if (!state.page.n && left <= LAST) { state.page = { n: 1 }; ctx.banner('THE LAST PAGE', { sub: 'Everybody flies further. Points count double.', color: '#ffd43b', sec: 1.9 }); ctx.sfx('sting_suspense', { vol: 0.8 }); ctx.sfx('page'); }
           if (left <= 0) {
             if (lead().length < 2 || left < -EXTRA) end();
-            else if (state.page.n < 2) { state.page = { n: 2 }; for (const b of bodies) if (b.m.st !== 'out') b.m.dmg = Math.max(b.m.dmg, 120); ctx.banner('NEXT K.O. WINS', { sub: 'Everybody has had enough already', color: '#ffd43b', sec: 1.7 }); ctx.sfx('alarm', { vol: 0.6 }); }
+            else if (state.page.n < 2) { state.page = { n: 2, top: lead().map((q) => q.m.id) }; for (const b of bodies) if (b.m.st !== 'out') b.m.dmg = Math.max(b.m.dmg, 120); ctx.banner('TIED AT THE TOP', { sub: 'Knock a leader off the page to settle it', color: '#ffd43b', sec: 1.7 }); ctx.sfx('alarm', { vol: 0.6 }); }
           }
         }
         spin = approach(spin, state.page.n ? 1.75 : 0.75, dt * 0.6);

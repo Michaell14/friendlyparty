@@ -29,18 +29,20 @@ export interface State {
   best: { w: string; by: Pid } | null;
 }
 interface Mind { word: string; /** bots */ due: number; frag: string; slips: number; sent: string }
-interface Fuse { end: number; safe: number; left: number; begun: number }
+interface Fuse { end: number; safe: number; left: number; begun: number; /** seconds burnt by those who are out */ fed: number }
 
 /** The machine asks for letters people have to go looking for, but not for the impossible ones. */
 const LAMP_LETTERS = 'BBCCDDFFGGHHKLLMMPPUUVWWYY';
-const OLD_AT = 72;
+const OLD_AT = 64;
+/** Every letter beyond this many burns a bit of the fuse. */
+const LONG = 6;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, minds = new Map<Pid, Mind>(ids.map((id) => [id, { word: '', due: Infinity, frag: '', slips: 0, sent: '' }]));
     const used = new Set<string>(), frags = new Set<string>(), fuses = new Map<number, Fuse>();
-    const crowd = ids.length > 5; // two bombs, so that nobody waits long
+    const crowd = ids.length > 5, /* two bombs, so that nobody waits long */ bigAt = BIG_AT - (ids.length - 4) * 5;
     let bombId = 0, gone = 0, over = false, duel = false, grown = false;
     const row = (n: number) => { const pool = [...new Set(rng.shuffle([...LAMP_LETTERS]))].slice(0, LAMPS); return { n, row: pool.map((c): Lamp => ({ c, by: null })) }; };
     const state: State = { phase: { st: 'hello', at: 0 }, seats: ids.map((id) => ({ id, hearts: HEARTS, words: 0, ready: false, out: 0 })), bombs: [], lamps: row(1), best: null };
@@ -48,7 +50,7 @@ export default defineLogic<State>({
     const patch = (id: Pid, p: Partial<Seat>) => { state.seats = state.seats.map((s) => (s.id === id ? { ...s, ...p } : s)); };
     const alive = () => state.seats.filter((s) => !s.out);
     /** 0 at the start, 1 when the game should be coming to an end, and on. */
-    const age = () => clamp(ctx.time / OLD_AT, 0, 1.7);
+    const age = () => clamp(ctx.time / (OLD_AT - Math.max(0, ids.length - 6) * 7), 0, 1.7);
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.seats.map((s) => [s.id, '♥'.repeat(s.hearts) + '♡'.repeat(Math.max(0, HEARTS - s.hearts))])), out: state.seats.filter((s) => s.out).map((s) => s.id) });
 
     /** The bomb that will be in these hands next: the first one met walking back along the line. */
@@ -72,10 +74,10 @@ export default defineLogic<State>({
       if (s.ready && b && !m.word.includes(b.frag)) { m.word = ''; patch(id, { ready: false }); feedback ??= { ok: false, text: 'New letters. Load again.' }; }
       const missing = state.lamps.row.filter((l) => !l.by).map((l) => l.c).join(' ');
       const spec: ControllerSpec = {
-        kind: 'text', rapid: true, maxLen: 24, placeholder: 'Any English word', submitLabel: s.out ? 'Take' : mine ? 'Throw' : 'Load',
+        kind: 'text', rapid: true, maxLen: 24, placeholder: b ? `A word with ${b.frag.toUpperCase()}` : 'Any English word', submitLabel: s.out ? 'Heckle' : mine ? 'Throw' : 'Load',
         title: s.out ? 'Out. Now be a pest.' : mine ? 'You have the bomb!' : m.word ? `Loaded: ${m.word}` : 'Bomb on its way',
         prompt: b ? b.frag.toUpperCase() : '...',
-        note: s.out ? 'Words you send are gone for the others.' : mine ? `Lamps left: ${missing}` : m.word ? 'It flies by itself. Send another to swap.' : `Load a word now. Lamps left: ${missing}`,
+        note: s.out ? 'Every word makes the fuse shorter.' : mine ? `Lamps left: ${missing}` : m.word ? 'It flies by itself. Send another to swap.' : `Load a word now. Lamps left: ${missing}`,
         feedback,
       };
       const text = JSON.stringify(spec); if (text === m.sent) return; m.sent = text; ctx.control(id, spec);
@@ -86,10 +88,10 @@ export default defineLogic<State>({
 
     function spawn(to: Pid) {
       const frag = pickSyllable(rng, clamp(age() * 0.62, 0, 0.85), frags); frags.add(frag);
-      const b: Bomb = { id: ++bombId, frag, st: 'load', from: null, to, at: round3(ctx.time), sec: LOAD, hot: 0, big: ctx.time > BIG_AT };
+      const b: Bomb = { id: ++bombId, frag, st: 'load', from: null, to, at: round3(ctx.time), sec: LOAD, hot: 0, big: ctx.time > bigAt };
       if (b.big && !grown) { grown = true; ctx.banner('Big bombs', { sub: 'Two hearts each.', color: '#ffd91f', sec: 1.4 }); ctx.sfx('alarm', { vol: 0.6 }); }
       const burn = rng.range(6.5, 11.5) * lerp(1, 0.5, Math.min(1, age())) * ctx.patience;
-      fuses.set(b.id, { end: ctx.time + LOAD + LOB + burn, safe: 0, left: turns(), begun: ctx.time + LOAD + LOB });
+      fuses.set(b.id, { end: ctx.time + LOAD + LOB + burn, safe: 0, left: turns(), begun: ctx.time + LOAD + LOB, fed: 0 });
       state.bombs = [...state.bombs, b];
       ctx.sfx('crank', { vol: 0.6 }); ctx.after(0.45, () => ctx.sfx('clank', { vol: 0.5 }));
       phones();
@@ -101,7 +103,8 @@ export default defineLogic<State>({
 
     function land(b: Bomb) {
       const held = move(b, { st: 'held', sec: 0 }), f = fuses.get(b.id)!;
-      f.safe = ctx.time + lerp(4.2, 2.3, Math.min(1, age())) * lerp(1, 0.6, clamp(age() - 1, 0, 1)) * ctx.patience;
+      // Long enough to read three letters and type a short word, even when the fuse is long past its time.
+      f.safe = ctx.time + lerp(4.6, 3, Math.min(1, age())) * lerp(1, 0.75, clamp(age() - 1, 0, 1)) * ctx.patience;
       ctx.sfx('catch', { vol: 0.7 }); ctx.buzz(held.to, 'hit'); phone(held.to);
     }
 
@@ -112,9 +115,11 @@ export default defineLogic<State>({
       if (!state.best || word.length > state.best.w.length) state.best = { w: word, by: id };
       // A bomb that should have gone off by now changes its letters every time, so nobody can be ready for it.
       let frag = b.frag; if (f.left <= 0 || ctx.time > f.end) { frag = pickSyllable(rng, clamp(age() * 0.62, 0, 0.85), frags); frags.add(frag); f.left = turns(); }
-      const fresh = frag !== b.frag;
-      ctx.emit('word', { id, w: word, at, n: b.frag.length, fresh });
-      move(b, { st: 'fly', from: id, to: after(id), sec: TOSS, frag });
+      const fresh = frag !== b.frag, to = after(id), long = clamp(word.length - LONG, 0, 5);
+      // Showing off burns the fuse, for whoever is next.
+      f.end -= long * 0.45;
+      ctx.emit('word', { id, w: word, at, n: b.frag.length, fresh, to, long: long > 0 }); if (long) ctx.sfx('burn', { vol: 0.35, rate: 1.3 });
+      move(b, { st: 'fly', from: id, to, sec: TOSS, frag });
       ctx.sfx('throw'); ctx.sfx(`combo${Math.min(5, 1 + Math.floor(word.length / 3))}` as 'combo1', { vol: 0.55 });
       if (fresh) ctx.after(0.2, () => ctx.sfx('card_flip'));
       lamps(id, word); spent(word);
@@ -167,7 +172,11 @@ export default defineLogic<State>({
       if (!w.includes(b.frag)) return no('fit', `No ${b.frag.toUpperCase()} in ${w}.`);
       if (used.has(w)) return no('used', `${w} is used up.`);
       if (!isWord(raw)) return no('word', `${w} is not in the book.`);
-      if (s.out) { used.add(w); ctx.emit('burn', { id, w }); ctx.sfx('burn', { vol: 0.5 }); spent(w); phone(id, { ok: true, text: `${w} is gone. Lovely.` }); return; }
+      if (s.out) {
+        // Heckling: the word is gone, and so is a bit of the fuse. There is a limit, or a full hatch would decide the game.
+        const f = fuses.get(b.id)!, bite = Math.min(0.8, 3.2 - f.fed); f.fed += bite; f.end -= bite;
+        used.add(w); ctx.emit('burn', { id, w, bomb: b.id }); ctx.sfx('burn', { vol: 0.5 }); spent(w); phone(id, { ok: true, text: bite > 0.1 ? 'Shorter fuse. Lovely.' : `${w} is gone. Lovely.` }); return;
+      }
       if (b.to === id && b.st === 'held') { toss(b, w); return; }
       mind(id).word = w; patch(id, { ready: true }); ctx.emit('ready', { id }); ctx.sfx('reload', { vol: 0.35 }); phone(id, { ok: true, text: 'Loaded.' });
     }

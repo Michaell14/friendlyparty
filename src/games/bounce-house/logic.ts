@@ -2,6 +2,8 @@ import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { ACTS, CLAIMS, holds, ODDS, say, STRINGS, type Claim, type Suit } from './cards';
 
 const START = 5, DEAL = 11, BET = 6, PULL = 3.5;
+/** Once most have answered, the rest get this long; whoever slept through two votes is not waited for at all. */
+const HURRY = { deal: 5, bet: 2.6 }, ASLEEP = 2;
 /** Moments of the reveal, in seconds: paddles up, last card over, balloons change hands, next. */
 const SHOW = { votes: 0.25, cards: [0.8, 1.15, 1.65], verdict: 2, pay: 2.35, end: 3.3 };
 const BANG = { drop: 0.75, end: 1.9, bang: 2.9 };
@@ -14,7 +16,7 @@ export interface State {
   /** Strings under the house balloon that are still there, and the one just pulled. */
   strings: boolean[]; pulled: number; bang: boolean;
 }
-interface Mind { hand: Suit[]; opts: Claim[]; claim: Claim | null; went: boolean; vote: 0 | 1 | 2; right: number; fooled: number; wait: number; act: number }
+interface Mind { hand: Suit[]; opts: Claim[]; claim: Claim | null; went: boolean; vote: 0 | 1 | 2; right: number; fooled: number; wait: number; act: number; /** place in the queue of voters, votes missed in a row */ rank: number; slept: number }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -24,9 +26,9 @@ export default defineLogic<State>({
       turn: { no: 0, of, who: null, claim: null, act: 0, double: false, cards: null, truth: null, caught: false },
       strings: Array.from({ length: STRINGS }, () => true), pulled: -1, bang: false,
     };
-    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { hand: [], opts: [], claim: null, went: false, vote: 0, right: 0, fooled: 0, wait: 0, act: 0 }]));
+    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { hand: [], opts: [], claim: null, went: false, vote: 0, right: 0, fooled: 0, wait: 0, act: 0, rank: 0, slept: 0 }]));
     const mind = (id: Pid) => minds.get(id)!, seat = (id: Pid) => state.seats.find((s) => s.id === id)!;
-    let limit = 0, pin = rng.int(0, STRINGS - 1), step = 0, said = '';
+    let limit = 0, pin = rng.int(0, STRINGS - 1), step = 0, said = '', queue = 0;
 
     const go = (st: State['phase']['st'], sec = 0) => { state.phase = { st, at: Math.round(ctx.time * 1000) / 1000 }; limit = sec ? ctx.time + sec : 0; step = 0; };
     const age = () => ctx.time - state.phase.at;
@@ -59,7 +61,7 @@ export default defineLogic<State>({
       const left = rng.shuffle(state.seats.filter((s) => !mind(s.id).went)).sort((a, b) => b.b - a.b);
       if (!left.length) { if (state.turn.no < of) { deal(); return; } end(); return; }
       const who = left[0]!.id, m = mind(who), no = state.turn.no + 1, double = no > of - doubles, fresh = double && !state.turn.double, name = ctx.player(who).name;
-      m.went = true; m.act = 0; m.wait = rng.range(0.6, 1.8);
+      m.went = true; m.act = 0; m.wait = rng.range(0.6, 1.8); queue = 0;
       state.turn = { no, of, who, claim: m.claim, act: 0, double, cards: null, truth: null, caught: false };
       state.seats = state.seats.map((s) => ({ ...s, ready: false, vote: 0 }));
       state.pulled = -1; state.bang = false; said = say(m.claim!);
@@ -81,7 +83,7 @@ export default defineLogic<State>({
     }
     function vote(id: Pid, v: 1 | 2) {
       const m = mind(id); if (m.vote || id === state.turn.who) return;
-      m.vote = v; seat(id).ready = true;
+      m.vote = v; m.rank = ++queue; m.slept = 0; seat(id).ready = true;
       ctx.control(id, { kind: 'info', icon: 'eye', body: v === 1 ? 'You believe it.' : 'You smell a lie.', tone: 'calm' });
       ctx.sfx('card', { vol: 0.4, rate: 1.2 }); ctx.buzz(id, 'tick');
     }
@@ -91,6 +93,7 @@ export default defineLogic<State>({
       const m = mind(state.turn.who!), c = m.claim!, truth = holds(m.hand, c);
       m.hand = [...m.hand.filter((q) => (q === c.suit) !== truth), ...m.hand.filter((q) => (q === c.suit) === truth)];
       ctx.control('all', { kind: 'info', body: 'Cards on the table.', tone: 'calm' });
+      for (const s of state.seats) if (s.id !== state.turn.who && !s.ready) mind(s.id).slept++;
       ctx.hud({ timer: null }); go('show');
       ctx.sfx('drumroll', { vol: 0.5 });
     }
@@ -113,7 +116,7 @@ export default defineLogic<State>({
       go('pull', PULL * ctx.patience); mind(who!).wait = rng.range(0.8, 1.7);
       ctx.sfx('sting_suspense', { vol: 0.7 });
       ctx.control('all', { kind: 'info', icon: 'balloon', body: 'Shout a number!', tone: 'calm' });
-      ctx.control(who!, { kind: 'choice', prompt: 'Caught. Pull a string.', layout: 'grid', options: state.strings.map((ok, i) => ({ id: String(i), label: String(i + 1), disabled: !ok })) });
+      ctx.control(who!, { kind: 'choice', prompt: 'Caught. Pull a string.', layout: 'grid', options: state.strings.map((ok, i) => ({ id: String(i), label: String(i + 1), icon: 'balloon', disabled: !ok })) });
     }
     function pull(i: number) {
       if (state.phase.st !== 'pull' || !state.strings[i]) return;
@@ -123,9 +126,12 @@ export default defineLogic<State>({
     }
     function drop() {
       const me = seat(state.turn.who!), bang = state.pulled === pin, k = Math.min(me.b, bang ? Math.max(2, Math.ceil(me.b / 2)) : 1);
+      // Without a bang the balloon comes loose and drifts to whoever called the lie first.
+      const to = bang || !k ? null : state.seats.filter((s) => s.vote === 2).sort((a, b) => mind(a.id).rank - mind(b.id).rank)[0]?.id ?? null;
       me.b -= k; state.bang = bang;
-      ctx.emit('drop', { id: me.id, n: k, bang });
-      ctx.sfx('balloon_pop', { vol: 0.8 }); ctx.buzz(me.id, bang ? 'lose' : 'hit');
+      if (to) { seat(to).b += k; ctx.buzz(to, 'win'); }
+      ctx.emit('drop', { id: me.id, n: k, bang, to });
+      ctx.sfx(to ? 'steal' : 'balloon_pop', { vol: 0.8 }); ctx.buzz(me.id, bang ? 'lose' : 'hit');
       if (bang) { ctx.sfx('explosion', { vol: 0.8 }); ctx.after(0.25, () => ctx.sfx('laugh', { vol: 0.8 })); ctx.buzz('all', 'hit'); } else ctx.after(0.2, () => ctx.sfx('aww', { vol: 0.4 }));
       hud();
     }
@@ -147,15 +153,19 @@ export default defineLogic<State>({
         if (limit) ctx.hud({ timer: st === 'pull' ? null : Math.max(0, Math.ceil(limit - ctx.time)) });
         if (st === 'deal') {
           if (ctx.time > limit) for (const s of state.seats) if (!s.ready) claim(s.id, rng.int(0, mind(s.id).opts.length - 1));
+          const slow = state.seats.filter((s) => !s.ready).length;
+          if (limit && slow && slow * 2 < n) limit = Math.min(limit, Math.max(ctx.time, state.phase.at + 3) + HURRY.deal * ctx.patience);
           if (state.seats.every((s) => s.ready)) { if (!step) { step = 1; limit = 0; ctx.hud({ timer: null }); ctx.after(0.7, next); } }
         } else if (st === 'bet') {
-          if (ctx.time > limit || (t > 1.2 && state.seats.every((s) => s.ready || s.id === state.turn.who))) show();
+          const slow = state.seats.filter((s) => !s.ready && s.id !== state.turn.who);
+          if (slow.length * 2 < n - 1) limit = Math.min(limit, ctx.time + HURRY.bet * ctx.patience);
+          if (ctx.time > limit || (t > 1.2 && !slow.length) || (t > 2.6 * ctx.patience && slow.every((s) => mind(s.id).slept >= ASLEEP))) show();
         } else if (st === 'show') {
           if (step === 0 && t >= SHOW.votes) { step++; for (const s of state.seats) if (s.id !== state.turn.who) s.vote = mind(s.id).vote || 3; ctx.sfx('card_flip', { vol: 0.7 }); }
           while (step >= 1 && step <= 3 && t >= SHOW.cards[step - 1]!) { state.turn.cards = mind(state.turn.who!).hand.slice(0, step); ctx.sfx('card_flip', { vol: 0.8, rate: 0.9 + step * 0.12 }); step++; }
           if (step === 4 && t >= SHOW.verdict) { step++; const m = mind(state.turn.who!), truth = holds(m.hand, m.claim!); state.turn.truth = truth; state.turn.caught = !truth && state.seats.filter((q) => q.vote === 2).length * 2 >= n - 1; ctx.sfx('stamp'); ctx.sfx(truth ? 'ding' : 'record_scratch', { vol: 0.6 }); ctx.emit('verdict', { truth }); }
           if (step === 5 && t >= SHOW.pay) { step++; pay(); }
-          if (step === 6 && t >= SHOW.end) { if (state.turn.caught) askPull(); else next(); }
+          if (step === 6 && t >= SHOW.end) { if (state.turn.caught && seat(state.turn.who!).b) askPull(); else next(); }
         } else if (st === 'pull') {
           if (ctx.time > limit) pull(rng.pick(state.strings.flatMap((ok, i) => (ok ? [i] : []))));
         } else if (step === 0) { if (t >= BANG.drop) { step = 1; drop(); } } else if (t >= (state.bang ? BANG.bang : BANG.end)) {

@@ -2,7 +2,7 @@ import { UNDERCOVER } from '@/content/undercover';
 import type { UndercoverPair } from '@/content/types';
 import { clamp01 } from '@/shared/math';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
-import { HUNCHES, SMALL_TALK } from './lines';
+import { EXCUSES, HUNCHES, REPLIES, SMALL_TALK } from './lines';
 
 const ROUNDS = 3;
 /** Seconds: reading the role, answering, accusing (the last time longer). Everything ends early once all are done. */
@@ -11,11 +11,13 @@ const BRIEF = 7.5, ASK = 26, TALK = 21, FINAL = 30;
 const ARGUE = 15, ARGUE_FINAL = 20;
 /** Seconds between two answers going up on the wall. */
 const PIN = 0.62;
+/** Between two cases: the prime suspect looks for an excuse, then the others answer. */
+const EXCUSE = 7, REPLY = 3.2;
 const MAX_TEXT = 28;
 
 export interface Answer { id: Pid; t: string; /** when the answer is one of the players */ who?: Pid }
 export interface State {
-  phase: 'brief' | 'ask' | 'show' | 'talk' | 'verdict' | 'file' | 'end';
+  phase: 'brief' | 'ask' | 'show' | 'talk' | 'excuse' | 'verdict' | 'file' | 'end';
   round: number;
   /** The real question. Sent only when all answers are in. */
   q: string;
@@ -25,7 +27,7 @@ export interface State {
   /** Who accuses whom right now, and how often everybody was accused in earlier rounds. */
   votes: Record<Pid, Pid>;
   marks: Record<Pid, number>;
-  /** In the lamp light; null if even the earlier accusations were tied. */
+  /** In the lamp light: the prime suspect between two cases, at the end the one under arrest. Null if even the earlier accusations were tied. */
   accused: Pid | null;
   /** Stays null until the lamp has found the right one. */
   impostor: Pid | null;
@@ -41,7 +43,7 @@ export default defineLogic<State>({
     let pair = pairs[0]!, ends = Infinity, opened = 0, closing = false;
     /** What each computer player has against each other player, and when it makes its moves. */
     const grudge = new Map(ctx.ids.map((id) => [id, new Map(ctx.ids.map((o) => [o, 0]))])), plans = new Map<Pid, { key: string; at: number; again: number; talk: number }>();
-    let quiet = 0;
+    let quiet = 0, replying = false, excuses: string[] = [];
 
     const name = (id: Pid) => ctx.player(id).name;
     const others = (id: Pid) => ctx.ids.filter((o) => o !== id);
@@ -65,7 +67,7 @@ export default defineLogic<State>({
 
     function ask() {
       state.round++; pair = pairs[state.round - 1]!;
-      said.clear(); state.q = ''; state.answers = []; state.votes = {};
+      said.clear(); state.q = ''; state.answers = []; state.votes = {}; state.accused = null;
       open('ask', T(ASK)); ctx.hud({ label: label() });
       for (const id of ctx.ids) ctx.control(id, question(id, false));
       ctx.emit('case', {}); ctx.sfx('page'); for (let i = 0; i < 7; i++) ctx.after(0.25 + i * 0.09, () => ctx.sfx('ui_type', { vol: 0.5, rate: 0.9 + (i % 3) * 0.08 }));
@@ -121,13 +123,41 @@ export default defineLogic<State>({
       for (const id of ctx.ids) for (const o of others(id)) { const g = grudge.get(id)!; g.set(o, g.get(o)! * 0.9 + Object.values(state.votes).filter((v) => v === o).length * 0.06); }
     }
 
+    /** The one most fingers point at; a tie goes to the one with the longer record, a tie even there to nobody. */
+    function prime(): Pid | null {
+      const count = (id: Pid) => Object.values(state.votes).filter((v) => v === id).length, top = Math.max(...ctx.ids.map(count)), named = ctx.ids.filter((id) => count(id) === top);
+      const worst = Math.max(...named.map((id) => state.marks[id] ?? 0)), first = named.filter((id) => (state.marks[id] ?? 0) === worst);
+      return top > 0 && first.length === 1 ? first[0]! : null;
+    }
+
+    /* ------------------------------------------------------ the prime suspect */
+
+    function explain() {
+      const id = prime();
+      if (!id) { ask(); return; }
+      open('excuse', Infinity); replying = false; excuses = rng.sample(EXCUSES, 4); state.accused = id;
+      ctx.hud({ label: 'Prime suspect' });
+      ctx.emit('prime', { id }); ctx.sfx('clank', { rate: 0.8 }); ctx.sfx('sting_suspense', { vol: 0.6 }); ctx.buzz(id, 'hit');
+      const until = ctx.time + T(EXCUSE);
+      ctx.control(id, { kind: 'choice', title: 'Explain yourself!', prompt: 'Pick your excuse', layout: 'list', options: excuses.map((t, i) => ({ id: String(i), label: t })), endsAt: until, key: `x${state.round}` });
+      ctx.control(others(id), { kind: 'info', icon: 'eye', title: 'Prime suspect', body: `${name(id)} needs a good excuse.`, tone: 'calm', key: `x${state.round}` });
+      const now = state.round;
+      ctx.after(T(EXCUSE) + 0.3, () => { if (state.phase === 'excuse' && state.round === now) excuse(rng.pick(excuses)); });
+    }
+    function excuse(text: string) {
+      if (replying) return;
+      replying = true;
+      const id = state.accused!, until = ctx.time + REPLY;
+      ctx.emit('excuse', { id, text }); ctx.sfx('ooh', { vol: 0.5 }); ctx.after(0.5, () => ctx.sfx('laugh', { vol: 0.5 }));
+      ctx.control(id, { kind: 'info', icon: 'mask', title: 'It is out there now', body: 'Look innocent.', tone: 'calm', key: `y${state.round}` });
+      ctx.control(others(id), { kind: 'choice', prompt: `"${text}"`, layout: 'big', options: REPLIES.map((t, i) => ({ id: String(i), label: t })), endsAt: until, key: `y${state.round}` });
+      ctx.after(REPLY + 0.4, ask);
+    }
+
     /* --------------------------------------------------------- the verdict */
 
     function verdict() {
-      const count = (id: Pid) => Object.values(state.votes).filter((v) => v === id).length, top = Math.max(...ctx.ids.map(count)), named = ctx.ids.filter((id) => count(id) === top);
-      // A tie goes to the one with the longer record.
-      const worst = Math.max(...named.map((id) => state.marks[id] ?? 0)), prime = named.filter((id) => (state.marks[id] ?? 0) === worst);
-      const accused = top > 0 && prime.length === 1 ? prime[0]! : null, caught = accused === solo;
+      const accused = prime(), caught = accused === solo;
       open('verdict', Infinity); ctx.hud({ label: 'Verdict' });
       ctx.control('all', { kind: 'info', icon: 'eye', title: 'Eyes on the TV', body: 'The lamp is on.', tone: 'calm' });
       state.accused = accused;
@@ -135,7 +165,7 @@ export default defineLogic<State>({
       ctx.after(1.2, () => ctx.sfx('heartbeat')); ctx.after(2.2, () => ctx.sfx('heartbeat', { rate: 1.15 }));
       ctx.after(3.4, () => {
         if (caught) state.impostor = solo;
-        ctx.emit('stamp', { id: accused, caught }); ctx.sfx('stamp'); ctx.sfx(caught ? 'siren' : 'record_scratch', { vol: 0.7 }); ctx.sfx(caught ? 'cheer_big' : 'gasp', { vol: 0.8 });
+        ctx.emit('stamp', { id: accused, caught, silent: !Object.keys(state.votes).length }); ctx.sfx('stamp'); ctx.sfx(caught ? 'siren' : 'record_scratch', { vol: 0.7 }); ctx.sfx(caught ? 'cheer_big' : 'gasp', { vol: 0.8 });
       });
       if (caught) ctx.after(4.6, () => { ctx.emit('bars', {}); ctx.sfx('clank'); });
       const wait = caught ? 7 : 8.8;
@@ -213,7 +243,7 @@ export default defineLogic<State>({
         for (const id of ctx.ids) if (!state.done.includes(id)) away.add(id); // no waiting twice for an abandoned phone
         ctx.hud({ timer: null });
         if (state.phase === 'ask') ctx.after(0.7, show);
-        else { tally(); ctx.emit('closed', {}); ctx.sfx('whistle', { vol: 0.4 }); ctx.after(state.round === ROUNDS ? 1.2 : 1.6, state.round === ROUNDS ? verdict : ask); }
+        else { tally(); ctx.emit('closed', {}); ctx.sfx('whistle', { vol: 0.4 }); ctx.after(1.2, state.round === ROUNDS ? verdict : explain); }
       },
 
       onAction(id, a) {
@@ -227,10 +257,18 @@ export default defineLogic<State>({
           state.votes = { ...state.votes, [id]: a.v[0]! };
           if (!state.done.includes(id)) state.done = [...state.done, id];
           ctx.emit('accuse', { by: id, on: a.v[0] }); ctx.sfx('arrow', { vol: 0.35, rate: rng.range(0.9, 1.1) }); ctx.buzz(a.v[0]!, 'tick');
+        } else if (state.phase === 'excuse' && a.k === 'choice') {
+          const i = Number(a.v[0]);
+          if (id === state.accused) { if (!replying) excuse(excuses[i]!); } else if (replying && !state.done.includes(id)) { state.done = [...state.done, id]; ctx.emit('say', { id, text: REPLIES[i]! }); ctx.sfx('pop', { vol: 0.4, rate: 0.85 + state.done.length * 0.05 }); }
         }
       },
 
       bot(id, pad) {
+        if (state.phase === 'excuse') {
+          const mine = id === state.accused, since = ctx.time - opened;
+          if (mine ? !replying && since > 1.4 && rng.chance(0.014) : replying && !state.done.includes(id) && rng.chance(0.012)) pad.act({ k: 'choice', v: [String(rng.int(0, 3))] });
+          return;
+        }
         if (closing || (state.phase !== 'ask' && state.phase !== 'talk')) return;
         const key = state.phase + state.round, t = ctx.time;
         let p = plans.get(id);

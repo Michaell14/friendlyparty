@@ -32,6 +32,8 @@ page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') 
 page.on('pageerror', (e) => noise.push(`pageerror: ${e.stack ?? e}`.slice(0, 900)));
 await page.goto(`${base}/dev/harness.html?game=${game}&players=${players}&seed=${seed}&manual${args.includes('--calm') ? '&calm' : ''}${opt('names') ? `&names=${encodeURIComponent(opt('names'))}` : ''}`);
 await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 120_000 });
+// Somebody else's half-saved file must not cover the picture.
+await page.addStyleTag({ content: 'vite-error-overlay{display:none!important}' });
 if ((await page.evaluate(() => document.body.dataset.ready)) === 'error') { console.error(await page.evaluate(() => document.body.dataset.error)); console.error(noise.join('\n')); await browser.close(); process.exit(1); }
 
 const files = [];

@@ -104,6 +104,13 @@ export const plate = (color: string) => bake(240, 70, (g) => {
   g.lineWidth = 11; g.strokeStyle = INK; e(60, 12, 17); g.stroke(); e(102, 21, 0); g.stroke(); g.fillStyle = shade(color, -0.35); e(60, 12, 17); g.fill(); e(102, 21, 4); g.fill(); g.fillStyle = color; e(102, 20, 0); g.fill(); g.fillStyle = '#ffffff'; e(86, 15.5, 0); g.fill(); g.fillStyle = '#dfe6ec'; e(66, 11, 1); g.fill();
 }, 2);
 
+/** Neon lettering on its board, around (0, 0). */
+export function neonSign(g: G, sign: string, tube: string, board: string) {
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-318, -86, 636, 172, 30); g.fill(); g.fillStyle = board; g.beginPath(); g.roundRect(-308, -76, 616, 152, 22); g.fill();
+  const word = displaySprite(sign, { size: fitSize(sign, 560, 118, 'Monoton'), family: 'Monoton', fill: mix(tube, '#ffffff', 0.35), outline: null, depth: 0 });
+  glow(g, 0, 0, 300, tube, 0.35); g.drawImage(word.c, -word.ax, -word.ay + 6, word.w, word.h);
+}
+
 // ---- The diner -------------------------------------------------------------------------------------------------------
 /** Wall, window and back kitchen. The rush version has the grill going full blast. */
 export const diner = (rush: boolean, sign: string) => bake(1920, 1080, (g) => {
@@ -119,9 +126,7 @@ export const diner = (rush: boolean, sign: string) => bake(1920, 1080, (g) => {
   g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(60, 0); g.lineTo(130, 0); g.lineTo(40, 220); g.lineTo(-30, 220); g.fill(); g.restore();
   g.fillStyle = '#d9c9a0'; g.fillRect(306, 412, 9, 206);
   // The sign, on its board.
-  g.save(); g.translate(960, 500); g.fillStyle = INK; g.beginPath(); g.roundRect(-318, -86, 636, 172, 30); g.fill(); g.fillStyle = rush ? '#241536' : '#102e3a'; g.beginPath(); g.roundRect(-308, -76, 616, 152, 22); g.fill();
-  const tube = rush ? '#ff8a3c' : '#53e0d2', word = displaySprite(sign, { size: fitSize(sign, 560, 118, 'Monoton'), family: 'Monoton', fill: mix(tube, '#ffffff', 0.35), outline: null, depth: 0 });
-  glow(g, 0, 0, 300, tube, 0.35); g.drawImage(word.c, -word.ax, -word.ay + 6, word.w, word.h); g.restore();
+  g.save(); g.translate(960, 500); neonSign(g, sign, rush ? '#ff8a3c' : '#53e0d2', rush ? '#241536' : '#102e3a'); g.restore();
   // Back kitchen: grill, fryer, bottles. One dark plane with a warm edge.
   const back = rush ? '#2c1f4e' : '#11404a', lit = rush ? '#c0683f' : '#2f8f90';
   g.fillStyle = shade(back, -0.2); g.fillRect(0, 780, 1920, 300); g.fillStyle = back; g.fillRect(0, 760, 1920, 34); g.fillStyle = lit; g.fillRect(0, 760, 1920, 5);

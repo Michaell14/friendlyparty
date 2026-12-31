@@ -6,7 +6,7 @@ import type { Pid } from '@/shared/types';
 import type { State } from './logic';
 import { bars, BLACK, BLUE, blinds, BOARD, envelope, flicker, frontPage, lamp, office, PAPER, RED, redacted, sheet, TYPE, typed } from './scene';
 
-interface Suspect { id: Pid; x: number; seed: number; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; sealed: number; open: number; bubble: { t: string; at: number } | null }
+interface Suspect { id: Pid; x: number; seed: number; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; sealed: number; open: number; bubble: { t: string; at: number } | null; /** 0 in the row, 1 one step forward into the light */ step: number }
 interface Thread { on: Pid; x: Spring; at: number }
 
 const CX = 960, FEET = 948, ASK = { w: 1360, h: 142, y: 98 }, CARD = { y: 336, h: 200 };
@@ -17,14 +17,16 @@ export default defineView2D<State>((v) => {
   const light = blinds(), room = office(light), question = sheet(ASK.w, ASK.h, { tapes: true }), card = sheet(cw, CARD.h, { pin: true }), sealed = envelope(cw * 0.86, 150), shade = lamp(), cell = bars(400, 470), dossier = sheet(1210, 850, { tapes: true, tone: '#e9ddc0' }), paper = frontPage(), placard = sheet(440, 200, { tone: '#f6f0e0' });
   for (const p of v.players) warmChar(p.char, { h: tall * 0.67, style: 'shadow', color: p.color }, ['idle', 'think', 'point', 'shrug']);
 
-  const line = v.players.map((p, i): Suspect => ({ id: p.id, x: CX + (i - (n - 1) / 2) * pitch, seed: i * 1.7, hop: 0, act: null, sealed: -9, open: -9, bubble: null }));
+  const line = v.players.map((p, i): Suspect => ({ id: p.id, x: CX + (i - (n - 1) / 2) * pitch, seed: i * 1.7, hop: 0, act: null, sealed: -9, open: -9, bubble: null, step: 0 }));
   const byId = new Map(line.map((a) => [a.id, a])), threads = new Map<Pid, Thread>();
   const act = (id: Pid, pose: Pose, sec: number, mood?: Mood) => { byId.get(id)!.act = { pose, mood, until: v.clock + sec }; };
   const put = (c: HTMLCanvasElement, x: number, y: number, w: number) => g.drawImage(c, x, y, w, (w * c.height) / c.width);
 
   let round = -1, questionAt = -9, askedAt = -9, over: { at: number; winner: number } | null = null, fileAt = -9;
   const cam = { x: CX, y: 540, z: 1 }, dark = { k: 0 }, beam = { x: CX, on: 0 };
-  let court: { at: number; id: Pid | null; stampAt: number; caught: boolean; barsAt: number; truth: Pid | null } | null = null;
+  let court: { at: number; id: Pid | null; stampAt: number; caught: boolean; silent: boolean; barsAt: number; truth: Pid | null } | null = null;
+  /** The prime suspect between two cases, and what it had to say. */
+  let prime: { at: number; id: Pid; text: string; saidAt: number } | null = null, leader: { id: Pid | null; at: number } = { id: null, at: 0 };
 
   /* ------------------------------------------------------------- suspects */
 
@@ -39,6 +41,10 @@ export default defineView2D<State>((v) => {
       if (on) { const d = byId.get(on)!.x > a.x ? 1 : -1; return { pose: 'point', mood, face: d, look: { x: d, y: 0 } }; }
       return { pose: 'think', mood, face, look: { x: Math.sin(v.clock * 1.3 + a.seed), y: 0 } };
     }
+    if (s.phase === 'excuse' && s.accused) {
+      if (s.accused === a.id) return prime?.text ? { pose: 'shrug', mood: 'sad', face } : { pose: 'idle', mood: 'shock', face, look: { x: Math.sin(v.clock * 7), y: 0 } };
+      const d = byId.get(s.accused)!.x > a.x ? 1 : -1; return { pose: s.done.includes(a.id) ? 'point' : 'idle', mood: 'focus', face: d, look: { x: d, y: 0 } };
+    }
     if (court) {
       const lit = court.truth ?? court.id;
       if (lit === a.id) return court.truth ? { pose: 'cheer', mood: 'smug', face } : court.stampAt > 0 ? { pose: court.caught ? 'sad' : 'shrug', mood: court.caught ? 'dead' : 'sad', face } : { pose: 'idle', mood: 'shock', face, look: { x: Math.sin(v.clock * 7), y: 0 } };
@@ -49,11 +55,12 @@ export default defineView2D<State>((v) => {
   /** Moonlight along the edges keeps neighbours apart. */
   function rim(on: boolean) { const k = g.getTransform().a; g.shadowColor = on ? '#dfeaf2' : 'transparent'; g.shadowOffsetX = on ? 3.2 * k : 0; g.shadowOffsetY = on ? -3.6 * k : 0; }
   function person(a: Suspect, s: State, dt: number) {
-    a.hop = damp(a.hop, 0, 5, dt);
+    a.hop = damp(a.hop, 0, 5, dt); a.step = damp(a.step, (s.phase === 'excuse' && prime ? prime.id : s.phase === 'verdict' && court ? court.truth ?? court.id : null) === a.id ? 1 : 0, 5, dt);
+    const feet = FEET + a.step * 14, h = tall * (1 + a.step * 0.13);
     const m = manner(a, s), arrive = s.phase === 'brief' ? ease.outCubic(clamp01((v.clock - 0.2 - (a.seed / 1.7) * 0.22) / 1.3)) : 1, x = lerp(a.x + 900 * (a.x > CX ? 1 : -1), a.x, arrive), walking = arrive < 0.99;
-    g.save(); g.globalAlpha *= 0.5; g.fillStyle = BLACK; g.beginPath(); g.ellipse(x - 14, FEET + 2, tall * 0.34, 15, 0, 0, TAU); g.fill(); g.restore();
+    g.save(); g.globalAlpha *= 0.5; g.fillStyle = BLACK; g.beginPath(); g.ellipse(x - 14, feet + 2, h * 0.34, 15, 0, 0, TAU); g.fill(); g.restore();
     const nervous = s.phase === 'talk' && heat(s, a.id) >= Math.max(2, n / 2) ? Math.sin(v.clock * 34) * 2 : 0;
-    rim(true); v.char(a.id, { x: x + nervous, y: FEET - Math.abs(a.hop) * 46, h: tall, squash: 1 + a.hop * 0.08, t: v.clock + a.seed, ...m, ...(walking ? { pose: 'walk' as Pose, face: a.x > CX ? -1 as const : 1 as const } : {}) }); rim(false);
+    rim(true); v.char(a.id, { x: x + nervous, y: feet - Math.abs(a.hop) * 46, h, squash: 1 + a.hop * 0.08, t: v.clock + a.seed, ...m, ...(walking ? { pose: 'walk' as Pose, face: a.x > CX ? -1 as const : 1 as const } : {}) }); rim(false);
   }
   function plate(a: Suspect, s: State) {
     v.tag(a.id, a.x, 1012, { size: n > 6 ? 32 : 36, alpha: s.phase === 'ask' && s.done.includes(a.id) ? 0.6 : 1 });
@@ -66,12 +73,28 @@ export default defineView2D<State>((v) => {
 
   /* --------------------------------------------------------- the evidence */
 
+  /** Width for a question so that its two lines are about equally long: no lonely last word. */
+  const widths = new Map<string, number>();
+  function measure(q: string) {
+    let w = widths.get(q);
+    if (w === undefined) {
+      g.font = `62px "${TYPE}"`; const full = g.measureText(q).width, max = ASK.w - 100; w = max;
+      if (full > max && full < max * 1.8) {
+        const words = q.split(' '); let best = Infinity;
+        for (let i = 1; i < words.length; i++) { const a = g.measureText(words.slice(0, i).join(' ')).width, b = g.measureText(words.slice(i).join(' ')).width, m = Math.max(a, b); if (m < best) best = m; }
+        w = Math.min(max, best + 6);
+      }
+      widths.set(q, w);
+    }
+    return w;
+  }
   function sign(s: State) {
     const y = ASK.y, real = s.q !== '', k = real ? ease.outBack(clamp01((v.clock - questionAt) / 0.5)) : ease.outBack(clamp01((v.clock - askedAt) / 0.45));
     g.save(); g.translate(CX, y + ASK.h / 2); g.rotate((1 - k) * 0.05 - 0.006); g.scale(lerp(0.9, 1, k), lerp(0.9, 1, k));
     put(question, -ASK.w / 2 - 20, -ASK.h / 2 - 24, ASK.w + 48);
-    if (s.phase === 'brief') { typed(g, 'One of you is an impostor.', 0, -24, 66); typed(g, 'Peek at your phone. Tell nobody.', 0, 40, 42, BLUE); }
-    else if (real) textBox(g, s.q, -ASK.w / 2 + 50, -ASK.h / 2 + 10, ASK.w - 100, ASK.h - 16, { family: TYPE, size: 62, min: 44, maxLines: 2, color: BLACK, lineHeight: 1.06 });
+    if (s.phase === 'brief') { typed(g, 'One of you is an impostor.', 0, -24, 66); typed(g, 'Read yours in secret. Tell nobody.', 0, 40, 42, BLUE); }
+    else if (s.phase === 'excuse' && s.accused) typed(g, `Explain yourself, ${v.player(s.accused).name}.`, 0, 8, fitSize(`Explain yourself, ${v.player(s.accused).name}.`, ASK.w - 160, 76, TYPE), RED);
+    else if (real) { const w = measure(s.q); textBox(g, s.q, -w / 2, -ASK.h / 2 + 10, w, ASK.h - 16, { family: TYPE, size: 62, min: 44, maxLines: 2, color: BLACK, lineHeight: 1.06 }); }
     else redacted(g, 0, 18, ASK.w - 190, round + 3);
     g.restore();
   }
@@ -84,8 +107,8 @@ export default defineView2D<State>((v) => {
     if (flip < 0.5) put(sealed, -cw * 0.43 - 20, 6, cw * 0.86 + 48);
     else {
       put(card, -cw / 2 - 20, -24, cw + 48);
-      if (ans?.who) { const p = v.player(ans.who); paintBust(g, p.char, { x: 0, y: 75, size: 126, style: 'shadow', color: p.color, mood: 'normal' }); typed(g, p.name, 0, 160, fitSize(p.name, cw - 26, 44, TYPE)); }
-      else if (ans) textBox(g, ans.t, -cw / 2 + 7, 22, cw - 14, CARD.h - 34, { family: TYPE, size: /^\d+$/.test(ans.t) ? 118 : 56, min: 30, color: BLACK, lineHeight: 1.04 });
+      if (ans?.who) { const p = v.player(ans.who); paintBust(g, p.char, { x: 0, y: 70, size: 118, style: 'shadow', color: p.color, mood: 'normal' }); typed(g, p.name, 0, 149, fitSize(p.name, cw - 26, 44, TYPE)); }
+      else if (ans) textBox(g, ans.t, -cw / 2 + 7, 20, cw - 14, CARD.h - 52, { family: TYPE, size: /^\d+$/.test(ans.t) ? 118 : 56, min: 30, color: BLACK, lineHeight: 1.04 });
     }
     g.restore();
   }
@@ -100,12 +123,25 @@ export default defineView2D<State>((v) => {
       g.lineCap = 'round'; g.strokeStyle = 'rgba(4,6,13,.55)'; g.lineWidth = 7; g.save(); g.translate(3, 8); path(); g.stroke(); g.restore(); g.strokeStyle = RED; g.lineWidth = 6; path(); g.stroke(); g.strokeStyle = 'rgba(255,190,190,.5)'; g.lineWidth = 1.6; path(); g.stroke();
       const i = piles.get(on) ?? 0; piles.set(on, i + 1);
     }
+    if (s.phase === 'talk') circled(s);
     // Who points at whom: the accusers' badges pile up on the card.
-    const placed = new Map<Pid, number>(), r = Math.min(20, (cw - 6) / Math.max(2, n - 1) / 2.1);
+    const placed = new Map<Pid, number>(), most = Math.max(2, ...piles.values()), r = Math.min(27, (cw - 6) / most / 2.15);
     for (const by in s.votes) {
       const on = s.votes[by]!, i = placed.get(on) ?? 0, of = piles.get(on)!, p = v.player(by), a = byId.get(on)!, k = ease.outBack(clamp01((v.clock - threads.get(by)!.at - 0.18) / 0.25)); placed.set(on, i + 1); if (k <= 0) continue;
-      const x = a.x + (i - (of - 1) / 2) * r * 2.15, y = CARD.y + CARD.h + 6; g.fillStyle = BLACK; g.beginPath(); g.arc(x, y, (r + 4) * k, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, r * 0.74 * k, x, y); g.fill();
+      const x = a.x + (i - (of - 1) / 2) * r * 2.15, y = CARD.y + CARD.h + 2; g.fillStyle = BLACK; g.beginPath(); g.arc(x, y, (r + 4) * k, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, r * 0.74 * k, x, y); g.fill();
     }
+  }
+
+  /** Red pencil around the card of whoever leads the vote. */
+  function circled(s: State) {
+    let id: Pid | null = null, top = 1, tie = false;
+    for (const a of line) { const k = heat(s, a.id); if (k > top) { top = k; id = a.id; tie = false; } else if (k === top) tie = true; }
+    if (tie) id = null;
+    if (id !== leader.id) leader = { id, at: v.clock };
+    if (!id) return;
+    const k = clamp01((v.clock - leader.at) / 0.45); if (k <= 0) return;
+    g.strokeStyle = RED; g.lineCap = 'round'; g.lineWidth = 8;
+    g.beginPath(); g.ellipse(byId.get(id)!.x + 2, CARD.y + CARD.h / 2 + 2, cw * 0.53, CARD.h * 0.63, -0.05, -2, -2 + TAU * 1.07 * ease.inOutQuad(k)); g.stroke();
   }
 
   /* ---------------------------------------------------------- the verdict */
@@ -129,7 +165,7 @@ export default defineView2D<State>((v) => {
     const name = court.truth ? { t: 'IMPOSTOR', c: RED } : court.id === null ? { t: 'NO ARREST', c: BLUE } : court.caught ? { t: 'IMPOSTOR', c: RED } : { t: 'INNOCENT', c: BLUE };
     const x = id ? byId.get(id)!.x : CX, drop = ease.outBack(clamp01((t - court.stampAt + 0.12) / 0.3)), y = FEET - tall * 0.02;
     if (court.truth && court.truth !== s.impostor) return;
-    g.save(); g.translate(x, lerp(y - 600, y, drop)); g.rotate(-0.03); put(placard, -240, -124, 488); typed(g, id ? v.player(id).name : 'The votes are tied', 0, -62, id ? fitSize(v.player(id).name, 390, 46, TYPE) : 38); stamp(g, name.t, 0, 28, { size: 60, color: name.c, rot: -0.04, family: TYPE, pop: ease.inQuad(clamp01((t - court.stampAt) / 0.22)) }); g.restore();
+    g.save(); g.translate(x, lerp(y - 600, y, drop)); g.rotate(-0.03); put(placard, -240, -124, 488); typed(g, id ? v.player(id).name : court.silent ? 'Nobody was accused' : 'The votes are tied', 0, -62, id ? fitSize(v.player(id).name, 390, 46, TYPE) : 38); stamp(g, name.t, 0, 28, { size: 60, color: name.c, rot: -0.04, family: TYPE, pop: ease.inQuad(clamp01((t - court.stampAt) / 0.22)) }); g.restore();
     const word = t - court.stampAt - 0.8; if (id && word > 0 && word < 3) speech(g, court.truth ? 'It was me all along.' : court.caught ? 'It was the butler!' : 'I told you!', x + 40, FEET - tall * 0.94, { family: TYPE, size: 40, maxW: 420, fill: PAPER, stroke: BLACK, color: BLACK, lw: 5, pop: ease.outBack(clamp01(word / 0.2)), bounds: { x: -400, y: 250, w: 2720, h: 600 } });
   }
 
@@ -168,10 +204,10 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       if (s.round !== round) { round = s.round; askedAt = v.clock; threads.clear(); for (const a of line) { a.sealed = a.open = -9; a.act = null; } }
       for (const a of line) if (a.sealed < 0 && s.done.includes(a.id) && s.phase === 'ask') a.sealed = v.clock;
-      const lit = court ? court.truth ?? court.id : null, trialOn = !!court && s.phase === 'verdict', target = trialOn && lit ? { x: clamp(byId.get(lit)!.x, 560, 1360), y: 660, z: 1.36 } : { x: CX, y: 540, z: 1 };
+      const hearing = s.phase === 'excuse' && !!prime, lit = hearing ? prime!.id : court ? court.truth ?? court.id : null, trialOn = !!court && s.phase === 'verdict', target = trialOn && lit ? { x: clamp(byId.get(lit)!.x, 560, 1360), y: 660, z: 1.36 } : { x: CX, y: 540, z: 1 };
       for (const q of ['x', 'y', 'z'] as const) cam[q] = damp(cam[q], target[q], 3.2, dt);
-      dark.k = damp(dark.k, s.phase === 'verdict' ? 1 : s.phase === 'file' ? 1 : s.phase === 'talk' && round === 3 ? 0.42 : 0, 4, dt);
-      const sweep = CX + Math.sin(v.clock * 1.6) * 700; beam.x = damp(beam.x, trialOn ? (lit && v.clock > court!.at ? byId.get(lit)!.x : sweep) : CX, 5, dt); beam.on = damp(beam.on, trialOn ? 1 : 0, 6, dt);
+      dark.k = damp(dark.k, trialOn || s.phase === 'file' ? 1 : s.phase === 'talk' && round === 3 ? 0.42 : 0, 4, dt);
+      const sweep = CX + Math.sin(v.clock * 1.6) * 700; beam.x = damp(beam.x, hearing || (trialOn && lit && v.clock > court!.at) ? byId.get(lit!)!.x : trialOn ? sweep : CX, 5, dt); beam.on = damp(beam.on, trialOn || hearing ? 1 : 0, 6, dt);
 
       g.save(); g.translate(960, 540); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y);
       g.drawImage(room, 0, 0, 1920, 1080);
@@ -189,29 +225,34 @@ export default defineView2D<State>((v) => {
         row.forEach((a, i) => { const x = CX + (i - (row.length - 1) / 2) * w; v.char(a.id, { x, y: 1000 - (caught ? Math.abs(Math.sin(v.clock * 5 + i)) * 22 : 0), h, pose: caught ? 'cheer' : i % 2 ? 'shrug' : 'sad', mood: caught ? 'happy' : 'sad', face: x > CX ? -1 : 1, t: v.clock + a.seed }); v.tag(a.id, x, 1060, { size: 36 }); });
         g.restore(); return;
       }
-      if (!court) sign(s);
+      if (!court && !hearing) sign(s);
       for (const a of line) evidence(a, s);
       strings(s, dt);
-      if (trialOn) shine(beam.x, beam.on, 330, 250);
-      for (const a of line) person(a, s, dt);
+      if (trialOn) shine(beam.x, beam.on, 330, 250); else if (hearing) shine(beam.x, beam.on, -90, 236);
+      for (const a of line) if (a.id !== lit) person(a, s, dt);
+      if (lit) person(byId.get(lit)!, s, dt);
       if (s.phase === 'talk' && round === 3) { g.fillStyle = `rgba(90,4,20,${dark.k * 0.3})`; g.fillRect(0, 0, 1920, BOARD.y - 14); }
       if (trialOn) { cone(beam.x, beam.on, 330, 250); bulb(beam.x, beam.on, 330); if (court!.caught && lit) cage(byId.get(lit)!.x, FEET + 6, tall * 1.18, court!.barsAt > 0 ? court!.barsAt : Infinity); }
+      if (hearing) { cone(beam.x, beam.on * 0.72, -90, 236); sign(s); }
       for (const a of line) if (!trialOn || a.id === lit) plate(a, s);
       if (trialOn) trial(s);
+      if (hearing && prime!.text) { const a = byId.get(prime!.id)!, q = v.clock - prime!.saidAt; speech(g, prime!.text, a.x + 30, FEET - tall * 1.06, { family: TYPE, size: 54, min: 44, maxW: 620, fill: PAPER, stroke: BLACK, color: BLACK, lw: 6, pop: ease.outBack(clamp01(q / 0.22)), bounds: { x: 14, y: 262, w: 1892, h: 600 } }); }
       for (const a of line) if (a.bubble) { const q = v.clock - a.bubble.at; if (q > 2.5) { a.bubble = null; continue; } speech(g, a.bubble.t, a.x, FEET - tall * 0.33, { lift: 22, family: TYPE, size: 38, maxW: 680, fill: PAPER, stroke: BLACK, color: BLACK, lw: 5, pop: q < 0.2 ? ease.outBack(q / 0.2) : q > 2.3 ? (2.5 - q) / 0.2 : 1, bounds: { x: 14, y: FEET - tall * 0.33, w: 1892, h: 24 + tall * 0.33 } }); }
       g.restore();
     },
 
     event(name, e) {
-      if (name === 'case') for (const a of line) a.bubble = null;
+      if (name === 'case') { prime = null; for (const a of line) { a.bubble = null; a.act = null; } }
+      else if (name === 'prime') { prime = { at: v.clock, id: e.id, text: '', saidAt: 0 }; for (const a of line) { a.bubble = null; a.act = null; } byId.get(e.id)!.hop = 1; fx.flash('#fff6d8', 0.14); }
+      else if (name === 'excuse') { if (prime) { prime.text = e.text; prime.saidAt = v.clock; byId.get(e.id)!.hop = 0.6; } }
       else if (name === 'sealed') { const a = byId.get(e.id)!; a.hop = 1; act(e.id, 'throw', 0.5); }
       else if (name === 'question') { questionAt = v.clock; for (const a of line) a.hop = 0.5; }
       else if (name === 'pin') { const a = byId.get(e.id)!; act(e.id, 'shrug', 0.9, 'normal'); fx.burst({ x: a.x, y: CARD.y + 100, n: 10, kind: 'smoke', color: PAPER, speed: 260, size: 12, life: 0.5 }); }
       else if (name === 'accuse') { const a = byId.get(e.on)!; a.hop = 0.8; act(e.on, 'idle', 0.8, 'shock'); fx.burst({ x: a.x, y: CARD.y, n: 8, kind: 'spark', color: RED, speed: 320 }); }
       else if (name === 'say') byId.get(e.id)!.bubble = { t: e.text, at: v.clock };
-      else if (name === 'dark') { court = { at: Infinity, id: null, stampAt: -9, caught: false, barsAt: -9, truth: null }; for (const a of line) { a.bubble = null; a.act = null; } }
+      else if (name === 'dark') { court = { at: Infinity, id: null, stampAt: -9, caught: false, silent: false, barsAt: -9, truth: null }; for (const a of line) { a.bubble = null; a.act = null; } }
       else if (name === 'lamp') { if (court) { court.at = v.clock; court.id = e.id; } fx.flash('#fff6d8', 0.18); }
-      else if (name === 'stamp') { if (court) { court.stampAt = v.clock; court.caught = e.caught; } fx.shake(14, 0.35); }
+      else if (name === 'stamp') { if (court) { court.stampAt = v.clock; court.caught = e.caught; court.silent = e.silent; } fx.shake(14, 0.35); }
       else if (name === 'bars') { if (court) court.barsAt = v.clock; fx.shake(18, 0.4); }
       else if (name === 'truth') { if (court) { court.truth = e.id; court.stampAt = v.clock + 1.1; } }
       else if (name === 'file') fileAt = v.clock;

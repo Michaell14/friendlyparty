@@ -7,3 +7,6 @@ export const PAGES = 32;
 export type Grade = 0 | 1 | 2 | 3;
 /** Grades given by those who are already done. */
 export const GRADES = ['A+', 'B', 'C', 'See me'];
+/** Four lessons. With more than four players the last ones are duels, so that everybody gets the chalk exactly once. */
+export const ROUNDS = 4;
+export const isDuel = (round: number, players: number) => round > ROUNDS * 2 - players;

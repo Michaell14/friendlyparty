@@ -1,30 +1,30 @@
 /** The two painted surfaces: the facade behind the pegs and the city behind the building. Drawn once. */
-import { bake, noise1, rand, withAlpha } from '@/engine/draw2d';
+import { bake, mix, noise1, rand, withAlpha } from '@/engine/draw2d';
 import { TAU } from '@/shared/math';
 
-/** Deco sunburst on midnight blue. Quiet on purpose: the players fall in front of it. */
-export function facade(): HTMLCanvasElement {
-  const w = 1728, h = 896;
+/** Deco sunburst on midnight blue, or in violet for the last dive. Quiet on purpose: the players fall in front of it. */
+export function facade(late = false): HTMLCanvasElement {
+  const w = 1728, h = 896, hue = (c: string) => (late ? mix(c, '#a5189a', 0.52) : c);
   return bake(w, h, (g) => {
-    g.fillStyle = '#2a37a0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = hue('#2a37a0'); g.fillRect(0, 0, w, h);
     const cx = w / 2, cy = h * 1.08;
     for (let i = 0; i < 30; i++) {
       const a0 = Math.PI + (i / 30) * Math.PI, a1 = a0 + Math.PI / 60;
-      g.fillStyle = '#3443b4'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 1500, a0, a1); g.fill();
+      g.fillStyle = hue('#3443b4'); g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 1500, a0, a1); g.fill();
     }
     // Stepped arches, like the crown of an old skyscraper.
-    for (const [r, c] of [[860, '#27339a'], [700, '#3a4abe'], [668, '#2a37a0'], [520, '#3a4abe'], [496, '#26318f'], [330, '#4053c6'], [308, '#2a37a0']] as const) { g.fillStyle = withAlpha(c, 0.75); g.beginPath(); g.arc(cx, cy, r, Math.PI, TAU); g.fill(); }
+    for (const [r, c] of [[860, '#27339a'], [700, '#3a4abe'], [668, '#2a37a0'], [520, '#3a4abe'], [496, '#26318f'], [330, '#4053c6'], [308, '#2a37a0']] as const) { g.fillStyle = withAlpha(hue(c), 0.75); g.beginPath(); g.arc(cx, cy, r, Math.PI, TAU); g.fill(); }
     g.lineWidth = 5;
     for (const [i, side] of [-1, 1].entries()) {
       for (let k = 0; k < 4; k++) {
         const x = cx + side * (470 + k * 100), top = 150 + k * 95;
-        g.fillStyle = k % 2 ? '#232d8a' : '#1f297d'; g.fillRect(x - 38, top, 76, h - top);
+        g.fillStyle = hue(k % 2 ? '#232d8a' : '#1f297d'); g.fillRect(x - 38, top, 76, h - top);
         g.beginPath(); g.moveTo(x - 38, top); g.lineTo(x, top - 52); g.lineTo(x + 38, top); g.fill();
-        for (let y = top + 24; y < h - 20; y += 34) for (let c = 0; c < 2; c++) if (rand(y * 3 + c + k * 77, i + 4) > 0.45) { g.fillStyle = rand(y + c, k) > 0.7 ? '#5c74d6' : '#3a4ab4'; g.fillRect(x - 24 + c * 28, y, 18, 18); }
+        for (let y = top + 24; y < h - 20; y += 34) for (let c = 0; c < 2; c++) if (rand(y * 3 + c + k * 77, i + 4) > 0.45) { g.fillStyle = late && rand(y + c, k) > 0.7 ? '#ffb347' : hue(rand(y + c, k) > 0.7 ? '#5c74d6' : '#3a4ab4'); g.fillRect(x - 24 + c * 28, y, 18, 18); }
       }
     }
     // Small diamonds in the free spaces between the rays.
-    g.fillStyle = '#5a6de0';
+    g.fillStyle = hue('#5a6de0');
     for (let i = 0; i < 46; i++) { const x = rand(i, 1) * w, y = rand(i, 2) * h * 0.6, r = 4 + rand(i, 3) * 6; g.beginPath(); g.moveTo(x, y - r * 1.7); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.7); g.lineTo(x - r, y); g.fill(); }
     g.strokeStyle = '#c99a2c'; g.lineWidth = 6; g.strokeRect(22, 18, w - 44, h - 36);
     g.strokeStyle = '#6d6a86'; g.lineWidth = 3; g.strokeRect(38, 34, w - 76, h - 68);

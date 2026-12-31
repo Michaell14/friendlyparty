@@ -77,11 +77,13 @@ type P2 = readonly [number, number];
 interface Stance { x: number; y: number; lean: number; head: number; lh: P2; rh: P2; lf: P2; rf: P2; face: 1 | -1 }
 /** Poses with the feet at 0,0. Hands and feet are where they should end up; elbows and knees follow. */
 const REST: Stance = { x: 0, y: -HIP, lean: 0, head: 0, lh: [-82, -186], rh: [82, -186], lf: [-24, 0], rf: [24, 0], face: 1 };
-const UP: Stance = { x: 0, y: -HIP - 66, lean: 0, head: -0.18, lh: [-64, -446], rh: [64, -446], lf: [-20, -64], rf: [22, -76], face: 1 };
+const UP: Stance = { x: 0, y: -HIP - 40, lean: 0, head: -0.18, lh: [-84, -412], rh: [84, -412], lf: [-34, -58], rf: [36, -70], face: 1 };
 const DOWN: Stance = { x: 0, y: -66, lean: 0, head: 0.3, lh: [-122, -26], rh: [122, -26], lf: [-58, 0], rf: [58, 0], face: 1 };
 const RIGHT: Stance = { x: 92, y: -124, lean: 0.34, head: -0.1, lh: [38, -132], rh: [262, -236], lf: [0, 0], rf: [160, 0], face: 1 };
 const LEFT: Stance = { x: -92, y: -124, lean: -0.34, head: -0.1, lh: [-262, -236], rh: [-38, -132], lf: [-160, 0], rf: [0, 0], face: -1 };
 const BOW: Stance = { x: 0, y: -HIP + 6, lean: 0.62, head: 0.5, lh: [-60, -150], rh: [150, -96], lf: [-34, 0], rf: [20, 0], face: 1 };
+/** Holds a sign in front of his chest. */
+const HOLD: Stance = { x: 0, y: -HIP + 10, lean: 0, head: 0.1, lh: [-118, -226], rh: [118, -226], lf: [-30, 0], rf: [30, 0], face: 1 };
 const STANCES = [UP, RIGHT, DOWN, LEFT];
 
 export class Maestro {
@@ -92,6 +94,7 @@ export class Maestro {
   private left = 0;
   private lastX = 0;
   bowing = false;
+  holding = false;
   /** Where the lit things are, in the caller's space: for the dark. */
   readonly eye = { x: 0, y: 0 };
   readonly hand = { x: 0, y: 0 };
@@ -105,7 +108,7 @@ export class Maestro {
 
   step(dt: number, t: number) {
     this.left -= dt;
-    const q = this.bowing ? BOW : this.left > 0 ? this.stance : REST, calm = q === REST ? 1 : 0, sway = Math.sin(t * 2.4);
+    const q = this.bowing ? BOW : this.left > 0 ? this.stance : this.holding ? HOLD : REST, calm = q === REST ? 1 : 0, sway = Math.sin(t * 2.4);
     const v = this.values(q);
     v[0]! += sway * 5 * calm; v[2]! += sway * 0.03 * calm; v[3]! += Math.sin(t * 1.7) * 0.06 * calm; v[5]! += Math.sin(t * 3.1) * 8 * calm; v[7]! += Math.cos(t * 2.7) * 8 * calm;
     this.s.forEach((s, i) => s.step(v[i]!, dt));
@@ -142,6 +145,11 @@ export class Maestro {
     this.hand.x = x + hand.x * k; this.hand.y = y + hand.y * k; this.top.x = x + tx * k; this.top.y = y + (ty + 6) * k; this.top.rot = hr;
   }
   crown(g: G, x: number, y: number, k: number, rot: number) { const q = this.parts.crown; g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.drawImage(q.c, q.x, q.y, q.w, q.h); g.restore(); }
+}
+
+/** Two thumbs over the edge of whatever he holds up; the edge is at y, the maestro at x. */
+export function thumbs(g: G, x: number, y: number, k: number) {
+  g.lineWidth = 3; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(x + s * 118 * k - 11, y - 9, 22, 34, 11); g.fillStyle = '#ffe9ae'; g.fill(); g.strokeStyle = LEATHER; g.stroke(); }
 }
 
 /** Brass pin that holds two pieces together. */

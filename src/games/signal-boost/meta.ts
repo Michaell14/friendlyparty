@@ -20,6 +20,6 @@ export default defineMeta({
   words: 2,
   does: 'Shout at your friends',
   howTo: ['Your phone shows an order for somebody else.', 'Shout it. Then do what they shout.'],
-  tips: ['Every gadget has a name. Know yours.', 'Late orders fill the screen with static.', 'Twelve parts and it flies. Probably.'],
+  tips: ['Every gadget has a name. Know yours.', 'Heard before the screen helps? That counts double for you.', 'Fiddling at random jams your gadget. Listening does not.'],
   controls: [{ icon: 'choose', label: 'Work your gadget' }, { icon: 'swipe', label: 'Dodge together' }],
 });

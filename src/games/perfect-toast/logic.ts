@@ -5,8 +5,8 @@ import { clamp } from '@/shared/math';
 export type Twist = 'plain' | 'shade' | 'dings' | 'slow' | 'dark';
 /** Seconds the clock on the toaster can be seen. */
 export const CLOCK = 2;
-/** This close, on either side, is golden. */
-const GOLDEN = 0.12;
+/** Real seconds: this close, on either side, is golden. A little more than that is dark but still food; beyond it burns. */
+const GOLDEN = 0.15, EDIBLE = 0.4, DARK_PTS = 3;
 const CROWN = 3, PUSH_BY = 3.4, CINDER = 2.6, DINGS = 3, ROUNDS = 6;
 const READ: Record<Twist, number> = { plain: 1.3, shade: 2.3, dings: 1.5, slow: 2.1, dark: 1.6 };
 
@@ -22,6 +22,8 @@ export interface Row {
   /** Filled in when served: seconds on the clock, and how far over (+) or under (-) the order. */
   hold: number;
   off: number;
+  /** over, but only just: a few points */
+  dark: boolean;
   burnt: boolean;
   gold: boolean;
   pts: number;
@@ -46,12 +48,12 @@ const cs = (v: number) => Math.round(v * 100) / 100, ds = (v: number) => Math.ro
 export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length;
-    const menu: { twist: Twist; goal: number }[] = [{ twist: 'plain', goal: 5 }, { twist: 'plain', goal: 7.3 }, { twist: 'shade', goal: ds(rng.range(3.2, 4.8)) }, { twist: 'dings', goal: ds(rng.range(4.6, 5.8)) }, { twist: 'slow', goal: ds(rng.range(1.9, 2.4)) }, { twist: 'dark', goal: ds(rng.range(3.8, 4.9)) }];
+    const menu: { twist: Twist; goal: number }[] = [{ twist: 'plain', goal: 5 }, { twist: 'plain', goal: ds(rng.range(6.3, 7.8)) }, { twist: 'shade', goal: ds(rng.range(3.2, 4.8)) }, { twist: 'dings', goal: ds(rng.range(4.6, 5.8)) }, { twist: 'slow', goal: ds(rng.range(1.9, 2.4)) }, { twist: 'dark', goal: ds(rng.range(3.8, 4.9)) }];
     const total = new Map<Pid, number>(ids.map((id) => [id, 0])), miss = new Map<Pid, number>(ids.map((id) => [id, 0])), golden = new Map<Pid, number>(ids.map((id) => [id, 0])), burnt = new Map<Pid, number>(ids.map((id) => [id, 0]));
-    const fresh = (id: Pid): Row => ({ id, st: 'in', t0: 0, hold: 0, off: 0, burnt: false, gold: false, pts: 0 });
+    const fresh = (id: Pid): Row => ({ id, st: 'in', t0: 0, hold: 0, off: 0, dark: false, burnt: false, gold: false, pts: 0 });
     const state: State = { phase: 'order', at: 0, round: 0, ...menu[0]!, double: false, rows: ids.map(fresh), order: [], best: null };
     /** Real seconds each slice spent in the toaster. */
-    let held = new Map<Pid, number>(), dings = new Map<Pid, number>(), plans = new Map<Pid, { push: number; aim: number; ding: number[] }>(), allOut = 0;
+    let held = new Map<Pid, number>(), dings = new Map<Pid, number>(), plans = new Map<Pid, { push: number; aim: number; ding: number[] }>(), allOut = 0, heart = 0;
 
     /** One clock second in real ones. */
     const pace = () => (state.twist === 'slow' ? 2 : 1);
@@ -61,10 +63,10 @@ export default defineLogic<State>({
 
     function take(round: number) {
       const { twist, goal } = menu[round]!;
-      held = new Map(); dings = new Map(); allOut = 0;
+      held = new Map(); dings = new Map(); allOut = heart = 0;
       Object.assign(state, { phase: 'order', at: ctx.time, round, twist, goal, double: round === ROUNDS - 1, rows: ids.map(fresh), order: [], best: null });
       // The button never changes under a thumb that is holding it: only here, and after letting go.
-      ctx.control('all', { kind: 'pad', title: wish(), note: state.double ? 'Counts double' : undefined, buttons: [{ id: 'a', label: 'PUSH' }] });
+      ctx.control('all', { kind: 'pad', title: wish(), note: state.double ? 'Counts double' : undefined, buttons: [{ id: 'a', label: 'PUSH', press: 'hold' }] });
       const real = goal * pace(), fuzz = twist === 'shade' ? 1.5 : twist === 'slow' ? 1.35 : 1;
       plans = new Map(ids.map((id) => {
         const s = ctx.skill(id), careful = rng.range(0, 0.36) + (1 - s) * 0.1, aim = real - careful + rng.gauss() * real * (0.028 + (1 - s) * 0.085) * fuzz;
@@ -99,10 +101,10 @@ export default defineLogic<State>({
       const k = state.double ? 2 : 1, real = state.goal * pace();
       const rows = state.rows.map((r) => {
         const sec = held.get(r.id); if (sec === undefined) return { ...r, st: 'cold' as const };
-        const off = sec - real, over = off > GOLDEN, gold = Math.abs(off) <= GOLDEN;
-        return { ...r, hold: cs(sec / pace()), off: cs(off / pace()), burnt: over, gold, pts: (over ? 0 : gold ? 10 : Math.max(1, Math.round(9 * Math.exp(off / 1.15)))) * k };
+        const off = sec - real, gold = Math.abs(off) <= GOLDEN, burnt = off > EDIBLE, dark = !gold && !burnt && off > 0;
+        return { ...r, hold: cs(sec / pace()), off: cs(off / pace()), dark, burnt, gold, pts: (burnt ? 0 : dark ? DARK_PTS : gold ? 10 : Math.max(1, Math.round(9 * Math.exp(off / 1.15)))) * k };
       });
-      const near = rows.filter((r) => r.st !== 'cold' && !r.burnt).sort((a, b) => Math.abs(a.off) - Math.abs(b.off))[0];
+      const near = rows.filter((r) => r.st !== 'cold' && !r.burnt && !r.dark).sort((a, b) => Math.abs(a.off) - Math.abs(b.off))[0];
       if (near) near.pts += CROWN * k;
       const order = [...rows].sort((a, b) => a.hold - b.hold).map((r) => r.id);
       Object.assign(state, { phase: 'serve', at: ctx.time, rows, order, best: near?.id ?? null });
@@ -114,7 +116,7 @@ export default defineLogic<State>({
         ctx.after(SERVE.first + i * SERVE.gap(n), () => {
           ctx.sfx(r.burnt ? 'burn' : gold ? 'gem' : 'place', { vol: r.burnt ? 0.5 : 0.7 }); if (r.burnt) ctx.buzz(id, 'lose'); else if (gold) ctx.buzz(id, 'win');
           const far = Math.abs(r.off).toFixed(2);
-          ctx.control(id, { kind: 'info', icon: r.st === 'cold' ? '🍞' : r.burnt ? '🔥' : gold ? '🏅' : '⏱️', title: r.st === 'cold' ? 'Still bread' : r.burnt ? 'Burnt' : gold ? 'Golden!' : `${far} s early`, body: r.st === 'cold' ? 'Hold PUSH to lower the bread.' : `${r.hold.toFixed(2)} s, the order was ${state.goal.toFixed(1)} s`, tone: r.burnt || r.st === 'cold' ? 'bad' : gold ? 'good' : 'calm' });
+          ctx.control(id, { kind: 'info', icon: r.st === 'cold' ? 'question' : r.burnt ? 'fire' : gold ? 'star' : r.dark ? 'minus' : 'check', title: r.st === 'cold' ? 'Still bread' : r.burnt ? 'Burnt' : gold ? 'Golden!' : r.dark ? 'A shade too dark' : `${far} s early`, body: r.st === 'cold' ? 'Hold PUSH to lower the bread.' : `${r.hold.toFixed(2)} s, the order was ${state.goal.toFixed(1)} s`, tone: r.burnt || r.st === 'cold' ? 'bad' : gold ? 'good' : 'calm' });
         });
       });
       ctx.after(SERVE.best(n), () => {
@@ -154,6 +156,9 @@ export default defineLogic<State>({
             dings.set(r.id, (dings.get(r.id) ?? 0) + 1); ctx.sfx('ding', { rate: rng.range(0.92, 1.1), vol: 0.8 }); ctx.emit('ding', { id: r.id }); startle(0.3);
           }
         }
+        // Everybody else is out: all eyes on the last one. The heart beats unevenly, so nobody can count by it.
+        const down = state.rows.filter((r) => r.st === 'down').length;
+        if (down === 1 && n > 2 && !state.rows.some((r) => r.st === 'in') && ctx.time > heart) { if (!heart) ctx.sfx('ooh', { vol: 0.6 }); heart = ctx.time + rng.range(0.55, 1.05); ctx.sfx('heartbeat', { vol: 0.7 }); }
         if (state.rows.every((r) => r.st === 'out' || r.st === 'cold')) { allOut ||= ctx.time; if (ctx.time - allOut > 0.55) serve(); }
       },
       bot(pid, pad) {

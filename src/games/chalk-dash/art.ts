@@ -91,7 +91,7 @@ const wrapX = (x: number, r: number, draw: (x: number) => void) => { draw(x); if
 export function ground(): HTMLCanvasElement {
   return bake(TILE_W, 1080, (g) => {
     const r = createRng(12);
-    fillTexture(g, 'asphalt', 0, 0, TILE_W, 1080, { color: '#74737a', color2: '#bab8bb', seed: 4 });
+    fillTexture(g, 'asphalt', 0, 0, TILE_W, 1080, { color: '#7d7a7e', color2: '#c9c4bf', seed: 4 });
     // big soft stains, sun on the crown of the road
     for (let i = 0; i < 46; i++) { const y = r.range(180, 1080), rad = r.range(80, 300), dark = r.chance(0.55); wrapX(r.range(0, TILE_W), rad, (x) => { const q = g.createRadialGradient(x, y, 0, x, y, rad); q.addColorStop(0, dark ? 'rgba(28,26,38,.17)' : 'rgba(255,238,205,.10)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }); }
     // a mended patch in fresher tar
@@ -124,8 +124,8 @@ export function ground(): HTMLCanvasElement {
 export function laneFill(color: string, h: number, seed: number): HTMLCanvasElement {
   return chalk(TILE_W / 2, h, (g) => {
     const r = createRng(seed + 3); g.strokeStyle = color;
-    for (let i = 0; i < 90; i++) { const y = r.range(8, h - 8), l = r.range(180, 420), x = r.range(0, TILE_W / 2); g.globalAlpha = r.range(0.1, 0.3); g.lineWidth = r.range(8, 20); for (const o of [0, -TILE_W / 2]) { g.beginPath(); g.moveTo(x + o, y); g.quadraticCurveTo(x + o + l / 2, y + r.range(-5, 5), x + o + l, y + r.range(-3, 3)); g.stroke(); } }
-  }, 1, 0.8);
+    for (let i = 0; i < 130; i++) { const y = r.range(8, h - 8), l = r.range(180, 420), x = r.range(0, TILE_W / 2); g.globalAlpha = r.range(0.14, 0.42); g.strokeStyle = i % 6 ? color : mix(color, '#fff7ea', 0.55); g.lineWidth = r.range(8, 20); for (const o of [0, -TILE_W / 2]) { g.beginPath(); g.moveTo(x + o, y); g.quadraticCurveTo(x + o + l / 2, y + r.range(-5, 5), x + o + l, y + r.range(-3, 3)); g.stroke(); } }
+  }, 1, 0.62);
 }
 /** Long straight line across half a tile, slightly uneven. */
 export const laneLine = () => chalk(TILE_W / 2, 18, (g) => { g.strokeStyle = '#fff7ea'; g.lineCap = 'butt'; for (let i = 0; i < 64; i++) { g.globalAlpha = 0.7 + rand(i, 4) * 0.3; g.lineWidth = 6 + rand(i, 5) * 4; const y = (k: number) => 9 + Math.sin((k / 64) * TAU * 3) * 1.6; g.beginPath(); g.moveTo(i * 16, y(i)); g.lineTo(i * 16 + 17, y(i + 1)); g.stroke(); } });
@@ -218,7 +218,7 @@ export function fanShadow(kind: number): HTMLCanvasElement {
 }
 
 /** Smear of pigment left by one step. */
-export const smear = (color: string, seed: number) => chalk(110, 44, (g) => { const r = createRng(seed); g.strokeStyle = color; for (let i = 0; i < 12; i++) { g.globalAlpha = r.range(0.12, 0.4); g.lineWidth = r.range(4, 13); const y = r.range(10, 34), x = r.range(8, 40); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r.range(30, 60), y + r.range(-6, 6)); g.stroke(); } }, 1, 0.9);
+export const smear = (color: string, seed: number) => chalk(110, 44, (g) => { const r = createRng(seed); g.strokeStyle = color; for (let i = 0; i < 12; i++) { g.globalAlpha = r.range(0.12, 0.4); g.lineWidth = r.range(4, 13); const y = r.range(10, 34), x = r.range(8, 40); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r.range(30, 60), y + r.range(-6, 6)); g.stroke(); } }, 1, 0.55);
 
 /** Dark spots of the first rain. Each layer adds more of them. */
 export const rainSpots = (seed: number) => bake(1024, 1080, (g) => { const r = createRng(seed); for (let i = 0; i < 420; i++) { const x = r.range(12, 1012), y = r.range(12, 1068), s = r.range(2, 7); g.fillStyle = `rgba(20,20,34,${r.range(0.22, 0.46)})`; g.beginPath(); g.ellipse(x, y, s, s * 0.9, 0, 0, TAU); g.fill(); if (s > 5.5) { g.beginPath(); g.arc(x + s * 1.3, y - s, s * 0.25, 0, TAU); g.fill(); } } });

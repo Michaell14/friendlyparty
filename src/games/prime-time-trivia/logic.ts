@@ -6,11 +6,11 @@ import { ANSWER, BASE, BRAKE, catName, DOUBT, LETTERS, LONE, PRIME, restAngle, R
 
 /** Thinking time per question. It ends as soon as everybody has locked in. */
 const THINK = [11, 11, 10.5, 10.5, 10, 10, 9.5, 11];
-const INTRO = 1.1, SPIN_MAX = 2.3, LANDED = 0.65, HOLD = 1.3, FLIP = 0.95, SHOW = 2.8, BET = 9;
+const INTRO = 1.1, SPIN_MAX = 2.3, LANDED = 0.65, HOLD = 1.3, FLIP = 0.95, SHOW = 2.8, BET = 9, STAKES = 2.1;
 /** How hard the questions are, from first to last. */
 const LEVEL: readonly (readonly number[])[] = [[1], [1], [1, 2], [2], [2], [2, 3], [2, 3], [2]];
 /** Questions about facts, not about other people's brands. */
-const BRANDS = /nintendo|disney|mickey|lego|coca|mario|pixar|marvel|star wars|potter|minecraft|pac-man|barbie|james bond|netflix|google/i;
+const BRANDS = /nintendo|disney|mickey|lego|coca|mario|pixar|marvel|star wars|potter|minecraft|pac-man|barbie|james bond|netflix|google|pok[eé]|zelda|animal crossing|the sims|half-life|space invaders|simpson|doctor who|lord of the rings|one ring|black panther|yoda|chewbacca|darth|delorean|hunger games|toy story|finding nemo|is nemo|shrek|lion king|hakuna|fedex|pringles|play-doh|potato head|ikea|kitkat|ebay|samsung|nutella|marmite|michelin|lamborghini/i;
 
 export interface Stand {
   id: Pid;
@@ -22,11 +22,13 @@ export interface Stand {
   pick: number | null;
   /** Rival this player bets against. */
   doubt: Pid | null;
-  /** Points at stake in the last question, shown when the podium's turn comes. */
+  /** Points at stake in the last question, on the podiums before the answer is. */
   stake: number | null;
+  /** Last question: this podium has had its turn. */
+  turned: boolean;
 }
 export interface State {
-  phase: 'intro' | 'wheel' | 'ask' | 'roll' | 'show' | 'bet' | 'duel' | 'end';
+  phase: 'intro' | 'wheel' | 'ask' | 'roll' | 'show' | 'bet' | 'stakes' | 'duel' | 'end';
   n: number;
   wheel: Spin & { who: Pid | null };
   cat: Cat | null;
@@ -35,6 +37,8 @@ export interface State {
   ends: number; think: number;
   ans: number | null;
   fact: string;
+  /** The leader, while everybody waits for the last podium. */
+  spot: Pid | null;
   p: Stand[];
 }
 interface Mind { at: number; pick: number; doubtAt: number; betAt: number; stopAt: number }
@@ -44,8 +48,8 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length, name = (id: Pid) => ctx.player(id).name;
     const state: State = {
-      phase: 'intro', n: 1, wheel: { at: 0, from: rng.range(0, 6), stop: null, to: 0, who: null }, cat: null, q: null, ends: 0, think: 1, ans: null, fact: '',
-      p: ids.map((id) => ({ id, pts: 0, streak: 0, locked: false, pick: null, doubt: null, stake: null })),
+      phase: 'intro', n: 1, wheel: { at: 0, from: rng.range(0, 6), stop: null, to: 0, who: null }, cat: null, q: null, ends: 0, think: 1, ans: null, fact: '', spot: null,
+      p: ids.map((id) => ({ id, pts: 0, streak: 0, locked: false, pick: null, doubt: null, stake: null, turned: false })),
     };
     const stand = (id: Pid) => state.p.find((s) => s.id === id)!;
     const secret = new Map<Pid, { pick: number; at: number; stake: number }>();
@@ -78,7 +82,7 @@ export default defineLogic<State>({
       for (const id of ids) if (id === who) ctx.control(id, { kind: 'tap', title: 'You have the wheel', label: 'STOP' }); else info(id, `Question ${k}`, `${name(who)} stops the wheel.`);
       ctx.hud({ label: k >= PRIME ? 'Double points' : `${k} of ${ROUNDS}`, timer: null });
       ctx.emit('spin', { n: k }); ctx.sfx('crank', { vol: 0.6 });
-      if (k === PRIME) { ctx.banner('PRIME TIME!', { sub: 'Everything counts double', color: '#f2bd4b', sec: 1.7 }); ctx.sfx('fanfare_small'); }
+      if (k === PRIME) ctx.sfx('fanfare_small');
       next(SPIN_MAX, halt);
     }
     function halt() {
@@ -132,7 +136,7 @@ export default defineLogic<State>({
       for (const s of state.p) if (!s.locked) { info(s.id, 'Time is up', 'No answer this time.', 'bad'); tally.get(s.id)!.time += state.think; }
       // Whoever locked in last still gets a moment to place a bet.
       next(state.n < ROUNDS ? HOLD : 1.1, () => {
-        if (state.n === ROUNDS) return reveal();
+        if (state.n === ROUNDS) return showStakes();
         for (const s of state.p) { s.pick = secret.get(s.id)?.pick ?? null; if (s.locked && !s.doubt) info(s.id, 'Locked in', 'Eyes on the TV.'); }
         ctx.emit('flip', {}); ctx.sfx('card_flip'); next(FLIP, reveal);
       });
@@ -162,7 +166,7 @@ export default defineLogic<State>({
       }
       hud(); ctx.emit('reveal', { ans: right, gain: own, bets, only: only ? good[0]!.id : null, good: Object.fromEntries(good.map((s) => [s.id, s.streak])) });
       ctx.sfx(good.length ? 'correct' : 'sting_bad'); ctx.sfx('cymbal', { vol: 0.5 });
-      if (only) { ctx.sfx('cheer_big'); ctx.banner(`Only ${name(good[0]!.id)} knew!`, { color: '#f2bd4b', sec: 1.7 }); } else if (!good.length) { ctx.sfx('gasp'); ctx.banner('Nobody knew!', { color: '#ff6a55', sec: 1.7 }); } else ctx.sfx(good.length > n / 2 ? 'applause' : 'cheer', { vol: 0.8 });
+      if (only) ctx.sfx('cheer_big'); else if (!good.length) ctx.sfx('gasp'); else ctx.sfx(good.length > n / 2 ? 'applause' : 'cheer', { vol: 0.8 });
       if (good.length < n && good.length) ctx.sfx('aww', { vol: 0.4 });
       if (bets.some((b) => b.won)) ctx.after(0.9, () => ctx.sfx('steal', { vol: 0.6 }));
       next(SHOW, () => (state.n + 1 < ROUNDS ? spin(state.n + 1) : bet()));
@@ -180,7 +184,7 @@ export default defineLogic<State>({
         const opt = (i: string, label: string, v: number, color: string) => ({ id: i, label, sub: `${v} points`, color });
         ctx.control(s.id, { kind: 'choice', key: 'bet', title: `Last question: ${catName(cat)}`, prompt: 'How sure are you?', layout: 'big', endsAt: state.ends, options: [opt('0', 'A little', a, '#2cc3c9'), opt('1', 'Half', b, '#ffc42e'), opt('2', 'EVERYTHING', c, '#ff6a55')] });
       }
-      ctx.hud({ label: 'Your stake' }); ctx.emit('bet', { cat }); ctx.sfx('sting_suspense'); ctx.banner('LAST QUESTION', { sub: 'Win your stake, or lose it', color: '#f2bd4b', sec: 1.8 });
+      ctx.hud({ label: 'Your stake' }); ctx.emit('bet', { cat }); ctx.sfx('sting_suspense');
       tick = 99; wait?.cancel(); wait = null;
     }
     function stake(id: Pid, i: number) {
@@ -194,20 +198,28 @@ export default defineLogic<State>({
       for (const s of state.p) { if (!s.locked) secret.set(s.id, { pick: -1, at: 0, stake: stakes(s)[0]! }); s.locked = false; }
       ctx.hud({ label: 'Last question' }); ask(state.cat!);
     }
+    const allIn = (s: Stand, sum: number) => sum >= Math.max(300, s.pts);
+    /** Every podium shows what it is playing for, and only then comes the answer. */
+    function showStakes() {
+      for (const s of state.p) s.stake = secret.get(s.id)!.stake;
+      state.phase = 'stakes'; const brave = state.p.filter((s) => allIn(s, s.stake!));
+      ctx.emit('stakes', { all: brave.map((s) => s.id) }); ctx.sfx('card_flip'); ctx.sfx(brave.length ? 'gasp' : 'ooh', { vol: 0.7 }); ctx.sfx('sting_suspense', { vol: 0.6 });
+      next(STAKES, reveal);
+    }
     /** One podium after the other, the leader last. */
     function duel() {
       state.phase = 'duel'; ctx.emit('answer', { ans: right }); ctx.sfx('sting_reveal');
-      const order = state.p.slice().sort((a, b) => rank(a) - rank(b)), step = n > 5 ? 0.68 : 0.95;
-      order.forEach((s, i) => ctx.after(1.5 + i * step + (i === n - 1 ? 0.55 : 0), () => {
+      const order = state.p.slice().sort((a, b) => rank(a) - rank(b)), step = n > 5 ? 0.68 : 0.95, spot = 1.3 + (n - 2) * step + 0.75, last = spot + 1.7;
+      ctx.after(spot, () => { state.spot = order[n - 1]!.id; ctx.emit('spot', { id: state.spot }); ctx.sfx('drumroll', { vol: 0.9 }); });
+      order.forEach((s, i) => ctx.after(i === n - 1 ? last : 1.3 + i * step, () => {
         const x = secret.get(s.id)!, ok = x.pick === right, t = tally.get(s.id)!, was = s.pts;
-        s.pick = x.pick >= 0 ? x.pick : null; s.stake = x.stake; s.pts = ok ? s.pts + x.stake : Math.max(0, s.pts - x.stake);
+        s.pick = x.pick >= 0 ? x.pick : null; s.turned = true; const all = allIn(s, x.stake); s.pts = ok ? s.pts + x.stake : Math.max(0, s.pts - x.stake);
         if (ok) { t.correct++; s.streak++; } else s.streak = 0;
-        const all = x.stake >= Math.max(300, was);
-        hud(); ctx.emit('turn', { id: s.id, ok, sum: ok ? x.stake : s.pts - was, all }); ctx.buzz(s.id, ok ? 'win' : 'lose');
+        hud(); ctx.emit('turn', { id: s.id, ok, sum: ok ? x.stake : s.pts - was, all, last: i === n - 1 }); ctx.buzz(s.id, ok ? 'win' : 'lose');
         ctx.sfx(ok ? 'correct' : 'wrong', { rate: 0.9 + i * 0.04 }); if (all) ctx.sfx(ok ? 'cheer' : 'gasp', { vol: 0.8 });
         info(s.id, ok ? 'Correct!' : 'Not this time', ok ? `+${x.stake} points` : `${s.pts - was || 'No'} points`, ok ? 'good' : 'bad');
       }));
-      next(1.5 + n * step + 1.7, end);
+      next(last + 1.8, end);
     }
     function end() {
       state.phase = 'end';

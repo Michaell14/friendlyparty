@@ -6,8 +6,8 @@ import { BAR, compose, FINALE, LANES, LAST, read, RIFFS, SOLOS, STEP, timeOf, ty
 const WINDOW = [0.055, 0.1, 0.165], WORTH = [3, 2, 1], HOLD = 1;
 /** Ten in a row count double, twenty-four triple. */
 export const times = (combo: number) => (combo >= 24 ? 3 : combo >= 10 ? 2 : 1);
-/** What a stumped crowd pays the soloist, a note at most. */
-const STUMP = 40;
+/** What the soloist gets for a light that nobody lands on, solo by solo. */
+const STUMP = [35, 45, 65];
 
 export interface Dancer { id: Pid; pts: number; combo: number; /** 0 hopeless, 1 on it, 2 good, 3 on fire. */ lvl: 0 | 1 | 2 | 3 }
 export interface State {
@@ -24,7 +24,7 @@ interface Feet {
   /** How late this phone's taps arrive, learned while they play: nobody should have to calibrate anything. */
   late: number;
   left: Note[]; /** when the last light of each lane got away */ gone: number[]; held: (Note | null)[]; paid: number[];
-  form: number; phrase: number; perfect: number; hits: number; off: number; stumped: number;
+  form: number; phrase: number; /** when this phone was last tapped */ pressed: number; perfect: number; hits: number; off: number; stumped: number;
   plan: { at: number; l: number; on: boolean }[]; planned: number; riff: string; read: Set<number>;
 }
 
@@ -32,9 +32,11 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, n = ctx.ids.length;
     const state: State = { chart: compose(rng), solo: [], dancers: ctx.ids.map((id) => ({ id, pts: 0, combo: 0, lvl: 1 })), star: null, pulse: 0 };
-    const feet = ctx.ids.map((id): Feet => ({ late: ctx.isBot(id) ? 0 : 0.1, left: [...state.chart], gone: LANES.map(() => -9), held: LANES.map(() => null), paid: LANES.map(() => 0), form: 0.5, phrase: 0, perfect: 0, hits: 0, off: 0, stumped: 0, plan: [], planned: -1, riff: rng.pick(RIFFS), read: new Set() }));
-    const fumbles = new Map<number, number>();
-    let step = -1, pulse = 0, soloId = 1000, lastStar: Pid | null = null, changed = false;
+    const feet = ctx.ids.map((id): Feet => ({ late: ctx.isBot(id) ? 0 : 0.1, left: [...state.chart], gone: LANES.map(() => -9), held: LANES.map(() => null), paid: LANES.map(() => 0), form: 0.5, phrase: 0, pressed: 0, perfect: 0, hits: 0, off: 0, stumped: 0, plan: [], planned: -1, riff: rng.pick(RIFFS), read: new Set() }));
+    const fumbles = new Map<Pid, number>(), soloed = new Set<Pid>();
+    /** Lights everybody has to land on, and how many did. */
+    const landed = new Map<number, number>();
+    let step = -1, pulse = 0, soloId = 1000, joint = 0, changed = false;
 
     ctx.control('all', { kind: 'lanes', lanes: LANES });
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.dancers.map((d) => [d.id, d.pts])), timer: Math.max(0, Math.ceil(timeOf(LAST) - ctx.time)) });
@@ -51,13 +53,17 @@ export default defineLogic<State>({
     }
     function fail(i: number, note: Note | null, l: number) {
       const d = state.dancers[i]!, was = d.combo;
+      if (d.lvl) joint = 0;
       d.combo = 0; form(i, 0);
-      if (note && note.id >= 1000 && state.star && d.id !== state.star.id) fumbles.set(note.id, (fumbles.get(note.id) ?? 0) + 1);
+      if (note && note.id >= 1000 && state.star && d.id !== state.star.id) fumbles.set(d.id, (fumbles.get(d.id) ?? 0) + 1);
       ctx.emit('hit', { i, l, q: 3, was }); if (was >= 10) ctx.buzz(d.id, 'lose');
     }
 
+    /** Somebody is holding this phone, as far as the floor can tell. */
+    const awake = (i: number) => ctx.time - feet[i]!.pressed < 6;
     function press(i: number, l: number) {
       const f = feet[i]!, d = state.dancers[i]!, t = ctx.time - f.late, star = state.star;
+      f.pressed = ctx.time;
       if (star?.id === d.id && t > timeOf(star.at) - STEP * 0.6 && t < timeOf(star.at + BAR) - STEP * 0.4) { invent(clamp(Math.round(t / STEP), star.at, star.at + BAR - 1), l); return; }
       let note: Note | null = null, gap = WINDOW[2]!;
       for (const o of f.left) { if (timeOf(o.s) > t + 0.3) break; const e = Math.abs(t - timeOf(o.s)); if (o.l === l && e <= gap) { gap = e; note = o; } }
@@ -73,6 +79,13 @@ export default defineLogic<State>({
       if (!ctx.isBot(d.id)) f.late = clamp(f.late + err * 0.14, 0.02, 0.32);
       d.combo++; f.hits++; f.off += gap; if (!q) f.perfect++;
       score(i, WORTH[q]! * (star?.id === d.id && note.id >= 1000 ? 2 : 1), note.s); form(i, [1, 0.88, 0.7][q]!);
+      const all = (landed.get(note.id) ?? 0) + 1;
+      landed.set(note.id, all);
+      // Three lights running that nobody missed: the floor shows it.
+      if (all >= Math.max(3, state.dancers.reduce((k, o) => k + (o.lvl ? 1 : 0), 0))) {
+        landed.set(note.id, -99); joint++;
+        if (joint % 3 === 0) { pulse = Math.min(100, pulse + 5); ctx.emit('all', { l, n: joint }); }
+      }
       if (note.n) { f.held[l] = note; f.paid[l] = note.s; }
       ctx.emit('hit', { i, l, q });
       if (d.combo === 10 || d.combo === 24) { ctx.sfx(d.combo === 10 ? 'combo2' : 'combo4', { vol: 0.35 }); ctx.buzz(d.id, 'tick'); }
@@ -95,12 +108,15 @@ export default defineLogic<State>({
     function onStep() {
       const bar = Math.floor(step / BAR), first = step % BAR === 0;
       if (first && SOLOS.some((b) => b === bar + 1)) {
-        // Best of the last stretch gets the floor, and somebody else each time. Word goes out a bar ahead.
-        let who = -1;
-        state.dancers.forEach((d, i) => { if (d.id !== lastStar && (who < 0 || feet[i]!.phrase > feet[who]!.phrase)) who = i; });
-        lastStar = state.dancers[who]!.id; state.star = { id: lastStar, at: step + BAR }; state.solo = []; fumbles.clear();
+        // Best of the last stretch gets the floor, the last time whoever needs it most. Nobody twice, and nobody whose phone is lying on the sofa.
+        const last = bar + 1 === SOLOS[SOLOS.length - 1];
+        const need = (i: number) => (soloed.has(ctx.ids[i]!) ? 2e6 : 0) + (awake(i) ? 0 : 1e6) + (last ? state.dancers[i]!.pts : -feet[i]!.phrase);
+        let who = 0;
+        for (let i = 1; i < n; i++) if (need(i) < need(who)) who = i;
+        const id = ctx.ids[who]!;
+        soloed.add(id); state.star = { id, at: step + BAR }; state.solo = []; fumbles.clear();
         for (const f of feet) f.phrase = 0;
-        ctx.sfx('ooh', { vol: 0.6 }); ctx.buzz(lastStar, 'win');
+        ctx.sfx('ooh', { vol: 0.6 }); ctx.buzz(id, 'win');
       }
       if (first && state.star?.at === step) {
         ctx.buzz(state.star.id, 'tick');
@@ -132,8 +148,8 @@ export default defineLogic<State>({
         // The solo is over when everybody has had their go at it.
         const star = state.star;
         if (star && t > timeOf(star.at + BAR * 2) + 0.35) {
-          const i = ctx.ids.indexOf(star.id), missed = [...fumbles.values()].reduce((a, b) => a + b, 0), share = missed / (n - 1) / Math.max(1, state.solo.length);
-          const starPay = Math.round((missed / (n - 1)) * STUMP);
+          const i = ctx.ids.indexOf(star.id), crowd = ctx.ids.filter((id, k) => k !== i && awake(k)), missed = crowd.reduce((a, id) => a + (fumbles.get(id) ?? 0), 0), share = missed / Math.max(1, crowd.length) / Math.max(1, state.solo.length);
+          const starPay = Math.round((missed / Math.max(1, crowd.length)) * STUMP[soloed.size - 1]!);
           if (starPay) { state.dancers[i]!.pts += starPay; feet[i]!.stumped += missed; changed = true; }
           ctx.emit('bow', { id: star.id, pay: starPay, hard: share > 0.4 }); ctx.sfx(share > 0.4 ? 'laugh' : 'applause', { vol: 0.5 }); state.star = null;
         }

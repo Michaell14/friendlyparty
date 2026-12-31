@@ -17,6 +17,8 @@ interface Look { x: number; y: number; face: 1 | -1; back: boolean; gait: number
 interface Reveal { pid: Pid; x: number; y: number; at: number; full: boolean }
 interface Bare { x: number; y: number; at: number; line: string; dir: 1 | -1 }
 interface Wave { x: number; y: number; at: number; color: string }
+/** Somebody climbing off the balcony in the dark. */
+interface Hop { pid: Pid; at: number }
 interface Toss { x0: number; y0: number; x1: number; y1: number; at: number; ok: boolean }
 
 export default defineView2D<State>((v) => {
@@ -31,7 +33,7 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) warmChar(p.char, { h: 150, style: 'flat', color: p.color }, ['cheer', 'idle', 'hit', 'point']);
 
   const looks: Look[] = Array.from({ length: GUESTS }, () => ({ x: 0, y: 0, face: 1, back: false, gait: 0, slipAt: -9, rest: 0, fast: false }));
-  const reveals: Reveal[] = [], bares: Bare[] = [], waves: Wave[] = [], tosses: Toss[] = [], settled = new Set<Pid>(), rang = TABLES.map(() => -9);
+  const reveals: Reveal[] = [], bares: Bare[] = [], waves: Wave[] = [], tosses: Toss[] = [], hops: Hop[] = [], settled = new Set<Pid>(), rang = TABLES.map(() => -9);
   const order: number[] = Array.from({ length: GUESTS + 4 }, (_, i) => i), depth = new Float32Array(GUESTS + 4);
   let grabAt = -9, grabbed = -1, grabX = 0, grabY = 0, peelAt = -9, dark = 0, lastBeat = 0, soloMood: Mood | undefined, soloMoodTo = 0, soloPose: Pose = 'point', finishAt = -1, won: Pid[] = [], crewWon = false, lines = 0, startAt = -1;
 
@@ -60,7 +62,9 @@ export default defineView2D<State>((v) => {
       act = 'held'; const k = clamp01((v.clock - l.slipAt) / 0.32), up = clamp01((v.clock - l.slipAt - 0.85) / 0.25);
       rot = -l.face * (ease.outCubic(k) - ease.outBack(up)) * 1.5; y -= Math.sin(k * Math.PI) * 42; u = v.clock * 3;
     } else if (l.rest > 0.45 && !frozen && TABLES.some((t) => reachOf(t, q.x, q.y) < 0.92)) { act = 'nibble'; u = v.clock * 0.9 + i * 0.37; }
-    stampBanana(g, dressed, act, u, x, y, l.face, l.back && (act === 'walk' || act === 'run'), 1, rot, sy);
+    const back = l.back && (act === 'walk' || act === 'run');
+    if (i === s.aim.on && s.peels.ready && startAt >= 0 && finishAt < 0) stampBanana(g, dressed, act, u, x, y, l.face, back, 1, rot, sy, C.white);
+    stampBanana(g, dressed, act, u, x, y, l.face, back, 1, rot, sy);
   }
 
   /** Where a thing is on its way from a to b, thrown in an arc. */
@@ -76,16 +80,20 @@ export default defineView2D<State>((v) => {
         const cheer = c.st === 'full' || before, thrown = tosses.some((t) => Math.abs(t.x0 - p.x) < 5 && v.clock - t.at < 0.4);
         v.char(id, { x: p.x, y: p.y, h, face: p.x < 960 ? 1 : -1, pose: thrown ? 'throw' : cheer ? (before ? 'idle' : 'cheer') : (['shrug', 'sit', 'point', 'think'] as Pose[])[(i + Math.floor(v.clock / 4)) % 4]!, mood: before ? 'smug' : cheer ? 'happy' : 'smug' });
         if (!before) skirt(g, p.x, p.y, h, 1, Math.sin(v.clock * 3 + i) * 0.05);
+      } else if (hops.some((q) => q.pid === id)) {
+        // Up on tiptoe, over the rail, gone.
+        const t = v.clock - hops.find((q) => q.pid === id)!.at, k = clamp01((t - 0.35) / 0.5);
+        v.char(id, { x: p.x, y: p.y - Math.sin(Math.min(1, k * 1.5) * Math.PI) * 60 + ease.inQuad(k) * 190, h, face: p.x < 960 ? 1 : -1, pose: k ? 'jump' : 'duck', mood: 'smug' });
       } else if (!settled.has(id)) v.char(id, { x: p.x, y: p.y, h, style: 'shadow', alpha: 0.42, face: p.x < 960 ? 1 : -1, t: 0, pose: 'idle', mood: 'normal' });
     }
   }
   /** Who still needs what: the doorman may read it too. */
   function rail(s: State) {
     for (let i = 0; i < n; i++) {
-      const c = s.crew[i]!, p = balcony(i, n), w = 176;
-      g.fillStyle = c.st === 'full' ? C.yellow : c.st === 'out' ? '#3a2478' : '#0f0633'; g.beginPath(); g.roundRect(p.x - w / 2, 243, w, 44, 22); g.fill();
+      const c = s.crew[i]!, p = balcony(i, n), w = n > 5 ? 184 : 224, step = n > 5 ? 34 : 43, size = n > 5 ? 36 : 43;
+      g.fillStyle = c.st === 'full' ? C.yellow : c.st === 'out' ? '#3a2478' : '#0f0633'; g.beginPath(); g.roundRect(p.x - w / 2, 241, w, 48, 24); g.fill();
       v.tag(c.id, p.x - w / 2 + 23, 284, { size: 25, compact: true, fixed: true });
-      for (let t = 0; t < 4; t++) { const on = (c.ate >> t) & 1, x = p.x - w / 2 + 46 + t * 31, pop = on ? 1 + 0.5 * clamp01(1 - (v.clock - rang[t]!) * 2.5) : 1; g.drawImage(on ? icons[t]! : darkIcons[t]!, x + 14 - 15 * pop, 265 - 15 * pop, 30 * pop, 30 * pop); }
+      for (let t = 0; t < 4; t++) { const on = (c.ate >> t) & 1, x = p.x - w / 2 + 62 + t * step, pop = on ? 1 + 0.5 * clamp01(1 - (v.clock - rang[t]!) * 2.5) : 1; g.drawImage(on ? icons[t]! : darkIcons[t]!, x - (size / 2) * pop, 264 - (size / 2) * pop, size * pop, size * pop); }
     }
   }
 
@@ -158,7 +166,7 @@ export default defineView2D<State>((v) => {
 
   /** The last picture: the winning side in the middle of the floor, everybody else around it. */
   function finale(t: number, beat: number) {
-    const k = clamp01((t - 1.25) / 0.55);
+    const k = clamp01((t - 1.6) / 0.55);
     if (k <= 0) return false;
     const cx = 960, cy = 640;
     // Sharp drawings are made a few per frame: the big winner is first in the queue.
@@ -177,11 +185,11 @@ export default defineView2D<State>((v) => {
     glow(g, cx, 760, 560, '#ffb35c', 0.28);
     if (crewWon) {
       const gap = Math.min(330, 1370 / n), h = n > 5 ? 325 : n > 3 ? 370 : 430;
-      crew.forEach((id, i) => { const u = i - (n - 1) / 2, x = cx - (n > 5 ? 60 : 0) + u * gap, y = 1024 - Math.abs(u) * 8 - Math.abs(Math.sin((beat * 0.5 + i * 0.25) * Math.PI)) * 26, pop = ease.outBack(clamp01((t - 1.5 - i * 0.07) / 0.35)); if (pop <= 0) return; v.char(id, { x, y: y + (1 - pop) * 260, h, pose: i % 2 ? 'cheer' : 'dance', mood: 'happy', face: u < 0 ? 1 : -1 }); skirt(g, x, y + (1 - pop) * 260, h, 1, Math.sin(v.clock * 6 + i) * 0.12); });
+      crew.forEach((id, i) => { const u = i - (n - 1) / 2, x = cx - (n > 5 ? 60 : 0) + u * gap, y = 1024 - Math.abs(u) * 8 - Math.abs(Math.sin((beat * 0.5 + i * 0.25) * Math.PI)) * 26, pop = ease.outBack(clamp01((t - 1.85 - i * 0.07) / 0.35)); if (pop <= 0) return; v.char(id, { x, y: y + (1 - pop) * 260, h, pose: i % 2 ? 'cheer' : 'dance', mood: 'happy', face: u < 0 ? 1 : -1 }); skirt(g, x, y + (1 - pop) * 260, h, 1, Math.sin(v.clock * 6 + i) * 0.12); });
       v.char(solo, { x: 1740, y: 1062, h: 260, pose: 'sad', face: -1 });
       g.save(); g.translate(1740, 812); g.rotate(-0.12); g.drawImage(peel, -86, -44, 172, 100); g.restore();
     } else {
-      crew.forEach((id, i) => { const side = i % 2 ? 1 : -1, row = Math.floor(i / 2), x = cx + side * (400 + row * 168), y = 962 + row * 30; v.char(id, { x, y, h: 235, pose: (['sad', 'shrug', 'sit'] as Pose[])[i % 3]!, face: side < 0 ? 1 : -1 }); skirt(g, x, y, 235, 1, Math.sin(v.clock * 2 + i) * 0.04); });
+      crew.forEach((id, i) => { const side = i % 2 ? 1 : -1, row = Math.floor(i / 2), rows = Math.ceil(n / 2), x = cx + side * (400 + row * Math.min(190, 440 / Math.max(1, rows - 1))), y = 962 + row * 30; v.char(id, { x, y, h: 235, pose: (['sad', 'shrug', 'sit'] as Pose[])[i % 3]!, face: side < 0 ? 1 : -1 }); skirt(g, x, y, 235, 1, Math.sin(v.clock * 2 + i) * 0.04); });
       for (let i = 0; i < 9; i++) g.drawImage(peel, cx - 250 + (i % 5) * 86 + (i > 4 ? 46 : 0), 958 + (i > 4 ? 24 : -8), 150, 88);
       const y = 992 - Math.abs(Math.sin(beat * 0.5 * Math.PI)) * 20; v.char(solo, { x: cx, y, h: 520, pose: 'cheer', mood: 'happy' });
       glove(cx - 285, 560 + Math.sin(v.clock * 4) * 12, 2.4, 0, 2.7); glove(cx + 285, 560 + Math.cos(v.clock * 4) * 12, 2.4, 0, -2.7);
@@ -259,6 +267,7 @@ export default defineView2D<State>((v) => {
         if (k > 0.01) { arm(x, y); if (back) { g.save(); g.translate(x, y); g.rotate(a - Math.PI / 2 + Math.sin(now * 30) * 0.2); g.drawImage(peel, -66, -10, 132, 77); g.restore(); } glove(x, y, 1.05, ga > 0.2 ? 1 : 0, a - Math.PI / 2); }
         if (back >= 1) grabbed = -1;
       }
+      while (hops.length && now - hops[0]!.at > 0.9) hops.shift();
       for (let i = tosses.length - 1; i >= 0; i--) {
         const t = tosses[i]!, k = (now - t.at) / 0.42;
         if (k >= 1) { fx.burst({ x: t.x1, y: t.y1, n: t.ok ? 22 : 7, kind: 'dot', color: ['#fff3c4', '#ffe07a', '#fffaf0'], speed: 460, size: 21 }); if (t.ok) fx.shake(0.16); tosses.splice(i, 1); continue; }
@@ -284,6 +293,7 @@ export default defineView2D<State>((v) => {
         fx.text(clamp(d.x, 300, 1620), d.y - 300, 'BURP!', { color: v.player(d.pid).color, size: 96 }); fx.burst({ x: d.x, y: d.y - 90, n: 26, kind: 'star', color: [C.yellow, C.white, C.hotPink], speed: 560, size: 34 }); fx.shake(0.3);
       } else if (name === 'taste') { rang[d.t] = now; const t = TABLES[d.t]!; fx.burst({ x: t.x, y: t.y - 130, n: 12, kind: 'dot', color: [C.yellow, C.white, C.hotPink], speed: 420, size: 15, dir: -Math.PI / 2, spread: 1 }); }
       else if (name === 'slip') { const l = looks[d.i]!; l.slipAt = now; fx.burst({ x: d.x, y: d.y, n: 7, kind: 'dot', color: [C.yellow, C.cream], speed: 300, size: 14, dir: -Math.PI / 2, spread: 1.2 }); }
+      else if (name === 'sneak') for (const pid of d.list as Pid[]) { settled.delete(pid); hops.push({ pid, at: now + rand(hops.length, 3) * 0.3 }); }
       else if (name === 'heckle') { const i = crew.indexOf(d.pid), p = balcony(i, n); tosses.push({ x0: p.x, y0: p.y - 90, x1: d.x, y1: d.y, at: now, ok: d.ok }); }
       else if (name === 'unmask') for (const u of d.list) { const q = s.guests[u.i]!; reveals.push({ pid: u.pid, x: q.x, y: q.y, at: now, full: true }); fx.burst({ x: q.x, y: q.y - 70, n: 12, kind: 'shard', color: [C.yellow, C.cream], speed: 460, size: 22 }); }
       else if (name === 'finish') { finishAt = now; won = d.winners; for (const id of won) { const p = v.player(id); warmChar(p.char, { h: 420, style: 'flat', color: p.color, mood: 'happy' }, ['cheer']); } crewWon = !won.includes(solo); v.sfx('applause', { vol: 0.7 }); }

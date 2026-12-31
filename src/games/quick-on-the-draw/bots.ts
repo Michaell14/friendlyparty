@@ -8,9 +8,19 @@ const WHITE = '#f8f3e4', COLOURS = ['#ffdf6b', '#ff9dbb', '#8fd3ff', '#a9ea9c', 
 
 export interface Piece { at: number; s: Stroke }
 
-/** A doodle as the pieces a phone would send, with the seconds at which they arrive. */
-export function performance(word: DrawWord, rng: Rng, skill: number): Piece[] {
-  const lines = roughen(word.sketch!, rng, 0.75 - skill * 0.4), out: Piece[] = [], speed = 560 + skill * 330, tint = rng.shuffle(COLOURS);
+/**
+ * A doodle as the pieces a phone would send, with the seconds at which they arrive. Empty for the words no computer can draw.
+ * The second artist of a duel sees the same thing from the other side and does the details in another order.
+ */
+export function performance(word: DrawWord, rng: Rng, skill: number, second = false): Piece[] {
+  if (!word.sketch) return [];
+  let lines = roughen(word.sketch, rng, 0.75 - skill * 0.4);
+  if (second) {
+    const wide = rng.range(0.78, 0.92), high = rng.range(0.86, 1.02);
+    lines = lines.map((p) => p.map((v, i) => Math.round(500 + (i % 2 ? v - 500 : 500 - v) * (i % 2 ? high : wide))));
+    lines = [lines[0]!, ...rng.shuffle(lines.slice(1))];
+  }
+  const out: Piece[] = [], speed = 560 + skill * 330, tint = rng.shuffle(COLOURS);
   let t = 0.9 + (1 - skill) * 0.8;
   lines.forEach((p, k) => {
     const c = k === 0 ? WHITE : rng.chance(0.55) ? tint[k % 2]! : WHITE;

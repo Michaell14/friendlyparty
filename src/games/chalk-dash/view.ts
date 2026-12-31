@@ -18,8 +18,8 @@ export default defineView2D<State>((v) => {
   fx.style({ outline: null, font: 'Gochi Hand', textOutline: '#2b2a35', textDepth: 0 });
   const road = ground(), fills = color.map((c, i) => laneFill(c, sp, i)), rule = laneLine(), art = scribbles(), up = hurdleArt(sp, false), flat = hurdleArt(sp, true);
   const asleep = dogAsleep(sp * n + 110, false), woken = dogAsleep(sp * n + 110, true), gallop = [0, 1, 2, 3].map(dogRun), fans = [0, 1, 2].map(fanShadow), spots = [1, 2, 3].map(rainSpots), sticks = CHALKS.map(stick);
-  const smears = color.map((c) => [1, 2, 3].map((k) => smear(mix(c, '#ffffff', 0.25), k)));
-  const marks = Array.from({ length: Math.floor(LINE / METRE / 25) }, (_, i) => words(`${(i + 1) * 25} m`, 58, CREAM)), startWord = words('START', 74, CHALKS[1]), endWord = words('FINISH', 74, CHALKS[1]);
+  const smears = color.map((c) => [1, 2, 3].map((k) => smear(mix(c, '#ffffff', 0.35), k)));
+  const marks = Array.from({ length: Math.ceil(LINE / METRE / 25) - 1 }, (_, i) => words(`${(i + 1) * 25} m`, 58, CREAM)), startWord = words('START', 74, CHALKS[1]), endWord = words('FINISH', 74, CHALKS[1]);
   const numbers = Array.from({ length: n }, (_, i) => words(String(i + 1), Math.min(150, sp * 1.25), CREAM));
   const flagBand = chalk(84, sp * n + 20, (g) => { const q = 28; for (let y = 0; y * q < sp * n + 10; y++) for (let x = 0; x < 3; x++) { g.fillStyle = (x + y) % 2 ? CREAM : 'rgba(24,20,36,.85)'; g.fillRect(x * q, y * q + 10, q, q); } }, 1, 0.45);
   const zed = chalk(48, 52, (g) => line(g, [8, 10, 38, 10, 10, 42, 42, 42], CREAM, 8)), ponds = new Map<string, HTMLCanvasElement>();
@@ -41,7 +41,7 @@ export default defineView2D<State>((v) => {
   function track(g: G, s: State, x0: number, w: number) {
     for (let x = Math.floor(x0 / TILE_W) * TILE_W; x < x0 + w; x += TILE_W) g.drawImage(road, x - x0, 0);
     const half = TILE_W / 2, from = Math.floor(x0 / half) * half;
-    g.globalAlpha = 0.5;
+    g.globalAlpha = s.heat ? 0.62 : 0.8; // the rain has taken some of it
     for (let x = from; x < x0 + w; x += half) for (let i = 0; i < n; i++) g.drawImage(fills[i]!, x - x0, top + sp * i);
     g.globalAlpha = 0.9;
     for (let x = from; x < x0 + w; x += half) for (let i = 0; i <= n; i++) g.drawImage(rule, x - x0, top + sp * i - 9);
@@ -164,7 +164,7 @@ export default defineView2D<State>((v) => {
       track(g, s, x0, 1920);
       trail.forEach((c, i) => { const x = i * CHUNK - BACK - x0; if (c && x > -CHUNK && x < 1920) g.drawImage(c, x, 0, CHUNK, 1080); });
       // ---- weather
-      if (rain) { g.fillStyle = `rgba(26,28,52,${0.3 * rain})`; g.fillRect(-60, KERB_Y - 90, 2040, 1100); spots.forEach((c, i) => { const a = clamp01(rain * 3.4 - i); if (a) { g.globalAlpha = a; for (let x = Math.floor(x0 / 1024) * 1024; x < x0 + 1920; x += 1024) g.drawImage(c, x - x0, 0); } }); g.globalAlpha = 1; }
+      if (rain) { g.fillStyle = `rgba(26,28,52,${0.22 * rain})`; g.fillRect(-60, KERB_Y - 90, 2040, 1100); spots.forEach((c, i) => { const a = clamp01(rain * 3.4 - i); if (a) { g.globalAlpha = a; for (let x = Math.floor(x0 / 1024) * 1024; x < x0 + 1920; x += 1024) g.drawImage(c, x - x0, 0); } }); g.globalAlpha = 1; }
       const sun = 1 - rain;
       if (sun > 0) for (let k = Math.floor(x0 / 390) - 1; k * 390 < x0 + 1920; k++) { if (rand(k, 1) < 0.25) continue; const jump = Math.abs(Math.sin(now * (3 + rand(k, 2) * 2) + k)) * 18; g.globalAlpha = 0.2 * sun; g.drawImage(fans[((k % 3) + 3) % 3]!, k * 390 + rand(k, 4) * 150 - x0, KERB_Y - 14 + jump, 300, 420); }
       g.globalAlpha = 1;
@@ -177,8 +177,8 @@ export default defineView2D<State>((v) => {
         const k = looks.get(r.id)!, y = feet(lane), moved = r.x - k.px, sane = Math.abs(moved) < 200;
         if (dt > 0) k.v = damp(k.v, sane ? moved / dt : k.v, 12, dt);
         k.px = r.x;
-        if (r.st !== 'trip' && r.lift < 0.02) { const was = Math.floor(k.stride * 4); k.stride += dt * clamp(k.v / 560, 0.25, 1.5); if (sane && moved > 1 && Math.floor(k.stride * 4) !== was) { k.side ^= 1; rub(smears[lane]![(was + lane) % 3]!, r.x - 26, y + (k.side ? -5 : 7), 96, 34, 0.5, (rand(was, lane) - 0.5) * 0.2); if (r.wet) fx.burst({ x: r.x - x0, y, n: 5, kind: 'drop', color: ['#bfe8fb', '#ffffff'], size: 13, speed: 380, dir: -Math.PI / 2, spread: 0.9, gravity: 1300, life: 0.5 }); } }
-        if (sane && moved > 1 && r.lift < 0.02 && v.quality !== 'low') { rub(smears[lane]![lane % 3]!, r.x - 40, y + 2, 70, 26, 0.1); fx.burst({ x: r.x - x0 - 24, y: y - 4, n: 16 * dt, kind: 'soft', color: withAlpha(mix(color[lane]!, CREAM, 0.4), 0.5), size: 44, speed: 70, dir: Math.PI, spread: 0.7, life: 0.8, layer: 'back' }); }
+        if (r.st !== 'trip' && r.lift < 0.02) { const was = Math.floor(k.stride * 4); k.stride += dt * clamp(k.v / 560, 0.25, 1.5); if (sane && moved > 1 && Math.floor(k.stride * 4) !== was) { k.side ^= 1; rub(smears[lane]![(was + lane) % 3]!, r.x - 26, y + (k.side ? -5 : 7), 112, 40, 0.62, (rand(was, lane) - 0.5) * 0.2); if (r.wet) fx.burst({ x: r.x - x0, y, n: 5, kind: 'drop', color: ['#bfe8fb', '#ffffff'], size: 13, speed: 380, dir: -Math.PI / 2, spread: 0.9, gravity: 1300, life: 0.5 }); } }
+        if (sane && moved > 1 && r.lift < 0.02 && v.quality !== 'low') { rub(smears[lane]![lane % 3]!, r.x - 40, y + 2, 74, 28, 0.14); fx.burst({ x: r.x - x0 - 24, y: y - 4, n: 16 * dt, kind: 'soft', color: withAlpha(mix(color[lane]!, CREAM, 0.4), 0.5), size: 44, speed: 70, dir: Math.PI, spread: 0.7, life: 0.8, layer: 'back' }); }
         s.items.forEach((it, i) => { if (it.k !== 'hurdle') return; const x = hurdleX(it, v.time) - x0; if (x < -200 || x > 2120) return; const fell = (s.down[i]! >> lane) & 1; if (it.sway && !fell) { g.globalAlpha = 0.5; line(g, [it.x - it.sway - x0, y + 4, it.x + it.sway - x0, y + 4], CHALKS[3], 5); g.globalAlpha = 1; } g.drawImage(fell ? flat : up, x - 80, top + sp * (lane + 0.5) - (up.height - 24 - sp / 2)); });
         runner(g, s, r, lane, x0);
       });

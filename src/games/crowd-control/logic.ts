@@ -14,7 +14,7 @@ const LIGHT_SPEED = 1150, HECKLE_CD = 5, HECKLE_GAP = 1.4;
  * More than half of an even crew is a bigger part than more than half of an odd one, so there the crew gets a little more time to slip away.
  */
 const FAIR: Record<number, { spare: number; stay: number; bell: [number, number] }> = {
-  3: { spare: 3, stay: 0.4, bell: [0.7, 1.8] }, 4: { spare: 2, stay: 0.55, bell: [1, 2.6] }, 5: { spare: 2, stay: 0.5, bell: [1, 2.4] }, 6: { spare: 1, stay: 0.55, bell: [1, 2.6] }, 7: { spare: 2, stay: 0.5, bell: [1, 2.4] },
+  3: { spare: 5, stay: 0.3, bell: [0.4, 1.2] }, 4: { spare: 3, stay: 0.45, bell: [0.7, 1.8] }, 5: { spare: 3, stay: 0.4, bell: [0.7, 1.7] }, 6: { spare: 3, stay: 0.45, bell: [0.7, 1.7] }, 7: { spare: 3, stay: 0.4, bell: [0.6, 1.6] },
 };
 
 /** What a banana has on its mind. Computer players in the crew think with the same head and only walk with it through their pad. */
@@ -49,7 +49,7 @@ export default defineLogic<State>({
     const fed = () => state.crew.filter((c) => c.st === 'full').length;
     /** What each really tasted; the state only shows it once the bell has rung. */
     const tasted = new Map<Pid, number>(crew.map((id) => [id, 0])), eaten = new Map<Pid, number>(crew.map((id) => [id, 0])), heckles = new Map<Pid, { cd: number; n: number }>(crew.map((id) => [id, { cd: 0, n: 0 }]));
-    let hits = 0, misses = 0, reload = 0, peelId = 0, heckleAt = -9, dizzy = 0, grab = -1, secondAct = false;
+    let hits = 0, misses = 0, reload = 0, peelId = 0, heckleAt = -9, dizzy = 0, grab = -1, secondAct = false, darkDone = false;
 
     /* ------------------------------------------------------------ phones */
 
@@ -99,10 +99,12 @@ export default defineLogic<State>({
         ctx.sfx('cheer', { vol: 0.8 }); ctx.sfx('bonus'); ctx.buzz(pid, 'lose'); ctx.buzz(soloId, 'win'); ctx.control(pid, HECKLE[0]!);
       } else { misses++; ctx.sfx('aww', { vol: 0.7 }); ctx.sfx('laugh', { vol: 0.8 }); ctx.buzz(soloId, 'lose'); }
       hud();
-      // Before the lights go out nobody is out for good, unless they all are.
+      // Before the lights go out nobody is out for good. A clean sweep only makes them go out sooner.
       const left = state.crew.filter((c) => c.st !== 'out').length;
-      if (!left || (secondAct && left < state.need)) { ctx.after(0.9, () => end(0)); return; }
+      if (secondAct && left < state.need) { ctx.after(0.9, () => end(0)); return; }
+      if (!left) { ctx.after(1.2, blackout); return; }
       if (!state.peels.left) ctx.after(1, () => {
+        if (state.peels.left || ctx.finished) return;
         state.mood = { ...state.mood, rush: true };
         ctx.banner('OUT OF PEELS', { sub: 'Run, bananas, run!', color: '#ffd92e', sec: 1.8 }); ctx.sfx('siren', { vol: 0.5 }); ctx.buzz(crew, 'win'); soloPad();
       });
@@ -170,7 +172,7 @@ export default defineLogic<State>({
       ctx.emit('unmask', { list: state.crew.filter((c) => c.st === 'in').map((c) => ({ pid: c.id, i: suit.get(c.id)! })) });
       state.mood = { call: null, dark: false, late: state.mood.late, rush: false };
       ctx.sfx('cheer_big'); ctx.sfx(winner ? 'fanfare_big' : 'gong');
-      ctx.finish({ scores, winner, display, stats }, { outro: 4.4, banner: winner ? 'THE FAKES HAVE EATEN' : 'PARTY CRASHERS, PEELED' });
+      ctx.finish({ scores, winner, display, stats }, { outro: 4.8, banner: winner ? 'THE FAKES HAVE EATEN' : 'PARTY CRASHERS, PEELED' });
     }
 
     /* ------------------------------------------------------------ the evening */
@@ -184,8 +186,14 @@ export default defineLogic<State>({
       for (const b of bodies) { b.mind.reply = ctx.time + 0.25 + Math.abs(rng.gauss()) * 0.33; if (b.pid === null && rng.chance(0.05)) b.mind.reply += 1.1; }
       ctx.after(CALL_SEC, () => { state.mood = { ...state.mood, call: null }; });
     }));
-    ctx.after(DARK_AT, () => { state.mood = { ...state.mood, dark: true }; ctx.sfx('powerdown'); ctx.sfx('gasp'); ctx.banner('LIGHTS OUT', { sub: state.crew.some((c) => c.st === 'out') ? 'The peeled ones are sneaking back in' : 'Who is that breathing?', color: '#ff6fb1', sec: 2 }); ctx.after(SNEAK, sneakBack); });
-    ctx.after(DARK_AT + DARK_SEC, () => { state.mood = { ...state.mood, dark: false }; ctx.sfx('tv_on'); });
+    function blackout() {
+      if (darkDone || ctx.finished) return;
+      darkDone = true;
+      state.mood = { ...state.mood, dark: true }; ctx.sfx('powerdown'); ctx.sfx('gasp');
+      ctx.banner('LIGHTS OUT', { sub: state.crew.some((c) => c.st === 'out') ? 'The peeled ones are sneaking back in' : 'Who is that breathing?', color: '#ff6fb1', sec: 2 });
+      ctx.after(SNEAK, sneakBack); ctx.after(DARK_SEC, () => { state.mood = { ...state.mood, dark: false }; ctx.sfx('tv_on'); });
+    }
+    ctx.after(DARK_AT, blackout);
     ctx.after(LATE_AT, () => {
       state.mood = { ...state.mood, late: true };
       ctx.banner('CLOSING TIME', { sub: 'The real bananas are going home', color: '#ffd92e', sec: 2.2 }); ctx.sfx('clock'); ctx.sfx('bell', { rate: 0.7 });

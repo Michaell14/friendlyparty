@@ -3,13 +3,15 @@ import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import { syncMusic } from '@/engine/audio';
 import { handOf, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { arrowPath, displayText, fitSize, glow, noise1, panel, Spring, starPath, sunburst } from '@/engine/draw2d';
-import { LEATHER, Maestro, RED, TEAL } from './maestro';
+import { LEATHER, Maestro, RED, TEAL, thumbs } from './maestro';
 import { bakeFlame, bakeFrame, bakeHolder, bakePaper, bakeScenery, BOARD, GROUND, PAPER, STRING } from './theatre';
 import { BEAT, CANDLES, type State, type Twist } from './logic';
 
 const SIGN: Record<Twist, [string, string]> = { plain: ['', 'Copy the dance'], mirror: ['MIRROR', 'Swap left and right'], dark: ['LIGHTS OUT', 'Follow the lantern'], crown: ['TWO MAESTROS', 'Follow the crown'], last: ['LAST DANCE', 'A slip costs two candles'] };
 /** Direction of a move as an angle on screen: up, right, down, left. */
 const ANGLE = [-Math.PI / 2, 0, Math.PI / 2, Math.PI], STEP_X = [0, 1, 0, -1];
+/** Scale of the maestro on his board. */
+const SIZE = 0.8;
 const FIRE = '#ffb03a', CREAM = '#fff1cb', SEAL = '#c23a1e';
 /** Where a puppet comes apart: legs, body, head, as shares of its height. */
 const CUTS = [[-0.24, 0.12], [-0.5, -0.24], [-1.3, -0.5]] as const;
@@ -36,8 +38,8 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) { const o = { h: (h * g.canvas.width) / 1920, style: 'shadow', color: p.color, view: 'front' } as const; warmChar(p.char, o, ['idle', 'jump', 'duck', 'point', 'cheer', 'think']); }
 
   const sign = new Spring(-420, 1.7, 0.6), boardW = new Spring(560, 2, 0.8), hang = new Spring(BOARD, 1.4, 0.8), press = new Spring(0, 5, 0.35);
-  let act = -1, twist: Twist = 'plain', scene = sceneOf('plain', 0), old: HTMLCanvasElement | null = null, slide = 1, night = 0, dark = false, darkLeft = 0, step = -1, back = 0, heard = 0, answered = 0, tiles = 0;
-  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null;
+  let act = -1, twist: Twist = 'plain', scene = sceneOf('plain', 0), old: HTMLCanvasElement | null = null, slide = 1, night = 0, dark = false, darkLeft = 0, tick = 0, step = -1, heard = 0, answered = 0, tiles = 0;
+  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null, spray = { a: 0, t: 0 };
 
   /** The crab laughs with its eyes shut, and on a shadow that leaves no face at all. */
   const glad = (i: number): Mood => (v.players[i]!.char === 'crabonara' ? 'normal' : 'happy');
@@ -67,7 +69,7 @@ export default defineView2D<State>((v) => {
     const busy = a.since < 0.3, d = busy ? a.d : -1;
     a.dx.step(d < 0 ? 0 : STEP_X[d]! * gap * 0.24, dt); a.dy.step(d === 0 ? -h * 0.3 : 0, dt); a.lean.step(d < 0 ? 0 : STEP_X[d]! * 0.3, dt); a.sq.step(d === 2 ? 0.9 : 1, dt);
     // Out of candles means see-through, but still dancing.
-    const alpha = (p.c > 0 ? 1 : 0.5) * (far(i) ? 0.86 : 1), x = a.x + a.dx.x, y = GROUND + a.dy.x - (far(i) ? 30 : -4);
+    const alpha = (p.c > 0 ? 1 : 0.5) * (far(i) ? 0.76 : 1), x = a.x + a.dx.x, y = GROUND + a.dy.x - (far(i) ? 30 : -4);
     if (a.loose || a.broken > 0) { pieces(i, a, dt, alpha); return; }
     let pose: Pose = 'idle', mood: Mood | undefined;
     if (d === 0) pose = 'jump'; else if (d === 2) pose = 'duck'; else if (d >= 0) pose = 'point';
@@ -127,19 +129,33 @@ export default defineView2D<State>((v) => {
     g.strokeStyle = CREAM; g.lineWidth = 13; g.stroke(); g.fillStyle = SEAL; g.fill(); g.globalAlpha = 1;
   }
 
+  /** With two maestros neither has a hand free, so the sign hangs from above. */
+  const strings = (y: number) => { if (twist !== 'crown') return; g.strokeStyle = LEATHER; g.lineWidth = 5; g.beginPath(); for (const k of [-1, 1]) { g.moveTo(960 + k * 150, 90); g.lineTo(960 + k * 150, y); } g.stroke(); };
+
   /** What everybody should have danced, on paper tiles in front of the maestro. */
   function answer(s: State, y: number, dt: number) {
     answered = s.answer.length ? answered + dt : 0; if (!s.answer.length) return;
-    const len = s.answer.length, w = 92; g.lineJoin = 'round';
+    tiles = 0; const len = s.answer.length, w = 92, rail = len * (w + 8) + 22; g.lineJoin = 'round';
+    strings(y - 180); g.fillStyle = LEATHER; g.beginPath(); g.roundRect(960 - rail / 2, y - 184, rail, 112, 20); g.fill();
     s.answer.forEach((d, i) => {
-      const k = ease.outBack(clamp((answered - i * 0.07) / 0.25, 0, 1)), x = 960 + (i - (len - 1) / 2) * (w + 8), cy = y - 190; if (k <= 0) return;
+      const k = ease.outBack(clamp((answered - i * 0.07) / 0.25, 0, 1)), x = 960 + (i - (len - 1) / 2) * (w + 8), cy = y - 128; if (k <= 0) return;
       g.save(); g.translate(x, cy); g.scale(k, k); g.rotate((i % 2 ? 1 : -1) * 0.03); panel(g, -w / 2, -w / 2, w, w, { fill: CREAM, stroke: LEATHER, lw: 5, r: 12, shadow: 5, shadowColor: 'rgba(40,14,20,.5)' }); const a = ANGLE[d]!; g.beginPath(); arrowPath(g, -Math.cos(a) * 29, -Math.sin(a) * 29, 58, 20, a); g.fillStyle = SEAL; g.fill(); g.restore();
     });
+    if (twist !== 'crown') thumbs(g, 960, y - 184, SIZE);
+  }
+
+  /** Whose turn it is, held up by the maestro himself. */
+  function placard(s: State, y: number, dt: number) {
+    tiles = damp(tiles, s.phase.k === 'dance' || s.phase.k === 'end' ? 1 : 0, 11, dt); if (tiles < 0.02 || s.answer.length) return;
+    const txt = twist === 'mirror' ? 'Swap left and right' : 'Now you!', w = twist === 'mirror' ? 640 : 400;
+    g.globalAlpha = tiles; strings(y - 176); panel(g, 960 - w / 2, y - 178, w, 100, { fill: CREAM, stroke: LEATHER, lw: 6, r: 14, shadow: 5, shadowColor: 'rgba(40,14,20,.5)' });
+    displayText(g, txt, 960, y - 127, { size: 66, fill: SEAL, outline: null, depth: 0 }); if (twist !== 'crown') thumbs(g, 960, y - 178, SIZE); g.globalAlpha = 1;
   }
 
   /** The wooden sign that says what kind of act this is. */
   function plaque(s: State, dt: number) {
-    const show = s.phase.k === 'intro' && v.time > 0 ? 330 : -260; sign.step(over ? 218 : show, dt); if (sign.x < -230) return;
+    // Gone before the first move: nobody should have to guess what happened behind it.
+    const show = s.phase.k === 'intro' && v.time > 0 && s.phase.until - v.time > 0.8 ? 330 : -260; sign.step(over ? 218 : show, dt); if (sign.x < -230) return;
     const [big, small] = SIGN[s.act.twist], last = s.act.twist === 'last', y = sign.x, plain = !big, name = over && winner >= 0 ? `Bravo, ${v.players[winner]!.name}!` : '', w = name ? 860 : plain ? 700 : 900, hh = name ? 128 : 236;
     g.save(); g.translate(960, 0); g.rotate(Math.sin(v.clock * 1.6) * 0.008 + sign.v * 0.00002); g.strokeStyle = LEATHER; g.lineWidth = 8; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(k * w * 0.36, 60); g.lineTo(k * w * 0.36, y - hh / 2 + 8); g.stroke(); }
     panel(g, -w / 2, y - hh / 2, w, hh, { fill: last ? '#7c2116' : '#3b1c18', stroke: '#dba43f', lw: 9, r: 26, shadow: 14, shadowColor: 'rgba(40,14,10,.45)' });
@@ -181,11 +197,12 @@ export default defineView2D<State>((v) => {
 
   function finale(s: State, dt: number) {
     const k = ease.outBack(clamp((over - 0.25) / 0.8, 0, 1)), a = actors[winner];
-    g.globalAlpha = 0.5 * clamp(over, 0, 1); sunburst(g, 960, 560, 1200, 16, '#fffbe0', v.clock * 0.1); g.globalAlpha = 1;
-    let side = 0;
+    g.globalAlpha = 0.5 * clamp(over, 0, 1); sunburst(g, 960, 560, 1200, 16, '#fffbe0', v.calm ? 0 : v.clock * 0.1); g.globalAlpha = 1;
+    // The more there are, the closer they stand, so that nobody ends up behind the curtain.
+    const STEP = v.players.length > 6 ? 86 : 112; let side = 0;
     s.p.forEach((_, i) => {
       if (i === winner) return;
-      const b = actors[i]!, c = side++, left = c % 2 === 1, tx = left ? 440 - Math.floor(c / 2) * 104 : 1370 + Math.floor(c / 2) * 108, u = ease.inOutCubic(clamp(over / 0.8, 0, 1)), x = lerp(b.x, tx, u), size = lerp(h, 220, u);
+      const b = actors[i]!, c = side++, left = c % 2 === 1, tx = left ? 415 - Math.floor(c / 2) * STEP : 1372 + Math.floor(c / 2) * STEP, u = ease.inOutCubic(clamp(over / 0.8, 0, 1)), x = lerp(b.x, tx, u), size = lerp(h, 220, u);
       if (b.loose || b.broken > 0) { b.loose = false; b.broken = 0; }
       const clap = i % 3; paint(i, { x, y: GROUND - Math.abs(Math.sin(v.clock * 5 + i)) * (clap === 1 ? 14 : 0), h: size, pose: clap === 0 ? 'shrug' : clap === 1 ? 'dance' : 'sad', face: left ? 1 : -1, alpha: 0.92 });
     });
@@ -200,9 +217,9 @@ export default defineView2D<State>((v) => {
 
   return {
     frame(s, dt) {
-      const t = v.clock; if (v.time > heard) { heard = v.time; syncMusic(v.time); }
+      const t = v.clock; tick = dt; if (v.time > heard) { heard = v.time; syncMusic(v.time); }
       if (over) over += dt; darkLeft -= dt; if (dark && darkLeft <= 0) dark = false;
-      night = damp(night, dark && !over ? 1 : 0, dark ? 16 : 9, dt); back = damp(back, s.phase.k === 'dance' || s.phase.k === 'end' ? 1 : 0, 4, dt); slide = Math.min(1, slide + dt / 0.9);
+      night = damp(night, dark && !over ? 1 : 0, dark ? 16 : 9, dt); slide = Math.min(1, slide + dt / 0.9);
       if (s.act.n !== act || s.act.twist !== twist) { act = s.act.n; twist = s.act.twist; const next = sceneOf(twist, act); if (next !== scene) { old = scene; scene = next; slide = 0; } step = -1; dark = false; for (const a of actors) a.loose = false; }
       if (s.crown !== crown) { crown = s.crown; toss = s.phase.k === 'show' ? 0 : 9; } toss += dt;
 
@@ -212,17 +229,15 @@ export default defineView2D<State>((v) => {
 
       if (over) finale(s, dt);
       else {
-        const y = board(s, dt), two = twist === 'crown', k = 0.78 * (1 + back * 0.07), alpha = 1 - back * 0.55;
+        const y = board(s, dt), two = twist === 'crown', hold = !two && (s.phase.k === 'dance' || s.phase.k === 'end');
         at[0].step(two ? 610 : 960, dt); at[1].step(two ? 1310 : 2300, dt);
         pointer(y, dt);
-        maestros.forEach((m, i) => { m.step(dt, t + i); if (i && at[1].x > 2100) return; const has = !two ? 'hat' : toss > 0.55 && i === crown ? 'crown' : 'cap'; m.draw(g, at[i]!.x, y + 2, k, has, alpha); });
-        if (two && toss <= 0.55) { const u = toss / 0.55, from = maestros[1 - crown]!.top, to = maestros[crown]!.top; maestros[0].crown(g, lerp(from.x, to.x, u), lerp(from.y, to.y, u) - Math.sin(u * Math.PI) * 80, k, u * TAU * (crown ? 1 : -1)); }
+        maestros.forEach((m, i) => { m.holding = hold; m.step(dt, t + i); if (i && at[1].x > 2100) return; const has = !two ? 'hat' : toss > 0.55 && i === crown ? 'crown' : 'cap'; m.draw(g, at[i]!.x, y + 2, SIZE, has); });
+        if (two && toss <= 0.55) { const u = toss / 0.55, from = maestros[1 - crown]!.top, to = maestros[crown]!.top; maestros[0].crown(g, lerp(from.x, to.x, u), lerp(from.y, to.y, u) - Math.sin(u * Math.PI) * 80, SIZE, u * TAU * (crown ? 1 : -1)); }
         if (two && s.phase.k === 'show' && toss > 0.55) { const c = maestros[crown]!.top; glow(g, c.x, c.y - 20, 120, '#ffe28a', 0.4 + Math.sin(t * 5) * 0.1); }
+        placard(s, y, dt); answer(s, y, dt);
         // Behind the paper lamp: far puppets first, whoever is still thinking stays in front.
         for (const back of [true, false]) s.p.forEach((_, i) => { if (far(i) === back) puppet(i, s, dt); });
-        tiles = damp(tiles, s.phase.k === 'dance' ? 1 : 0, 9, dt);
-        if (tiles > 0.02 && !s.answer.length) { const txt = twist === 'mirror' ? 'Swap left and right' : 'Now you!', w = twist === 'mirror' ? 640 : 380; g.globalAlpha = tiles; panel(g, 960 - w / 2, y - 234, w, 88, { fill: CREAM, stroke: LEATHER, lw: 5, r: 14, shadow: 5, shadowColor: 'rgba(40,14,20,.5)' }); displayText(g, txt, 960, y - 190, { size: 60, fill: SEAL, outline: null, depth: 0 }); g.globalAlpha = 1; }
-        answer(s, y, dt);
         if (night > 0.01) { g.globalAlpha = night * 0.92; g.fillStyle = '#0d0610'; g.fillRect(PAPER.x - 40, 60, PAPER.w + 80, 850); g.globalAlpha = 1; }
       }
       fx.draw('back');
@@ -231,7 +246,7 @@ export default defineView2D<State>((v) => {
       if (!over && (twist === 'dark' || twist === 'last')) {
         // All that is left in the dark: one eye and the lantern.
         const m = maestros[0]; if (night > 0.01) { glow(g, m.eye.x, m.eye.y, 70, '#fff0b0', night); g.globalAlpha = night; g.fillStyle = '#fff6d8'; g.beginPath(); g.ellipse(m.eye.x, m.eye.y, 14, 9, 0, 0, TAU); g.fill(); g.globalAlpha = 1; }
-        lantern(m.hand.x, m.hand.y, 0.5 + night * 0.5, 1 - back * 0.55);
+        if (!m.holding) lantern(m.hand.x, m.hand.y, 0.5 + night * 0.5);
       }
       stageFront(s, dt); plaque(s, dt);
     },
@@ -243,10 +258,14 @@ export default defineView2D<State>((v) => {
         maestros[two ? s.crown : 0]!.move(d.d); if (two) maestros[1 - s.crown]!.move(d.x);
         arrow = { d: d.d, t: 0, x: at[0].x, on: !d.dark && !two }; press.kick(d.d === 0 ? 40 : d.d === 2 ? 120 : 60);
         const m = at[two ? s.crown : 0]!.x; if (d.d === 2 && !d.dark) fx.burst({ x: m, y: BOARD - 4, n: 8, kind: 'smoke', color: '#c98a4e', speed: 160, size: 26, flat: 0.3, life: 0.4 });
+        // In the dark the lantern throws its sparks the way it goes.
+        if (d.dark) spray = { a: ANGLE[d.d]!, t: 0.34 };
       } else if (name === 'go') step = s.act.len;
       else if (name === 'slip' && a) {
         shatter(a); fx.burst({ x: a.x, y: GROUND - h * 0.5, n: 14, kind: 'shard', color: [LEATHER, v.players[i]!.color], speed: 420, size: 22 }); fx.shake(0.22, 0.25);
+        const j = d.by ? v.players.findIndex((p) => p.id === d.by) : -1;
         if (d.late) fx.text(a.x, GROUND - h - 6, 'Too late!', { color: CREAM, size: 44 });
+        else if (j >= 0) { fx.text(clamp(a.x, 330, 1590), GROUND - h - 6, `Fooled by ${v.players[j]!.name}!`, { color: v.players[j]!.color, size: 58 }); actors[j]!.joy = 1.2; actors[j]!.sq.kick(5); }
       } else if ((name === 'clean' || name === 'flame') && a) {
         a.joy = 1.1; a.sq.kick(5);
         fx.burst({ x: a.x, y: GROUND - h * 0.6, n: 12, kind: 'star', color: ['#ffd45e', v.players[i]!.color], speed: 430, size: 30 });
@@ -259,8 +278,9 @@ export default defineView2D<State>((v) => {
   };
 
   /** Hangs from the pointing hand: in the dark it is all there is to see. */
-  function lantern(x: number, y: number, k: number, alpha: number) {
-    const sway = Math.sin(v.clock * 3) * 0.12; g.save(); g.globalAlpha = alpha; g.translate(x, y); g.rotate(sway); g.scale(1 + night * 0.5, 1 + night * 0.5); glow(g, 0, 34, 70 + k * 190, '#ffc04a', 0.3 + k * 0.7); if (night > 0.05) glow(g, 0, 34, 90, '#fff2c4', night);
+  function lantern(x: number, y: number, k: number) {
+    const sway = Math.sin(v.clock * 3) * 0.12; g.save(); g.translate(x, y); g.rotate(sway); g.scale(1 + night * 0.5, 1 + night * 0.5); glow(g, 0, 34, 70 + k * 190, '#ffc04a', 0.3 + k * 0.7); if (night > 0.05) glow(g, 0, 34, 90, '#fff2c4', night);
+    if (spray.t > 0) { spray.t -= tick; fx.burst({ x, y: y + 30, n: 70 * tick, kind: 'spark', color: ['#ffe08a', '#ffb03a'], speed: 640, size: 32, dir: spray.a, spread: 0.3, life: 0.45 }); }
     g.strokeStyle = LEATHER; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 14); g.stroke(); g.fillStyle = '#ffd98a'; g.beginPath(); g.roundRect(-14, 16, 28, 36, 8); g.fill(); g.fillStyle = LEATHER; g.fillRect(-17, 12, 34, 7); g.fillRect(-17, 49, 34, 7); g.fillRect(-2, 18, 4, 32);
     g.beginPath(); starPath(g, 0, 34, 7, 4, 0.4); g.fill(); g.restore();
   }

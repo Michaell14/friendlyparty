@@ -7,5 +7,5 @@ export const TOSS = 0.58, QUICK = 0.34;
 /** Smoke clears before the next bomb is loaded. */
 export const BOOM = 1.05;
 export const HEARTS = 3, MAX_HEARTS = 4, LAMPS = 5;
-/** From here on the machine makes big ones, and a big one costs two hearts. */
+/** From here on the machine makes big ones, and a big one costs two hearts. Five seconds earlier per player beyond four. */
 export const BIG_AT = 42;

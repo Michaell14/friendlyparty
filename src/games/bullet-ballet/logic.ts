@@ -3,11 +3,20 @@ import { clamp, damp, stick } from '@/shared/math';
 import { DIVA_Y, FIELD, LASER, lifeOf, noteAt, noteCount, NOTE_R, SPIRAL_ANGLES, WARN, type Number_, type Volley } from './patterns';
 
 const SPEED = 590, SHOT_V = 1350, SHOT_EVERY = 0.18, HURT_R = NOTE_R + 13, POD_R = NOTE_R + 58, BOMB_R = 350;
+/** Shots lean toward the ship, so nobody has to stand exactly under it: sideways speed for a shot this far off. */
+export const bend = (off: number) => clamp(off * 5, -560, 560);
 /** Half width of the target. */
 export const DIVA_HALF = 262;
-const DIVA_V = 640;
-const COST: Record<Number_, number> = { fan: 22, spiral: 34, wall: 30, laser: 38 };
+/** Slower than a dancer, and never so far into the wings that the company cannot all stand under her. */
+const DIVA_V = 370, WINGS = DIVA_HALF + 12;
+const COST: Record<Number_, number> = { fan: 24, spiral: 32, wall: 26, laser: 30 };
+/** Nobody wants to hear the same number twice in a row: seconds before it can be played again. */
+const REST: Record<Number_, number> = { fan: 2.8, spiral: 4.6, wall: 4.2, laser: 3.6 };
 const KEYS: [Number_, 'a' | 'b' | 'c' | 'd', string, string][] = [['fan', 'a', 'FAN', '#ff6fa8'], ['spiral', 'b', 'SPIRAL', '#5fe0f0'], ['wall', 'c', 'WALL', '#ffd35c'], ['laser', 'd', 'LASER', '#ffffff']];
+/** How fast the bar empties on an ordinary evening, as a share per second. A company that lags behind this hits harder. */
+const PLOT = 0.0102;
+/** Bubbles last at least this long, and burst by themselves in the end. */
+const SHAME = 2, ALONE = 8;
 export const FINALE_AT = 44;
 const SHOW = 60;
 
@@ -40,7 +49,7 @@ export default defineLogic<State>({
   create(ctx) {
     const solo = ctx.solo!, crewIds = ctx.teams[1]!, n = crewIds.length, rng = ctx.rng;
     // A bigger company shoots more, so the diva gets a longer bar and more breath.
-    const maxHp = [790, 985, 1165, 1325, 1500][clamp(n - 3, 0, 4)]!, regen = 13.5 + n * 1.55;
+    const maxHp = [1100, 1430, 1735, 2000, 2320][clamp(n - 3, 0, 4)]!, regen = 13.5 + n * 1.55;
     const state: State = {
       diva: { x: 960, hp: maxHp, en: 60, act: 1, busy: null },
       crew: crewIds.map((id, i) => ({ id, x: 960 + (i - (n - 1) / 2) * Math.min(250, 1300 / n), y: 860 + (i % 2) * 70, st: 'fly', whole: true, safe: false, bomb: true, rose: false })),
@@ -49,14 +58,15 @@ export default defineLogic<State>({
     const { diva, crew } = state;
     const bodies = new Map<Pid, Body>(crew.map((c, i) => [c.id, { vx: 0, vy: 0, gun: rng.range(0, SHOT_EVERY), safe: 0, rose: 0, pod: 0, dmg: 0, downs: 0, saves: 0, blocks: 0, think: rng.range(0, 0.2), gx: c.x, gy: c.y, lane: (i - (n - 1) / 2) * (490 / n), nerve: rng.range(0, 1), dread: 0 }]));
     const dead = new Map<number, Uint8Array>(), bodyOfRose = new Map<number, { vx: number; vy: number }>();
-    let shots: Shot[] = [], energy = 60, serial = 0, dvx = 0, wind = 0, roseIn = 9, finale = false, bubbled = 0, understudies = true, over = false;
+    let shots: Shot[] = [], energy = 60, serial = 0, dvx = 0, wind = 0, roseIn = 9, finale = false, /** What one shot takes off the bar. More when the company has fallen behind, most of all in the finale. */ force = 1, bubbled = 0, understudies = true, over = false;
     // Diva bot
+    const rest: Record<Number_, number> = { fan: 0, spiral: 0, wall: 0, laser: 0 };
     let plan: Number_ | null = null, planIn = 1.6, goal = 960, goalIn = 0;
 
     const FLY = (bomb: boolean): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'BOMB', color: '#ffd35c', disabled: !bomb }] });
     const POD: ControllerSpec = { kind: 'pad', stick: true, note: 'You are a bubble. Block notes, find a friend.' };
     function divaPad() {
-      ctx.control(solo, { kind: 'pad', stick: 'x', buttons: KEYS.map(([k, id, label, color]): PadButton => { const c = clamp(1 - energy / COST[k], 0, 1); return { id, label, color, disabled: c > 0, cooldown: Math.ceil(c * 4) / 4 }; }) });
+      ctx.control(solo, { kind: 'pad', stick: 'x', buttons: KEYS.map(([k, id, label, color]): PadButton => { const c = Math.max(clamp(1 - energy / COST[k], 0, 1), rest[k] / REST[k]); return { id, label, color, disabled: c > 0, cooldown: Math.ceil(c * 4) / 4 }; }) });
     }
     divaPad();
     for (const c of crew) ctx.control(c.id, FLY(true));
@@ -72,8 +82,8 @@ export default defineLogic<State>({
     hud();
 
     function cast(k: Number_) {
-      if (energy < COST[k] || wind > 0) { ctx.sfx('ui_error', { vol: 0.5 }); return; }
-      energy -= COST[k]; wind = WARN[k] + (k === 'laser' ? LASER.sec : 0.12);
+      if (energy < COST[k] || wind > 0 || rest[k] > 0) { ctx.sfx('ui_error', { vol: 0.5 }); return; }
+      energy -= COST[k]; rest[k] = REST[k]; wind = WARN[k] + (k === 'laser' ? LASER.sec : 0.12);
       diva.busy = k;
       const v: Volley = { id: ++serial, k, t: ctx.time + WARN[k], x: Math.round(diva.x), a: k === 'spiral' ? rng.pick(SPIRAL_ANGLES) : rng.range(0, 6), hot: diva.act === 2 };
       state.volleys = [...state.volleys, v]; dead.set(v.id, new Uint8Array(noteCount(v)));
@@ -84,7 +94,7 @@ export default defineLogic<State>({
 
     function hurt(c: Dancer, b: Body, how: 'note' | 'laser') {
       if (c.whole && how === 'note') {
-        c.whole = false; c.safe = true; b.safe = 1.5;
+        c.whole = false; c.safe = true; b.safe = n < 4 ? 1.9 : 1.5;
         ctx.sfx('retro_hit'); ctx.emit('hurt', { id: c.id }); ctx.buzz(c.id, 'hit');
         return;
       }
@@ -92,10 +102,10 @@ export default defineLogic<State>({
       ctx.sfx('retro_boom', { vol: 0.8 }); ctx.sfx('pop'); ctx.emit('pod', { id: c.id }); ctx.buzz(c.id, 'lose'); ctx.buzz(solo, 'win');
       showCrew(c); hud();
     }
-    function free(c: Dancer, by: Dancer) {
+    function free(c: Dancer, by: Dancer | null) {
       const b = bodies.get(c.id)!;
-      c.st = 'fly'; c.whole = true; c.safe = true; b.safe = 1.8; bodies.get(by.id)!.saves++;
-      ctx.sfx('balloon_pop'); ctx.sfx('retro_coin'); ctx.emit('free', { id: c.id, by: by.id }); ctx.buzz([c.id, by.id], 'win');
+      c.st = 'fly'; c.whole = true; c.safe = true; b.safe = 1.8; if (by) { bodies.get(by.id)!.saves++; ctx.sfx('retro_coin'); ctx.buzz(by.id, 'win'); }
+      ctx.sfx('balloon_pop'); ctx.emit('free', by ? { id: c.id, by: by.id } : { id: c.id }); ctx.buzz(c.id, 'win');
       showCrew(c); hud();
     }
     function bomb(c: Dancer) {
@@ -110,22 +120,22 @@ export default defineLogic<State>({
       over = true;
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       const share = 1 - diva.hp / maxHp;
-      scores[solo] = winner === 0 ? 100 + (1 - share) * 100 : (1 - share) * 50 + bubbled * 2;
+      scores[solo] = winner === 0 ? 1000 + (1 - share) * 100 : (1 - share) * 50 + bubbled * 2;
       display[solo] = bubbled === 1 ? '1 bubble' : `${bubbled} bubbles`; stats[solo] = { hits: bubbled };
-      for (const c of crew) { const b = bodies.get(c.id)!; scores[c.id] = b.dmg + b.saves * 12 + b.blocks * 0.5 + (winner === 1 ? 100 : 0); display[c.id] = `${Math.round(b.dmg)} hits`; stats[c.id] = { hits: Math.round(b.dmg), falls: b.downs }; }
+      for (const c of crew) { const b = bodies.get(c.id)!; scores[c.id] = b.dmg + b.saves * 12 + b.blocks * 0.5 + (winner === 1 ? 1000 : 0); display[c.id] = `${Math.round(b.dmg)} hits`; stats[c.id] = { hits: Math.round(b.dmg), falls: b.downs }; }
       ctx.hud({ timer: null, ...(winner === 1 ? { out: [] } : {}) });
       ctx.sfx(winner === 0 ? 'fanfare_big' : 'explosion'); ctx.sfx('cheer_big');
       ctx.finish({ scores, winner, display, stats }, { outro: 4.4, banner: '' });
     }
 
-    /** The first time everybody is bubbled the show goes on, at a price. */
+    /** Everybody bubbled? In the first act the show goes on, at a price. In the second that happens once. */
     function secondCast() {
-      understudies = false;
+      if (diva.act === 2) understudies = false;
       for (const v of state.volleys) if (v.k !== 'laser') dead.get(v.id)!.fill(1);
       ctx.emit('wipe', { t: ctx.time });
-      for (const c of crew) { c.st = 'fly'; c.whole = true; c.safe = true; bodies.get(c.id)!.safe = 2.4; showCrew(c); }
+      for (const c of crew) { c.st = 'fly'; c.whole = true; c.safe = true; c.bomb = true; bodies.get(c.id)!.safe = 2.4; showCrew(c); }
       diva.hp = Math.min(maxHp, diva.hp + maxHp * 0.12); energy = Math.min(energy, 30);
-      ctx.sfx('record_scratch'); ctx.sfx('respawn'); ctx.banner('Send in the understudies!', { sub: 'Last chance. The diva takes a deep breath.', color: '#ffd35c' });
+      ctx.sfx('record_scratch'); ctx.sfx('respawn'); ctx.banner('Send in the understudies!', { sub: understudies ? 'The show goes on. The diva takes a deep breath.' : 'Last chance. The diva takes a deep breath.', color: '#ffd35c' });
     }
 
     /** Notes of this tick, shared by collisions and bots: x, y, volley, index. */
@@ -154,9 +164,10 @@ export default defineLogic<State>({
         // Diva
         const pad = ctx.pad(solo), s = stick(pad);
         energy = Math.min(100, energy + regen * dt * (finale ? 1.35 : 1)); wind = Math.max(0, wind - dt);
+        for (const [k] of KEYS) rest[k] = Math.max(0, rest[k] - dt);
         if (wind <= 0 && diva.busy) diva.busy = null;
         const slow = diva.busy === 'laser' ? 0 : diva.busy ? 0.55 : 1;
-        dvx = damp(dvx, s.x * DIVA_V * slow, 9, dt); diva.x = clamp(diva.x + dvx * dt, FIELD.l + 170, FIELD.r - 170);
+        dvx = damp(dvx, s.x * DIVA_V * slow, 5, dt); diva.x = clamp(diva.x + dvx * dt, FIELD.l + WINGS, FIELD.r - WINGS);
         for (const [k, id] of KEYS) if (pad[`${id}Down`]) { cast(k); break; }
         diva.en = Math.floor(energy / 4) * 4;
         divaPad();
@@ -178,8 +189,8 @@ export default defineLogic<State>({
         }
         // Everything they fire
         for (const q of shots) {
-          q.y -= SHOT_V * dt; q.x += q.vx * dt;
-          if (q.y < DIVA_Y + 40) { if (Math.abs(q.x - diva.x) < DIVA_HALF) { const w = finale ? 1.6 : 1; bodies.get(q.by)!.dmg += w; diva.hp = Math.max(0, diva.hp - w); } q.y = -1; }
+          q.y -= SHOT_V * dt; q.x += (q.vx + bend(diva.x - q.x)) * dt;
+          if (q.y < DIVA_Y + 40) { if (Math.abs(q.x - diva.x) < DIVA_HALF) { const w = force; bodies.get(q.by)!.dmg += w; diva.hp = Math.max(0, diva.hp - w); } q.y = -1; }
         }
         shots = shots.filter((q) => q.y > 0);
 
@@ -198,7 +209,10 @@ export default defineLogic<State>({
           }
         }
         // Rescues: a touch is enough, after a moment of shame.
-        for (const c of crew) if (c.st === 'pod' && bodies.get(c.id)!.pod > 2) { const f = crew.find((o) => o.st === 'fly' && Math.hypot(o.x - c.x, o.y - c.y) < 118); if (f) free(c, f); }
+        for (const c of crew) {
+          const out = c.st === 'pod' ? bodies.get(c.id)!.pod : 0; if (out < (n < 4 ? SHAME * 0.75 : SHAME)) continue;
+          const f = crew.find((o) => o.st === 'fly' && Math.hypot(o.x - c.x, o.y - c.y) < 118); if (f) free(c, f); else if (out > ALONE && crew.some((o) => o.st === 'fly')) free(c, null);
+        }
 
         // Bouquets from the balconies
         if ((roseIn -= dt) <= 0) { roseIn = rng.range(8, 12) * (n > 4 ? 0.8 : 1); const left = rng.chance(0.5); state.roses.push({ id: ++serial, x: left ? FIELD.l - 40 : FIELD.r + 40, y: 420 }); bodyOfRose.set(serial, { vx: (left ? 1 : -1) * rng.range(170, 420), vy: -160 }); ctx.sfx('applause', { vol: 0.25 }); }
@@ -215,7 +229,8 @@ export default defineLogic<State>({
           for (const c of crew) if (!c.bomb) { c.bomb = true; showCrew(c); }
           ctx.sfx('monster_big', { vol: 0.5, rate: 1.4 }); ctx.emit('act'); ctx.banner('Second act!', { sub: 'Faster notes, fresh bombs', color: '#ffd35c' });
         }
-        if (!finale && t > FINALE_AT) { finale = true; ctx.emit('finale'); ctx.sfx('siren', { vol: 0.4 }); ctx.banner('Grand finale!', { sub: 'Everything hits harder', color: '#ff9ac2' }); }
+        if (!finale) force = clamp(1 + (diva.hp / maxHp - 1 + PLOT * t) * 5, 1, 2);
+        if (!finale && t > FINALE_AT) { finale = true; force = clamp(0.7 + (diva.hp / maxHp) * 2.4, 1.2, 3); ctx.emit('finale'); ctx.sfx('siren', { vol: 0.4 }); ctx.banner('Grand finale!', { sub: 'Everything hits harder', color: '#ff9ac2' }); }
         hud();
         ctx.hud({ timer: Math.max(0, Math.ceil(SHOW - t)) });
         if (diva.hp <= 0) end(1); else if (crew.every((c) => c.st === 'pod')) { if (understudies) secondCast(); else end(0); } else if (t >= SHOW) end(0);
@@ -228,19 +243,19 @@ export default defineLogic<State>({
           goalIn -= dt; planIn -= dt;
           if (goalIn <= 0) {
             goalIn = rng.range(0.35, 0.9);
-            // Chase the crowd for the laser and the fan, step aside when the bar runs low.
+            // Chase somebody for the laser, slip away from the crowd now and then, and more so when the bar runs low.
             const aim = up.length ? rng.pick(up) : null, mid = up.reduce((a, c) => a + c.x, 0) / Math.max(1, up.length);
-            const shy = diva.hp < maxHp * 0.35 && !plan ? 1 : 0;
+            const shy = plan !== 'laser' && rng.chance(diva.hp < maxHp * 0.35 ? 0.65 : 0.12 + skill * 0.3);
             goal = plan === 'laser' && aim ? aim.x + bodies.get(aim.id)!.vx * 0.35 * skill : shy ? (mid > 960 ? 480 : 1440) : mid + rng.range(-420, 420) * (1.3 - skill);
           }
           const d = goal - diva.x; pad.x = Math.abs(d) < 30 ? 0 : clamp(d / 160, -1, 1);
-          if (!plan && planIn <= 0) plan = rng.pick(up.length > 2 ? ['fan', 'fan', 'spiral', 'wall', 'laser'] : ['fan', 'spiral', 'wall', 'laser', 'laser']) as Number_;
-          if (plan && energy > COST[plan] + 4 + (1 - skill) * 14 && wind <= 0) {
+          if (!plan && planIn <= 0) plan = rng.pick((['fan', 'fan', 'spiral', 'wall', 'laser'] as Number_[]).filter((k) => rest[k] < 0.8));
+          if (plan && energy > COST[plan] + 4 + (1 - skill) * 14 && wind <= 0 && rest[plan] <= 0) {
             const near = up.some((c) => Math.abs(c.x - diva.x) < 90);
             if (plan !== 'laser' || near || planIn < -2.5) {
               const id = KEYS.find(([k]) => k === plan)![1]; pad[id] = true;
-              // A wall sends everyone under the ship: good players follow it with a fan.
-              planIn = plan === 'wall' && rng.chance(skill) ? 0.7 : rng.range(0.5, 1.7) + (1 - skill) * 0.9; plan = planIn < 0.75 ? 'fan' : null;
+              // A wall sends everyone under the ship: good players light the laser right there.
+              const follow = plan === 'wall' && rest.laser <= 0 && rng.chance(skill); planIn = follow ? 0.3 : rng.range(0.4, 1.4) + (1 - skill) * 0.9; plan = follow ? 'laser' : null;
               return;
             }
           }
@@ -252,7 +267,7 @@ export default defineLogic<State>({
         if (b.think <= 0) {
           b.think = 0.09 + (1 - skill) * 0.13 + rng.range(0, 0.05);
           // Wish first: free somebody, catch flowers, or stand under the diva. Then pick the step that gets there alive.
-          let wx = diva.x + b.lane + Math.sin(ctx.time * 0.7 + b.lane) * 70, wy = 690 + b.nerve * 205;
+          let wx = clamp(diva.x + dvx * (0.2 + skill * 0.6), FIELD.l + WINGS, FIELD.r - WINGS) + b.lane + Math.sin(ctx.time * 0.7 + b.lane) * 70, wy = 690 + b.nerve * 205;
           if (c.st === 'pod') { const f = crew.filter((o) => o.st === 'fly').sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))[0]; if (f) { wx = f.x; wy = f.y; } pad.x = clamp((wx - c.x) / 90, -1, 1); pad.y = clamp((wy - c.y) / 90, -1, 1); return; }
           const pal = crew.filter((o) => o.st === 'pod' && bodies.get(o.id)!.pod > 1.2).sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y))[0];
           const nearest = pal && crew.every((o) => o === c || o.st === 'pod' || Math.hypot(o.x - pal.x, o.y - pal.y) >= Math.hypot(c.x - pal.x, c.y - pal.y) - 60);

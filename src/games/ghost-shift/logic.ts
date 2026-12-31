@@ -5,10 +5,10 @@ import { biscuitSpots, buildOffice, cellAt, cellX, cellY, COLS, CORNERS, distanc
 export const LENGTH = 70, POWER = 6;
 /** Seconds before the end when the golden doughnuts come out and dashes recharge twice as fast. A good eater gets there sooner. */
 export const LAST_ORDERS = 22;
-const SOLO_SPEED = 372, CUT = 46, SPRINT = 0.8, SPRINT_CD = 4.5, DASH = 0.32, DASH_CD = 3.6, FRIGHT = 1, SAFE = 2.4, BONUS = 3, GOLD = 5, FRESH = 20;
+const SOLO_SPEED = 372, CUT = 46, SPRINT = 0.8, SPRINT_CD = 4.5, DASH = 0.32, DASH_CD = 3.6, FRIGHT = 1, SAFE = 2.4, BONUS = 6, GOLD = 5, FRESH = 20;
 
 /** Biscuits to eat, hearts, and the pace of the ghosts compared to the living, for 3 to 7 ghosts. */
-const FAIR: [number, number, number][] = [[235, 3, 0.94], [220, 4, 0.86], [200, 4, 0.77], [205, 5, 0.76], [185, 5, 0.71]];
+const FAIR: [number, number, number][] = [[292, 4, 1], [282, 5, 0.94], [266, 5, 0.81], [254, 6, 0.782], [244, 6, 0.712]];
 
 /** haunt = on duty, scared = edible, eyes = flying home, clock = punching in again */
 export type GhostSt = 'haunt' | 'scared' | 'eyes' | 'clock';
@@ -24,8 +24,8 @@ export interface State {
   ghosts: Ghost[];
 }
 
-interface Body { dir: number; v: number; boost: number; cd: number; wait: number; cell: number; think: number; go: number; steps: number; hits: number; eaten: number; near: number; role: number; roleFor: number; seen: number; seenDir: number }
-const body = (): Body => ({ dir: 0, v: 0, boost: 0, cd: 0, wait: 0, cell: -1, think: 0, go: -1, steps: 0, hits: 0, eaten: 0, near: 0, role: 0, roleFor: 0, seen: -1, seenDir: 0 });
+interface Body { dir: number; v: number; boost: number; cd: number; wait: number; cell: number; think: number; go: number; steps: number; hits: number; eaten: number; /** catches somebody else made because this ghost stood in the way */ helps: number; near: number; role: number; roleFor: number; seen: number; seenDir: number }
+const body = (): Body => ({ dir: 0, v: 0, boost: 0, cd: 0, wait: 0, cell: -1, think: 0, go: -1, steps: 0, hits: 0, eaten: 0, helps: 0, near: 0, role: 0, roleFor: 0, seen: -1, seenDir: 0 });
 
 const START = [ROOM[0], ROOM[1], 3 * COLS, 3 * COLS + COLS - 1, 3, COLS - 4, 6];
 
@@ -44,11 +44,11 @@ export default defineLogic<State>({
     const state: State = {
       office, crumbs: there.map(Number).join(''),
       treats: CORNERS.map((c, id) => ({ id, x: cellX(c), y: cellY(c), gold: false })),
-      solo: { id: soloId, x: ROOM_X, y: cellY(6 * COLS), h: 1, st: 'run', lives, left: need, sprint: false, safe: false, tp: 0, pow: 0 },
+      solo: { id: soloId, x: ROOM_X, y: cellY(6 * COLS), h: 1, st: 'run', lives, left: need, sprint: false, safe: true, tp: 0, pow: 0 },
       ghosts: crew.map((id, i) => ({ id, x: cellX(START[i]!), y: cellY(START[i]!), h: 1, st: 'haunt', dash: false })),
     };
     const { solo, ghosts } = state, me = body(), bodies = new Map<Pid, Body>(crew.map((id, i) => [id, { ...body(), role: i % 4 }]));
-    let treatId = CORNERS.length, freeze = 0, safe = 0, streak = 0, lastOrders = false, dirty = false, got = 0, chain = 0, chainAt = -9;
+    let treatId = CORNERS.length, freeze = 0, safe = 3, streak = 0, lastOrders = false, dirty = false, got = 0, chain = 0, chainAt = -9;
 
     const pads = (label: string): ControllerSpec[] => [false, true].map((disabled) => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label, disabled }] }));
     const SPRINT_PAD = pads('SPRINT'), DASH_PAD = pads('DASH');
@@ -121,8 +121,10 @@ export default defineLogic<State>({
     function caught(g: Ghost) {
       const b = bodies.get(g.id)!;
       b.hits++; solo.lives--; solo.st = 'caught'; solo.sprint = false; freeze = FRIGHT;
-      for (const o of ghosts) if (o !== g && o.st === 'haunt' && Math.hypot(o.x - solo.x, o.y - solo.y) < 260) bodies.get(o.id)!.near += 6;
-      ctx.emit('caught', { by: g.id, x: solo.x, y: solo.y, lives: solo.lives });
+      // Whoever blocked the way out has earned half of it.
+      const pals = ghosts.filter((o) => o !== g && o.st === 'haunt' && Math.hypot(o.x - solo.x, o.y - solo.y) < 250).map((o) => o.id);
+      for (const id of pals) { bodies.get(id)!.helps++; ctx.buzz(id, 'win'); }
+      ctx.emit('caught', { by: g.id, x: solo.x, y: solo.y, lives: solo.lives, pals });
       ctx.sfx('ghost'); ctx.sfx('fall_scream', { rate: 1.15, vol: 0.8 }); ctx.sfx(solo.lives ? 'laugh' : 'cheer', { vol: 0.7 });
       ctx.buzz(soloId, 'lose'); ctx.buzz(g.id, 'win');
       hud();
@@ -138,16 +140,19 @@ export default defineLogic<State>({
       }
       Object.assign(solo, { x: cellX(best), y: cellY(best), st: 'run', safe: true, tp: solo.tp + 1 });
       Object.assign(me, { v: 0, cell: best, go: -1, boost: 0 });
-      safe = SAFE; ctx.sfx('respawn'); ctx.emit('back', { x: solo.x, y: solo.y });
+      safe = SAFE; ctx.sfx('respawn'); ctx.emit('back', { x: solo.x, y: solo.y, lives: solo.lives });
     }
 
     function end(winner: 0 | 1) {
       const scores: Record<Pid, number> = { [soloId]: got }, stats: Record<Pid, Record<string, number>> = { [soloId]: { coins: got, falls: lives - solo.lives, hits: me.hits } };
       const display: Record<Pid, string> = { [soloId]: winner ? `${solo.left} biscuits short` : solo.lives === lives ? 'never caught' : `${solo.lives} ${solo.lives === 1 ? 'life' : 'lives'} left` };
-      for (const id of crew) { const b = bodies.get(id)!; scores[id] = b.hits * 100 + b.near; display[id] = b.hits === 1 ? '1 catch' : `${b.hits} catches`; stats[id] = { hits: b.hits, falls: b.eaten }; }
+      for (const id of crew) { const b = bodies.get(id)!; scores[id] = b.hits * 100 + b.helps * 50 + b.near; display[id] = `${b.hits} ${b.hits === 1 ? 'catch' : 'catches'}${b.helps ? `, ${b.helps} ${b.helps === 1 ? 'assist' : 'assists'}` : ''}`; stats[id] = { hits: b.hits, falls: b.eaten }; }
       ctx.sfx('cheer_big');
-      ctx.finish({ scores, winner, display, stats }, { outro: 4.2, banner: winner ? 'WELCOME TO THE NIGHT SHIFT' : 'CLOCKED OFF, FULLY FED' });
+      ctx.finish({ scores, winner, display, stats }, { outro: 4.2, banner: winner ? 'YOU WORK HERE NOW' : 'CLOCKED OFF, FULLY FED' });
     }
+
+    // On the last heart everybody can hear it.
+    ctx.every(0.85, () => { if (solo.lives === 1 && lives > 1 && solo.st === 'run' && !ctx.finished && ghosts.some((g) => g.st === 'haunt' && Math.hypot(g.x - solo.x, g.y - solo.y) < 420)) { ctx.sfx('heartbeat', { vol: 0.6 }); ctx.buzz(soloId, 'tick'); } });
 
     // Somebody keeps refilling the biscuit tins, just never where the living one is standing.
     ctx.every(1, () => spots.forEach((p, k) => { if (!there[k] && ctx.time - eatenAt[k]! > FRESH && Math.hypot(p.x - solo.x, p.y - solo.y) > 240) there[k] = dirty = true; }));
@@ -179,7 +184,7 @@ export default defineLogic<State>({
         for (const g of ghosts) {
           if (g.st === 'eyes' || g.st === 'clock') continue;
           const at = cellAt(g.x, g.y), gd = dGhost[at * N + n]!, sd = dSolo[n * N + at]!;
-          if (g.st === 'scared') { if (sd * 0.42 < left - 0.4) s += Math.max(0, 7 - sd) * 1.6; continue; }
+          if (g.st === 'scared') { if (sd * 0.42 < left - 0.3) s += Math.max(0, 9 - sd) * 2.1; continue; }
           if (solo.safe && safe > 0.9) continue;
           s -= 17 * Math.exp(-Math.max(0, gd / pace - 0.3) / 1.7);
           if (g.h === (d + 2) % 4 && gd < 5) s -= 1;
@@ -248,7 +253,7 @@ export default defineLogic<State>({
           if (pad.aDown && b.cd <= 0 && s.m > 0) { b.boost = DASH; b.cd = DASH_CD; ready(g.id, b); ctx.sfx('whoosh', { vol: 0.6 }); }
           b.boost = Math.max(0, b.boost - dt); g.dash = b.boost > 0;
           const before = b.cell;
-          walk(g, b, s.x, s.y, ghostSpeed * (b.boost > 0 ? 2.1 : g.st === 'scared' ? 0.62 : 1), true, dt);
+          walk(g, b, s.x, s.y, ghostSpeed * (b.boost > 0 ? 2.1 : g.st === 'scared' ? 0.54 : 1), true, dt);
           if (before >= 0 && before !== b.cell && !(office.open[before]! & (1 << b.dir))) { ctx.emit('slip', { id: g.id, x: g.x, y: g.y, d: b.dir }); ctx.sfx('teleport', { vol: 0.35, rate: 1.3 }); }
 
           const d = Math.hypot(g.x - solo.x, g.y - solo.y);
@@ -256,8 +261,8 @@ export default defineLogic<State>({
           if (g.st === 'haunt' && d < 240) b.near += dt;
           if (g.st === 'scared' && d < 74) {
             g.st = 'eyes'; g.dash = false; b.boost = 0; b.eaten++; me.hits++; chain++;
-            order(BONUS); got += BONUS;
-            ctx.emit('eaten', { id: g.id, x: g.x, y: g.y, n: chain }); ctx.sfx('gulp'); ctx.sfx(`combo${Math.min(5, chain)}` as 'combo1'); ctx.buzz(g.id, 'lose'); ctx.buzz(soloId, 'win');
+            const worth = BONUS * chain; order(worth); got += worth;
+            ctx.emit('eaten', { id: g.id, x: g.x, y: g.y, n: chain, worth }); ctx.sfx('gulp'); ctx.sfx(`combo${Math.min(5, chain)}` as 'combo1'); ctx.buzz(g.id, 'lose'); ctx.buzz(soloId, 'win');
             ctx.control(g.id, { kind: 'pad', stick: true, note: 'Eaten. Your eyes are on their way back.', buttons: [{ id: 'a', label: 'DASH', disabled: true }] });
           } else if (g.st === 'haunt' && d < 60 && !solo.safe) caught(g);
         }

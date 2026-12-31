@@ -1,5 +1,5 @@
 /** Everything that is inked once: the page with its three panels by day and by night, the furniture, the props, the hits. */
-import { bake, displayText, halftone, halftoneFade, hatch, makeCanvas, mix, pattern, rand, shade, starPath, sunburst, textWidth, wobblyLine, type G } from '@/engine/draw2d';
+import { bake, displayText, halftone, halftoneFade, hatch, makeCanvas, mix, pattern, rand, shade, silhouette, starPath, sunburst, textWidth, wobblyLine, type G } from '@/engine/draw2d';
 import { TAU } from '@/shared/math';
 import { ARM, ARM_W, BACK, SEAT, SHELVES, type Room } from './room';
 
@@ -21,6 +21,9 @@ const NIGHT: Tone = { wall: ['#3c3286', '#2a2468', '#53286f'], dots: ['#564aae',
 
 /** Panel outlines, slanted like on a page. The gutters between them are bare paper. */
 const PANELS: Pt[][] = [[[IN, IN], [652, IN], [560, H - IN], [IN, H - IN]], [[672, IN], [1248, IN], [1340, H - IN], [580, H - IN]], [[1268, IN], [W - IN, IN], [W - IN, H - IN], [1360, H - IN]]];
+
+/** The furniture on its own, to go back on top of a page that has been torn. */
+export const sofaArt = (room: Room) => bake(W, H, (g) => furniture(g, room));
 
 export const pageArt = (night: boolean, room: Room) => bake(W, H, (g) => {
   const t = night ? NIGHT : DAY; g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
@@ -159,3 +162,16 @@ export const nameArt = (name: string) => bake(570, 240, (g) => {
   const t = name.toUpperCase(); g.translate(280, 118); g.fillStyle = INK; g.fillRect(-250, -84, 520, 190); g.fillStyle = SUN; g.fillRect(-262, -96, 520, 190); g.strokeStyle = INK; g.lineWidth = 8; g.strokeRect(-262, -96, 520, 190);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = '400 50px "Bangers"'; g.fillText('NOBODY MOVES', -2, -50); g.font = '400 100px "Bangers"'; g.font = `400 ${Math.floor(Math.min(100, 48000 / g.measureText(t).width))}px "Bangers"`; g.fillText(t, -2, 44);
 });
+
+/** A hole in the page in the shape of whoever went through it: a torn paper edge, and the dark back of the comic behind. `figure` needs 24 units of air around it. */
+export function holeArt(figure: HTMLCanvasElement, color: string, seed: number): HTMLCanvasElement {
+  const w = figure.width, h = figure.height, paper = silhouette(figure, PAPER), dark = silhouette(figure, INK);
+  const deep = bake(w, h, (g) => {
+    g.drawImage(dark, 0, 0); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = mix(color, INK, 0.8); g.fillRect(0, 0, w, h); g.fillStyle = pattern(g, halftone(mix(color, INK, 0.62), 11, 0.3)); g.fillRect(0, 0, w, h);
+  });
+  return bake(w, h, (g) => {
+    const ring = (img: HTMLCanvasElement, from: number, to: number, n: number) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU, q = from + rand(i, seed) * (to - from); g.drawImage(img, Math.cos(a) * q, Math.sin(a) * q); } };
+    ring(dark, 9, 12, 20); ring(paper, 5, 9, 20); ring(dark, 1.5, 1.5, 8); g.drawImage(deep, 0, 0);
+  });
+}

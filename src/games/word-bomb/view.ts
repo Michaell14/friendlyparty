@@ -12,7 +12,9 @@ const GLOAT = ['MUAHAHA!', 'MINE. ALL MINE!', 'BOW, PLEASE.'];
 const NOPE: Record<Why, string> = { fit: 'wrong letters', word: 'not a word', used: 'used up' };
 
 interface Act { /** when things last happened to somebody */ threw: number; hurt: number; heart: number; dud: number; ready: number; say: { text: string; note: string; at: number; bad: boolean } | null; fell: number }
-interface Word { art: HTMLCanvasElement; x: number; at: number; sec: number }
+interface Word { art: HTMLCanvasElement; x: number; y: number; at: number; sec: number }
+interface Spot { x: number; y: number; h: number; r: number }
+interface Puff { from: Pid; bomb: number; at: number }
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, px = g.getTransform().a, n = v.players.length, tall = n <= 4 ? 300 : n <= 6 ? 236 : 212, gap = Math.min(420, 1800 / n), R = n <= 4 ? 128 : n <= 6 ? 112 : 98, rx = Math.min(tall * 0.44, gap * 0.44);
@@ -28,20 +30,27 @@ export default defineView2D<State>((v) => {
   const intro = [caption('THE EVIL CLUB MEETS ON THURSDAYS.'), caption('THIS WEEK: SPELLING.')], seen = new Map<number, { frag: string; prev: string; at: number }>(), words: Word[] = [], booms: { x: number; y: number; at: number; art: HTMLCanvasElement; text: string; big: boolean }[] = [];
   let count = 0, flash = { at: -9, lit: [] as number[], id: '' as Pid }, end: { t: number; id: Pid; art: HTMLCanvasElement[]; crew: boolean } | null = null, eye = { x: 0, y: 0 };
 
-  const hands = (id: Pid, tremble = 0) => ({ x: seat.get(id)! + (tremble ? Math.sin(v.clock * 47) * tremble : 0), y: FEET - tall * 0.98 - R * 0.8 + (tremble ? Math.cos(v.clock * 39) * tremble * 0.6 : 0) });
+  /** The last two step up behind the hatches, face to face in the middle, with everybody else as the front row. */
+  let duel: { at: number; ids: [Pid, Pid] } | null = null;
+  const puffs: Puff[] = [], STAGE = { dx: 350, y: 902, h: Math.max(300, tall), r: 128 };
+  function spot(id: Pid): Spot {
+    const home = { x: seat.get(id)!, y: FEET, h: tall, r: R }, i = duel ? duel.ids.indexOf(id) : -1; if (i < 0) return home;
+    const u = clamp01((v.clock - duel!.at) / 0.75), k = ease.inOutQuad(u); return { x: lerp(home.x, W / 2 + (i ? STAGE.dx : -STAGE.dx), k), y: lerp(home.y, STAGE.y, k) - Math.sin(u * Math.PI) * 120, h: lerp(home.h, STAGE.h, k), r: lerp(home.r, STAGE.r, k) };
+  }
+  const hands = (id: Pid, tremble = 0) => { const o = spot(id); return { x: o.x + (tremble ? Math.sin(v.clock * 47) * tremble : 0), y: o.y - o.h * 0.98 - o.r * 0.8 + (tremble ? Math.cos(v.clock * 39) * tremble * 0.6 : 0), r: o.r }; };
 
-  const arc = (dx: number) => (n <= 4 ? 50 : 90) + Math.min(n <= 4 ? 60 : 130, Math.abs(dx) * 0.1);
+  const arc = (dx: number) => (duel ? 36 : n <= 4 ? 50 + Math.min(60, Math.abs(dx) * 0.1) : 44 + Math.min(110, Math.abs(dx) * 0.07));
   /** Centre, size and turn of a bomb at this moment. */
   function place(b: Bomb) {
     const t = v.time - b.at;
     if (b.st === 'load') { const k = ease.outBack(clamp01(t / 0.5)); return { x: MUZZLE.x, y: lerp(400, MUZZLE.y + 74, k), r: MUZZLE.r * (0.25 + 0.75 * k), rot: Math.sin(t * 7) * 0.09 * (1 - clamp01(t / LOAD)), u: 0 }; }
-    if (b.st === 'held') { const p = hands(b.to, b.hot === 2 ? 5 : 0), land = clamp01(t / 0.22); return { x: p.x, y: p.y + Math.sin(land * Math.PI) * 16, r: R * (1 + (b.hot === 2 ? 0.06 + Math.sin(v.clock * 22) * 0.04 : 0)), rot: Math.sin(v.clock * 3 + b.id) * 0.05, u: 1 }; }
-    const u = clamp01(t / b.sec), a = b.from ? hands(b.from) : { x: MUZZLE.x, y: MUZZLE.y + 74 }, z = hands(b.to), lift = b.from ? arc(z.x - a.x) : 40;
-    return { x: lerp(a.x, z.x, u), y: lerp(a.y, z.y, u) - Math.sin(u * Math.PI) * lift, r: b.from ? R * (1 + Math.sin(u * Math.PI) * 0.12) : lerp(MUZZLE.r, R, u), rot: ease.inOutQuad(u) * TAU * (z.x >= a.x ? 1 : -1), u };
+    if (b.st === 'held') { const p = hands(b.to, b.hot === 2 ? 5 : 0), land = clamp01(t / 0.22); return { x: p.x, y: p.y + Math.sin(land * Math.PI) * 16, r: p.r * (1 + (b.hot === 2 ? 0.06 + Math.sin(v.clock * 22) * 0.04 : 0)), rot: Math.sin(v.clock * 3 + b.id) * 0.05, u: 1 }; }
+    const u = clamp01(t / b.sec), a = b.from ? hands(b.from) : { x: MUZZLE.x, y: MUZZLE.y + 74, r: MUZZLE.r }, z = hands(b.to), lift = b.from ? arc(z.x - a.x) : 40;
+    return { x: lerp(a.x, z.x, u), y: lerp(a.y, z.y, u) - Math.sin(u * Math.PI) * lift, r: lerp(a.r, z.r, u) * (b.from ? 1 + Math.sin(u * Math.PI) * 0.12 : 1), rot: ease.inOutQuad(u) * TAU * (z.x >= a.x ? 1 : -1), u };
   }
 
   function drawBomb(b: Bomb) {
-    const p = place(b), base = b.from || b.st === 'held' ? R : MUZZLE.r, k = p.r / base, art = bombs(`${base}|${b.big ? 1 : 0}`), tilt = b.st === 'fly' ? 0 : p.rot;
+    const p = place(b), base = duel || !(b.from || b.st === 'held') ? MUZZLE.r : R, k = p.r / base, art = bombs(`${base}|${b.big ? 1 : 0}`), tilt = b.st === 'fly' ? 0 : p.rot;
     let s = seen.get(b.id); if (!s) seen.set(b.id, (s = { frag: b.frag, prev: b.frag, at: -9 }));
     if (s.frag !== b.frag) { s.prev = s.frag; s.frag = b.frag; s.at = v.clock; }
     const flip = clamp01((v.clock - s.at - 0.1) / 0.36), text = (flip < 0.5 ? s.prev : s.frag).toUpperCase();
@@ -86,40 +95,47 @@ export default defineView2D<State>((v) => {
     s.lamps.row.forEach((l, i) => {
       const fresh = flash.lit.includes(i) && since < 0.6, k = fresh ? (since < 0.32 ? 1 : 1 + Math.sin(clamp01((since - 0.32) / 0.28) * Math.PI) * 0.35) : full || end ? 1 + Math.max(0, Math.sin(v.clock * 9 - i * 0.8)) * 0.12 : 1, z = 136 * k;
       g.drawImage(lamps(`${l.c}|${l.by && !(fresh && since < 0.32) ? l.by : ''}`), LAMP.x(i) + jolt - z / 2, LAMP.y - z / 2, z, z);
-      if (fresh && since < 0.32) { const q = ease.inQuad(since / 0.32), a = seat.get(flash.id)!; g.fillStyle = v.player(flash.id).color; g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); starPath(g, lerp(a, LAMP.x(i), q), lerp(560, LAMP.y, q) - Math.sin(q * Math.PI) * 60, 26, 5, 0.5, v.clock * 12); g.fill(); g.stroke(); }
+      if (fresh && since < 0.32) { const q = ease.inQuad(since / 0.32), a = spot(flash.id).x; g.fillStyle = v.player(flash.id).color; g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); starPath(g, lerp(a, LAMP.x(i), q), lerp(560, LAMP.y, q) - Math.sin(q * Math.PI) * 60, 26, 5, 0.5, v.clock * 12); g.fill(); g.stroke(); }
     });
-    g.font = font(38, 'Bangers'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.lineWidth = 8; g.strokeStyle = INK; const label = 'LIGHT THE LAST LAMP, WIN A'; g.strokeText(label, W / 2 - 22, 303); g.fillText(label, W / 2 - 22, 303); const hx = W / 2 + textWidth(label, 38, 'Bangers') / 2 + 6; g.beginPath(); heartPath(g, hx, 303, 18); g.stroke(); g.fillStyle = '#ffffff'; g.fill();
+    g.font = font(44, 'Bangers'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.lineWidth = 9; g.strokeStyle = INK; const label = 'LIGHT THE LAST LAMP, WIN A'; g.strokeText(label, W / 2 - 24, LAMP.label); g.fillText(label, W / 2 - 24, LAMP.label); const hx = W / 2 + textWidth(label, 44, 'Bangers') / 2 + 8; g.beginPath(); heartPath(g, hx, LAMP.label, 20); g.stroke(); g.fillStyle = '#ffffff'; g.fill();
   }
 
   function villain(s: State, id: Pid) {
-    const p = v.player(id), x = seat.get(id)!, a = acts.get(id)!, st = s.seats.find((o) => o.id === id)!, mine = s.bombs.find((b) => b.to === id && b.st === 'held'), due = s.bombs.find((b) => b.to === id && b.st !== 'held'), main = mine ?? due ?? s.bombs[0], bp = main ? place(main) : { x: W / 2, y: 400 };
+    const p = v.player(id), o = spot(id), k = o.h / tall, a = acts.get(id)!, st = s.seats.find((o) => o.id === id)!, mine = s.bombs.find((b) => b.to === id && b.st === 'held'), due = s.bombs.find((b) => b.to === id && b.st !== 'held'), main = mine ?? due ?? s.bombs[0], bp = main ? place(main) : { x: W / 2, y: 400 };
     const since = v.clock - a.hurt, out = st.out > 0;
-    let pose: Pose = 'think', mood: Mood | undefined = 'focus', y = FEET, lean = 0, squash = 1, clip = false;
+    let x = o.x, pose: Pose = 'think', mood: Mood | undefined = 'focus', y = o.y, lean = 0, squash = 1, clip = false;
     if (s.phase.st === 'hello') { pose = 'idle'; mood = 'smug'; } else if (mine) { pose = 'carry'; mood = 'shock'; squash = 1 - Math.sin(clamp01((v.time - mine.at) / 0.22) * Math.PI) * 0.1; } else if (v.clock - a.threw < 0.38) { pose = 'throw'; mood = 'angry'; lean = 0.08; } else if (v.clock - a.heart < 1.5) { pose = 'cheer'; mood = 'happy'; } else if (v.clock - a.dud < 1.1) { pose = 'shrug'; mood = 'angry'; } else if (st.ready) { pose = 'idle'; mood = 'smug'; } else if (v.clock - a.threw < 1.1) { pose = 'cheer'; mood = 'happy'; }
+    // Everybody ducks at a bang, and then it is somebody else's problem. The winner needs a moment to believe it.
+    const bangAt = booms.at(-1)?.at ?? -9; if (!mine && since > 1.5 && v.clock - bangAt < 1) { const t = v.clock - bangAt; pose = t < 0.45 ? 'duck' : 'idle'; mood = t < 0.45 ? 'shock' : 'happy'; }
+    if (end?.id === id) { pose = end.t < 0.8 ? 'idle' : 'cheer'; mood = end.t < 0.8 ? 'shock' : 'happy'; }
     if (since < 1.5 && !out) { pose = since < 0.75 ? 'ko' : 'dizzy'; mood = undefined; }
     if (out) {
       // Thrown up by the blast, down the hatch, then a look over the rim.
       if (a.fell < 0) a.fell = since < 1 ? v.clock : v.clock - 9;
       const t = v.clock - a.fell; clip = true; pose = t < 0.95 ? 'fall' : 'idle'; mood = t < 0.95 ? undefined : a.say && !a.say.bad && v.clock - a.say.at < 1.6 ? 'happy' : 'smug';
+      x = lerp(o.x, seat.get(id)!, clamp01(t / 0.42)); // whoever loses the last duel sails all the way back to their own hatch
       y = t < 0.42 ? FEET - Math.sin((t / 0.42) * Math.PI) * 120 : t < 0.95 ? FEET + ease.inQuad((t - 0.42) / 0.53) * tall * 1.25 : FEET + lerp(tall * 1.25, tall * 0.5 + Math.sin(v.clock * 1.6 + p.slot) * 5, ease.outBack(clamp01((t - 1.15) / 0.4)));
-      pit(g, x, rx, false); g.save(); g.beginPath(); g.rect(x - gap, 0, gap * 2, FEET + 4); g.ellipse(x, FEET + 4, rx, 32, 0, 0, Math.PI); g.clip();
+      const hx = seat.get(id)!; pit(g, hx, rx, false); g.save(); g.beginPath(); g.rect(x - gap, 0, gap * 2, FEET + 4); g.ellipse(hx, FEET + 4, rx, 32, 0, 0, Math.PI); g.clip();
     }
     const face = Math.abs(bp.x - x) < 30 ? (x < W / 2 ? 1 : -1) : bp.x > x ? 1 : -1;
-    if (!clip) { g.fillStyle = withAlpha(INK, 0.3); g.beginPath(); g.ellipse(x, FEET + 6, tall * 0.32, 13, 0, 0, TAU); g.fill(); }
-    if (pose !== 'ko') cloak(g, x, y, tall, p.color, Math.sin(v.clock * 2.2 + p.slot) * tall * 0.03 + (pose === 'throw' ? -tall * 0.12 : 0));
-    v.char(id, { x, y, h: tall, pose, mood, lean, squash, face, t: v.clock + p.slot * 0.4, look: { x: clamp((bp.x - x) / 500, -1, 1), y: clamp((bp.y - (y - tall * 0.7)) / 300, -1, 1) } });
-    if (clip) { g.restore(); pit(g, x, rx, true); }
-    if (since < 1.6) fx.burst({ x, y: FEET - tall * 0.6, n: 0.22, kind: 'smoke', color: ['#4a3f70', '#2c2350'], size: 48, speed: 70, gravity: -130, life: 0.9 });
-    if (mine && Math.floor(v.clock * 5) !== Math.floor((v.clock - 1 / 60) * 5)) fx.burst({ x, y: FEET - tall * 0.8, n: 2, kind: 'drop', color: '#7fe3ff', size: 24, speed: 260, gravity: 700, life: 0.5 });
-    if (!end) v.tag(id, x, FEET + 92, { size: n > 6 ? 27 : 32 });
+    if (!clip) { g.fillStyle = withAlpha(INK, 0.3); g.beginPath(); g.ellipse(x, (duel ? STAGE.y : FEET) + 6, o.h * 0.32, 13, 0, 0, TAU); g.fill(); }
+    // Two sizes only, and the way between them is stretched: every other size would have to be drawn first.
+    const size = out || k < 1.02 ? tall : STAGE.h, z = out ? 1 : o.h / size; g.save(); g.translate(x, y); g.scale(z, z); g.translate(-x, -y);
+    if (pose !== 'ko') cloak(g, x, y, size, p.color, Math.sin(v.clock * 2.2 + p.slot) * tall * 0.03 + (pose === 'throw' ? -tall * 0.12 : 0));
+    v.char(id, { x, y, h: size, pose, mood, lean, squash, face, t: v.clock + p.slot * 0.4, look: { x: clamp((bp.x - x) / 500, -1, 1), y: clamp((bp.y - (y - tall * 0.7)) / 300, -1, 1) } });
+    g.restore(); if (clip) { g.restore(); pit(g, seat.get(id)!, rx, true); }
+    if (since < 1.6) fx.burst({ x, y: y - o.h * 0.6, n: 0.22, kind: 'smoke', color: ['#4a3f70', '#2c2350'], size: 48, speed: 70, gravity: -130, life: 0.9 });
+    if (mine && Math.floor(v.clock * 5) !== Math.floor((v.clock - 1 / 60) * 5)) fx.burst({ x, y: y - o.h * 0.8, n: 2, kind: 'drop', color: '#7fe3ff', size: 24, speed: 260, gravity: 700, life: 0.5 });
+    if (end) return; const side = duel ? duel.ids.indexOf(id) : -1;
+    if (side < 0 || out) v.tag(id, seat.get(id)!, FEET + 92, { size: n > 6 ? 27 : 32 }); else { const off = 150 + p.name.length * 12; v.tag(id, x + (side ? off : -off), y - o.h * 0.42, { size: 42 }); }
   }
 
   /** Everything above the heads: "ready" and what people blurt out. */
   function above(s: State, id: Pid) {
-    const a = acts.get(id)!, x = seat.get(id)!, st = s.seats.find((o) => o.id === id)!, held = s.bombs.some((b) => b.to === id && (b.st === 'held' || v.time - b.at > b.sec * 0.5)), headY = st.out ? FEET - tall * 0.52 : FEET - tall * 1.02;
+    const a = acts.get(id)!, at = spot(id), x = at.x, st = s.seats.find((o) => o.id === id)!, held = s.bombs.some((b) => b.to === id && (b.st === 'held' || v.time - b.at > b.sec * 0.5)), headY = st.out ? FEET - tall * 0.52 : at.y - at.h * 1.02;
     if (a.say && v.clock - a.say.at < (a.say.bad ? 1.35 : 1.7)) {
-      const t = v.clock - a.say.at, pop = ease.outBack(clamp01(t / 0.18)), y = held ? FEET - tall - R * 1.95 : headY - 6;
-      const r = speech(g, a.say.text, x, y, { size: n > 6 ? 44 : 52, family: 'Bangers', maxW: 420, kind: a.say.bad ? 'say' : 'shout', fill: a.say.bad ? '#ffffff' : LIME, stroke: INK, lw: 6, pop, lift: 14, bounds: { x: 14, y: 350, w: W - 28, h: 640 } });
+      const t = v.clock - a.say.at, pop = ease.outBack(clamp01(t / 0.18)), big = held && at.h > 280, left = x < W / 2 || x > W - 400, y = big ? hands(id).y - at.r * 0.75 : held ? at.y - at.h - at.r * 1.95 : headY - 6; // beside a large bomb, above a small one: the letters stay readable
+      const r = speech(g, a.say.text, big ? x + (left ? -0.9 : 0.95) * at.r : x, y, { dx: big ? (left ? -110 : 150) : 0, size: n > 6 ? 44 : 52, family: 'Bangers', maxW: 420, kind: a.say.bad ? 'say' : 'shout', fill: a.say.bad ? '#ffffff' : LIME, stroke: INK, lw: 6, pop, lift: 14, bounds: { x: 14, y: big ? 306 : 350, w: W - 28, h: 640 } });
       if (t > 0.14) { const w = textWidth(a.say.note, 34, 'Bangers') + 26, cx = r.x + r.w / 2; g.save(); g.translate(cx, r.y - 6); g.rotate(-0.04); g.fillStyle = INK; g.fillRect(-w / 2, -24, w, 46); g.fillStyle = a.say.bad ? '#ff8fbd' : LIME; g.font = font(34, 'Bangers'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(a.say.note, 0, 1); g.restore(); }
       return;
     }
@@ -150,34 +166,46 @@ export default defineView2D<State>((v) => {
       g.drawImage(back, 0, 0, W, H); room(s);
       if (s.phase.st === 'hello' || v.clock < 3) { const k = (i: number) => ease.outCubic(clamp01((v.clock - 0.15 - i * 0.7) / 0.3)) * (1 - ease.inCubic(clamp01((v.clock - 2.5) / 0.4))); intro.forEach((c, i) => { const w = c.width / 1.25, q = k(i); if (q > 0) g.drawImage(c, i ? lerp(W + 20, W - w - 420, q) : lerp(-w, 420, q), 470 + i * 108, w, c.height / 1.25); }); }
       dim();
-      for (const p of v.players) if (!end || end.t < 1.9 || p.id !== end.id) villain(s, p.id);
+      if (!duel && n > 2 && s.phase.st === 'play') { const left = v.players.filter((p) => !s.seats.find((o) => o.id === p.id)!.out).map((p) => p.id); if (left.length === 2) { duel ??= { at: v.clock + 0.9, ids: left as [Pid, Pid] }; } }
+      for (const pass of [0, 1]) for (const p of v.players) if (+!duel?.ids.includes(p.id) === pass && (!end || end.t < 1.9 || p.id !== end.id)) villain(s, p.id);
       fx.draw('back');
       for (const b of s.bombs) drawBomb(b);
+      for (let i = puffs.length - 1; i >= 0; i--) { // hot air from the hatches
+        const q = puffs[i]!, b = s.bombs.find((o) => o.id === q.bomb), u = (v.clock - q.at) / 0.42; if (!b || u >= 1) { puffs.splice(i, 1); if (b) { const p = place(b); fx.burst({ x: p.x + p.r, y: p.y - p.r * 1.28, n: 12, kind: 'spark', color: [SUN, '#ff7a2b', '#ffffff'], size: 24, speed: 420, life: 0.5, outline: null }); fx.text(p.x + p.r * 0.4, p.y - p.r * 1.7, 'Shorter!', { color: '#ff9a4a', size: 52, life: 0.8 }); } continue; }
+        const p = place(b), x0 = seat.get(q.from)!, y0 = FEET - tall * 0.4, e = ease.inQuad(u), x = lerp(x0, p.x + p.r, e), y = lerp(y0, p.y - p.r * 1.28, e) - Math.sin(u * Math.PI) * 70; g.fillStyle = '#ff7a2b'; g.beginPath(); starPath(g, x, y, 30, 9, 0.55, v.clock * 14); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.fillStyle = SUN; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.fill();
+      }
       if (!end || end.t < 1.7) for (const p of v.players) above(s, p.id);
       fx.draw('front');
       for (let i = words.length - 1; i >= 0; i--) {
         const w = words[i]!, t = v.clock - w.at; if (t > w.sec) { words.splice(i, 1); continue; }
-        const k = t < 0.16 ? ease.outBack(t / 0.16) : 1, aw = w.art.width / 1.25, ah = w.art.height / 1.25; g.save(); g.globalAlpha = 1 - clamp01((t - w.sec + 0.22) / 0.22); g.translate(clamp(w.x, aw / 2 + 10, W - aw / 2 - 10), (n <= 4 ? 410 : 450) - ease.outCubic(clamp01(t / w.sec)) * 40); g.rotate(-0.05); g.scale(k, k); g.drawImage(w.art, -aw / 2, -ah / 2, aw, ah); g.restore();
+        const k = t < 0.16 ? ease.outBack(t / 0.16) : 1, aw = w.art.width / 1.25, ah = w.art.height / 1.25; g.save(); g.globalAlpha = 1 - clamp01((t - w.sec + 0.22) / 0.22); g.translate(clamp(w.x, aw / 2 + 10, W - aw / 2 - 10), w.y - ease.outCubic(clamp01(t / w.sec)) * 26); g.rotate(-0.05); g.scale(k, k); g.drawImage(w.art, -aw / 2, -ah / 2, aw, ah); g.restore();
       }
       for (let i = booms.length - 1; i >= 0; i--) {
         const b = booms[i]!, t = v.clock - b.at; if (t > 1.05) { booms.splice(i, 1); continue; }
-        const k = t < 0.12 ? lerp(0.3, 1.12, t / 0.12) : lerp(1.12, 1, clamp01((t - 0.12) / 0.1)), z = (b.big ? 760 : 600) * k * (1 - ease.inCubic(clamp01((t - 0.8) / 0.25))), x = clamp(b.x, 300, W - 300);
-        g.save(); g.translate(lerp(b.x, x, 0.35), b.y); g.rotate(rand(i + count, 4) * 0.2 + t * 0.12); g.drawImage(b.art, -z / 2, -z / 2, z, z); g.restore();
+        const k = t < 0.12 ? lerp(0.3, 1.12, t / 0.12) : lerp(1.12, 1, clamp01((t - 0.12) / 0.1)), z = (b.big ? 760 : 600) * k * (1 - ease.inCubic(clamp01((t - 0.8) / 0.25))), x = clamp(b.x, 390, W - 390);
+        g.save(); g.translate(lerp(b.x, x, 0.75), b.y); g.rotate(rand(i + count, 4) * 0.2 + t * 0.12); g.drawImage(b.art, -z / 2, -z / 2, z, z); g.restore();
         if (z > 60) displayText(g, b.text, x, b.y, { size: 150, family: 'Bangers', fill: '#ffffff', fill2: SUN, outline: INK, outlineW: 18, depth: 12, rot: -0.1, scale: z / 600, maxW: 640 });
       }
       finale(dt);
     },
     event(name, d, s) {
-      const a = d?.id ? acts.get(d.id) : undefined, x = d?.id ? seat.get(d.id)! : 0;
-      if (name === 'word') { a!.threw = v.clock; a!.say = null; const art = wordArt(d.w, d.at, d.n, v.player(d.id).color); for (const o of words) if (Math.abs(o.x - x) < (o.art.width + art.width) / 2.5) o.sec = Math.min(o.sec, v.clock - o.at + 0.2); /* make room */ words.push({ art, x, at: v.clock, sec: 1.15 }); if (d.fresh) fx.text(clamp(x, 200, W - 200), n <= 4 ? 326 : 352, 'New letters!', { color: LIME, size: 56, life: 1.1 }); }
+      const a = d?.id ? acts.get(d.id) : undefined, at = d?.id ? spot(d.id) : null, x = at?.x ?? 0;
+      if (name === 'word') {
+        a!.threw = v.clock; a!.say = null; const art = wordArt(d.w, d.at, d.n, v.player(d.id).color), half = art.width / 2.5, h = hands(d.id);
+        // The word takes the place of the bomb, unless the next pair of hands is too close for that.
+        const free = Math.abs(spot(d.to).x - x) > half + h.r * 1.2, y = free ? h.y + 24 : n <= 4 ? 404 : 446;
+        for (const o of words) if (Math.abs(o.x - x) < (o.art.width + art.width) / 2.5) o.sec = Math.min(o.sec, v.clock - o.at + 0.2); // make room
+        words.push({ art, x, y, at: v.clock, sec: 1.15 });
+        if (d.fresh || d.long) fx.text(clamp(x, 260, W - 260), free || n > 4 ? y - 84 : y + 96, d.fresh ? 'New letters!' : 'Long word, short fuse!', { color: d.fresh ? LIME : '#ff9a4a', size: 56, life: 1.1 });
+      }
       if (name === 'try') a!.say = { text: `${d.w}?`, note: NOPE[d.why as Why], at: v.clock, bad: true };
-      if (name === 'burn') a!.say = { text: d.w, note: 'gone', at: v.clock, bad: false };
+      if (name === 'burn') { a!.say = { text: d.w, note: 'heckled', at: v.clock, bad: false }; puffs.push({ from: d.id, bomb: d.bomb, at: v.clock }); }
       if (name === 'ready') a!.ready = v.clock;
-      if (name === 'dud') { a!.dud = v.clock; a!.say = { text: d.w, note: 'just taken', at: v.clock, bad: true }; fx.burst({ x, y: FEET - tall * 1.1, n: 9, kind: 'bolt', color: [LIME, SUN], size: 34, speed: 380 }); }
+      if (name === 'dud') { a!.dud = v.clock; a!.say = { text: d.w, note: 'just taken', at: v.clock, bad: true }; fx.burst({ x, y: at!.y - at!.h * 1.1, n: 9, kind: 'bolt', color: [LIME, SUN], size: 34, speed: 380 }); }
       if (name === 'lamp') flash = { at: v.clock, lit: d.lit, id: d.id };
-      if (name === 'heart') { a!.heart = v.clock; fx.burst({ x: W / 2, y: 300, n: 7, kind: 'heart', color: ['#ff8fbd', '#ffffff'], size: 46, speed: 420, life: 0.8, to: { x, y: FEET - tall * 0.6 } }); fx.text(x, FEET - tall * 1.25, 'Extra heart!', { color: '#ff9cc6', size: 62, life: 1.5 }); }
+      if (name === 'heart') { a!.heart = v.clock; fx.burst({ x: W / 2, y: 300, n: 7, kind: 'heart', color: ['#ff8fbd', '#ffffff'], size: 46, speed: 420, life: 0.8, to: { x, y: at!.y - at!.h * 0.6 } }); fx.text(x, at!.y - at!.h * 1.25, 'Extra heart!', { color: '#ff9cc6', size: 62, life: 1.5 }); }
       if (name === 'boom') {
-        const y = FEET - tall * 0.98 - R * 0.5; count++; a!.hurt = v.clock; a!.say = null; if (!d.hearts) a!.fell = -1;
+        const y = at!.y - at!.h * 0.98 - at!.r * 0.5; count++; a!.hurt = v.clock; a!.say = null; if (!d.hearts) a!.fell = -1;
         booms.push({ x, y, at: v.clock, art: bang[d.big ? 0 : 1]!, text: BOOMS[count % BOOMS.length]!, big: d.big }); fx.flash('#fff3c4', 0.12, 0.6); fx.shake(d.hearts ? 0.5 : 0.7, 0.45); fx.hitstop(0.08); fx.ring(x, y, { color: SUN, to: 520, width: 26, life: 0.5 });
         fx.burst({ x, y, n: 18, kind: 'smoke', color: ['#5a4a8a', '#3a2c66', '#8f7fd0'], size: 90, speed: 620, life: 0.9 }); fx.burst({ x, y, n: 14, kind: 'shard', color: ['#2b2150', SUN], size: 34, speed: 900, gravity: 1300, life: 0.9 });
       }

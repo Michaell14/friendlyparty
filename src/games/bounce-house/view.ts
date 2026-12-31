@@ -11,6 +11,8 @@ interface Ball { o: Pid; c: string; x: number; y: number; seed: number; hold: nu
 const HOUSE_Y = 262;
 /** How high the face sits, as a share of the height: close-ups are framed on it. */
 const FACE: Record<string, number> = { axl: 0.66, finn: 0.72, prickles: 0.55, crabonara: 0.5, toastmaster: 0.5, snackula: 0.35, betty: 0.62, honk: 0.84, morel: 0.5, tina: 0.66, zorp: 0.64, nori: 0.52 };
+/** Wide ones step back a little, so that nobody has a claw in their neighbour's face. */
+const CLOSE: Record<string, number> = { crabonara: 0.82, axl: 0.92 };
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length;
@@ -22,7 +24,7 @@ export default defineView2D<State>((v) => {
 
   const seats = keyed((id) => { const i = v.players.findIndex((p) => p.id === id); return { x: 960 + (i - (n - 1) / 2) * 200, y: 1100, h: 200, sign: new Spring(0, 3, 0.55), flip: 0, side: 0, wrong: -9, right: -9 }; });
   const flips = [0, 0, 0];
-  let balls: Ball[] = [], off = 0, heat = 0, turn = -1, bubble = 0, truthAt = -1, truth = false, line = '', act = 0, actPop = 0, drop = 1, burst = -9, tug = 0, over: Pid[] | null = null, overAt = 0, count = 0;
+  let balls: Ball[] = [], off = 0, heat = 0, turn = -1, bubble = 0, truthAt = -1, truth = false, line = '', loose = '', act = 0, actPop = 0, drop = 1, burst = -9, tug = 0, over: Pid[] | null = null, overAt = 0, count = 0;
 
   const listOf = (id: Pid) => balls.filter((b) => b.o === id);
 
@@ -35,7 +37,7 @@ export default defineView2D<State>((v) => {
       return { x: left ? 600 - m * 165 : 1320 + m * 165, y: 0, h: n > 6 ? 230 : 270 };
     }
     if (row) return { x: 960 + (i - (n - 1) / 2) * Math.min(330, 1720 / n), y: 0, h: n > 6 ? 268 : 330 };
-    if (id === who) { const small = s.phase.st === 'pull' || (s.phase.st === 'drop' && burst < 0), h = small ? 440 : 610; return { x: 960, y: (small ? 672 : 575) + (FACE[v.players[i]!.char] ?? 0.6) * h, h }; }
+    if (id === who) { const small = s.phase.st === 'pull' || (s.phase.st === 'drop' && burst < 0), h = (small ? 440 : 610) * (CLOSE[v.players[i]!.char] ?? 1); return { x: 960, y: (small ? 672 : 575) + (FACE[v.players[i]!.char] ?? 0.6) * h, h }; }
     const others = v.players.filter((p) => p.id !== who), k = others.findIndex((p) => p.id === id), lefts = Math.ceil(others.length / 2), left = k < lefts, m = left ? lefts : others.length - lefts, q = left ? k : k - lefts;
     return { x: (left ? 330 : 1590) + (q - (m - 1) / 2) * Math.min(230, 444 / Math.max(1, m - 1)), y: 0, h: n > 6 ? 236 : 286 };
   }
@@ -137,7 +139,7 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       const { st, at } = s.phase, { who } = s.turn, age = v.time - at;
-      if (s.turn.no !== turn) { turn = s.turn.no; truthAt = -1; line = ''; bubble = 0; burst = -9; act = 0; }
+      if (s.turn.no !== turn) { turn = s.turn.no; truthAt = -1; line = loose = ''; bubble = 0; burst = -9; act = 0; }
       if (st === 'deal') { truthAt = -1; line = ''; }
       if (s.turn.act !== act) { act = s.turn.act; actPop = 1; }
       actPop = Math.max(0, actPop - dt * 3.5); if (burst > 0) burst += dt;
@@ -148,7 +150,7 @@ export default defineView2D<State>((v) => {
 
       const order = s.seats.map((q, i) => ({ q, i })).sort((a, b) => Number(a.q.id === who) - Number(b.q.id === who));
       for (const { q, i } of order) {
-        const a = seats(q.id), to = spot(s, i), y = to.y || edge(to.x) + (n > 6 ? 62 : 76) - Math.min(9, q.b) * 9 + (q.b ? 0 : 34);
+        const a = seats(q.id), to = spot(s, i), y = to.y || edge(to.x) + (n > 6 ? 62 : 76) - Math.min(9, q.b) * 9 + (over ? -24 : q.b ? 0 : 34);
         a.x = damp(a.x, to.x, 6, dt); a.y = damp(a.y, y, 6, dt); a.h = damp(a.h, to.h, 6, dt);
       }
       settle(s, dt);
@@ -175,7 +177,7 @@ export default defineView2D<State>((v) => {
         }
       }
       if (over) finale();
-      else if (st === 'deal') plate(age < 0.8 ? 'Three cards each' : 'What do you say you have?', 1022);
+      else if (st === 'deal') plate(age < 1 ? 'Three cards each' : age < 3.2 ? 'Many stars, few jokers' : 'What do you say you have?', 1022);
       else if (who) {
         if (st !== 'pull' && st !== 'drop') {
           hand(s, dt);
@@ -186,7 +188,7 @@ const text = `${say(s.turn.claim!)}${s.turn.claim!.n === 3 ? '!' : '.'}`, w = la
           v.tag(who, 960, 742, { size: 40 });
           if (truthAt >= 0) { const u = clamp01((v.clock - truthAt) / 0.16); displayText(g, truth ? 'TRUE' : 'LIE', 1350, 318, { size: truth ? 150 : 190, family: 'Rye', fill: truth ? '#49bd84' : '#f0503a', outline: KEY, rot: -0.14, scale: 2.2 - 1.2 * ease.inQuad(u), alpha: u, depth: 12 }); } else if (st === 'bet') plate('True or lie?', 1040);
           if (line) plate(line, 1040);
-        } else { v.tag(who, 960, 742, { size: 40 }); plate(st === 'pull' ? 'One of these goes bang' : burst > 0 && s.bang ? 'The house always wins' : 'Creeeak...', 905, st === 'pull' ? RED : CREAM, 54); }
+        } else { v.tag(who, 960, 742, { size: 40 }); plate(st === 'pull' ? 'One of these goes bang' : burst > 0 && s.bang ? 'The house always wins' : loose || 'Creeeak...', 905, st === 'pull' ? RED : CREAM, 54); }
       }
       const k = n > 6 ? 0.92 : 1.1; for (const b of balls) if (b.far) drawBall(b, k);
     },
@@ -196,10 +198,16 @@ const text = `${say(s.turn.claim!)}${s.turn.claim!.n === 3 ? '!' : '.'}`, w = la
         const from: Pid[] = d.from, extra = new Set(from).size;
         from.forEach((id, i) => { const b = listOf(id).at(-1); if (b) { b.o = d.to; b.hold = i * 0.05; b.far = true; } });
         for (const q of s.seats) if (q.id !== d.to) seats(q.id)[from.includes(q.id) || (q.vote !== 0 && q.vote !== (truth ? 1 : 2)) ? 'wrong' : 'right'] = v.clock;
-        line = from.length ? (extra === n - 1 ? 'Fooled the whole table' : from.length === 1 ? 'One balloon changes hands' : `${from.length} balloons change hands`) : s.turn.truth ? 'Honest. How boring.' : 'Nobody fell for it';
+        line = from.length ? (extra === n - 1 ? 'Fooled the whole table' : from.length === 1 ? 'One balloon changes hands' : `${from.length} balloons change hands`) : s.turn.truth ? 'Honest. How boring.' : s.turn.caught && !s.seats.find((q) => q.id === d.to)?.b ? 'Caught, with nothing left to lose' : 'Nobody fell for it';
         if (from.length) fx.text(700, 500, `+${from.length}`, { color: '#ffd45e', size: 150 });
       } else if (name === 'verdict') { truthAt = v.clock; truth = d.truth; fx.shake(0.3); } else if (name === 'drop') {
         const a = seats(d.id);
+        if (d.to) {
+          for (const b of listOf(d.id).slice(-d.n)) { b.o = d.to; b.hold = 0; b.far = true; fx.burst({ x: b.x, y: b.y, n: 6, color: ['#ffffff', b.c], kind: 'star', speed: 260, size: 18 }); }
+          const q = seats(d.to); q.right = v.clock; loose = `${v.player(d.to).name} called it first`;
+          fx.text(q.x, clamp(q.y - q.h - 150, 230, 700), `+${d.n}`, { color: '#ffd45e', size: 120 });
+          return;
+        }
         for (const b of listOf(d.id).slice(0, d.n)) { balls.splice(balls.indexOf(b), 1); fx.burst({ x: b.x, y: b.y, n: 9, color: [b.c, '#ffffff'], kind: 'shard', speed: 420, size: 20 }); }
         if (d.bang) {
           burst = 0.001; fx.shake(1); fx.flash(CREAM, 0.5);

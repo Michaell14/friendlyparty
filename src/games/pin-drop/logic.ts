@@ -6,14 +6,17 @@ import { kmBetween, SHOW, STOPS, tagAt, TWIST, type Motif } from './trip';
 
 /** Time to find the place. A stop ends as soon as every pin is in. */
 const THINK = [15, 14, 15, 13, 9, 14];
-const WELCOME = 1.9, CLOSEST = 20, FEE = 15;
-/** Believed: this close to the false pin, and this far from the truth. */
-const NEAR_LIE = 900, OFF = 1300;
+/** `FEE` for every rival who believed a false pin, `TOLD` for every rival who got lost although the right spot was on the TV. */
+const WELCOME = 1.9, CLOSEST = 20, FEE = 15, TOLD = 10;
+/** Believed: this close to the advice, and this far from the truth. Good advice: this close to the truth. */
+const NEAR_LIE = 900, OFF = 1300, RIGHT = 500;
+/** Once only one person is still looking, this is all the time they get. */
+const HURRY = 6;
 
 export interface Seat { id: Pid; locked: boolean; pts: number }
-/** A false pin (or an honest one, who knows) that everybody can see. */
+/** Advice that everybody can see. Nobody says whether it is good advice. */
 export interface Tip { id: Pid; x: number; y: number; /** changes with every move */ n: number }
-export interface Pick { id: Pid; /** nobody has to pin */ pin: { x: number; y: number } | null; km: number; pts: number; closest: boolean; /** whose false pin they believed */ fell: Pid | null; /** earned with an own false pin */ fee: number }
+export interface Pick { id: Pid; /** nobody has to pin */ pin: { x: number; y: number } | null; km: number; pts: number; closest: boolean; /** whose false pin they believed */ fell: Pid | null; /** whose good advice they ignored */ deaf: Pid | null; /** earned with an own advice */ fee: number }
 export interface Stop { n: number; /** null on the stop without a name */ name: string | null; hint: string; motif: Motif; twist: 'riddle' | 'express' | 'double' | null }
 export interface State {
   phase: { st: 'hello' | 'guess' | 'show' | 'end'; at: number };
@@ -26,13 +29,13 @@ export interface State {
   truth: { x: number; y: number; name: string; country: string; picks: Pick[] } | null;
 }
 
-interface Mind { guess: { x: number; y: number } | null; guessAt: number; tipAt: number; tipDone: boolean; km: number; exact: number; fooled: number; best: number; lockAt: number; lieAt: number }
+interface Mind { guess: { x: number; y: number } | null; guessAt: number; tipAt: number; tipDone: boolean; km: number; exact: number; fooled: number; best: number; knew: boolean; lockAt: number; lieAt: number }
 
 export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, trip = plan(rng);
     const state: State = { phase: { st: 'hello', at: 0 }, stop: null, seats: ids.map((id) => ({ id, locked: false, pts: 0 })), tips: [], route: [], truth: null };
-    const minds = new Map<Pid, Mind>(ids.map((id) => [id, { guess: null, guessAt: 0, tipAt: 0, tipDone: false, km: 0, exact: 0, fooled: 0, best: 20000, lockAt: 0, lieAt: 0 }]));
+    const minds = new Map<Pid, Mind>(ids.map((id) => [id, { guess: null, guessAt: 0, tipAt: 0, tipDone: false, km: 0, exact: 0, fooled: 0, best: 20000, knew: false, lockAt: 0, lieAt: 0 }]));
     const seat = (id: Pid) => state.seats.find((s) => s.id === id)!, mind = (id: Pid) => minds.get(id)!, name = (id: Pid) => ctx.player(id).name;
     const round3 = (v: number) => Math.round(v * 1000) / 1000;
     let here: Place = trip[0]!, closeAt = 0;
@@ -55,12 +58,18 @@ export default defineLogic<State>({
         const m = mind(id), slow = (1 - ctx.skill(id)) * 2.2;
         Object.assign(m, { guess: null, tipDone: false, tipAt: 0, lockAt: ctx.time + (rng.range(2.9, 7.8) + slow) * (twist === 'express' ? 0.72 : 1), lieAt: 0 });
       }
-      ctx.control('all', { kind: 'pin', prompt: riddle ? here.hint : `Where is ${here.name}?`, picture: 'world', aspect: 2, endsAt: closeAt, key: `p${n}` });
+      for (const id of ids) ask(id);
       ctx.hud({ label: twist === 'express' ? 'Express' : twist === 'double' ? 'Double' : `Stop ${n}/${STOPS}` });
       ctx.sfx('page', { vol: 0.8 }); ctx.sfx('reveal', { vol: 0.45 });
       if (twist === 'riddle') ctx.banner('The name fell off', { color: '#f3bd4f', sec: 1.5 });
       if (twist === 'express') { ctx.banner('Express stop: be quick', { color: '#ff8f6b', sec: 1.5 }); ctx.sfx('whistle', { vol: 0.5 }); }
       if (twist === 'double') { ctx.banner('Last stop: double points', { color: '#f3bd4f', sec: 1.6 }); ctx.sfx('bell'); }
+    }
+
+    /** The map on the phone: first for the own pin, then for advice. */
+    function ask(id: Pid) {
+      const n = state.stop!.n, map = { kind: 'pin', picture: 'world', aspect: 2, endsAt: closeAt } as const;
+      ctx.control(id, seat(id).locked ? { ...map, title: 'Your pin is in', prompt: 'Now advise the others. True or false.', key: `t${n}` } : { ...map, prompt: state.stop!.name === null ? here.hint : `Where is ${here.name}?`, key: `p${n}` });
     }
 
     function lock(id: Pid) {
@@ -70,8 +79,14 @@ export default defineLogic<State>({
       state.seats = state.seats.map((s) => (s.id === id ? { ...s, locked: true } : s));
       ctx.emit('lock', { id }); ctx.sfx('throw', { vol: 0.6 }); ctx.sfx('answer_lock', { vol: 0.45, rate: 0.86 + done * 0.05 }); ctx.buzz(id, 'tick');
       if (done === ids.length) { closeAt = Math.min(closeAt, ctx.time + 0.8); for (const o of ids) if (!mind(o).tipDone) ctx.control(o, { kind: 'info', icon: 'check', title: 'All pins in', body: 'Eyes on the TV.' }); return; }
+      if (done === ids.length - 1 && ids.length > 2 && closeAt - ctx.time > HURRY * ctx.patience) {
+        // Nobody waits long for the last one. The same key keeps the pin where it is.
+        closeAt = ctx.time + HURRY * ctx.patience;
+        for (const o of ids) if (o !== id && !(seat(o).locked && mind(o).tipDone)) ask(o);
+        ctx.sfx('bell', { vol: 0.5, rate: 1.3 });
+      }
       if (closeAt - ctx.time < 3) { ctx.control(id, { kind: 'info', icon: 'check', title: 'Pin is in', body: 'Eyes on the TV.' }); return; }
-      ctx.control(id, { kind: 'pin', title: 'Your pin is in', prompt: 'Now plant a false one on the TV.', picture: 'world', aspect: 2, endsAt: closeAt, key: `t${state.stop!.n}` });
+      ask(id);
       m.lieAt = rng.chance(0.72) ? ctx.time + rng.range(0.8, 1.9) : 0;
     }
 
@@ -84,24 +99,26 @@ export default defineLogic<State>({
         state.tips = [...state.tips.filter((t) => t.id !== id), { id, x, y, n: (old?.n ?? 0) + 1 }];
         ctx.emit('tip', { id }); ctx.sfx('place', { vol: 0.6 }); ctx.sfx('whisper', { vol: 0.35 });
       }
-      if (final) { m.tipDone = true; ctx.control(id, { kind: 'info', icon: 'mask', tone: 'secret', title: 'Planted', body: 'Look innocent. Eyes on the TV.' }); }
+      if (final) { m.tipDone = true; ctx.control(id, { kind: 'info', icon: 'mask', tone: 'secret', title: 'Advice given', body: 'Look honest. Eyes on the TV.' }); }
     }
 
     function show() {
       const t = at(here), times = state.stop!.twist === 'double' ? 2 : 1;
       const picks = ids.map((id): Pick => {
         const g = mind(id).guess, km = g ? Math.round(kmBetween(g.x, g.y, t.x, t.y)) : 20000;
-        return { id, pin: g, km, pts: g ? Math.round(100 * Math.exp(-Math.max(0, km - 40) / 1900)) * times : 0, closest: false, fell: null, fee: 0 };
+        return { id, pin: g, km, pts: g ? Math.round(100 * Math.exp(-Math.max(0, km - 40) / 1900)) * times : 0, closest: false, fell: null, deaf: null, fee: 0 };
       });
       const best = picks.reduce((a, b) => (b.km < a.km ? b : a));
       if (best.pin) for (const p of picks) if (p.km === best.km) { p.closest = true; p.pts += CLOSEST * times; }
       for (const p of picks) {
         const m = mind(p.id); m.km += p.km; m.best = Math.min(m.best, p.km); if (p.km <= 250) m.exact++;
         if (!p.pin || p.km < OFF) continue;
-        // The tip has to have been there first, and it has to be where the pin went.
-        const lie = state.tips.filter((q) => q.id !== p.id && mind(q.id).tipAt < m.guessAt).map((q) => ({ q, d: kmBetween(q.x, q.y, p.pin!.x, p.pin!.y) })).filter((c) => c.d < NEAR_LIE).sort((a, b) => a.d - b.d)[0];
-        if (!lie) continue;
-        p.fell = lie.q.id; picks.find((o) => o.id === lie.q.id)!.fee += FEE * times; mind(lie.q.id).fooled++;
+        // The advice has to have been there first. A false one has to be where the pin went, a right one must not.
+        const heard = state.tips.filter((q) => q.id !== p.id && mind(q.id).tipAt < m.guessAt), of = (q: Tip) => picks.find((o) => o.id === q.id)!;
+        const lie = heard.map((q) => ({ q, d: kmBetween(q.x, q.y, p.pin!.x, p.pin!.y) })).filter((c) => c.d < NEAR_LIE).sort((c, d) => c.d - d.d)[0]?.q;
+        if (lie) { p.fell = lie.id; of(lie).fee += FEE * times; mind(lie.id).fooled++; }
+        const right = heard.filter((q) => kmBetween(q.x, q.y, t.x, t.y) < RIGHT);
+        for (const q of right) of(q).fee += TOLD * times; if (right.length) p.deaf = right[0]!.id;
       }
       state.phase = { st: 'show', at: round3(ctx.time) };
       state.truth = { x: round3(t.x), y: round3(t.y), name: here.name, country: here.country, picks };
@@ -118,14 +135,14 @@ export default defineLogic<State>({
       ctx.after(SHOW.points, () => {
         state.seats = state.seats.map((s) => { const p = picks.find((o) => o.id === s.id)!; return { ...s, pts: s.pts + p.pts + p.fee }; });
         hud();
-        if (picks.some((p) => p.fell)) { ctx.sfx('laugh', { vol: 0.6 }); ctx.sfx('steal', { vol: 0.5 }); } else ctx.sfx('coin_many', { vol: 0.5 });
+        if (picks.some((p) => p.fell)) { ctx.sfx('laugh', { vol: 0.6 }); ctx.sfx('steal', { vol: 0.5 }); } else if (picks.some((p) => p.deaf)) ctx.sfx('aww', { vol: 0.6 }); else ctx.sfx('coin_many', { vol: 0.5 });
         for (const p of picks) {
           ctx.buzz(p.id, p.closest ? 'win' : p.fell ? 'lose' : 'tick');
-          const fooled = p.fee / FEE / times;
+          const fooled = picks.filter((o) => o.fell === p.id).length, deaf = picks.filter((o) => o.deaf === p.id).length;
           ctx.control(p.id, {
             kind: 'info', tone: p.closest || p.km < 800 ? 'good' : p.fell ? 'bad' : 'calm', title: `+${p.pts + p.fee}`,
             body: !p.pin ? 'No pin this time.' : p.closest ? `Closest pin: ${p.km} km.` : p.fell ? `${name(p.fell)} sent you there.` : `${p.km.toLocaleString('en-US')} km away.`,
-            note: fooled ? `Your false pin fooled ${fooled}.` : undefined,
+            note: fooled ? `Your false pin fooled ${fooled}.` : deaf ? `Your advice was right. ${deaf} did not listen.` : undefined,
           });
         }
       });
@@ -173,12 +190,13 @@ export default defineLogic<State>({
         if (state.phase.st !== 'guess') return;
         const m = mind(id), t = at(here), skill = ctx.skill(id);
         if (seat(id).locked) {
-          if (m.lieAt && ctx.time >= m.lieAt && !m.tipDone) { m.lieAt = 0; pad.act({ k: 'pin', v: elsewhere(rng, t.x, t.y, 4, 2300), final: true }); }
+          if (m.lieAt && ctx.time >= m.lieAt && !m.tipDone) { m.lieAt = 0; pad.act({ k: 'pin', v: rng.chance(m.knew ? 0.35 : 0.2) ? { x: m.guess!.x, y: m.guess!.y } : elsewhere(rng, t.x, t.y, 4, 2300), final: true }); }
           return;
         }
         if (ctx.time < m.lockAt) return;
         const knows = rng.chance(clamp(0.24 + skill * 0.9 - (here.d - 1) * 0.24 - (state.stop!.twist === 'riddle' ? 0.14 : 0), 0.08, 0.95));
         const lies = state.tips.filter((q) => q.id !== id && ctx.time - mind(q.id).tipAt > 0.6);
+        m.knew = knows;
         let g = t, wob = 0.0012 + (1 - skill) * 0.013;
         if (!knows) { if (lies.length && rng.chance(0.72)) { g = rng.pick(lies); wob = 0.006; } else { g = elsewhere(rng, t.x, t.y, 2 + Math.round(skill * 4), 900); wob = 0.012; } }
         pad.act({ k: 'pin', v: { x: clamp(g.x + rng.gauss() * wob, 0.01, 0.99), y: clamp(g.y + rng.gauss() * wob * 1.6, 0.03, 0.97) }, final: true });

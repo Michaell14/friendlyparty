@@ -2,8 +2,8 @@ import { displayText, INK, keyed, mix, rand, shade, Spring, starPath, withAlpha,
 import { defineView2D } from '@/engine/view';
 import { handOf, POSE_SEC, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { blink, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
-import { BIG, RUSH, START, SWING, type Pal, type State } from './logic';
-import { awning, bell, board, booth, CREAM, CX, fair, fake, flags, lip, mallet, pow, puck, put, RED, ROWS, spot, ticket, TOWER, tower, YEL } from './art';
+import { BIG, crowd, RUSH, START, SWING, type Pal, type State } from './logic';
+import { awning, bell, board, booth, CREAM, CX, fair, fake, flags, lip, mallet, pow, plate, puck, put, RED, ROWS, spot, ticket, TOWER, tower, YEL } from './art';
 
 /** Stickers move in a few held poses per loop. That also keeps the drawings of eight big characters in memory. */
 const held = (pose: Pose, t: number, n = 3) => (((Math.floor((t / POSE_SEC[pose]) * n) % n) + 0.5) / n) * POSE_SEC[pose];
@@ -16,6 +16,7 @@ export default defineView2D<State>((v) => {
   const copies = new Map(crew.map((id) => { const p = v.player(id); return [id, fake(p.char, p.color)] as const; }));
 
   const shake = keyed(() => new Spring(0, 5, 0.18)), pop = keyed(() => ({ at: -9, hit: -9, last: 0 })), level = new Spring(0, 1.6, 0.4), clang = new Spring(0, 4, 0.1);
+  const N = crew.length, [TWO, THREE] = crowd(N), sign = plate(N * 76 + 34), times = new Spring(0, 4, 0.35), eyesAt = new Float64Array(9).fill(-9);
   let hands = { x: CX + 190, face: -1 as 1 | -1 }, bang: { x: number; y: number; at: number; k: number } | null = null, over: { at: number; crew: boolean } | null = null, dusk = 0, ringing = 0, seen = 0, rushAt = -9;
 
   /** Where the lower face of the mallet is. */
@@ -58,19 +59,44 @@ export default defineView2D<State>((v) => {
     if (p.st === 'up' && p.n) { const z = 1 + Math.max(0, 0.18 - (now - k.last)) * 2; displayText(g, `${p.n * (s.rush ? 2 : 1)}`, q.x + q.rx * 0.8, q.y - q.h * 0.72, { size: (56 + Math.min(22, p.n * 2)) * z, fill: s.rush ? YEL : '#ffffff', outline: INK, outlineW: 13, depth: 5 }); }
   }
 
+  /** How high everybody's eyes sit, as a share of the body: the mallet player's face has to show between awning and table. */
+  const EYES: Record<string, number> = { axl: 0.65, finn: 0.75, prickles: 0.57, crabonara: 0.62, toastmaster: 0.52, snackula: 0.35, honk: 0.86, morel: 0.49, tina: 0.66, nori: 0.49 };
+  const eyeAt = EYES[v.player(solo).char] ?? 0.62, tall = eyeAt < 0.4 || eyeAt > 0.8 ? 540 : eyeAt < 0.55 ? 470 : 420;
   function hitman(s: State, hd: { x: number; y: number; z: number }) {
     const k = s.mallet, side = k.x > 1.4 ? -1 : 1, want = CX + (k.x - 1) * 236 + side * 262;
     hands.x = damp(hands.x, want, 9, v.clock - seen); hands.face = hd.x > hands.x ? 1 : -1;
-    const lost = over?.crew, mood: Mood = lost ? 'sad' : over ? 'happy' : k.m === 'stuck' ? 'angry' : k.m === 'fake' ? 'shock' : k.m === 'hit' ? 'happy' : 'focus', pose: Pose = lost ? 'sad' : over ? 'cheer' : k.m === 'fake' ? 'dizzy' : 'aim';
+    const lost = over?.crew, mood: Mood = lost ? 'sad' : over ? 'happy' : k.m === 'stuck' ? 'angry' : k.m === 'fake' ? 'shock' : k.m === 'hit' ? 'happy' : 'focus', pose: Pose = lost ? 'sad' : over ? 'cheer' : k.m === 'fake' ? 'dizzy' : 'drive';
     const heave = k.m === 'stuck' ? Math.abs(Math.sin(v.clock * 14)) * 12 : 0;
-    v.char(solo, { x: hands.x, y: 608 + heave, h: 420, pose, mood, t: held(pose, v.clock, pose === 'cheer' ? 3 : 1), view: 'front', face: hands.face, lean: hands.face * (k.m === 'swing' ? 0.2 : 0.06) + Math.sin(v.clock * 2.4) * 0.025 });
+    v.char(solo, { x: hands.x, y: 298 + eyeAt * tall + heave, h: tall, pose, mood, t: held(pose, v.clock, pose === 'cheer' ? 3 : 1), view: 'front', face: hands.face, lean: hands.face * (k.m === 'swing' ? 0.2 : 0.06) + Math.sin(v.clock * 2.4) * 0.025 });
   }
   function handle(g: G, hd: { x: number; y: number; z: number; rot: number }) {
-    const x0 = hands.x + hands.face * 66, y0 = 402, a = Math.atan2(hd.y - 118 * hd.z - y0, hd.x - x0), x1 = hd.x - Math.cos(a) * 90 * hd.z, y1 = hd.y - 118 * hd.z;
+    const x0 = hands.x + hands.face * 66, y0 = 420, a = Math.atan2(hd.y - 118 * hd.z - y0, hd.x - x0), x1 = hd.x - Math.cos(a) * 90 * hd.z, y1 = hd.y - 118 * hd.z;
     g.lineCap = 'round';
     for (const [w, c] of [[48, 'rgba(23,18,43,.2)'], [44, '#ffffff'], [27, '#a5673a'], [15, '#d2935a']] as const) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x0 - Math.cos(a) * 46, y0 - Math.sin(a) * 46 + (w === 48 ? 8 : 0)); g.lineTo(x1, y1 + (w === 48 ? 8 : 0)); g.stroke(); }
     // both fists on the grip
     const c = v.player(solo).color; for (const d of [0, 46]) { const x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d; for (const [r, f] of [[27, '#ffffff'], [20, INK], [17, c]] as const) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } }
+  }
+
+  /** On the awning: one bulb for every pal who is up. Enough of them and the tickets come at double or triple speed. */
+  function bulbs(g: G, s: State, dt: number) {
+    times.step(s.boost > 1 && !over ? 1 : 0, dt);
+    put(g, sign, CX, 140, (N * 76 + 34) / 2, 42);
+    for (let i = 0; i < N; i++) {
+      const x = CX + (i - (N - 1) / 2) * 76, on = i < s.up && !over, mark = i === TWO - 1 ? 'x2' : i === THREE - 1 ? 'x3' : '';
+      g.fillStyle = on ? YEL : '#43385f'; g.beginPath(); g.arc(x, 140, on ? 31 : 28, 0, TAU); g.fill();
+      if (on) { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(x - 11, 127, 9, 6, -0.6, 0, TAU); g.fill(); }
+      if (mark) displayText(g, mark, x, 142, { size: 36, fill: on ? INK : '#cfc3ea', outline: null });
+    }
+    if (times.x < 0.2) return;
+    const w = (N * 76 + 34) / 2, z = Math.max(0.01, times.x) * (1 + Math.sin(v.clock * 9) * 0.03);
+    displayText(g, `x${Math.max(2, s.boost)}`, CX + w + 88, 142, { size: 108 * z, fill: YEL, outline: INK, outlineW: 20, depth: 8, rot: 0.06 });
+    if (s.boost === 3) displayText(g, s.up >= N ? 'ALL UP!' : 'PACKED!', CX - w - 172, 142, { size: 88 * z, fill: YEL, outline: INK, outlineW: 18, depth: 8, rot: -0.05, maxW: 300 });
+  }
+  /** Somebody has been sitting in the dark for a while. */
+  function eyes(g: G, hole: number, hd: { x: number }) {
+    const a = v.clock - eyesAt[hole]!; if (a > 1.3) return;
+    const p = spot(hole), open = Math.min(clamp01(a / 0.12), clamp01((1.3 - a) / 0.12)) * (a > 0.6 && a < 0.72 ? 0.1 : 1), r = 13 + Math.floor(hole / 3) * 2, look = Math.max(-1, Math.min(1, (hd.x - p.x) / 300));
+    for (const d of [-1, 1]) { g.fillStyle = '#fff8d8'; g.beginPath(); g.ellipse(p.x + d * r * 1.35, p.y - 2, r, r * 1.15 * open, 0, 0, TAU); g.fill(); if (open > 0.4) { g.fillStyle = INK; g.beginPath(); g.arc(p.x + d * r * 1.35 + look * r * 0.45, p.y - 4, r * 0.46, 0, TAU); g.fill(); } }
   }
 
   function meter(g: G, s: State, dt: number) {
@@ -107,6 +133,7 @@ export default defineView2D<State>((v) => {
       for (let row = 0; row < 3; row++) for (let c = 0; c < 3; c++) {
         const hole = row * 3 + c, sp = shake(hole); sp.step(0, dt);
         if (Math.abs(sp.x) > 0.4) lip(g, hole, sp.x);
+        if (!over) eyes(g, hole, hd);
         for (const f of s.fakes) if (f.hole === hole) inHole(g, hole, (x, y, h) => put(g, copies.get(f.like)!, x, y + (1 - ease.outBack(clamp01(f.lift))) * h * 1.1 - h * 0.12, 160, 330, Math.sin(now * 5 + f.id) * 0.07, h / 330));
         if (!over?.crew || final < 0.3) for (const p of s.pals) if (p.hole === hole) pal(g, s, p, s.mallet.hole === hole && (s.mallet.m === 'aim' || s.mallet.m === 'swing') && Math.abs(hd.x - spot(hole).x) < 60);
         if (over && !over.crew && final > 0.5) { const i = [3, 5, 0, 2, 6, 8, 1].indexOf(hole); if (i >= 0 && i < crew.length) { const id = crew[i]!; inHole(g, hole, (x, y, h) => v.char(id, { x, y: y + h * 0.34 + (1 - clamp01((final - 0.5) / 0.3)) * h, h, pose: 'dizzy', mood: 'dead', t: held('dizzy', 0, 1), view: 'front', squash: 0.9, lean: Math.sin(now * 3 + i) * 0.12 })); } }
@@ -120,7 +147,8 @@ export default defineView2D<State>((v) => {
       if (!over || (over.crew && final < 0.5)) { handle(g, hd); put(g, hammer, hd.x, hd.y, 125, 188, hd.rot, hd.z * (big ? 1.14 : 1) * (2 - hd.sy), hd.z * (big ? 1.14 : 1) * hd.sy); }
       if (bang) { const a = now - bang.at; if (a < 0.55) { const z = ease.outBack(clamp01(a / 0.14)) * 0.86; g.globalAlpha = 1 - clamp01((a - 0.4) / 0.15); put(g, bang.k < 0 ? oops : words[bang.k]!, bang.x, bang.y, 210, 150, Math.sin(bang.at * 9) * 0.12, z); g.globalAlpha = 1; } }
       // on the awning, so it covers no hole
-      const said = now - rushAt; if (said < 2.6 && !over) displayText(g, 'DOUBLE TICKETS!', CX, 152, { size: 116 * Math.max(0.01, ease.outBack(clamp01(said / 0.3)) * (1 - ease.inCubic(clamp01((said - 2.35) / 0.25)))), fill: YEL, outline: INK, outlineW: 22, depth: 9, rot: -0.02 });
+      const said = now - rushAt; if (said > 2.6 && !over && v.time > 0) bulbs(g, s, dt);
+      if (said < 2.6 && !over) displayText(g, 'DOUBLE TICKETS!', CX, 152, { size: 116 * Math.max(0.01, ease.outBack(clamp01(said / 0.3)) * (1 - ease.inCubic(clamp01((said - 2.35) / 0.25)))), fill: YEL, outline: INK, outlineW: 22, depth: 9, rot: -0.02 });
       meter(g, s, dt);
       if (ringing > 0) { ringing -= dt; if (Math.floor(ringing * 4) !== Math.floor((ringing + dt) * 4)) { clang.v += 60; v.sfx('bell', { vol: 0.8, rate: 1 + rand(Math.floor(ringing * 4)) * 0.06 }); fx.ring(TOWER.x, TOWER.top - 40, { color: YEL, to: 200, width: 12 }); } fx.burst({ x: v.rng.range(100, 1800), y: 60, n: 26 * dt, image: gold, size: 60, speed: 160, dir: Math.PI / 2, spread: 0.5, gravity: 420, life: 2.6 }); }
 
@@ -135,8 +163,10 @@ export default defineView2D<State>((v) => {
           const pose: Pose = i % 2 ? 'dance' : 'cheer';
           g.fillStyle = 'rgba(8,40,44,.35)'; g.beginPath(); g.ellipse(lerp(from.x, tx, f), lerp(from.y, ty, f), size * 0.3, size * 0.07, 0, 0, TAU); g.fill();
           v.char(id, { x: lerp(from.x, tx, f), y: lerp(from.y, ty, f) - hop, h: size, pose, mood: 'happy', t: held(pose, now + i * 0.3, n > 4 ? 1 : 2), view: 'front', face: i % 2 ? 1 : -1, lean: f < 1 ? 0 : Math.sin(now * 5.2 + i * 0.9) * 0.09, squash: f < 1 ? 1.06 : 0.95 + Math.abs(Math.sin(now * 5.2 + i * 0.9)) * 0.09 });
-          if (f >= 1) v.tag(id, tx, ty + 36, { size: 34 });
+          if (f >= 1 && row) v.tag(id, tx, ty + 36, { size: 34 });
         });
+        // the back row wears its names in front, where nobody stands on them
+        for (let i = 0; i < back; i++) if (final > 0.9 + i * 0.07) v.tag(crew[i]!, CX + (i - (back - 1) / 2) * 640, 690, { size: 34 });
       }
       // ---- the end for a proud owner of a mallet
       if (over && !over.crew && final > 0.9) {
@@ -148,14 +178,17 @@ export default defineView2D<State>((v) => {
       seen = now;
     },
     event(name, d: any, s) {
-      const now = v.clock, at = d?.hole >= 0 ? spot(d.hole) : { x: CX, y: 700, rx: 100, ry: 40, h: 200 };
+      const now = v.clock, at = d?.hole >= 0 ? spot(d.hole) : { x: CX, y: 700, rx: 100, ry: 40, h: 200, dx: 378 };
       if (name === 'wobble') { shake(d.hole).v += 90; fx.burst({ x: at.x, y: at.y - 4, n: 3, kind: 'smoke', color: '#b98a63', size: 26, speed: 90, dir: -Math.PI / 2, spread: 1, life: 0.4, outline: null }); v.sfx('step', { vol: 0.12, rate: 0.7 }); }
       if (name === 'pop') { const k = pop(d.id); k.at = now; shake(d.hole).v += 160; fx.burst({ x: at.x, y: at.y - 10, n: 7, kind: 'smoke', color: ['#e6cba8', '#ffffff'], size: 34, speed: 240, dir: -Math.PI / 2, spread: 1.2, life: 0.45, outline: null }); v.sfx('pop', { vol: 0.35, rate: 0.85 + crew.indexOf(d.id) * 0.06 }); }
+      if (name === 'boost') { v.sfx(d.k === 3 ? 'combo5' : 'combo2', { vol: d.k === 3 ? 0.8 : 0.5 }); if (d.k === 3) v.sfx('ooh', { vol: 0.6 }); times.v += 6; fx.burst({ x: CX, y: 150, n: d.k === 3 ? 26 : 10, kind: 'star', color: [YEL, '#ffffff'], size: 30, speed: 700, dir: Math.PI / 2, spread: 1.4, gravity: 700, life: 0.8, area: 220 }); }
+      if (name === 'eyes') { eyesAt[d.hole] = now; v.sfx('pop', { vol: 0.1, rate: 1.7 }); }
+      if (name === 'knock') { shake(d.hole).v += 130; v.sfx('wood', { vol: 0.25, rate: 0.8 }); }
       if (name === 'board') v.sfx('spring', { vol: 0.25 });
       if (name === 'ticket') { pop(d.id).last = now; v.sfx('retro_blip', { vol: 0.07, rate: 0.8 + d.n * 0.05 }); }
-      if (name === 'bank') { fx.burst({ x: at.x, y: at.y - at.h * 0.5, n: Math.min(14, d.n), image: s.rush ? gold : pink, size: 56, speed: 260, life: 0.75, to: { x: TOWER.x, y: lerp(TOWER.bottom, TOWER.top, clamp01(level.x)) } }); fx.text(at.x, at.y - at.h * 0.7, `+${d.n}`, { size: 54 + Math.min(30, d.n * 2), color: s.rush ? YEL : '#ffffff', life: 0.9 }); v.sfx(d.n > 9 ? 'coin_many' : 'coin', { vol: 0.32 }); }
+      if (name === 'bank') { fx.burst({ x: at.x, y: at.y - at.h * 0.5, n: Math.min(14, d.n), image: s.rush ? gold : pink, size: 56, speed: 260, life: 0.75, to: { x: TOWER.x, y: lerp(TOWER.bottom, TOWER.top, clamp01(level.x)) } }); fx.text(at.x - at.rx * 0.75, at.y - at.h * 0.55, `+${d.n}`, { size: 54 + Math.min(30, d.n * 2), color: s.rush ? YEL : '#ffffff', life: 0.9 }); v.sfx(d.n > 9 ? 'coin_many' : 'coin', { vol: 0.32 }); }
       if (name === 'swing') v.sfx('swing', { vol: 0.5 });
-      if (name === 'whack') { pop(d.id).hit = now; bang = { x: at.x + 20, y: at.y - at.h * 0.95, at: now, k: v.rng.int(0, 2) }; shake(d.hole).v += 420; v.sfx('bonk', { vol: 0.8 }); v.sfx('squash', { vol: 0.4 }); if (!v.calm) fx.shake(0.3, 0.25); fx.hitstop(0.05); fx.burst({ x: at.x, y: at.y - at.h * 0.4, n: 9, kind: 'star', color: [YEL, '#ffffff', RED], size: 30, speed: 620, life: 0.6, gravity: 500 }); if (d.lost) fx.burst({ x: at.x, y: at.y - at.h * 0.5, n: Math.min(16, d.lost), image: s.rush ? gold : pink, size: 54, speed: 640, dir: -Math.PI / 2, spread: 1.1, gravity: 1100, life: 1.1 }); }
+      if (name === 'whack') { pop(d.id).hit = now; bang = { x: at.x + 20, y: at.y - at.h * 0.95, at: now, k: v.rng.int(0, 2) }; shake(d.hole).v += 420; v.sfx('bonk', { vol: 0.8 }); v.sfx('squash', { vol: 0.4 }); if (!v.calm) fx.shake(0.3, 0.25); fx.hitstop(0.05); fx.burst({ x: at.x, y: at.y - at.h * 0.4, n: 9, kind: 'star', color: [YEL, '#ffffff', RED], size: 30, speed: 620, life: 0.6, gravity: 500 }); if (big) fx.ring(at.x, at.y + 10, { color: 'rgba(255,255,255,.6)', from: 90, to: at.dx * 1.1, width: 10, flat: 0.26, life: 0.35 }); if (d.lost) fx.burst({ x: at.x, y: at.y - at.h * 0.5, n: Math.min(16, d.lost), image: s.rush ? gold : pink, size: 54, speed: 640, dir: -Math.PI / 2, spread: 1.1, gravity: 1100, life: 1.1 }); }
       if (name === 'shaken') { pop(d.id).hit = now; shake(d.hole).v += 260; fx.burst({ x: at.x, y: at.y - 30, n: 6, kind: 'star', color: '#ffffff', size: 22, speed: 380, life: 0.5 }); v.sfx('hit_soft', { vol: 0.4 }); if (d.lost) fx.burst({ x: at.x, y: at.y - at.h * 0.5, n: Math.min(10, d.lost), image: s.rush ? gold : pink, size: 50, speed: 460, dir: -Math.PI / 2, spread: 1.1, gravity: 1100, life: 1 }); }
       if (name === 'miss') { shake(d.hole).v += 300; v.sfx('thud', { vol: 0.6 }); fx.burst({ x: at.x, y: at.y, n: 8, kind: 'smoke', color: '#e6cba8', size: 40, speed: 320, dir: -Math.PI / 2, spread: 1.3, life: 0.5, outline: null }); }
       if (name === 'fake') { bang = { x: at.x + 20, y: at.y - at.h * 0.95, at: now, k: -1 }; v.sfx('boing', { vol: 0.8 }); v.sfx('wood', { vol: 0.5 }); fx.burst({ x: at.x, y: at.y - at.h * 0.4, n: 12, kind: 'shard', color: ['#c98a4b', '#8f5a2a', CREAM], size: 30, speed: 560, gravity: 1000, life: 0.8 }); }

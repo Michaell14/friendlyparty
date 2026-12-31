@@ -15,7 +15,7 @@ export default defineMeta({
   music: 'disco',
   duration: 65,
   does: 'Dance on the beat',
-  howTo: ['Tap your lane when its light lands.', 'Copy the best dancer when they go solo.'],
-  tips: ['Ten in a row doubles your points, twenty-four triples them.', 'Your solo? Tap anything you like. Every miss pays you.', 'Hold the long lights until they end. The finale counts double.'],
+  howTo: ['Tap your lane when its light lands.', 'When somebody dances solo, copy them.'],
+  tips: ['Ten in a row doubles your points, twenty-four triples them.', 'Your solo? Tap anything you like. Every miss pays you.', 'The last solo goes to whoever is behind. The finale counts double.'],
   controls: [{ icon: 'tap', label: 'Tap or hold a lane' }],
 });

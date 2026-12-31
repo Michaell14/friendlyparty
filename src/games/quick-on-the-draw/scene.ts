@@ -4,7 +4,9 @@ import { TAU } from '@/shared/math';
 
 export const CREAM = '#f8f3e4', NIGHT = '#33375f', SLATE = '#22254a', BOARD = '#265443', OAK = '#c98544', SUN = '#ffdf6b', ROSE = '#ff9dbb', SKY = '#8fd3ff', MINT = '#a9ea9c';
 /** Inside of the board, and the square on it that belongs to the artist. */
-export const B = { x: 226, y: 118, w: 1468, h: 654 }, ART = { x: 698, y: 126, s: 524 };
+export const B = { x: 226, y: 118, w: 1468, h: 654 }, ART = { x: 694, y: 126, s: 532 };
+/** In a duel two sheets hang side by side, an artist on either side. */
+export const PAIR = [{ x: 494, y: 126, s: 446 }, { x: 980, y: 126, s: 446 }] as const;
 const S = 1.25;
 
 export const chalkInk = (g: G, color: string) => pattern(g, texture('chalkdust', { color }));
@@ -77,9 +79,14 @@ export const room = () => bake(1920, 1080, (g) => {
   // Tray with what is left of the chalk.
   solid(g, '#a86a35', 5, () => wobblyRect(g, B.x + 40, B.y + B.h + 14, B.w - 80, 20, 1.5, 12));
   [CREAM, ROSE, SUN, SKY, CREAM, MINT].forEach((c, i) => { g.beginPath(); g.roundRect(1290 + i * 52, B.y + B.h + 4, 28 + rand(i, 9) * 16, 11, 5); g.fillStyle = c; g.fill(); });
-  // The artist's square: four corners, nothing more.
-  const a = ART, q = 34; g.save(); g.globalAlpha = 0.5; for (const [x, y, sx, sy] of [[a.x, a.y, 1, 1], [a.x + a.s, a.y, -1, 1], [a.x, a.y + a.s, 1, -1], [a.x + a.s, a.y + a.s, -1, -1]] as const) { g.beginPath(); g.moveTo(x + sx * q, y); g.lineTo(x, y); g.lineTo(x, y + sy * q); chalkLine(g, 4); } g.restore();
 }, 1);
+
+/** An artist's sheet: four corners, nothing more. */
+export function corners(g: G, a: { x: number; y: number; s: number }, color = CREAM) {
+  const q = 34; g.save(); g.globalAlpha *= 0.5; g.beginPath();
+  for (const [x, y, sx, sy] of [[a.x, a.y, 1, 1], [a.x + a.s, a.y, -1, 1], [a.x, a.y + a.s, 1, -1], [a.x + a.s, a.y + a.s, -1, -1]] as const) { g.moveTo(x + sx * q, y); g.lineTo(x, y); g.lineTo(x, y + sy * q); }
+  chalkLine(g, 4, color); g.restore();
+}
 
 /** Front of a school desk with a slate for the owner's latest idea; the top edge is at y = 10. */
 export const desk = (w: number) => bake(w + 40, 180, (g) => {

@@ -69,7 +69,8 @@ export function place(id: KindId, s: Suspect, t: number, o: Spot): Spot {
   const m = KINDS[id].motion;
   o.x = s.x; o.y = s.y; o.face = s.face;
   if (m === 'drift') { o.x += Math.sin(t * s.vx * 1.7 + s.ph * TAU) * 62; o.y += Math.sin(t * s.vy * 1.3 + s.ph * 40) * 22; } else if (m !== 'sway') {
-    const span = 1920 + EDGE * 2; o.x = ((((s.x + s.vx * t + EDGE) % span) + span) % span) - EDGE;
+    // The lower lanes end behind the poster, so that nobody can walk along there unseen.
+    const from = s.y > POSTER.y + 40 ? POSTER.x + POSTER.w - 60 : -EDGE, span = 1920 + EDGE - from; o.x = ((((s.x + s.vx * t - from) % span) + span) % span) + from;
     // On the motorway every lane also swerves up and down.
     if (m === 'rush') o.y += Math.sin(o.x * 0.008 + t * 1.6 + s.vx) * 30 - 24;
   }

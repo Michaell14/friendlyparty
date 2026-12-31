@@ -16,10 +16,10 @@ export default defineMeta({
   duration: 60,
   does: 'Weave through the notes',
   howTo: ['Dancers: empty the bar before time runs out.', 'Diva: bubble them all, or outlast the clock.'],
-  tips: ['Stay right under her, or your shots miss.', 'Hit twice, you are in a bubble. A team-mate’s touch frees you.', 'BOMB clears the notes around you. A fresh one in act two.'],
+  tips: ['Stay near her. Your shots bend toward the ship, but only a little.', 'Hit twice, you are in a bubble. A team-mate’s touch frees you.', 'BOMB clears the notes around you. A fresh one in act two.'],
   controls: [{ icon: 'stick', label: 'Dance' }, { icon: 'a', label: 'Bomb' }],
   roles: {
-    solo: { name: 'The Diva', howTo: 'Bubble every dancer, or outlast the clock.', tip: 'Attacks cost energy. The WALL leaves its gap right under you.', controls: [{ icon: 'stick-x', label: 'Glide' }, { icon: 'a', label: 'Fan, spiral, wall, laser' }] },
+    solo: { name: 'The Diva', howTo: 'Bubble every dancer, or outlast the clock.', tip: 'Keep drifting. WALL leaves a gap under you: aim the LASER there.', controls: [{ icon: 'stick-x', label: 'Glide' }, { icon: 'a', label: 'Fan, spiral, wall, laser' }] },
     crew: { name: 'The Dancers', howTo: 'Stay under the diva and empty her bar.', tip: 'You shoot by yourself. Two hits and you need rescuing.', controls: [{ icon: 'stick', label: 'Dance' }, { icon: 'a', label: 'Bomb: clears notes' }] },
   },
 });

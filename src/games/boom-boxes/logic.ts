@@ -1,6 +1,6 @@
 /**
- * Boom Boxes: two sides of a tape, each a round. Until the ceiling comes down, whoever is knocked out rides a cart around
- * the hall and comes back after a while, or at once by hitting somebody. Then everyone is in again, and out is out.
+ * Boom Boxes: two sides of a tape, each a round. Until the ceiling comes down, whoever is knocked out rides a cart along
+ * the walls and comes back after a while, or at once by hitting somebody. Then everyone is in again, and out is out.
  */
 import { defineLogic, type BotPad, type Pid } from '@/shared/types';
 import { clamp, clamp01, stick } from '@/shared/math';
@@ -20,6 +20,8 @@ export interface Dancer {
   aim: number;
 }
 export interface Box { id: number; x: number; y: number; o: number; at: number; r: number }
+/** Boxes that set each other off, and everybody they caught. */
+interface Chain { boxes: number; kos: number }
 export interface State {
   hall: { w: number; side: 0 | 1; /** Game time this side started. */ t0: number };
   /** One character per cell, see board.ts. */
@@ -61,19 +63,20 @@ export default defineLogic<State>({
     state.dancers = bodies.map((b) => b.p);
 
     const slides = new Map<number, Slide>(), hot = new Float32Array(w * ROWS), hotBy = new Int8Array(w * ROWS), lobs: { x: number; y: number; at: number; o: number }[] = [];
+    const chains = new Map<number, Chain>(), hotOf: (Chain | undefined)[] = [];
     let ids = 1, phase: 'play' | 'over' | 'ready' = 'play', fallen = 0, called = false, wait = 0, dirty = false, outs = 0;
 
     /* ---- building the hall ---- */
     function build(side: 0 | 1) {
-      cells = Array.from({ length: w * ROWS }, (_, c) => (isPillar(c % w, Math.floor(c / w), w) ? '#' : ctx.rng.chance(side ? 0.6 : 0.68) ? 'c' : '.'));
+      cells = Array.from({ length: w * ROWS }, (_, c) => (isPillar(c % w, Math.floor(c / w), w) ? '#' : ctx.rng.chance(side ? 0.52 : 0.6) ? 'c' : '.'));
       for (const [x, y] of starts) for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [-1, 0], [-2, 0], [0, 1], [0, 2], [0, -1], [0, -2]] as const) {
         const c = (y + dy) * w + x + dx; if (cells[c] === 'c') cells[c] = '.';
       }
       state.hall = { w, side, t0: ctx.time }; state.grid = cells.join('');
-      state.boxes.length = 0; slides.clear(); lobs.length = 0; hot.fill(0); fallen = 0; called = false; outs = 0;
+      state.boxes.length = 0; slides.clear(); chains.clear(); hotOf.length = 0; lobs.length = 0; hot.fill(0); fallen = 0; called = false; outs = 0;
       bodies.forEach((b, i) => {
         const [x, y] = starts[seats[i]!]!;
-        Object.assign(b, { range: side ? 3 : 2, cap: side ? 2 : 1, fast: side, kick: side === 1, live: 0, flight: null, safe: 0, outAt: -1 });
+        Object.assign(b, { range: 2 + side, cap: 2 + side, fast: side, kick: side === 1, live: 0, flight: null, safe: 0, outAt: -1 });
         Object.assign(b.p, { x, y, z: 0, d: 1, go: 0, st: 'on', sh: 0, safe: 0, aim: -1 });
       });
     }
@@ -152,7 +155,8 @@ export default defineLogic<State>({
       state.boxes.splice(i, 1); slides.delete(q.id);
       const b = bodies[q.o]!, c = cellOf(q.x, q.y), arms = [0, 0, 0, 0], t = ctx.time;
       if (q.id > 0) b.live = Math.max(0, b.live - 1);
-      const burn = (cell: number) => { if (hot[cell]! < t) hotBy[cell] = q.o; hot[cell] = t + FLAME; };
+      const chain = chains.get(q.id) ?? { boxes: 0, kos: 0 }; chains.delete(q.id); chain.boxes++;
+      const burn = (cell: number) => { if (hot[cell]! < t) { hotBy[cell] = q.o; hotOf[cell] = chain; } hot[cell] = t + FLAME; };
       burn(c);
       blast(c, q.r, w, (cell, d) => {
         const k = cells[cell]!;
@@ -160,10 +164,11 @@ export default defineLogic<State>({
         burn(cell); arms[d]!++;
         if (k === 'c') { setCell(cell, ctx.rng.chance(0.44) ? ctx.rng.pick(FINDS) : '.'); born[cell] = t; b.crates++; return false; }
         if (isItem(k) && t - (born[cell] ?? 0) > FLAME) { setCell(cell, '.'); return false; }
-        for (const o of state.boxes) if (cellOf(o.x, o.y) === cell) o.at = Math.min(o.at, +(t + 0.09).toFixed(3));
+        for (const o of state.boxes) if (cellOf(o.x, o.y) === cell) { if (!chains.has(o.id)) chains.set(o.id, chain); o.at = Math.min(o.at, +(t + 0.09).toFixed(3)); }
         return true;
       });
       ctx.emit('boom', { c, arms, o: q.o });
+      if (chain.boxes > 2) { ctx.emit('chain', { n: chain.boxes, c }); ctx.sfx((['combo2', 'combo3', 'combo4', 'combo5'] as const)[Math.min(3, chain.boxes - 3)]!, { vol: 0.5 }); if (chain.boxes === 4) ctx.sfx('cheer', { vol: 0.6 }); }
       boomed++;
     }
     const born: Record<number, number> = {};
@@ -172,10 +177,11 @@ export default defineLogic<State>({
     /* ---- coming and going ---- */
     const last = () => now() >= CLOSE_AT - 2;
     function fly(b: Body, x: number, y: number, sec: number, h: number, st: 'fly' | 'hop') { b.p.st = st; b.p.go = 0; b.flight = { x0: b.p.x, y0: b.p.y, x1: x, y1: y, t: 0, for: sec, h }; }
-    function knock(b: Body, by: number, how: 'blast' | 'crush') {
+    function knock(b: Body, by: number, how: 'blast' | 'crush', chain?: Chain) {
       const p = b.p, foe = by >= 0 && by !== b.slot ? bodies[by]! : null;
       if (how === 'blast' && p.sh) { p.sh = 0; b.safe = 1.1; ctx.emit('muffs', { p: p.id, x: p.x, y: p.y }); ctx.sfx('shield', { vol: 0.6 }); ctx.buzz(p.id, 'hit'); return; }
       b.falls++; if (!foe && how === 'blast') b.self++;
+      if (chain && ++chain.kos > 1) { ctx.emit('multi', { n: chain.kos, x: p.x, y: p.y }); ctx.sfx('ooh', { vol: 0.7 }); }
       ctx.emit('ko', { p: p.id, by: foe?.p.id ?? null, x: p.x, y: p.y, how, n: foe ? 1 + state.hall.side : 0 });
       ctx.sfx(how === 'crush' ? 'squash' : 'retro_hit', { vol: 0.8 }); ctx.buzz(p.id, 'lose');
       if (foe) {
@@ -183,9 +189,9 @@ export default defineLogic<State>({
         if (foe.p.st === 'cart' && !last()) comeBack(foe);
       }
       // What they carried scatters over the floor.
-      const lost: Item[] = [...Array(Math.max(0, b.range - 2 - state.hall.side)).fill('r'), ...Array(Math.max(0, b.cap - 1 - state.hall.side)).fill('b'), ...Array(Math.max(0, b.fast - state.hall.side)).fill('s')];
+      const lost: Item[] = [...Array(Math.max(0, b.range - 2 - state.hall.side)).fill('r'), ...Array(Math.max(0, b.cap - 2 - state.hall.side)).fill('b'), ...Array(Math.max(0, b.fast - state.hall.side)).fill('s')];
       if (how === 'blast') for (const k of ctx.rng.shuffle(lost).slice(0, 3)) { const c = spot(p.x, p.y, 4); if (c >= 0) { setCell(c, k); born[c] = ctx.time; } }
-      const side = state.hall.side; b.range = 2 + side; b.cap = 1 + side; b.fast = side; b.kick = side === 1; p.sh = 0; p.safe = 0; b.safe = 0;
+      const side = state.hall.side; b.range = 2 + side; b.cap = 2 + side; b.fast = side; b.kick = side === 1; p.sh = 0; p.safe = 0; b.safe = 0;
       const s = railFor(p.x, p.y, w), to = onRail(s, w); b.rail = s; b.back = CART_FOR; b.reload = 0.7; p.aim = -1;
       if (called) b.outAt = outs++;
       fly(b, to.x, to.y, 0.8, 3.1, 'fly');
@@ -219,7 +225,7 @@ export default defineLogic<State>({
       // Along the rail; at the corners the stick simply points where to go.
       const ahead = onRail(b.rail + 0.6, w), behind = onRail(b.rail - 0.6, w), f = (ahead.x - at.x) * s.x + (ahead.y - at.y) * s.y, r = (behind.x - at.x) * s.x + (behind.y - at.y) * s.y;
       const go = Math.abs(f - r) < 0.12 ? 0 : f > r ? clamp01(f * 2.2) : -clamp01(r * 2.2);
-      b.rail = (((b.rail + go * 7 * dt) % L) + L) % L; p.go = go ? 1 : 0;
+      b.rail = clamp(b.rail + go * 7 * dt, 0, L); p.go = go ? 1 : 0;
       const q = onRail(b.rail, w); p.x = q.x; p.y = q.y; p.d = q.nx > 0 ? 0 : q.nx < 0 ? 2 : q.ny > 0 ? 1 : 3;
       b.reload -= dt; b.back -= dt;
       p.aim = b.reload <= 0 ? target(b) : -1;
@@ -229,10 +235,10 @@ export default defineLogic<State>({
       }
       if (b.back <= 0 && !last()) comeBack(b);
     }
-    /** Straight in from the cart: onto the first dancer in the lane, else three cells deep. */
+    /** Straight in from the cart, as far as the back row: onto the first dancer in the lane, else three cells deep. */
     function target(b: Body): number {
       const q = onRail(b.rail, w), x = clamp(Math.round(q.x), 1, w - 2), y = clamp(Math.round(q.y), 1, ROWS - 2); let pick = -1, best = 9;
-      for (let i = 1; i <= 7; i++) {
+      for (let i = 1; i <= ROWS - 2; i++) {
         const cx = q.nx ? Math.round(q.x) + q.nx * i : x, cy = q.ny ? Math.round(q.y) + q.ny * i : y; if (cx < 1 || cy < 1 || cx > w - 2 || cy > ROWS - 2) break;
         const c = cy * w + cx; if (solid(c) || boxAt(cx, cy)) continue;
         const rank = bodies.some((o) => o.p.st === 'on' && Math.hypot(o.p.x - cx, o.p.y - cy) < 0.7) ? i * 0.1 : 1 + Math.abs(i - 3);
@@ -310,10 +316,12 @@ export default defineLogic<State>({
     /* ---- bots ---- */
     const brains = new Map<Pid, Brain>(bodies.map((b) => [b.p.id, { think: ctx.rng.range(0.1, 0.7), path: [], goal: -1, drop: false, wait: 0, bold: ctx.rng.range(0.25, 1), rival: -1, until: 0 }]));
     const N = w * ROWS, when = new Float32Array(N), dist = new Int16Array(N), from = new Int16Array(N), queue = new Int16Array(N);
+    /** How clumsy a bot is, 0 to 1. Steeper than the skill itself, so that a good one can be told from a bad one. */
+    const slip = (id: Pid) => clamp(1.25 - ctx.skill(id) * 1.45, 0, 1);
     /** When something will hit each cell (Infinity: never), as this bot sees it. `extra` is a box it is thinking about. */
     function forecast(b: Body | null, extra?: { c: number; r: number }) {
       when.fill(Infinity);
-      const blind = b ? (1 - ctx.skill(b.p.id)) * 0.16 : 0;
+      const blind = b ? slip(b.p.id) * 0.2 : 0;
       const list = state.boxes.filter((q) => ((Math.abs(q.id) * 7919 + (b?.slot ?? 0) * 104729) % 1000) / 1000 >= blind).map((q) => ({ c: cellOf(q.x, q.y), r: q.r, at: q.at }));
       for (const l of lobs) list.push({ c: l.y * w + l.x, r: 2, at: l.at + LOB_FUSE });
       if (extra) list.push({ ...extra, at: ctx.time + FUSE });
@@ -349,8 +357,25 @@ export default defineLogic<State>({
       see(c); blast(c, b.range, w, (q) => { const k = cells[q]!; if (k === 'c') crates++; if (solid(q)) return false; see(q); return true; });
       return { crates, foes };
     }
+    /** Could this bot still get away from its own box? */
+    function wayOut(b: Body, here: number): boolean {
+      forecast(b, { c: here, r: b.range }); const n = reach(b);
+      for (let i = 1; i < n; i++) if (safe(queue[i]!)) return true;
+      return false;
+    }
+    /** Would a box here catch somebody who cannot get away any more? */
+    function traps(b: Body, here: number): boolean {
+      const x = here % w, y = Math.floor(here / w);
+      for (const o of bodies) {
+        if (o === b || o.p.st !== 'on' || o.p.safe || Math.abs(o.p.x - x) + Math.abs(o.p.y - y) > b.range + 1.5) continue;
+        forecast(null, { c: here, r: b.range }); const n = reach(o, here); let out = false;
+        for (let i = 0; i < n && !out; i++) out = safe(queue[i]!);
+        if (!out) return true;
+      }
+      return false;
+    }
     function plan(b: Body, br: Brain) {
-      const sk = ctx.skill(b.p.id), here = cellOf(b.p.x, b.p.y); br.drop = false;
+      const bad = slip(b.p.id), here = cellOf(b.p.x, b.p.y); br.drop = false;
       forecast(b); let count = reach(b);
       if (!safe(here)) {
         let best = -1, score = -1e9;
@@ -372,29 +397,29 @@ export default defineLogic<State>({
         if (s > score) { score = s; best = c; dropHere = d; }
       }
       br.goal = best; br.path = trail(best);
+      // The sharp ones notice when a box right here would leave somebody without a way out.
+      if (armed && !(dropHere && best === here) && ctx.rng.chance(0.75 - bad)) { if (traps(b, here) && wayOut(b, here)) { br.drop = true; br.goal = -1; return; } }
       if (dropHere && best === here) {
         // Only with a way out. The clumsy ones do not always check.
-        forecast(b, { c: here, r: b.range }); count = reach(b); let out = false;
-        for (let i = 0; i < count && !out; i++) out = safe(queue[i]!) && queue[i] !== here;
-        if (out || ctx.rng.chance((1 - sk) * 0.05)) { br.drop = true; br.goal = -1; } else { br.goal = -1; const away: number[] = []; forecast(b); count = reach(b); for (let i = 1; i < count; i++) if (dist[queue[i]!]! < 6 && safe(queue[i]!)) away.push(queue[i]!); if (away.length) { br.goal = ctx.rng.pick(away); br.path = trail(br.goal); } }
+        if (wayOut(b, here) || ctx.rng.chance(bad * 0.08)) { br.drop = true; br.goal = -1; } else { br.goal = -1; const away: number[] = []; forecast(b); count = reach(b); for (let i = 1; i < count; i++) if (dist[queue[i]!]! < 6 && safe(queue[i]!)) away.push(queue[i]!); if (away.length) { br.goal = ctx.rng.pick(away); br.path = trail(br.goal); } }
       }
     }
     function bot(pid: Pid, pad: BotPad, dt: number) {
-      const b = byId.get(pid)!, br = brains.get(pid)!, p = b.p, sk = ctx.skill(pid);
+      const b = byId.get(pid)!, br = brains.get(pid)!, p = b.p, bad = slip(pid);
       pad.x = pad.y = 0;
       if (phase !== 'play') return;
       br.wait -= dt;
       if (p.st === 'cart') {
         const q = onRail(b.rail, w); let near: Body | null = null, far = 1e9;
-        for (const o of bodies) if (o.p.st === 'on') { const d = Math.abs(railFor(o.p.x, o.p.y, w) - b.rail), m = Math.min(d, railLength(w) - d) + ((o.slot * 5 + b.slot * 3) % 7) * 0.8; if (m < far) { far = m; near = o; } }
+        for (const o of bodies) if (o.p.st === 'on') { const m = Math.abs(railFor(o.p.x, o.p.y, w) - b.rail) + ((o.slot * 5 + b.slot * 3) % 7) * 0.8; if (m < far) { far = m; near = o; } }
         const inLane = near && (q.nx ? Math.abs(near.p.y - q.y) < 0.6 : Math.abs(near.p.x - q.x) < 0.6);
-        if (inLane && p.aim >= 0) { if (br.wait < -0.12 - (1 - sk) * 0.4) { pad.tapA(); br.wait = 0.4; } return; }
-        if (near && !inLane) { const to = railFor(near.p.x, near.p.y, w), L = railLength(w), way = ((to - b.rail + L * 1.5) % L) - L / 2, n2 = onRail(b.rail + Math.sign(way) * 0.6, w); pad.x = (n2.x - q.x) * 1.6; pad.y = (n2.y - q.y) * 1.6; if (br.wait < 0) br.wait = 0; }
+        if (inLane && p.aim >= 0) { if (br.wait < -0.08 - bad * 0.5) { pad.tapA(); br.wait = 0.4; } return; }
+        if (near && !inLane) { const way = railFor(near.p.x, near.p.y, w) - b.rail, n2 = onRail(b.rail + Math.sign(way) * 0.6, w); pad.x = (n2.x - q.x) * 1.6; pad.y = (n2.y - q.y) * 1.6; if (br.wait < 0) br.wait = 0; }
         return;
       }
       if (p.st !== 'on') { br.path = []; return; }
       br.think -= dt;
-      if (br.think <= 0) { br.think = 0.13 + (1 - sk) * 0.17 + ctx.rng.next() * 0.08; plan(b, br); if (br.drop) { pad.tapA(); br.think = 0.1 + (1 - sk) * 0.1; } }
+      if (br.think <= 0) { br.think = 0.1 + bad * 0.24 + ctx.rng.next() * 0.08; plan(b, br); if (br.drop) { pad.tapA(); br.think = 0.08 + bad * 0.14; } }
       while (br.path.length && cellOf(p.x, p.y) === br.path[0] && Math.hypot(p.x - (br.path[0]! % w), p.y - Math.floor(br.path[0]! / w)) < 0.12) br.path.shift();
       const c = br.path[0]; if (c === undefined) return;
       const dx = (c % w) - p.x, dy = Math.floor(c / w) - p.y, m = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
@@ -412,14 +437,14 @@ export default defineLogic<State>({
         } else if (b.p.st === 'cart' && !ctx.finished) cart(b, dt);
         // Carts do not share a place on the rail.
         const L = railLength(w);
-        for (const a of bodies) if (a.p.st === 'cart') for (const b of bodies) if (b.slot > a.slot && b.p.st === 'cart') { const q = ((b.rail - a.rail + L * 1.5) % L) - L / 2, m = 1.15 - Math.abs(q); if (m > 0) { const push = (q < 0 ? -m : m) * 0.2; a.rail = (a.rail - push + L) % L; b.rail = (b.rail + push + L) % L; } }
+        for (const a of bodies) if (a.p.st === 'cart') for (const b of bodies) if (b.slot > a.slot && b.p.st === 'cart') { const q = b.rail - a.rail, m = 1.15 - Math.abs(q); if (m > 0) { const push = (q < 0 ? -m : m) * 0.2; a.rail = clamp(a.rail - push, 0, L); b.rail = clamp(b.rail + push, 0, L); } }
         for (const b of bodies) if (b.p.st === 'on' && phase === 'play') { move(b, dt); if (ctx.pad(b.p.id).aDown) drop(b); take(b); b.safe -= dt; b.p.safe = b.safe > 0 ? 1 : 0; }
         for (const q of [...state.boxes]) slide(q, dt);
         for (let i = lobs.length - 1; i >= 0; i--) { const l = lobs[i]!; if (ctx.time < l.at) continue; lobs.splice(i, 1); if (!solid(l.y * w + l.x) && !boxAt(l.x, l.y)) { const q = place(l.x, l.y, l.o, 2, LOB_FUSE); q.id = -q.id; ctx.sfx('wood', { vol: 0.4 }); } }
         for (const q of [...state.boxes]) if (ctx.time >= q.at - 1e-4) boom(q);
         if (boomed) { ctx.sfx('retro_boom', { vol: Math.min(0.75, 0.45 + boomed * 0.1), rate: 1.05 - Math.min(3, boomed) * 0.06 }); }
         if (phase === 'play') {
-          for (const b of bodies) if (b.p.st === 'on' && b.safe <= 0) { const c = cellOf(b.p.x, b.p.y); if (hot[c]! > ctx.time + 0.06) knock(b, hotBy[c]!, 'blast'); }
+          for (const b of bodies) if (b.p.st === 'on' && b.safe <= 0) { const c = cellOf(b.p.x, b.p.y); if (hot[c]! > ctx.time + 0.06) knock(b, hotBy[c]!, 'blast', hotOf[c]); }
           if (!called && last()) {
             called = true; for (const b of bodies) if (b.p.st === 'cart') comeBack(b); else if (b.p.st === 'fly') late.push(b);
             ctx.banner('LAST CALL', { sub: 'The ceiling is coming down. Out is out.', color: '#ff4fa3', sec: 1.7 }); ctx.sfx('alarm', { vol: 0.6 }); ctx.emit('call', {});

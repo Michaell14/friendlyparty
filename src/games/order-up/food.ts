@@ -11,7 +11,14 @@ export const FLOOR = 962;     // the counter, where feet stand
 export const LIP = 336;       // lower edge of the hood, where the food comes out
 /** How far it sticks out while it waits. */
 export const PEEK = 30;
-export const OPEN = 65, RUSH = 44;
+/** Rush hour, then last orders (anything goes, as high as you can), then the bell. */
+export const RUSH = 40, LAST = 52, OPEN = 63;
+/** After the bell the lids come down one by one, from the lowest tower to the tallest. */
+export const LID = 0.55, LID_GAP = 0.16;
+/** Last orders: what a layer pays, and what the tallest and a golden patty bring on top. */
+export const PER_LAYER = 2, TALLEST = 10;
+/** No tower grows into the hood. */
+export const CEILING = LIP + 84;
 export const HANG = 0.5;      // how long food peeks out before it drops
 
 export const bodyH = (n: number) => (n <= 4 ? 230 : n <= 6 ? 208 : 190);
@@ -37,6 +44,10 @@ export function topOf(n: number, on: readonly Layer[]): number {
   for (const [f] of on) h += THICK[f];
   return FLOOR - bodyH(n) - 6 - h * foodScale(n);
 }
+
+export const heightOf = (on: readonly Layer[]) => on.reduce((h, [f]) => h + THICK[f], 0);
+/** What a tower is worth when the lid goes on. */
+export const towerPay = (on: readonly Layer[]) => on.reduce((sum, [f]) => sum + (f === 'bun' ? 0 : f === 'gold' ? PER_LAYER + 10 : PER_LAYER), 0);
 
 /** What a burger brings in: every layer is worth more than the one below it, the whole ticket most of all. */
 export const price = (layers: number, ticket: number) => (layers * (layers + 1)) / 2 + (layers >= ticket ? ticket : 0);

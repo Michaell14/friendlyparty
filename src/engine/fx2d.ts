@@ -323,7 +323,7 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
   }
 
   function burst(o: BurstOpts) {
-    const kind = o.kind ?? 'dot', def = KINDS[kind], q = env.quality(), want = (o.n ?? 12) * (look.amount ?? 1) * (env.density ?? 1);
+    const kind = o.kind ?? 'dot', def = KINDS[kind] ?? KINDS.dot, q = env.quality(), want = (o.n ?? 12) * (look.amount ?? 1) * (env.density ?? 1);
     // Small counts are meaningful (one heart, one note), so only real bursts are thinned out.
     let n = want <= 3 ? want : Math.max(3, want * THIN[q]);
     n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);

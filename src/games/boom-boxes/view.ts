@@ -34,6 +34,8 @@ export default defineView2D<State>((v) => {
   interface Lob { x0: number; y0: number; x: number; y: number; t: number; sec: number; o: number }
   interface Face { until: number; mood: Mood; pose?: Pose; from: number }
   const flames: Flame[] = [], lobs: Lob[] = [], faces = new Map<Pid, Face>(), still = new Map<Pid, number>(), pops: { x: number; y: number; t: number; text: string; color: string }[] = [];
+  /** The running count of boxes that set each other off, and the bump it gives the whole hall. */
+  let drop: { n: number; x: number; y: number; t: number } | null = null, multi: { n: number; t: number; x: number; y: number } | null = null, thump = 0;
   let grid = '', born = 0, round = -1, dark = 0, champs: Pid[] = [], tape = -1, end = -1, landed = 0, seen = 0, crowned = 0;
   const X = (x: number) => (ox + x * T + T / 2) * U, Y = (y: number) => (TOP + y * T + T / 2) * U;
   const face = (id: Pid, sec: number, mood: Mood, pose?: Pose) => faces.set(id, { until: v.clock + sec, from: v.clock, mood, pose });
@@ -57,7 +59,7 @@ export default defineView2D<State>((v) => {
       if (grid[y * w + x] === '#' || grid[y * w + x] === 'c' || grid[y * w + x] === 'X') continue;
       const mx = x - (w - 1) / 2, my = y - 5, q = k % 4 === 0 ? x + y - b : k % 4 === 1 ? Math.round(Math.hypot(mx, my)) - b : k % 4 === 2 ? x * 2 + (y % 2) * 2 + b : Math.abs(mx) + Math.abs(my) + b, m = ((q % 4) + 4) % 4;
       if (m > 1) continue;
-      g.globalAlpha = (m ? 0.1 : 0.26) * fade; g.fillStyle = lightColors[(((q >> 2) + k) % 4 + 4) % 4]!; g.fillRect(ox + x * T + 1, TOP + y * T + 1, T - 2, T - 2);
+      g.globalAlpha = (m ? 0.1 : 0.26) * fade * (1 + thump * 1.6); g.fillStyle = lightColors[(((q >> 2) + k) % 4 + 4) % 4]!; g.fillRect(ox + x * T + 1, TOP + y * T + 1, T - 2, T - 2);
     }
     g.globalAlpha = 1;
   }
@@ -75,7 +77,7 @@ export default defineView2D<State>((v) => {
 
   function solid(c: number, x: number, y: number, bt: number) {
     const k = grid[c]!, sx = ox + x * T, sy = TOP + y * T - RISE, up = ease.outBack(clamp01((v.clock - born - (x + y) * 0.022) / 0.3)), f = bt - Math.floor(bt), pump = f < 0.18 ? 2 : f < 0.42 ? 1 : 0;
-    const img = k === '#' ? pillars[(x / 2 + y / 2) % 2 === Math.floor(bt) % 2 ? pump : 0]! : k === 'X' ? speakers[pump]! : crates[Math.floor(rand(c, 5) * 4)]!;
+    const img = k === '#' ? pillars[thump > 0.25 ? 2 : (x / 2 + y / 2) % 2 === Math.floor(bt) % 2 ? pump : 0]! : k === 'X' ? speakers[pump]! : crates[Math.floor(rand(c, 5) * 4)]!;
     if (up >= 1) g.drawImage(img, sx, sy); else if (up > 0) { const h = Math.max(1, Math.round((T + RISE) * up)); g.drawImage(img, 0, 0, T, T + RISE, sx, sy + T + RISE - h, T, h); }
   }
 
@@ -109,7 +111,7 @@ export default defineView2D<State>((v) => {
     name(d.id, x, y - (d.sh ? 52 : 48), v.time < 4 || !!d.safe);
   }
   function flying(d: Dancer) {
-    const p = v.player(d.id), x = Math.round(ox + d.x * T + T / 2), y = Math.round(TOP + d.y * T + 26 - d.z * T), i = slot.get(d.id)!;
+    const p = v.player(d.id), x = Math.round(ox + d.x * T + T / 2), y = Math.max(80, Math.round(TOP + d.y * T + 26 - d.z * T)), i = slot.get(d.id)!;
     g.fillStyle = withAlpha(INK, 0.35); g.fillRect(x - 8, Math.round(TOP + d.y * T + 22), 16, 4);
     if (d.st === 'fly') paintChar(g, p.char, { x, y, h: TALL * (1 + d.z * 0.12), style: 'pixel', color: p.color, pose: 'hit', mood: 'dead', spin: v.clock * 9 * (i % 2 ? 1 : -1), t: 0.2 });
     else paintChar(g, p.char, { x, y, h: TALL, style: 'pixel', color: p.color, pose: 'jump', mood: 'happy', t: v.clock });
@@ -117,7 +119,7 @@ export default defineView2D<State>((v) => {
   function rider(d: Dancer, bt: number) {
     const p = v.player(d.id), i = slot.get(d.id)!, bump = Math.floor(bt * 2) % 2 && d.go ? 1 : 0, x = Math.round(ox + d.x * T + T / 2), y = Math.round(TOP + d.y * T + 24) - bump, f = mood(d), won = champs.includes(d.id);
     paintChar(g, p.char, { x, y: y - 1, h: 40, style: 'pixel', color: p.color, pose: f?.pose ?? (won ? 'cheer' : d.aim >= 0 ? 'carry' : 'idle'), t: f?.pose ? v.clock - f.from : v.clock + i, mood: f?.mood ?? (won ? 'happy' : dark > 0.4 ? 'sad' : d.aim >= 0 ? 'smug' : 'angry'), face: d.d === 2 ? -1 : 1 });
-    if (d.aim >= 0) { g.drawImage(boxes(`${i}|0|0`), x - 16, y - 65); }
+    if (d.aim >= 0) { g.drawImage(boxes(`${i}|0|0`), x - 16, Math.max(31, y - 65)); }
     g.drawImage(carts[i]!, x - 17, y - 13);
     name(d.id, x, y - (d.aim >= 0 ? 66 : 42), false);
   }
@@ -128,7 +130,7 @@ export default defineView2D<State>((v) => {
       const x = side ? LW - ox + 4 : 2; g.drawImage(tower.art, x, TOP);
       tower.cones.forEach(([cx, cy], i) => { const f = bt - Math.floor(bt), on = i % 2 === Math.floor(bt) % 2 || i % 3 === 0, img = cones[i]![on ? (f < 0.16 ? 2 : f < 0.4 ? 1 : 0) : 0]!; g.drawImage(img, Math.round(x + cx - img.width / 2), Math.round(TOP + cy - img.height / 2)); });
     }
-    g.drawImage(eq[Math.floor(bt * 4) % 8]!, ox + T, TOP + 17);
+    g.globalAlpha = 0.85; g.drawImage(eq[Math.floor(bt * 4) % 8]!, ox + T, TOP + 3); g.globalAlpha = 1;
   }
 
   /** The winner of side A, in the spotlight and twice as tall. Several who went down together share it, side by side. */
@@ -139,7 +141,7 @@ export default defineView2D<State>((v) => {
       const p = v.player(id), d = s.dancers.find((q) => q.id === id)!, x = one ? ox + d.x * T + 15 : LW / 2 + (i - (champs.length - 1) / 2) * 78, y = one ? TOP + d.y * T + 26 : 262;
       paintChar(g, p.char, { x: Math.round(x), y: Math.round(y) - hop, h: Math.max(1, one ? lerp(TALL, 96, k) : 96 * k), style: 'pixel', color: p.color, pose: 'cheer', mood: 'happy', t: v.clock + i * 0.2 });
     });
-    const text = champs.length > 2 ? `${champs.length} PLAYERS` : champs.map((id) => v.player(id).name.toUpperCase()).join(' & '), low = one && s.dancers.find((q) => q.id === champs[0])!.y < 4.5, y = (low ? 286 : 40) - Math.round((1 - k) * 30);
+    const text = champs.length > 2 ? `${champs.length} PLAYERS` : champs.map((id) => v.player(id).name.toUpperCase()).join(' & '), low = one && s.dancers.find((q) => q.id === champs[0])!.y < 4.5, y = (low ? 286 : 40) + Math.round((1 - k) * 30);
     pixelText(g, text, LW / 2, y, { size: text.length > 22 ? 16 : 24, color: one ? v.player(champs[0]!).color : GOLD, outline: INK, align: 'center' });
     pixelText(g, one ? 'TAKES SIDE A' : 'SHARE SIDE A', LW / 2, y + 30, { size: 16, color: '#ffffff', outline: INK, align: 'center' });
   }
@@ -165,6 +167,22 @@ export default defineView2D<State>((v) => {
     });
     if (t < 3.5) fx.burst({ x: rand(Math.floor(v.clock * 60), 1) * 1920, y: 60, n: 26 / 60, kind: 'confetti', color: [p.color, GOLD, PINK, CYAN, '#ffffff'], size: 27, speed: 90, gravity: 260, life: 2.6 });
   }
+  /** Chain reactions count themselves up, bigger with every box. */
+  function chainText(dt: number) {
+    if (drop) {
+      if ((drop.t += dt) > 1.15) drop = null;
+      else {
+        const big = drop.n >= 4, size = big ? 32 : 24, bump = Math.max(0, 1 - drop.t * 7), text = big ? `BASS DROP x${drop.n}` : `x${drop.n}`, half = text.length * size * 0.5;
+        g.globalAlpha = clamp01((1.15 - drop.t) * 5);
+        pixelText(g, text, clamp(drop.x, ox + half + 8, LW - ox - half - 8), clamp(drop.y - 34 - Math.round(bump * 6), 66, 316), { size, color: big && drop.t > 0.3 ? GOLD : '#ffffff', outline: INK, align: 'center' });
+        g.globalAlpha = 1;
+      }
+    }
+    if (multi) {
+      if ((multi.t += dt) > 1.3) multi = null;
+      else { const text = multi.n === 2 ? 'DOUBLE K.O.' : multi.n === 3 ? 'TRIPLE K.O.' : `${multi.n} AT ONCE`, half = text.length * 12; g.globalAlpha = clamp01((1.3 - multi.t) * 5); pixelText(g, text, clamp(multi.x, ox + half + 8, LW - ox - half - 8), clamp(multi.y + 26, 90, 330), { size: 24, color: PINK, outline: INK, align: 'center' }); g.globalAlpha = 1; }
+    }
+  }
   const stage = keyed((id) => stageArt(v.player(String(id)).color)), giant = [0, 1].map((k) => coneArt(38, k * 2));
   const tapes = [() => tapeArt('SIDE A', PINK), () => tapeArt('SIDE B', CYAN)].map((make) => { let c: HTMLCanvasElement | null = null; return () => (c ??= make()); });
   function flip() {
@@ -181,7 +199,7 @@ export default defineView2D<State>((v) => {
       if (s.hall.w !== w) measure(s.hall.w);
       if (s.hall.side !== round) { round = s.hall.side; born = v.clock; grid = s.grid; flames.length = lobs.length = 0; dark = 0; champs = []; }
       compare(s.grid);
-      px.clear(); backdrop(bt); dance(bt);
+      thump = damp(thump, 0, 3, dt); px.clear(); backdrop(bt); dance(bt);
       g.save(); g.beginPath(); g.rect(ox + T, TOP + T, (w - 2) * T, 9 * T); g.clip();
       for (let i = 0; i < 4; i++) { const a = v.clock * 0.33 + i * 1.7; g.globalAlpha = 0.3; g.drawImage(pools[i]!, Math.round(LW / 2 - 66 + Math.sin(a) * (w * 12)), Math.round(150 + Math.cos(a * 1.3) * 100)); }
       g.globalAlpha = 1; g.restore();
@@ -213,6 +231,7 @@ export default defineView2D<State>((v) => {
       dark = damp(dark, champs.length && end < 0 ? 1 : 0, 5, dt);
       if (dark > 0.02 && end < 0 && champs.length) { const c = s.dancers.find((d) => d.id === champs[0])!; g.globalAlpha = dark; if (champs.length === 1) g.drawImage(spot, Math.round(ox + c.x * T + 15 - LW), Math.round(TOP + c.y * T + 6 - LH)); else { g.fillStyle = INK; g.globalAlpha = dark * 0.72; g.fillRect(0, 0, LW, LH); } g.globalAlpha = 1; }
       if (dark > 0.02 && end < 0 && champs.length) star(s, bt);
+      if (end < 0 && !champs.length) chainText(dt);
       finale(s, bt); flip();
       px.present(g2);
       for (const q of tags) { if (q.on && end < 0 && tape < 0 && dark < 0.3) v.tag(q.id, q.x, q.y, { size: q.full ? 24 : 22, compact: !q.full }); q.on = false; }
@@ -220,6 +239,12 @@ export default defineView2D<State>((v) => {
     },
     event(name, d, s) {
       if (name === 'boom') { flames.push({ c: d.c, arms: d.arms, o: d.o, t: 0 }); const x = X(d.c % w), y = Y(Math.floor(d.c / w)), c = v.players[d.o]!.color; fx.burst({ x, y, n: 8, kind: 'note', color: [c, '#ffffff', GOLD], size: 33, speed: 430, gravity: 500, life: 0.6 }); fx.ring(x, y, { color: mix(c, '#ffffff', 0.4), to: 150, width: 12, life: 0.28 }); fx.shake(0.12, 0.15); }
+      if (name === 'chain') {
+        const x = ox + (d.c % w) * T + 15, y = TOP + Math.floor(d.c / w) * T;
+        drop = { n: d.n, x: drop ? (drop.x + x) / 2 : x, y: drop ? (drop.y + y) / 2 : y, t: 0 };
+        if (d.n === 4) { thump = 1; fx.shake(0.6, 0.45); }
+      }
+      if (name === 'multi') multi = { n: d.n, t: 0, x: ox + d.x * T + 15, y: TOP + d.y * T };
       if (name === 'lob') { lobs.push({ x0: d.x0, y0: d.y0, x: d.x, y: d.y, t: 0, sec: d.sec, o: slot.get(d.p)! }); face(d.p, 0.45, 'smug', 'throw'); }
       if (name === 'take') { pop(d.x, d.y, ITEMS[d.k as Item], '#ffffff'); fx.burst({ x: X(d.x), y: Y(d.y), n: 8, kind: 'star', color: [GOLD, '#ffffff'], size: 21, speed: 260, life: 0.4 }); face(d.p, 0.7, 'happy'); }
       if (name === 'kick') { fx.burst({ x: X(d.x), y: Y(d.y) + 30, n: 5, kind: 'smoke', color: '#b9b0d8', size: 24, speed: 160, life: 0.3 }); face(d.p, 0.3, 'focus', 'punch'); }
@@ -233,7 +258,7 @@ export default defineView2D<State>((v) => {
       if (name === 'back') { fx.ring(X(d.x), Y(d.y) + 30, { color: v.player(d.p).color, to: 120, width: 12, life: 0.4, flat: 0.5 }); face(d.p, 0.6, 'happy', 'cheer'); }
       if (name === 'side') { champs = d.winners; crowned = v.clock; for (const id of d.winners) { const c = s.dancers.find((q) => q.id === id)!; fx.burst({ x: X(c.x), y: Y(c.y) - 60, n: 40, kind: 'confetti', color: [v.player(id).color, GOLD, PINK, CYAN], size: 27, speed: 620, gravity: 700, life: 1.4 }); if (c.st !== 'fly') pop(c.x, c.y, `+${d.n}`, GOLD); } }
       if (name === 'flip') tape = v.clock;
-      if (name === 'finish') { champs = d.winners; end = v.clock + 0.9; }
+      if (name === 'finish') { champs = d.winners; end = v.clock + 1.65; }
     },
   };
 }, { fonts: ['Press Start 2P'] });

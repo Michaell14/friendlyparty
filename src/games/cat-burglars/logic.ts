@@ -84,7 +84,7 @@ export default defineLogic<State>({
       const n = totals(), winner = n[0] === n[1] ? -1 : n[0] > n[1] ? 0 : 1;
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       for (const id of ctx.ids) { const b = bodies.get(id)!; scores[id] = b.brought * 10 + b.tags * 3; display[id] = `${b.brought} ${b.brought === 1 ? 'cat' : 'cats'} fetched`; stats[id] = { hits: b.tags, falls: b.sent }; }
-      ctx.finish({ scores, winner, display, stats }, { outro: 4.6, banner: winner < 0 ? 'SHARED CUSTODY' : 'THE CATS HAVE DECIDED' });
+      ctx.finish({ scores, winner, display, stats }, { outro: 4.6, banner: winner < 0 ? 'SHARED CUSTODY' : n[1 - winner] ? 'THE CATS HAVE DECIDED' : 'EVERY LAST CAT' });
       ctx.sfx('camera'); ctx.sfx('cat', { rate: 1.3 }); ctx.sfx(winner < 0 ? 'aww' : 'cheer_big');
     }
 
@@ -244,7 +244,7 @@ export default defineLogic<State>({
       }
       for (const c of cats) if (c.st !== 'held' && sideAt(c.x) !== t) offer('steal', c.id, 660 - dist(p.x, p.y, c.x, c.y) * 0.32 + value(c) * 90 + (sideAt(c.x) < 0 ? 120 : 0) - players.filter((q) => q !== p && dist(q.x, q.y, c.x, c.y) < 190).length * 130);
       for (const q of mates) if (q.cat === DUCHESS) offer('escort', q.id, 560);
-      return { ...best, until: ctx.time + rng.range(0.4, 0.9) + (1 - sk) * 0.5, ox: rng.range(-40, 40), oy: rng.range(-40, 40), bold: rng.chance(0.14 + sk * 0.22), lane: old && rng.chance(0.85) ? old.lane : rng.int(0, 1) };
+      return { ...best, until: ctx.time + rng.range(0.4, 0.9) + (1 - sk) * 0.9, ox: rng.range(-40, 40), oy: rng.range(-40, 40), bold: rng.chance(0.14 + sk * 0.22), lane: old && rng.chance(0.85) ? old.lane : rng.int(0, 1) };
     }
     const wire = { x: 0, y: 0 };
     function bot(id: Pid, pad: BotPad) {
@@ -271,8 +271,10 @@ export default defineLogic<State>({
       }
       for (const q of players) { const d = dist(p.x, p.y, q.x, q.y); if (q !== p && side.get(q.id) === t && d < 150 && d > 1 && plan.kind !== 'escort') { wire.x += ((p.x - q.x) / d) * (0.8 - d / 190); wire.y += ((p.y - q.y) / d) * (0.8 - d / 190); } }
       if (run >= 0 && float.y < 1100 && sideAt(p.x) < 0 && Math.abs(p.x - float.x) < 130 && p.y > float.y - 40 && sk > 0.35) { wire.x = p.x < float.x ? -1 : 1; wire.y = 0; }
+      // Somebody with a cat under the arm swerves, the clever ones earlier.
+      if (p.cat >= 0 && near && gap < 270 && sideAt(p.x) !== t) { const k = sk * 1.25 * (1 - gap / 300); wire.x += ((p.x - near.x) / gap) * k; wire.y += ((p.y - near.y) / gap) * k; }
       const w = Math.sin(ctx.time * 2.3 + p.id.length * 7 + b.dx) * 0.22 * (1.1 - sk); l = Math.hypot(wire.x, wire.y) || 1;
-      pad.x = still ? 0 : (wire.x - wire.y * w) / l; pad.y = still ? 0 : (wire.y + wire.x * w) / l; pad.a = leap && b.cd <= 0 && !pad.a;
+      const haste = 0.7 + Math.min(0.3, sk * 0.4); pad.x = still ? 0 : ((wire.x - wire.y * w) / l) * haste; pad.y = still ? 0 : ((wire.y + wire.x * w) / l) * haste; pad.a = leap && b.cd <= 0 && !pad.a;
       if (pad.a) { const a = rng.range(-0.75, 0.75) * (1.15 - sk), c = Math.cos(a), q = Math.sin(a), x = pad.x; pad.x = x * c - pad.y * q; pad.y = x * q + pad.y * c; }
       const loose = cats.filter((c) => c.st !== 'held' && sideAt(c.x) !== t && dist(p.x, p.y, c.x, c.y) < LURE).length, line = Math.abs(p.x - (t ? LINE[1] : LINE[0]));
       const leaving = cats.some((c) => c.st === 'walk' && sideAt(c.x) === t && Math.abs(c.x - (t ? LINE[1] : LINE[0])) < 130 && dist(p.x, p.y, c.x, c.y) < LURE);

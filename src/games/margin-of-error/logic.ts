@@ -57,7 +57,7 @@ export default defineLogic<State>({
     function wipe(d: Doodle, slot: Slot) { gone.add(d[0]); state[slot] = state[slot]!.filter((q) => q !== d); }
     const alive = (p: Climber) => p.st !== 'gone' && p.st !== 'out' && p.st !== 'draw';
     /** The further down the screen, the better the springs in your shoes. */
-    const help = (p: Climber) => 1 + 0.24 * clamp01((p.y - page.y - 600) / 340);
+    const help = (p: Climber) => 1 + 0.28 * clamp01((p.y - page.y - 580) / 340);
 
     function bounce(p: Climber, b: Body, k: number, what: string) {
       b.vy = -JUMP * k * help(p) * (b.star > 0 ? 1.14 : 1); if (p.st === 'slam' || p.st === 'stun') p.st = 'up';
@@ -80,8 +80,8 @@ export default defineLogic<State>({
     }
 
     function rub(p: Climber, b: Body) {
-      p.lives--; b.falls++; b.t = 0; b.star = 0; b.extra -= Math.min(RUB, cm(p.id)); p.star = false; ctx.buzz(p.id, 'lose');
-      ctx.emit('erased', { id: p.id, x: p.x, y: page.y2, last: !p.lives }); ctx.sfx('eraser'); ctx.sfx(p.lives ? 'aww' : 'ooh', { vol: 0.6 });
+      p.lives--; b.falls++; b.t = 0; b.star = 0; const lost = Math.min(RUB, cm(p.id)); b.extra -= lost; p.star = false; ctx.buzz(p.id, 'lose');
+      ctx.emit('erased', { id: p.id, x: p.x, y: page.y2, last: !p.lives, n: lost }); ctx.sfx('eraser'); ctx.sfx(p.lives ? 'aww' : 'ooh', { vol: 0.6 });
       if (p.lives) { p.st = 'gone'; return; }
       p.st = 'out'; p.tp++; b.ink = 1.5; p.y = page.y + 170; show(p);
     }
@@ -158,11 +158,11 @@ export default defineLogic<State>({
       if (up.length) {
         lead = Math.min(...up.map((p) => p.y)); const pack = up.reduce((n, p) => n + p.y, 0) / up.length;
         // The page waits a little for the crowd, but whoever leads is always in the picture.
-        const want = Math.max(lead * 0.68 + pack * 0.32 - FRONT - 40, t < 8 ? -930 - Math.max(0, t - 2) * 190 : -1e9); // nobody loses the start line to one lucky spring
+        const want = Math.max(lead * 0.6 + pack * 0.4 - FRONT - 56, t < 8 ? -930 - Math.max(0, t - 2) * 190 : -1e9); // nobody loses the start line to one lucky spring
         if (want < page.y) page.y = Math.max(want, page.y - Math.min(760, (page.y - want) * 5) * dt);
       } else page.y -= 40 * dt;
       const speed = t < 3 ? 0 : 55 + clamp01((t - 3) / 40) * 135 + (t > RUSH ? 30 : 0);
-      page.y2 = Math.min(page.y2 - speed * dt, Math.max(page.y + VIEW - 56, page.y2 - 400 * dt)); // never far below the screen, never faster than a good climber
+      page.y2 = Math.min(page.y2 - speed * dt, Math.max(page.y + VIEW - 66, page.y2 - 600 * dt)); // never far below the screen, never faster than a good climber
       while (page.y < -(written - 1.6) * CHUNK) { state[`p${written % SLOTS}`] = writeChunk(rng, written, id); written++; }
       for (const [d, at] of cracks) if (t > at) { cracks.delete(d); each((q, slot) => { if (q[0] === d) { wipe(q, slot); ctx.emit('snap', { x: q[2], y: q[3], w: q[4], kind: 'graphite' }); } }); }
     }
@@ -193,8 +193,8 @@ export default defineLogic<State>({
     }
     const strike = () => { if (ended) return; state.pen = { y: Math.round(page.y + rng.range(240, 520)), at: ctx.time + 1.5 }; ctx.emit('pen', {}); ctx.sfx('alarm', { vol: 0.35, rate: 1.4 }); };
     const sign = (n: number) => { if (ended) return; state.equal = { id: n, x: rng.range(400, W - 400), y: page.y + 830 }; equalAt = ctx.time; ctx.emit('sign', {}); ctx.sfx('sparkle'); };
-    ctx.after(14, () => { ctx.banner('GRAB THE EQUALS SIGN', { sub: 'It makes you level with the leader.', color: '#ffd84a' }); sign(1); });
-    ctx.after(33, () => sign(2));
+    ctx.after(10.6, () => ctx.banner('GRAB THE EQUALS SIGN', { sub: 'It makes you level with the leader.', color: '#ffd84a' })); ctx.after(12.2, () => sign(1));
+    if (ctx.ids.length > 6) ctx.after(32, () => sign(2));
     ctx.after(25, () => { ctx.banner('THE TEACHER WOKE UP', { sub: 'Mind the red pen.', color: '#ff4b4b' }); ctx.sfx('gasp'); });
     for (const t of [26.5, 34, 41.5, 46, 50.5, 55]) ctx.after(t, strike);
     ctx.after(RUSH, () => { ctx.banner('PENCILS DOWN IN 20', { sub: 'The eraser is in a hurry.', color: '#ffd84a' }); ctx.sfx('time_low'); });
@@ -252,7 +252,7 @@ export default defineLogic<State>({
         hud(); if (ctx.time >= LENGTH) end();
       },
       bot,
-      timeout: () => { end(); return { scores: Object.fromEntries(ctx.ids.map((pid) => [pid, bodies.get(pid)!.best])) }; },
+      timeout: () => { end(); return { scores: Object.fromEntries(ctx.ids.map((pid) => [pid, cm(pid)])) }; },
     };
   },
 });

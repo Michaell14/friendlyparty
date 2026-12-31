@@ -105,7 +105,6 @@ export default defineLogic<State>({
         state.rooms.push({ k: 'hoard', v, left: v - each * crew.length, crown: false });
         for (const c of crew) { c.sack += each; c.bank += c.sack; note(c); }
         ctx.sfx('fanfare_big'); ctx.sfx('coin_many');
-        ctx.banner('THE HOARD!', { sub: 'They made it to the end', color: '#ffcf3f', sec: 1.8 });
         ctx.emit('loot', { each, v }); ctx.buzz(crew.map((c) => c.id), 'win');
         info(crew.map((c) => c.id), 'crown', 'You found the hoard', 'All of it is yours, via the back door.', 'good');
         hud(); go('show', SEC.hoard);
@@ -259,7 +258,11 @@ export default defineLogic<State>({
         if (state.phase !== 'pick') return;
         const m = minds.get(pid)!, c = state.crew.find((x) => x.id === pid)!;
         if (m.want || ctx.time < m.at) return;
-        if (c.at !== 'in') { m.want = ctx.rng.chance(0.35 + risk() * 0.6) ? 'monster' : 'loot'; pad.act({ k: 'choice', v: [m.want] }); return; }
+        if (c.at !== 'in') {
+          // From the sofa: whoever keeps count knows which kind of room is more likely, the others guess.
+          const teeth = deck.filter((x) => x.k === 'monster').length / Math.max(1, deck.length);
+          m.want = (ctx.rng.chance(ctx.skill(pid)) ? teeth > 0.5 : ctx.rng.chance(0.5)) ? 'monster' : 'loot'; pad.act({ k: 'choice', v: [m.want] }); return;
+        }
         // Weigh the sack against the next room, with a gambler's sense of odds: clear for good bots, foggy for others.
         const skill = ctx.skill(pid), crew = inside().length, seen = clamp(risk() * (1 + ctx.rng.gauss() * (1.1 - skill) * 0.5), 0.02, 0.95);
         const top = Math.max(...state.crew.map((x) => x.bank)), behind = state.run === RUNS - 1 ? clamp((top - c.bank) / 40, 0, 0.5) : 0;

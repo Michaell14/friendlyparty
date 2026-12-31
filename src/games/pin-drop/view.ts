@@ -1,5 +1,5 @@
 import { paintBust, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
-import { bake, bubble, displayText, font, fitSize, INK, keyed, layoutText, noise1, rand, Spring, speech, stamp, tape, textBox, textWidth, tornPath, dropShadow, withAlpha } from '@/engine/draw2d';
+import { bake, bubble, displayText, font, fitSize, INK, keyed, noise1, rand, Spring, speech, stamp, tape, textBox, textWidth, tornPath, dropShadow, withAlpha } from '@/engine/draw2d';
 import { defineView2D, H, W } from '@/engine/view';
 import { clamp, clamp01, ease, lerp, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -11,7 +11,7 @@ import { SHOW, tagAt, type Motif } from './trip';
 const WORLD: Cam = { x: 0.5, y: 0.5, s: 1828, sx: W / 2, sy: 556 };
 const FEET = 1002, DOCK = { x: 268, y: 652, k: 0.84, rot: -0.055 };
 const ADVICE = ['Here!', 'Trust me.', 'Been there.', 'Easy one.', 'Right here.', 'I live here.', 'Said a cab driver.', 'Pin it here.'];
-const SORRY = ['Oops.', 'Sorry!', 'Heh.', 'My mistake.'];
+const SORRY = ['Oops.', 'Sorry!', 'Heh.', 'My mistake.'], TOLD = ['Told you.', 'I did say.', 'Ahem.', 'As I said.'];
 /** Faces grow when the picture has moved in on them. */
 const NEAR = 1.4;
 const km = (n: number) => `${n.toLocaleString('en-US')} km`;
@@ -34,7 +34,8 @@ export default defineView2D<State>((v) => {
   const hop = keyed(() => new Spring(0, 3, 0.45)), thrown = new Map<Pid, number>(), tipSeen = new Map<Pid, { n: number; at: number }>();
 
   let cam: Cam = { ...WORLD }, from: Cam = cam, goal: Cam = WORLD, goalAt = -9, goalSec = 1, sharp: Cam | null = null;
-  let stopNo = -1, cardArt: HTMLCanvasElement | null = null, title: HTMLCanvasElement | null = null, truthTitle: HTMLCanvasElement | null = null, truthKey = '';
+  let stopNo = -1, cardArt: HTMLCanvasElement | null = null, title: HTMLCanvasElement | null = null, truthTitle: HTMLCanvasElement | null = null, truthKey = '', moral: HTMLCanvasElement | null = null;
+  const spots = new Map<number, number>();
   let wide = new Map<Pid, Spot>(), tight = new Map<Pid, Spot>(), order: Pick[] = [], shownTags = 0, paid = false, end: { t: number; id: Pid; art: HTMLCanvasElement[]; name: HTMLCanvasElement; hit: boolean } | null = null;
 
   const fly = (to: Cam, sec: number) => { if (goal === to) return; from = { ...cam }; goal = to; goalAt = v.clock; goalSec = sec; };
@@ -54,14 +55,14 @@ export default defineView2D<State>((v) => {
       tape(q, 8, 12, 96, 34, -0.7, MUSTARD); tape(q, w - 8, 12, 96, 34, 0.7, MUSTARD);
     }, 1.25);
   }
-  /** On the stop without a name, the clue takes its place. */
+  /** On the stop without a name, the clue takes its place. One line only: a second one would hide the far north. */
   function riddle(text: string) {
-    const l = layoutText(text, 1500, 150, { family: 'Gochi Hand', size: 58, lineHeight: 1.08 }), w = l.w + 130, h = l.h + 46;
-    return bake(w + 40, h + 40, (q) => { q.translate(20, 20); q.beginPath(); tornPath(q, 0, 0, w, h, 5, 7, 'lr'); dropShadow(q, () => { q.fillStyle = PAPER; q.fill(); }, { y: 8, blur: 14, alpha: 0.45 }); textBox(q, text, 65, 23, l.w + 2, l.h, { family: 'Gochi Hand', size: l.size, lineHeight: 1.08, color: INK }); tape(q, 8, 12, 96, 34, -0.7, MUSTARD); tape(q, w - 8, 12, 96, 34, 0.7, MUSTARD); }, 1.25);
+    const size = fitSize(text, 1660, 62, 'Gochi Hand'), w = textWidth(text, size, 'Gochi Hand') + 120;
+    return bake(w + 40, 156, (q) => { q.translate(20, 20); q.beginPath(); tornPath(q, 0, 0, w, 100, 5, 7, 'lr'); dropShadow(q, () => { q.fillStyle = PAPER; q.fill(); }, { y: 8, blur: 14, alpha: 0.45 }); q.fillStyle = INK; q.font = font(size, 'Gochi Hand'); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, w / 2, 52); tape(q, 8, 12, 96, 34, -0.7, MUSTARD); tape(q, w - 8, 12, 96, 34, 0.7, MUSTARD); }, 1.25);
   }
 
   function newStop(s: State) {
-    const st = s.stop!; stopNo = st.n; truthTitle = null; truthKey = ''; thrown.clear(); tipSeen.clear(); paid = false; shownTags = 0; order = []; sharp = null;
+    const st = s.stop!; stopNo = st.n; truthTitle = moral = null; truthKey = ''; spots.clear(); thrown.clear(); tipSeen.clear(); paid = false; shownTags = 0; order = []; sharp = null;
     title = st.name === null ? riddle(st.hint) : strip('Where is', `${st.name}?`);
     const base = card(pic(st.motif));
     cardArt = bake(base.width / 1.25, base.height / 1.25, (q) => {
@@ -141,11 +142,14 @@ export default defineView2D<State>((v) => {
   let made = 0;
   function warmHeads() { const i = made >> 1, p = v.players[i % n]!; paintBust(g, p.char, { x: -300, y: -300, size: HEAD * 0.86 * (made % 2 ? 1 : NEAR), style: 'paper', color: p.color, mood: MOODS[Math.floor(i / n) % MOODS.length]! }); made++; }
 
-  function tips(s: State) {
+  function tips(s: State, since: number) {
+    // Before the real pins come down, the advice falls over: no face is on the map twice.
+    const fall = s.phase.st === 'show' ? clamp01((since - 0.04) / 0.5) : 0; if (fall >= 1) return;
     for (const t of s.tips) {
       const seen = tipSeen.get(t.id); if (!seen || seen.n !== t.n) tipSeen.set(t.id, { n: t.n, at: v.clock });
       const age = v.clock - tipSeen.get(t.id)!.at, k = ease.outBack(clamp01(age / 0.3)), x = clamp(toX(cam, t.x), 60, W - 60), y = clamp(toY(cam, t.y), 226, FEET - tall + 30), wag = Math.sin(v.clock * 3 + t.x * 9) * 4, hy = y < 350 ? 78 : -78; // near the top it hangs down, clear of the question
       if (k <= 0) continue;
+      if (fall) { g.save(); g.globalAlpha = 1 - clamp01((fall - 0.6) / 0.4); g.translate(x, y); g.rotate(ease.inQuad(fall) * 1.5 * (v.player(t.id).slot % 2 ? 1 : -1) * Math.sign(-hy)); needle(t.id, 0, 0, 0, hy, k); head(t.id, 0, hy * k, k, 'shock'); g.restore(); continue; }
       needle(t.id, x, y, wag, hy, k); head(t.id, x + wag * k, y + hy * k, k, 'smug');
       if (s.phase.st !== 'guess' || age < 0.25) continue;
       // Beside the head, on the side with more room.
@@ -158,13 +162,13 @@ export default defineView2D<State>((v) => {
     const tr = s.truth!; if (!tr) return;
     const key = `${stopNo}${tr.name}`;
     if (truthKey !== key) {
-      truthKey = key; order = tr.picks.slice().sort((a, b) => b.km - a.km); truthTitle = strip('', tr.name, tr.country);
+      truthKey = key; order = tr.picks.slice().sort((a, b) => b.km - a.km); truthTitle = strip('', tr.name, tr.country); moral = strip('', verdict(tr.picks));
       sharp = frameFor(tr, tr.picks); spread(WORLD, tr.picks, tr, wide, 1); spread(sharp, tr.picks, tr, tight, NEAR);
       const q = close.getContext('2d')!; q.setTransform(px, 0, 0, px, 0, 0); q.clearRect(0, 0, W, H); drawMap(q, toX(sharp, 0), toY(sharp, 0), sharp.s, W, H);
     }
-    if (t > SHOW.zoom && sharp) fly(sharp, 1.15);
+    if (t > SHOW.zoom && sharp && !end) fly(sharp, 1.15);
     const z = sharp && sharp.s > WORLD.s ? clamp01(Math.log(cam.s / WORLD.s) / Math.log(sharp.s / WORLD.s)) : 1, x = toX(cam, tr.x), y = toY(cam, tr.y);
-    if (z > 0.6 && sharp) ranges(tr, x, y, ease.outCubic(clamp01((t - SHOW.zoom - 0.5) / 0.9)));
+    if (z > 0.6 && sharp) ranges(tr, tr.picks, x, y, ease.outCubic(clamp01((t - SHOW.zoom - 0.5) / 0.9)));
     // Red thread from the truth to every pin.
     const th = ease.outCubic(clamp01((t - SHOW.zoom - 0.35) / 0.8));
     if (th > 0) for (const p of tr.picks) {
@@ -188,15 +192,35 @@ export default defineView2D<State>((v) => {
   }
 
   /** Rings of equal distance. On this kind of map they get wider towards the poles. */
-  function ranges(at: Spot, x: number, y: number, k: number) {
+  function ranges(at: Spot, picks: Pick[], x: number, y: number, k: number) {
     if (k <= 0) return;
     const wide1 = 1 / Math.max(0.12, Math.cos((0.5 - at.y) * Math.PI));
     for (const r of [100, 250, 500, 1000, 2000, 4000]) {
       const ry = (r / 40030) * cam.s; if (ry < 130 || ry > 760) continue;
       g.beginPath(); g.ellipse(x, y, Math.min(4000, ry * wide1 * k), ry * k, 0, 0, TAU); g.setLineDash([6, 16]); g.lineCap = 'round'; g.lineWidth = 6; g.strokeStyle = withAlpha(PAPER, 0.85 * k); g.stroke(); g.setLineDash([]);
-      const a = 0.62, lx = x + Math.cos(a) * ry * wide1 * k, ly = y + Math.sin(a) * ry * k, w = textWidth(km(r), 32, 'Special Elite') + 24; if (k < 1 || lx > W - 90 || ly > FEET - tall - 50) continue;
+      if (k < 1) continue;
+      // The label looks for a spot on its ring that no face covers, once the camera stands still.
+      const on = (a: number) => [x + Math.cos(a) * ry * wide1, y + Math.sin(a) * ry] as const; let a = spots.get(r);
+      if (a === undefined) {
+        let room = 0; a = NaN;
+        for (let i = 0; i < 20; i++) { const b = 0.62 + (i / 20) * TAU, [lx, ly] = on(b); if (lx < 110 || lx > W - 110 || ly < 250 || ly > FEET - tall - 130) continue; const d = Math.min(230, Math.hypot(lx - x, ly - y + 150), Math.hypot(lx - x, ly - y), ...picks.filter((p) => p.pin).map((p) => { const o = tight.get(p.id)!; return Math.hypot(lx - toX(cam, p.pin!.x) - o.x, ly - toY(cam, p.pin!.y) - o.y); })); if (d > room + 1) { room = d; a = b; } }
+        if (room < 96) a = NaN; if (v.clock - goalAt >= goalSec) spots.set(r, a);
+      }
+      if (Number.isNaN(a)) continue; const [lx, ly] = on(a), w = textWidth(km(r), 32, 'Special Elite') + 24;
       g.fillStyle = PAPER; g.fillRect(lx - w / 2, ly - 21, w, 42); g.fillStyle = TEAL; g.font = font(32, 'Special Elite'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(km(r), lx, ly + 2);
     }
+  }
+
+  /** One line on how it went, once the points are out. */
+  function verdict(picks: Pick[]) {
+    const who = (id: Pid) => v.player(id).name, list = (a: Pick[]) => (a.length > 2 ? `${a.length} people` : a.map((p) => who(p.id)).join(' and '));
+    const by = (k: 'fell' | 'deaf') => v.players.map((p) => ({ id: p.id, them: picks.filter((o) => o[k] === p.id) })).sort((a, b) => b.them.length - a.them.length)[0]!, lie = by('fell'), told = by('deaf');
+    if (lie.them.length) return lie.them.length === 1 ? `${list(lie.them)} believed ${who(lie.id)}. ${km(lie.them[0]!.km)} off.` : `${list(lie.them)} believed ${who(lie.id)}.`;
+    if (told.them.length) return `${who(told.id)} was right. ${list(told.them)} did not listen.`;
+    const [a, b] = picks.filter((p) => p.pin).sort((p, q) => p.km - q.km); if (!a) return 'Nobody left the house.';
+    if (a.km > 2500) return 'Nobody was close. Nice trip, though.';
+    if (a.km < 60) return `${km(a.km)} off. ${who(a.id)} has been there.`;
+    return b && b.km > a.km ? `${who(a.id)} wins it by ${km(b.km - a.km)}.` : b ? `${who(a.id)} and ${who(b.id)} had the same idea.` : `${who(a.id)} travelled alone.`;
   }
 
   function postcard(s: State, t: number) {
@@ -214,8 +238,8 @@ export default defineView2D<State>((v) => {
   }
 
   function label(s: State, t: number) {
-    const show = s.phase.st === 'show', art = show && t > SHOW.truth ? truthTitle : s.stop ? title : null; if (!art) return;
-    const w = art.width / 1.25, h = art.height / 1.25, k = show ? (t > SHOW.truth ? ease.outBack(clamp01((t - SHOW.truth) / 0.3)) : 1) : ease.outBack(clamp01((t - 0.35) / 0.35));
+    const show = s.phase.st === 'show', last = SHOW.points + 0.3, late = show && t > last && moral, art = late ? moral : show && t > SHOW.truth ? truthTitle : s.stop ? title : null; if (!art) return;
+    const w = art.width / 1.25, h = art.height / 1.25, k = show ? (late ? ease.outBack(clamp01((t - last) / 0.3)) : t > SHOW.truth ? ease.outBack(clamp01((t - SHOW.truth) / 0.3)) : 1) : ease.outBack(clamp01((t - 0.35) / 0.35));
     if (k <= 0) return;
     g.save(); g.translate(W / 2, 92 + h / 2 - 8); g.rotate(-0.008); g.scale(lerp(0.7, 1, k), k); g.drawImage(art, -w / 2, -h / 2, w, h); g.restore();
   }
@@ -248,17 +272,17 @@ export default defineView2D<State>((v) => {
         const since = v.clock - (thrown.get(p.id) ?? -9); if (since < 0.45) { pose = 'throw'; mood = 'focus'; }
       } else if (show) {
         const pick = s.truth!.picks.find((o) => o.id === p.id)!, k = order.indexOf(pick), tagged = k < shownTags;
-        if (!tagged) { mood = 'focus'; look = { x: 0, y: -1 }; } else if (pick.closest) { pose = 'cheer'; mood = 'happy'; } else if (pick === far) pose = 'dizzy'; else if (pick.km < 900) { pose = 'idle'; mood = 'happy'; } else pose = pick.km > 4000 ? 'sad' : 'shrug';
+        if (!tagged) { mood = 'focus'; look = { x: 0, y: -1 }; } else if (pick.closest) { pose = 'cheer'; mood = 'happy'; } else if (pick === far && pick.km > 1500) pose = 'dizzy'; else if (pick.km < 900) { pose = 'idle'; mood = 'happy'; } else pose = pick.km > 4000 ? 'sad' : 'shrug';
         if (paid) {
-          const gullible = s.truth!.picks.find((o) => o.fell === p.id);
-          if (pick.fell) { pose = 'point'; mood = 'angry'; face = seat.get(pick.fell)! > x ? 1 : -1; } else if (gullible) { pose = 'shrug'; mood = 'smug'; say = SORRY[(p.slot + stopNo) % SORRY.length]!; }
+          const gullible = s.truth!.picks.some((o) => o.fell === p.id), deaf = s.truth!.picks.some((o) => o.deaf === p.id);
+          if (pick.fell) { pose = 'point'; mood = 'angry'; face = seat.get(pick.fell)! > x ? 1 : -1; } else if (gullible) { pose = 'shrug'; mood = 'smug'; say = SORRY[(p.slot + stopNo) % SORRY.length]!; } else if (deaf) { if (!pick.closest) pose = 'shrug'; mood = 'smug'; say = TOLD[(p.slot + stopNo) % TOLD.length]!; }
         }
       }
       const bag = bags(p.id), side = x < W / 2 ? 1 : -1, o: PaintOpts = { x, y: FEET - lift * 60, h: tall, face, pose, mood, look, t: v.clock + p.slot * 0.37, squash: 1 + clamp(spring.v * 0.02, -0.12, 0.14) };
       g.fillStyle = 'rgba(8,20,30,.25)'; g.beginPath(); g.ellipse(x, FEET + 2, tall * 0.34 * (1 - lift * 0.3), 9, 0, 0, TAU); g.fill();
       if (!end) g.drawImage(bag, x + side * tall * 0.4 - 48, FEET - 86, 96, 92);
       v.char(p.id, o);
-      if (show && far?.id === p.id && shownTags > 0 && !paid) lost(x, FEET - tall - 34);
+      if (show && far?.id === p.id && far.km > 1500 && shownTags > 0 && !paid) lost(x, FEET - tall - 34);
       if (say) speech(g, say, x + 20, FEET - tall + 4, { size: 42, family: 'Gochi Hand', maxW: 330, lift: 20, stroke: INK, lw: 4 });
       if (show && order.findIndex((q) => q.id === p.id) < shownTags) distance(p.id, x, s.truth!.picks.find((q) => q.id === p.id)!, t); else v.tag(p.id, x, FEET + 62, { size: n > 6 ? 26 : 30 });
     }
@@ -299,6 +323,7 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       const t = v.time - s.phase.at, st = s.phase.st;
       if (s.stop && s.stop.n !== stopNo) newStop(s);
+      if (end) fly(WORLD, 1.1); // the whole trip, one last time
       moveCam();
       if (st === 'show') while (truthKey && shownTags < n && t >= tagAt(shownTags, n)) {
         const p = order[shownTags++]; if (!p) break; const x = seat.get(p.id)!;
@@ -310,13 +335,13 @@ export default defineView2D<State>((v) => {
       }
       if (st === 'guess') warmHeads();
       drawWorld(); route(s);
-      const air = clamp01(2.2 - cam.s / WORLD.s) * (st === 'show' ? 1 - clamp01(t / 0.6) : clamp01(t / 0.6));
+      const air = st === 'hello' ? 1 : end ? clamp01(end.t) : s.stop?.n === 1 && st === 'guess' ? 1 - clamp01(t / 0.7) : 0; // never above a map that somebody has to read
       if (air > 0) { g.globalAlpha = air; clouds.forEach((c, i) => { const w = c.width, x = ((v.clock * (9 + i * 5) + i * 1100 + 500) % (W + w * 2)) - w; g.drawImage(c, x, i ? 596 : 236); }); g.globalAlpha = 1; }
       if (st === 'show') reveal(s, t);
       fx.draw('back');
       if (!end) label(s, t);
       if (st === 'show' || st === 'guess') { if (st === 'show' || t > 1.25) postcard(s, t); }
-      if (st === 'guess' || (st === 'show' && t < SHOW.zoom)) tips(s);
+      if (st === 'guess' || (st === 'show' && t < 0.6)) tips(s, t);
       travellers(s, t, dt);
       if (st === 'guess' && t <= 1.25) postcard(s, t);
       if (!end) for (const p of v.players) { const d = dartAt(p.id, s, t, s.truth?.picks.find((o) => o.id === p.id)); if (!d) continue; g.save(); g.globalAlpha = 0.22; g.translate(d.x + 10, d.y + 34); g.rotate(d.ang); g.scale(d.k, d.k); g.fillStyle = INK; g.beginPath(); g.moveTo(60, 0); g.lineTo(-60, 40); g.lineTo(-60, -40); g.fill(); g.restore(); g.save(); g.translate(d.x, d.y); g.rotate(d.ang); g.scale(d.k, d.k); g.drawImage(darts(p.id), -68, -48, 136, 96); g.restore(); }
@@ -327,7 +352,7 @@ export default defineView2D<State>((v) => {
       if (name === 'lock') { thrown.set(d.id, v.clock); hop(d.id).kick(7); fx.burst({ x: seat.get(d.id)!, y: FEET - tall * 0.55, n: 6, kind: 'square', color: [PAPER, v.player(d.id).color], size: 18, speed: 300 }); }
       if (name === 'tip') hop(d.id).kick(5);
       if (name === 'finish') {
-        const id = d.winners[0] as Pid | undefined ?? s.seats[0]!.id, p = v.player(id); fly(WORLD, 1);
+        const id = d.winners[0] as Pid | undefined ?? s.seats[0]!.id, p = v.player(id);
         const size = Math.min(104, fitSize(p.name, 430, 104, 'Bagel Fat One')), w = textWidth(p.name, size, 'Bagel Fat One') + 70;
         end = { t: 0, id, hit: false, art: [jet(p.color, false), jet(p.color, true)], name: bake(w, 150, (q) => { q.fillStyle = PAPER; q.fillRect(0, 10, w, 130); q.fillStyle = p.color; q.fillRect(0, 10, w, 12); q.fillRect(0, 128, w, 12); displayText(q, p.name, w / 2, 76, { size, fill: INK, outline: null, depth: 0 }); }, 1.25) };
       }

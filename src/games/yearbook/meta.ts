@@ -17,7 +17,7 @@ export default defineMeta({
   countdown: false,
   snapHz: 15,
   does: 'Vote for a friend',
-  howTo: ['Vote with the crowd.', 'Then guess: will it be you?'],
-  tips: ['Say "That’s me" and win the page: the biggest prize there is.', 'On the last page votes stick live. Change yours until the flash.', 'The last page counts double.'],
+  howTo: ['Who fits? Vote with the crowd.', 'Then guess: will it be you?'],
+  tips: ['Say “That’s me” and win the page: the biggest prize there is.', 'Done early? Strike a pose. Your photo is live.', 'Last page: votes stick live, can still move, and count double.'],
   controls: [{ icon: 'choose', label: 'Vote' }, { icon: 'choose', label: 'Me or not me' }],
 });

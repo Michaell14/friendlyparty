@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#2f8f86',
   color2: '#e6482e',
   music: 'sneaky',
-  duration: 65,
+  duration: 55,
   does: 'Freeze when it looks',
   howTo: ['Sneak to the diamond before the others.', 'Owl looks round? Let go of SNEAK.'],
   tips: ['While frozen, POSE for points. Never in the spotlight.', 'PSST makes the owl turn round. Best used on somebody else’s sprint.'],

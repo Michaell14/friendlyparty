@@ -137,6 +137,24 @@ export function voteSticker(p: PlayerInfo): HTMLCanvasElement {
   }, 1.5);
 }
 
+const labels = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>();
+/** A strip of tape with a few handwritten words. */
+export function label(text: string, color: string) {
+  let l = labels.get(text);
+  if (!l) {
+    const size = 60, w = textWidth(text, size, HAND) + 76, h = 96;
+    labels.set(text, (l = { w, h, c: bake(w, h, (g) => {
+      const edge = (x: number, dir: number) => { for (let i = 0; i <= 6; i++) g.lineTo(x + (i % 2 ? dir * 9 : 0), dir > 0 ? 12 + i * 12 : 84 - i * 12); };
+      const path = () => { g.beginPath(); g.moveTo(10, 12); edge(w - 14, 1); edge(14, -1); g.closePath(); };
+      g.save(); g.translate(3, 7); path(); g.fillStyle = 'rgba(12,4,26,.42)'; g.fill(); g.restore();
+      path(); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = DARK; g.stroke(); g.fillStyle = color; g.fill();
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(16, 18, w - 32, 9);
+      g.fillStyle = DARK; g.font = font(size, HAND); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 5);
+    }, 1.3) }));
+  }
+  return l;
+}
+
 /** Paper crown that somebody clearly made in arts and crafts. */
 export const crown = () => bake(200, 150, (g) => {
   cut(g, () => crownPath(g, 100, 128, 150), GOLD, 10);

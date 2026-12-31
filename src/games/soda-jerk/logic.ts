@@ -10,7 +10,9 @@ const RISE = 0.19, WAKE = 5, CALM = 1.55;
 const CAPS = [5, 3, 2], REST = 1;
 /** Below this share of the limit the soda is simply flat. */
 const FLAT = 0.5;
-/** Caps a spray washes away, by rank, and the most anybody can lose. */
+/** What the first bursting bottle does to the fizz next door; each further one does less. */
+const JOLT = 0.04;
+/** Caps a spray washes away: by rank, then for every other full bottle, then for the last drops of the rest. And the most anybody can lose. */
 const JET = [3, 2], DRIP = 1, POCKET = 5;
 
 export interface Flavour { name: string; mood: string; lo: number; hi: number; look: 'melon' | 'lemon' | 'cherry' | 'grape' }
@@ -42,8 +44,8 @@ export interface State {
   limit: number;
   b: Bottle[];
 }
-/** One jet of the final round, sent with the `spray` event: who, at whom, how many caps change hands. */
-export interface Jet { from: Pid; to: Pid; n: number }
+/** One jet of the final round, sent with the `spray` event: who, at whom, how many caps change hands, and how thick it is (0 = thickest). */
+export interface Jet { from: Pid; to: Pid; n: number; w: number }
 
 interface Mind { e: number; heard: number; f: number; bias: number; sum: number; pops: number; hits: number; aim: Pid | null; goal: number; nerve: number; next: number; level: number }
 
@@ -57,7 +59,7 @@ export default defineLogic<State>({
     const menu = [...rng.sample([0, 1, 2], 2), 3];
     const state: State = { round: { n: 0, flavour: menu[0]! }, phase: 'ready', limit: -1, b: ctx.players.map((p) => ({ id: p.id, prog: 0, e: 0, w: 0, st: 'in', caps: 0, pct: 0, rank: 0, got: 0, set: false })) };
     const minds = new Map<Pid, Mind>(ctx.players.map((p) => [p.id, { e: 0, heard: 0, f: 0, bias: 0, sum: 0, pops: 0, hits: 0, aim: null, goal: 0, nerve: 0, next: 0, level: 0 }]));
-    let limit = 1, ends = 0, rattle = 0, creak = 0, buzzed = 0;
+    let limit = 1, ends = 0, rattle = 0, creak = 0, buzzed = 0, settled = 0, chain = 0;
     const each = (fn: (b: Bottle, m: Mind) => void) => { for (const b of state.b) fn(b, minds.get(b.id)!); };
     const hud = (timer: number | null = null) => ctx.hud({ timer, label: state.round.n === ROUNDS - 1 ? 'Last round' : `Round ${state.round.n + 1} of ${ROUNDS}`, scores: Object.fromEntries(state.b.map((b) => [b.id, b.caps])) });
     ctx.control('all', { kind: 'shake', label: 'Get ready', key: 0 });
@@ -66,12 +68,12 @@ export default defineLogic<State>({
     function ready(n: number) {
       const flavour = menu[n]!, fl = FLAVOURS[flavour]!;
       state.round = { n, flavour }; state.phase = 'ready'; state.limit = -1;
-      limit = rng.range(fl.lo, fl.hi);
+      limit = rng.range(fl.lo, fl.hi); chain = 0;
       each((b, m) => {
         Object.assign(b, { prog: 0, e: 0, w: 0, st: 'in', pct: 0, rank: 0, got: 0, set: false });
-        const skill = ctx.skill(b.id), mid = (fl.lo + fl.hi) / 2;
-        // Everybody reads their own bottle a little wrong; bots also misjudge the flavour.
-        Object.assign(m, { e: 0, f: 0, bias: rng.range(-0.07, 0.07), aim: null, goal: clamp(mid + rng.gauss() * (0.1 - skill * 0.05) - 0.06, 0.3, 0.95), nerve: rng.range(0.5, 0.85) + (1 - skill) * 0.12, next: 0, level: 0 });
+        const skill = ctx.skill(b.id);
+        // Everybody reads their own bottle a little wrong. Bots plan by the flavour and then watch the trembling, the better ones with steadier nerves.
+        Object.assign(m, { e: 0, f: 0, bias: rng.range(-0.07, 0.07), aim: null, goal: clamp(fl.hi - rng.range(0, 0.16) + rng.gauss() * 0.05, 0.35, 0.96), nerve: clamp(0.85 + rng.gauss() * (0.24 - skill * 0.22), 0.6, 1.2), next: 0, level: 0 });
       });
       ctx.control('all', { kind: 'shake', label: 'Get ready', key: n }); hud();
       ctx.sfx(n ? 'card_flip' : 'bell', { vol: 0.7 }); if (n === ROUNDS - 1) ctx.sfx('drumroll', { vol: 0.5 });
@@ -88,17 +90,27 @@ export default defineLogic<State>({
       state.phase = 'settle'; hud(0);
       each((b, m) => { m.e = 0; b.e = 0; });
       ctx.control('all', HANDS_OFF);
-      ctx.after(1.7, judge);
+      settled = ctx.time + 1.7;
     }
 
     function pop(b: Bottle, m: Mind) {
-      const first = state.phase === 'shake';
-      b.st = 'pop'; b.e = 0; b.w = 0; m.f = 0; m.pops++;
-      ctx.emit('pop', { id: b.id, first });
+      const first = state.phase === 'shake', n0 = state.round.n;
+      b.st = 'pop'; chain++; b.e = 0; b.w = 0; m.f = 0; m.pops++;
+      ctx.emit('pop', { id: b.id, first, chain });
       ctx.sfx('balloon_pop'); ctx.sfx('splash', { vol: 0.8 }); ctx.sfx('fall_scream', { vol: 0.6, rate: rng.range(1, 1.4) });
       ctx.after(0.5, () => ctx.sfx('laugh', { vol: 0.45 }));
       ctx.buzz(b.id, 'lose');
       if (first) handsOff();
+      // Nobody is judged while somebody is still in the air.
+      settled = Math.max(settled, ctx.time + 1.5);
+      // The bang rattles the neighbours, and that may be all they needed.
+      const at = state.b.indexOf(b), power = 1 / chain;
+      ctx.after(0.22, () => {
+        if (state.round.n !== n0) return;
+        const hit: Pid[] = [];
+        for (const o of [state.b[at - 1], state.b[at + 1]]) if (o?.st === 'in') { minds.get(o.id)!.level += JOLT * power; hit.push(o.id); ctx.buzz(o.id, 'hit'); }
+        if (hit.length) { ctx.emit('jolt', { ids: hit }); ctx.sfx('clank', { vol: 0.45 }); }
+      });
     }
 
     function judge() {
@@ -107,22 +119,21 @@ export default defineLogic<State>({
       const kept = state.b.filter((b) => b.st === 'kept').sort((p, q) => q.prog - p.prog);
       kept.forEach((b, i) => { b.rank = i + 1; b.got = CAPS[i] ?? REST; b.caps += b.got; });
       ctx.sfx('sting_reveal', { vol: 0.6 });
-      if (kept[0]) { ctx.after(0.7, () => ctx.sfx('coin_many', { vol: 0.7 })); ctx.buzz(kept[0].id, 'win'); }
-      ctx.after(0.7, () => hud(null));
-      ctx.after(state.round.n === ROUNDS - 1 ? 2.6 : 3, () => { if (state.round.n < ROUNDS - 1) ready(state.round.n + 1); else if (kept.length) aim(kept); else finish(); });
+      if (kept[0]) { ctx.after(1.2, () => ctx.sfx('coin_many', { vol: 0.7 })); ctx.buzz(kept[0].id, 'win'); }
+      ctx.after(1.2, () => hud(null));
+      ctx.after(state.round.n === ROUNDS - 1 ? 2.9 : 3.2, () => { if (state.round.n < ROUNDS - 1) ready(state.round.n + 1); else aim(kept); });
     }
 
     function aim(kept: Bottle[]) {
       const sec = 5 * ctx.patience;
       state.phase = 'aim'; ends = ctx.time + sec;
-      ctx.sfx('reload'); ctx.banner('Spray somebody!', { sub: 'Wash the caps out of their pocket', color: '#ffc93c' });
+      ctx.sfx('reload'); ctx.sfx('drumroll', { vol: 0.4 });
       for (const b of state.b) {
         const m = minds.get(b.id)!; m.aim = null; m.next = ctx.time + rng.range(1, 3.2);
-        if (b.st === 'kept') ctx.control(b.id, { kind: 'choice', prompt: 'Who gets wet?', layout: 'grid', key: 'aim', endsAt: ends, options: state.b.filter((o) => o !== b).map((o) => { const p = ctx.player(o.id); return { id: o.id, label: p.name, sub: o.caps === 1 ? '1 cap' : `${o.caps} caps`, char: p.char, color: p.color }; }) });
-        else ctx.control(b.id, { kind: 'info', title: 'Your bottle is empty', body: 'Duck!', tone: 'bad' });
+        ctx.control(b.id, { kind: 'choice', prompt: b.st === 'kept' ? 'Who gets wet?' : 'One last drop. Who gets it?', layout: 'grid', key: 'aim', endsAt: ends, options: state.b.filter((o) => o !== b).map((o) => { const p = ctx.player(o.id); return { id: o.id, label: p.name, sub: o.caps === 1 ? '1 cap' : `${o.caps} caps`, char: p.char, color: p.color }; }) });
       }
       // Nobody waits for the last one to decide.
-      const check = ctx.every(0.1, () => { if (ctx.time < ends && kept.some((b) => !b.set)) { hud(Math.ceil(ends - ctx.time)); return; } check.cancel(); spray(kept); });
+      const check = ctx.every(0.1, () => { if (ctx.time < ends && state.b.some((b) => !b.set)) { hud(Math.ceil(ends - ctx.time)); return; } check.cancel(); spray(kept); });
     }
 
     function spray(kept: Bottle[]) {
@@ -130,9 +141,9 @@ export default defineLogic<State>({
       ctx.control('all', { kind: 'info', title: 'Pssssht!', body: 'Look up', tone: 'calm' });
       const pocket = new Map(state.b.map((b) => [b.id, Math.min(POCKET, b.caps)])), jets: Jet[] = [];
       // The strongest jets drink first: whoever follows the crowd may find an empty pocket.
-      kept.forEach((b, i) => {
-        const to = minds.get(b.id)!.aim ?? rng.pick(state.b.filter((o) => o !== b)).id, n = Math.min(JET[i] ?? DRIP, pocket.get(to)!);
-        pocket.set(to, pocket.get(to)! - n); jets.push({ from: b.id, to, n });
+      [...kept, ...state.b.filter((b) => b.st !== 'kept')].forEach((b, i) => {
+        const to = minds.get(b.id)!.aim ?? rng.pick(state.b.filter((o) => o !== b)).id, full = b.st === 'kept', n = Math.min(full ? JET[i] ?? DRIP : DRIP, pocket.get(to)!);
+        pocket.set(to, pocket.get(to)! - n); jets.push({ from: b.id, to, n, w: full ? Math.min(2, i) : 3 });
       });
       ctx.emit('spray', { jets });
       ctx.sfx('swing', { vol: 0.5 });
@@ -170,7 +181,7 @@ export default defineLogic<State>({
           wild = Math.max(wild, m.f); worst = Math.max(worst, b.w);
           if (b.prog >= limit) pop(b, m);
         });
-        if (state.phase !== 'shake') return;
+        if (state.phase !== 'shake') { if (ctx.time >= settled) judge(); return; }
         const t = ctx.time, left = ends - t;
         if (wild > 0.1 && t > rattle) { rattle = t + 0.3; ctx.sfx('dice', { vol: 0.12 + wild * 0.2, rate: 1 + worst * 0.5 }); }
         if (worst > 0.55 && t > creak) { creak = t + 0.75 - worst * 0.45; ctx.sfx('crank', { vol: 0.15 + worst * 0.3, rate: 0.8 + worst * 0.8 }); }
@@ -181,13 +192,13 @@ export default defineLogic<State>({
       onAction(pid, a) {
         const b = state.b.find((x) => x.id === pid)!, m = minds.get(pid)!;
         if (a.k === 'shake' && state.phase === 'shake' && b.st === 'in') { m.e = a.v; m.heard = ctx.time; }
-        else if (a.k === 'choice' && state.phase === 'aim' && b.st === 'kept' && !b.set) { m.aim = a.v[0]!; b.set = true; ctx.sfx('answer_lock', { vol: 0.5 }); ctx.control(pid, { kind: 'info', title: `At ${ctx.player(m.aim).name}!`, body: 'Look up', tone: 'good' }); }
+        else if (a.k === 'choice' && state.phase === 'aim' && !b.set) { m.aim = a.v[0]!; b.set = true; ctx.sfx('answer_lock', { vol: 0.5 }); ctx.control(pid, { kind: 'info', title: `At ${ctx.player(m.aim).name}!`, body: 'Look up', tone: 'good' }); }
       },
       bot(pid, pad) {
         const b = state.b.find((x) => x.id === pid)!, m = minds.get(pid)!, skill = ctx.skill(pid);
         if (ctx.time < m.next) return;
         if (state.phase === 'aim') {
-          if (b.set || b.st !== 'kept') return;
+          if (b.set) return;
           // Mostly at whoever is in front, sometimes at a neighbour, because he is there.
           const others = state.b.filter((o) => o !== b), rich = others.slice().sort((p, q) => q.caps - p.caps);
           pad.act({ k: 'choice', v: [(rng.chance(0.5) ? rich[0]! : rng.chance(0.6) ? rich[1]! : rng.pick(others)).id] });
@@ -196,7 +207,8 @@ export default defineLogic<State>({
         if (state.phase !== 'shake' || b.st !== 'in') return;
         m.next = ctx.time + rng.range(0.1, 0.17);
         // The trembling tells careful people to stop earlier than they had planned; the last second makes some of them greedy.
-        const scared = b.w > m.nerve, left = ends - ctx.time;
+        // What the trembling says, plus what is still on its way up; beginners forget about that part.
+        const ahead = b.w > 0 ? (0.5 + b.w / 2) * (1 + ((m.f * RISE) / CALM) * (0.35 + skill * 0.65) / Math.max(0.2, b.prog)) : 0, scared = ahead > m.nerve, left = ends - ctx.time;
         if (scared && rng.chance(0.25 + skill * 0.5)) m.goal = Math.min(m.goal, b.prog + 0.01);
         else if (left < 1.5 && !scared && b.w < 0.4 && rng.chance(0.12)) m.goal += 0.05;
         const gap = m.goal - b.prog - m.f * RISE * (0.4 + skill * 0.25);

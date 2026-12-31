@@ -4,8 +4,8 @@ import { warmChar, type PaintOpts } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { GRAVITY } from './bricks';
-import { AMMO, castle, CASTLE_X, FLOOR_Y, HIP, HOME_Y, PAGE_Y, speedOf, WIND, type Ammo, type Kind } from './castle';
-import type { Flyer, Seat, Slinger, State } from './logic';
+import { AMMO, CASTLE_X, FLOOR_Y, HIP, HOME_Y, PAGE_Y, parts, speedOf, WIND, type Ammo, type Kind } from './castle';
+import type { Block, Flyer, Seat, Slinger, State } from './logic';
 import { board, cloud, CLOTH, costume, CREAM, crownSprite, GOLD, HAND, land, lastPage, PAD, part, pencil, PLUM, sky, straw, TITLE, titlePages } from './book';
 
 const BAND = '#c8452f';
@@ -16,13 +16,13 @@ interface Scrap { img: HTMLCanvasElement; side: -1 | 0 | 1; x: number; y: number
 export default defineView2D<State>((v) => {
   const g = v.g;
   v.fx.style({ outline: null, font: TITLE, textOutline: PLUM, textDepth: 5 });
-  const day = sky(false), storm = sky(true), ground = land(), dusk = bake(1920, 1080, (d) => { d.drawImage(ground, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(44,26,85,.24)'; d.fillRect(0, 0, 1920, 1080); }), clouds = [cloud(2, false), cloud(5, false), cloud(8, true), cloud(3, true)], pole = straw(), gold = crownSprite(), cover = titlePages();
+  const day = sky(false), storm = sky(true), ground = land(false), dusk = bake(1920, 1080, (d) => { d.drawImage(land(true), 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(44,26,85,.24)'; d.fillRect(0, 0, 1920, 1080); }), clouds = [cloud(2, false), cloud(5, false), cloud(8, true), cloud(3, true)], pole = straw(), gold = crownSprite(), cover = titlePages();
   const suits = { heavy: costume('heavy'), royal: costume('royal'), bouncy: costume('bouncy') };
   const legs = new Map(v.players.map((p) => [p.id, pencil(p.color)]));
   // Parts by team, kind, size and wear; every castle part finds its own picture by its place in the plan.
   const pictures = new Map<string, HTMLCanvasElement>();
   const picture = (team: 0 | 1, k: Kind, w: number, h: number, worn: number) => { const key = `${team}${k}${w}x${h}.${worn}`; let c = pictures.get(key); if (!c) pictures.set(key, (c = part(team, k, w, h, worn, w + h))); return c; };
-  const plan = [castle(0), castle(1)] as const;
+  const plan = [parts(0), parts(1)] as const;
   for (const t of [0, 1] as const) for (const p of plan[t]) for (const worn of p.k === 'crown' ? [0] : [0, 1, 2]) picture(t, p.k, p.w, p.h, worn);
   const most = Math.max(...v.teams.map((t) => t.length)), tall = most > 3 ? 168 : most > 2 ? 190 : 206;
   for (const p of v.players) { warmChar(p.char, { h: tall, style: 'paper', color: p.color }, ['idle', 'aim', 'cheer', 'fly', 'hit']); }
@@ -31,6 +31,8 @@ export default defineView2D<State>((v) => {
   const scraps: Scrap[] = [], flying: { x: number; y: number; to: Pid | null; t: number }[] = [];
   let night = 0, wind = 0, wave = 0, turn: { t: number; old: HTMLCanvasElement } | null = { t: -0.45, old: cover }, end: { win: number; t: number; page: HTMLCanvasElement | null } | null = null, shutter = 0;
   const pop = [new Spring(0, 2.4, 0.36), new Spring(0, 2.1, 0.36)] as const, wobble = [new Spring(0, 5, 0.18), new Spring(0, 5, 0.18)] as const;
+  /** The first castles on their way down. */
+  let stood = false, fold: { t: number; old: readonly [Block[], Block[]] } | null = null;
   const boards = [new Spring(1, 2.5, 0.2), new Spring(1, 2.5, 0.2)] as const, plank = [board(0), board(1)] as const;
   const leaf = makeCanvas(960, 1080), leafG = leaf.getContext('2d')!;
 
@@ -45,8 +47,9 @@ export default defineView2D<State>((v) => {
     // The storm is another sheet that slides down behind the hills.
     if (night > 0.004) g.drawImage(storm, 0, -960 * (1 - ease.inOutCubic(clamp01(night * 1.04))));
     for (let i = 0; i < 4; i++) { const dark = night > 0.5 ? 2 : 0, x = ((((i * 520 + 180 + v.clock * wind * 60 + i * 60) % 2220) + 2220) % 2220) - 300, sway = Math.sin(v.clock * 0.9 + i * 2) * 0.03 + wind * 0.07; g.save(); g.translate(x + 150, 60); g.rotate(sway); g.drawImage(clouds[dark + (i % 2)]!, -150, -30 + (i % 3) * 34 - 60); g.restore(); }
-    if (night < 0.99) g.drawImage(ground, 0, 0);
-    if (night > 0.01) { g.globalAlpha = night; g.drawImage(dusk, 0, 0); g.globalAlpha = 1; }
+    // The backing cards of the first chapter must be gone before the towers stand.
+    const late = clamp01(night * 1.7); if (late < 1) g.drawImage(ground, 0, 0);
+    if (late > 0.01) { g.globalAlpha = late; g.drawImage(dusk, 0, 0); g.globalAlpha = 1; }
   }
 
   /** Boards on the straw: how many crowns each side still has. */
@@ -72,12 +75,14 @@ export default defineView2D<State>((v) => {
   }
 
   function kingdom(s: State, team: 0 | 1, dt: number) {
-    const lost = end && end.win >= 0 && end.win !== team, fold = lost ? 1 - ease.inCubic(clamp01((end!.t - 0.45) / 0.7)) : 1, up = pop[team].step(turn && !end ? (turn.t > 0.95 + team * 0.12 ? 1 : 0) : 1, dt) * fold, sway = wobble[team].step(0, dt);
+    const lost = end && end.win >= 0 && end.win !== team, gone = lost ? 1 - ease.inCubic(clamp01((end!.t - 0.45) / 0.7)) : 1, up = pop[team].step(turn && !end ? (turn.t > 0.95 + team * 0.12 ? 1 : 0) : fold && fold.t < 0.4 + team * 0.12 ? 0 : 1, dt) * gone, sway = wobble[team].step(0, dt);
+    if (fold) upright(FLOOR_Y, 1 - ease.inQuad(clamp01(fold.t / 0.36)), () => blocks(fold!.old[team], team));
     upright(FLOOR_Y, Math.max(0.02, up), () => {
       if (sway) { g.translate(CASTLE_X[team], FLOOR_Y); g.transform(1, 0, sway * 0.02, 1, 0, 0); g.translate(-CASTLE_X[team], -FLOOR_Y); }
-      for (const b of team ? s.teal : s.red) { const p = plan[team][b.id]!; put(picture(team, p.k, p.w, p.h, p.k === 'crown' ? 0 : b.worn ?? 0), b.x, b.y, p.w + PAD * 2, p.h + PAD * 2, b.ang ?? 0); if (p.k === 'crown') glint(b.x, b.y - 8, b.id); }
+      blocks(team ? s.teal : s.red, team);
     });
   }
+  function blocks(list: Block[], team: 0 | 1) { for (const b of list) { const p = plan[team][b.id]!; put(picture(team, p.k, p.w, p.h, p.k === 'crown' ? 0 : b.worn ?? 0), b.x, b.y, p.w + PAD * 2, p.h + PAD * 2, b.ang ?? 0); if (p.k === 'crown') glint(b.x, b.y - 8, b.id); } }
   function glint(x: number, y: number, k: number) { const t = (v.clock * 0.5 + k * 0.37) % 1; if (t > 0.22) return; const r = Math.sin((t / 0.22) * Math.PI) * 17; g.save(); g.translate(x + 18, y - 8); g.fillStyle = '#ffffff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, q = i % 2 ? r * 0.22 : r; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fill(); g.restore(); }
 
   /** Where a shot with this pull would go, as punched dots. */
@@ -91,7 +96,7 @@ export default defineView2D<State>((v) => {
   function slinger(s: Slinger, q: Seat, dt: number) {
     const a = at(s.id), p = v.player(s.id), face = q.team ? -1 : 1, len = Math.hypot(s.x2, s.y2), pull = len > 0.16 ? len : 0, leg = legs.get(s.id)!, won = end && end.win === q.team, lost = end && end.win >= 0 && end.win !== q.team;
     a.px = damp(a.px, pull ? -s.x2 * 96 : 0, 16, dt); a.py = damp(a.py, pull ? -s.y2 * 34 : 0, 16, dt); a.joy = Math.max(0, a.joy - dt);
-    const open = clamp01(pop[q.team].x), up = a.up.step(s.st === 'away' ? 0 : s.st === 'load' ? 0.12 + ease.outCubic(s.prog) * 0.88 : 1, dt) * open, y = q.y, x = q.x + a.px, away = s.st === 'away', wide = 58, tip = y - 104, foot = y + a.py;
+    const open = stood ? 1 : clamp01(pop[q.team].x), up = a.up.step(s.st === 'away' ? 0 : s.st === 'load' ? 0.12 + ease.outCubic(s.prog) * 0.88 : 1, dt) * open, y = q.y, x = q.x + a.px, away = s.st === 'away', wide = 58, tip = y - 104, foot = y + a.py;
     if (pull && !end) for (let i = 0; i < a.arc.length; i += 2) { g.globalAlpha = 0.5; g.beginPath(); g.arc(a.arc[i]!, a.arc[i + 1]!, 5, 0, TAU); g.fillStyle = mix(p.color, CREAM, 0.35); g.fill(); g.globalAlpha = 1; }
     g.fillStyle = 'rgba(59,35,71,.2)'; g.beginPath(); g.ellipse(q.x, y + 2, 74, 11, 0, 0, TAU); g.fill();
     const bx = away ? q.x : x, by = away ? tip + 30 + Math.sin(v.clock * 16) * 6 * Math.exp(-s.prog * 6) : foot - 46;
@@ -182,6 +187,7 @@ export default defineView2D<State>((v) => {
       if (turn) turn.t += dt;
       if (end && end.t > 2.05 && !turn && !shutter) { const old = makeCanvas(1920, 1080); old.getContext('2d')!.drawImage(g.canvas, 0, 0, 1920, 1080); turn = { t: 0.25, old }; shutter = 1; v.sfx('page'); v.fx.clear(); }
       if (shutter && end) epilogue(); else {
+        if (fold && (fold.t += dt) > 1) fold = null;
         backdrop(s, dt); streamer(); signpost(s);
         for (const t of [0, 1] as const) kingdom(s, t, dt);
         litter(dt);
@@ -195,7 +201,7 @@ export default defineView2D<State>((v) => {
     },
 
     event(name, d) {
-      if (name === 'fling') { const s = homes.get(d.id); if (s) { const a = at(d.id); a.up.set(0); v.fx.burst({ x: s.x, y: s.y - HIP, n: 7, kind: 'confetti', color: [v.player(d.id).color, CREAM], size: 18, speed: 420, dir: Math.atan2(d.y, d.x), spread: 0.7 }); } } else if (name === 'thud') {
+      if (name === 'chapter') { stood = true; fold = { t: 0, old: [d.red, d.teal] }; for (const p of pop) p.set(0); v.fx.shake(0.7, 0.5); for (const x of CASTLE_X) v.fx.burst({ x, y: FLOOR_Y, n: 26, kind: 'confetti', color: [CREAM, GOLD, '#8f7ba6'], size: 24, speed: 700, dir: -Math.PI / 2, spread: 1.1 }); } else if (name === 'fling') { const s = homes.get(d.id); if (s) { const a = at(d.id); a.up.set(0); v.fx.burst({ x: s.x, y: s.y - HIP, n: 7, kind: 'confetti', color: [v.player(d.id).color, CREAM], size: 18, speed: 420, dir: Math.atan2(d.y, d.x), spread: 0.7 }); } } else if (name === 'thud') {
         const big = d.k === 'heavy' || d.k === 'royal', team = d.x > 960 ? 1 : 0; wobble[team].kick((team ? 1 : -1) * Math.min(26, d.n / 50));
         v.fx.burst({ x: d.x, y: d.y, n: big ? 16 : 8, kind: 'confetti', color: [CLOTH[team].light, CLOTH[team].face, CREAM], size: 22, speed: 300 + d.n * 0.25, life: 0.8 });
         if (big && d.n > 500) { v.fx.shake(0.3, 0.25); v.fx.ring(d.x, d.y, { color: CREAM, to: 150, width: 14 }); }

@@ -1,13 +1,16 @@
 import { HEADLINES } from '@/content/headlines';
 import { clamp } from '@/shared/math';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
+import { SPARE } from './spare';
 import { FOOL, LAUGH, LETTERS, MAX_FAKE, PAGE, readers, ROUNDS, TRUTH } from './press';
 
 /** Longest time for each job. It ends as soon as everybody is done, and soon after when only one is missing. */
 const WRITE = 38, VOTE = 24, LAST_LAUGH = 5;
 /** The last one missing gets this much more, but never less than so long in all. */
 const STRAGGLER = 9, FAIR = { write: 25, vote: 16 };
-const INTRO = 1.6, PRINT = 2.1, REST = 0.6;
+const INTRO = 1.6, EXTRA = 2.2, PRINT = 2.1, REST = 0.6;
+/** Paper balls: pause for one player, and for the whole office. */
+const THROW = 0.4, HAIL = 0.16;
 
 export interface Card {
   id: string; text: string;
@@ -26,7 +29,7 @@ export interface State {
   source: string;
 }
 interface Entry { text: string; by: Pid[]; real: boolean; votes: Pid[]; laughs: number }
-interface Tally { truths: number; fooled: number; laughs: number }
+interface Tally { truths: number; fooled: number; laughs: number; /** best lie of the night */ lie: string; victims: number }
 interface Mind { at: number; laughAt: number; text: string }
 
 /** For comparing answers: no case, no punctuation, no articles. */
@@ -44,8 +47,9 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length, name = (id: Pid) => ctx.player(id).name;
     const state: State = { phase: 'intro', n: 1, line: '', ends: 0, p: ids.map((id) => ({ id, readers: 0, done: false })), cards: [], page: null, since: 0, source: '' };
-    const news = rng.shuffle(HEADLINES).slice(0, ROUNDS), tally = new Map<Pid, Tally>(ids.map((id) => [id, { truths: 0, fooled: 0, laughs: 0 }])), minds = new Map<Pid, Mind>();
-    let entries: Entry[] = [], spare: string[] = [], fakes = new Map<Pid, { text: string; office: boolean }>(), belief = new Map<Pid, number>(), fun = new Map<Pid, number>(), tick = 99;
+    const news = rng.shuffle(HEADLINES).slice(0, ROUNDS), tally = new Map<Pid, Tally>(ids.map((id) => [id, { truths: 0, fooled: 0, laughs: 0, lie: '', victims: 0 }])), minds = new Map<Pid, Mind>();
+    let entries: Entry[] = [], spare: string[] = [], fakes = new Map<Pid, { text: string; office: boolean }>(), belief = new Map<Pid, number>(), fun = new Map<Pid, number>(), tick = 99, hail = 0;
+    const thrown = new Map<Pid, number>();
 
     const row = (id: Pid) => state.p.find((p) => p.id === id)!, story = () => news[state.n - 1]!, factor = () => (state.n === ROUNDS ? 2 : 1);
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.p.map((p) => [p.id, p.readers])) });
@@ -63,22 +67,35 @@ export default defineLogic<State>({
 
     const writing = (note: string, feedback?: { ok: boolean; text: string }): ControllerSpec => ({ kind: 'text', key: `w${state.n}`, prompt: state.line.replace('____', '…'), placeholder: 'Your lie', note, maxLen: MAX_FAKE, submitLabel: 'Print it', endsAt: state.ends, feedback });
     const NOTE = 'Make it sound true. No idea? Just send ?';
+    /** Ready-made fakes, taken from the end. */
+    const stock = () => [...rng.shuffle((SPARE[story().truth] ?? '').split('|').filter(Boolean)), ...rng.shuffle(story().decoys)];
     function write() {
-      Object.assign(state, { phase: 'write', cards: [], page: null, source: '', line: story().text }); minds.clear(); fakes = new Map(); spare = rng.shuffle(story().decoys);
+      Object.assign(state, { phase: 'write', cards: [], page: null, source: '', line: story().text }); minds.clear(); fakes = new Map(); spare = stock();
       for (const p of state.p) p.done = false;
       began = ctx.time; clock(WRITE * ctx.patience); ctx.control('all', writing(NOTE));
       ctx.emit('write', { n: state.n, line: state.line }); ctx.sfx('page');
     }
     /** A ready-made fake, one nobody has yet if possible. */
-    function office(): string { const free = spare.filter((t) => ![...fakes.values()].some((f) => near(f.text, t))); return free.length ? free.pop()! : rng.pick(story().decoys); }
+    function office(): string {
+      for (let i = spare.length; i--;) { const t = spare[i]!; if (![...fakes.values()].some((f) => near(f.text, t))) { spare.splice(i, 1); return t; } }
+      return rng.pick(story().decoys);
+    }
     function file(id: Pid, raw: string) {
       if (state.phase !== 'write' || fakes.has(id)) return;
       const help = !/[\p{L}\p{N}]/u.test(raw), text = help ? office() : raw.replace(/[\s.,;:!]+$/u, '').slice(0, MAX_FAKE);
       if (!help && near(text, story().truth)) { ctx.control(id, writing('Shh. That is the real one. Write a fake.', { ok: false, text: `no ${ctx.time.toFixed(1)}` })); ctx.buzz(id, 'tick'); return; }
       fakes.set(id, { text, office: help }); row(id).done = true;
-      info(id, help ? 'From the office' : 'Gone to print', text, 'secret');
+      idle(id, 'Gone to print', { label: help ? 'The office wrote' : 'Your lie', text });
       ctx.emit('filed', { id }); ctx.sfx('bell', { vol: 0.35, rate: 1 + fakes.size * 0.05 });
       hurry(); if (fakes.size === n) print();
+    }
+    /** Whoever is done may throw paper at those who are not. */
+    const idle = (id: Pid, title: string, secret?: { label: string; text: string }) => ctx.control(id, { kind: 'tap', title, label: 'THROW', note: 'Hurry the others up', secret });
+    const busy = (id: Pid) => (state.phase === 'write' ? !fakes.has(id) : state.phase === 'vote' && !fun.has(id));
+    function hurl(from: Pid) {
+      if (busy(from) || ctx.time - hail < HAIL || ctx.time - (thrown.get(from) ?? -9) < THROW) return;
+      const slow = ids.filter((id) => id !== from && busy(id)); if (!slow.length) return;
+      hail = ctx.time; thrown.set(from, ctx.time); ctx.emit('ball', { from, to: rng.pick(slow) });
     }
     /** Nobody waits long for one person. */
     function hurry() {
@@ -88,7 +105,8 @@ export default defineLogic<State>({
     }
     function print() {
       if (state.phase !== 'write') return;
-      for (const p of state.p) if (!fakes.has(p.id)) { const text = office(); fakes.set(p.id, { text, office: true }); info(p.id, 'From the office', text, 'secret'); }
+      for (const p of state.p) if (!fakes.has(p.id)) { const text = office(); fakes.set(p.id, { text, office: true }); }
+      for (const [id, f] of fakes) info(id, f.office ? 'From the office' : 'Gone to print', f.text, 'secret');
       const list: Entry[] = [{ text: story().truth, by: [], real: true, votes: [], laughs: 0 }];
       for (const [id, f] of fakes) { const same = list.find((e) => !e.real && near(e.text, f.text)); if (same) same.by.push(id); else list.push({ text: f.text, by: [id], real: false, votes: [], laughs: 0 }); }
       // A true headline among only two fakes is no challenge.
@@ -115,7 +133,7 @@ export default defineLogic<State>({
     }
     function pick(id: Pid, i: number) {
       if (state.phase !== 'vote' || !entries[i] || i === mine(id) || fun.has(id)) return;
-      if (belief.has(id)) { fun.set(id, i); info(id, 'Votes are in', 'Eyes on the TV.'); ctx.sfx('laugh', { vol: 0.18, rate: 1.1 }); if (fun.size === n) ctx.after(0.5, reveal); return; }
+      if (belief.has(id)) { fun.set(id, i); idle(id, 'Votes are in'); ctx.sfx('laugh', { vol: 0.18, rate: 1.1 }); if (fun.size === n) ctx.after(0.5, reveal); return; }
       belief.set(id, i); row(id).done = true; ctx.control(id, ballot(id));
       ctx.emit('voted', { id }); ctx.sfx('answer_lock', { vol: 0.6, rate: 0.85 + belief.size * 0.05 });
       if (belief.size < n) return hurry();
@@ -131,7 +149,7 @@ export default defineLogic<State>({
       if (e.real) for (const id of e.votes) { gain[id] = TRUTH * k; tally.get(id)!.truths++; }
       else for (const id of e.by) {
         const f = fakes.get(id)!; gain[id] = (e.votes.length * FOOL * (f.office ? 0.5 : 1) + e.laughs * LAUGH) * k;
-        const t = tally.get(id)!; t.fooled += e.votes.length; t.laughs += e.laughs;
+        const t = tally.get(id)!; t.fooled += e.votes.length; t.laughs += e.laughs; if (e.votes.length > t.victims) { t.victims = e.votes.length; t.lie = e.text; }
       }
       for (const id in gain) row(id).readers += gain[id]!;
       return gain;
@@ -149,7 +167,12 @@ export default defineLogic<State>({
       if (quietOnes.length) { ctx.after(when, () => sweep(quietOnes)); when += PAGE.sweep; }
       for (const i of loud) { ctx.after(when, () => open(i)); ctx.after(when + PAGE.fake, () => mark(i)); when += PAGE.fakeAll; }
       ctx.after(when, () => open(truth)); ctx.after(when + PAGE.real, () => mark(truth));
-      ctx.after(when + PAGE.realAll, () => { if (state.n < ROUNDS) { state.n++; minds.clear(); ctx.hud({ label: state.n === ROUNDS ? 'Double readers' : `${state.n} of ${ROUNDS}` }); if (state.n === ROUNDS) { ctx.banner('EXTRA! EXTRA!', { sub: 'All readers count double', color: '#e8432e', sec: 1.8 }); ctx.sfx('fanfare_small'); } write(); } else end(); });
+      ctx.after(when + PAGE.realAll, () => { if (state.n < ROUNDS) { state.n++; minds.clear(); ctx.hud({ label: state.n === ROUNDS ? 'Double readers' : `${state.n} of ${ROUNDS}` }); if (state.n === ROUNDS) extra(); else write(); } else end(); });
+    }
+    /** The lights go out and the press speeds up before the last edition. */
+    function extra() {
+      Object.assign(state, { phase: 'intro', cards: [], page: null, source: '', line: story().text }); for (const p of state.p) p.done = false;
+      info('all', 'Extra! Extra!', 'Everything counts double.'); ctx.emit('extra', {}); ctx.sfx('fanfare_small'); ctx.sfx('engine', { vol: 0.6, rate: 1.3 }); ctx.after(EXTRA, write);
     }
     /** Fakes nobody believed go together. */
     function sweep(list: number[]) {
@@ -174,12 +197,14 @@ export default defineLogic<State>({
       } else {
         for (const id of e.votes) { info(id, 'Fooled!', e.by.length ? `${e.by.map(name).join(' and ')} made that up.` : 'The office made that up.', 'bad'); ctx.buzz(id, 'lose'); }
         for (const id of e.by) { info(id, `${e.votes.length} fooled!`, `+${readers(gain[id]!)} readers`, 'good'); ctx.buzz(id, 'win'); }
-        ctx.sfx('laugh', { vol: 0.35 + e.votes.length * 0.08 }); if (e.votes.length >= 3) ctx.sfx('cheer', { vol: 0.8 });
+        ctx.sfx('laugh', { vol: 0.35 + e.votes.length * 0.08 }); if (e.votes.length >= 3) ctx.sfx(e.votes.length === n - e.by.length ? 'cheer_big' : 'cheer', { vol: 0.8 });
       }
     }
     const score = (id: Pid) => { const t = tally.get(id)!; return row(id).readers + t.truths * 0.1 + t.laughs * 0.01; };
     function end() {
       state.phase = 'end'; state.page = null; ctx.sfx('fanfare_big'); ctx.sfx('cheer_big'); ctx.sfx('camera');
+      const top = tally.get(ids.slice().sort((a, b) => score(b) - score(a))[0]!)!;
+      ctx.emit('fame', { text: top.victims ? `Fooled ${top.victims} with “${top.lie}”` : 'Has a nose for the truth' });
       ctx.finish({
         scores: Object.fromEntries(ids.map((id) => [id, score(id)])),
         display: Object.fromEntries(state.p.map((p) => [p.id, `${readers(p.readers)} readers`])),
@@ -196,13 +221,14 @@ export default defineLogic<State>({
       if (writingNow) m.text = rng.chance(0.06) ? '?' : spare.pop() ?? rng.pick(story().decoys);
       minds.set(id, m); return m;
     }
-    function bot(id: Pid, pad: { act(a: { k: 'text'; v: string } | { k: 'choice'; v: string[] }): void }, dt: number) {
+    function bot(id: Pid, pad: { tapA(): void; act(a: { k: 'text'; v: string } | { k: 'choice'; v: string[] }): void }, dt: number) {
       if (state.phase !== 'write' && state.phase !== 'vote') return;
+      if (!busy(id)) { if (rng.chance(dt * 0.7)) pad.tapA(); return; }
       const m = mind(id); if ((m.at -= dt) > 0) return;
       if (state.phase === 'write') { if (!fakes.has(id)) pad.act({ k: 'text', v: m.text }); return; }
       const own = mine(id), pool = entries.map((e, i) => ({ e, i })).filter((x) => x.i !== own);
       const draw = (w: (e: Entry) => number) => { const list = pool.map((x) => ({ i: x.i, w: w(x.e) })); let r = rng.next() * list.reduce((a, b) => a + b.w, 0); return list.find((x) => (r -= x.w) <= 0)?.i ?? list[0]!.i; };
-      if (!belief.has(id)) { const sk = ctx.skill(id), nose = clamp(0.14 + sk * 0.38 - pool.length * 0.012, 0.08, 0.5), share = nose / (1 - nose) * (pool.length - 1); pad.act({ k: 'choice', v: [String(draw((e) => (e.real ? share * 1.6 : 0.6 + ctx.skill(e.by[0] ?? id) * 1.2 + (e.by.length ? 0.4 : 0))))] }); m.at = m.laughAt; return; }
+      if (!belief.has(id)) { const sk = ctx.skill(id), nose = clamp(0.08 + sk * 0.5 - pool.length * 0.012, 0.08, 0.5), share = nose / (1 - nose) * (pool.length - 1); pad.act({ k: 'choice', v: [String(draw((e) => (e.real ? share * 1.6 : 0.6 + ctx.skill(e.by[0] ?? id) * 1.2 + (e.by.length ? 0.4 : 0))))] }); m.at = m.laughAt; return; }
       if (!fun.has(id)) pad.act({ k: 'choice', v: [String(draw((e) => (e.real ? 0.4 : 0.5 + e.text.length / 14)))] });
     }
 
@@ -210,6 +236,7 @@ export default defineLogic<State>({
       state,
       tick() {
         if (state.phase !== 'write' && state.phase !== 'vote') return;
+        for (const id of ids) if (ctx.pad(id).taps) hurl(id);
         const left = state.ends - ctx.time, sec = Math.max(0, Math.ceil(left));
         if (sec < tick) { tick = sec; ctx.hud({ timer: sec }); if (sec > 0 && sec <= 3) ctx.sfx('time_low'); }
         if (left <= -0.25) { if (state.phase === 'write') print(); else reveal(); } // phones get a moment to send what is typed

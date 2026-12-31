@@ -54,7 +54,7 @@ export const field = () => bake(1920, 1080, (g) => {
   // Fence.
   g.fillStyle = SLATE; g.fillRect(0, 456, 1920, 104); g.fillStyle = pattern(g, hatch('rgba(39,28,42,.35)', 12, 3)); g.fillRect(0, 456, 1920, 104); g.fillStyle = INK; g.fillRect(0, 454, 1920, 6); g.fillRect(0, 558, 1920, 7);
   ADS.forEach(([a, b], i) => {
-    const x = 34 + i * 474, w = 430, fill = [GOLD, CREAM, RED, CREAM][i]!, ink = i === 2 ? CREAM : INK;
+    const x = 34 + i * 474, w = 430, fill = mix([GOLD, CREAM, RED, CREAM][i]!, SLATE, 0.42), ink = i === 2 ? CREAM : INK;
     printed(g, (q) => { q.rect(x, 464, w, 84); }, fill, 5, 4); textBox(g, a, x + 14, 467, w - 28, 44, { size: 38, family: 'Rye', color: ink, maxLines: 1 }); textBox(g, b, x + 14, 511, w - 28, 32, { size: 30, weight: 700, color: ink, maxLines: 1 });
   });
   // Grass in mown stripes, then the infield.

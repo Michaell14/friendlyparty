@@ -1,13 +1,16 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, damp } from '@/shared/math';
 import { brick, Bricks, GRAVITY, type Brick } from './bricks';
-import { AMMO, castle, CASTLE_X, FLOOR_Y, FOLD_X, FULL, HIP, home, MIN_SPEED, MAX_SPEED, PAGE_Y, PARTS, PLINTH_W, speedOf, WIND, type Ammo, type Kind } from './castle';
+import { AMMO, CASTLE_X, FLOOR_Y, FOLD_X, FULL, HIP, home, MIN_SPEED, MAX_SPEED, PAGE_Y, parts, PARTS, PLINTH_W, speedOf, TOWER_FROM, WALLS, WIND, type Ammo, type Kind } from './castle';
 
 interface Vec2 { x: number; y: number }
 const RELOAD = 2.5, STORM_RELOAD = 1.6, SHOW = 80, SLACK = 0.17;
 /** Walls soak up most of a hit, loose crowns fly. */
 const PUSH = 0.62, CROWN_PUSH = 1.7;
-const STORM_AT = 54;
+/** The storm chapter starts at this time, or as soon as somebody is down to the last crown. */
+const STORM_AT = 38;
+/** Seconds for the old castles to fold down and the towers to pop up. Shots pass through in the meantime. */
+export const REBUILD = 0.8;
 
 /** Where everybody stands; never changes. */
 export interface Seat { id: Pid; team: 0 | 1; x: number; y: number }
@@ -21,12 +24,12 @@ export interface Slinger {
   prog: number;
 }
 export interface Flyer { id: number; by: Pid; k: Ammo; x: number; y: number; ang: number; st: 'air' | 'hit'; /** One of three after splitting */ small?: boolean }
-/** Number `id` of the castle's plan. Upright and unhurt pieces leave out the rest. */
+/** Number `id` of the building plans. Upright and unhurt pieces leave out the rest. */
 export interface Block { id: number; x: number; y: number; ang?: number; /** 1 creased, 2 nearly gone */ worn?: 1 | 2 }
 export interface State { seats: Seat[]; folk: Slinger[]; flyers: Flyer[]; red: Block[]; teal: Block[]; wind: number; storm: boolean; crowns: [number, number] }
 
 interface Shot extends Flyer { team: 0 | 1; vx: number; vy: number; w: number; r: number; m: number; age: number; left: number; bumped: Map<number, number>; bonked: boolean }
-interface Piece { b: Brick; s: Block; team: 0 | 1; k: Kind; hp: number }
+interface Piece { b: Brick; s: Block; team: 0 | 1; k: Kind; hp: number; by: Pid | null; hitAt: number }
 interface Man { cool: number; wait: number; queued: Vec2 | null; bag: Ammo[]; bricks: number; crowns: number; dmg: number; bonks: number; mind: { wait: number; goal: Vec2 | null; pull: number; beat: number; block: number; tries: number; taste: number } }
 
 const SIDE = ['red', 'teal'] as const;
@@ -41,23 +44,33 @@ export default defineLogic<State>({
     let serial = 1;
     for (const team of [0, 1] as const) {
       world.add(brick(serial++, team, CASTLE_X[team], FLOOR_Y + 60, PLINTH_W, 120, 0));
-      castle(team).forEach((p, i) => {
+      build(team, 0, 3, 0);
+    }
+    /** Puts up the castle (chapter 0) or the tower (1), asleep until somebody knocks. */
+    function build(team: 0 | 1, chapter: 0 | 1, crowns: number, walls: number) {
+      const list: Block[] = [];
+      parts(team).forEach((p, i) => {
+        if (i >= TOWER_FROM !== !!chapter || (p.crown !== undefined && p.crown < 3 - crowns) || (p.wall !== undefined && p.wall >= walls)) return;
         const s: Block = { id: i, x: Math.round(p.x), y: Math.round(p.y) }, b = world.add(brick(serial++, team, p.x, p.y, p.w, p.h, (p.w * p.h) / 9000));
-        state[SIDE[team]].push(s); bodies.set(b.id, { b, s, team, k: p.k, hp: PARTS[p.k].hp });
+        list.push(s); bodies.set(b.id, { b, s, team, k: p.k, hp: PARTS[p.k].hp, by: null, hitAt: -9 });
       });
+      state[SIDE[team]] = list;
     }
     // Fewer slingers hit harder and fold up faster, so two against three is a fair war.
-    const few = ctx.teams.map((t, i) => t.length < ctx.teams[1 - i]!.length), haste = few.map((f) => (f ? (ctx.ids.length < 6 ? 0.8 : 0.92) : 1));
-    const punch = ctx.teams.map((t, i) => ((1.75 + (ctx.ids.length - 4) * 0.1) / t.length) * (few[i] ? (ctx.ids.length < 6 ? 1.1 : 1.05) : 1));
+    const few = ctx.teams.map((t, i) => t.length < ctx.teams[1 - i]!.length), haste = few.map((f) => (f ? (ctx.ids.length < 6 ? 0.92 : 0.86) : 1));
+    const punch = ctx.teams.map((t, i) => ((1.75 + (ctx.ids.length - 4) * 0.1) / t.length) * (few[i] && ctx.ids.length > 5 ? 1.07 : 1));
     const men = new Map<Pid, Man>(ctx.ids.map((id) => [id, { cool: 0, wait: 0, queued: null, bag: [], bricks: 0, crowns: 0, dmg: 0, bonks: 0, mind: { wait: rng.range(0.2, 1.2), goal: null, pull: 0, beat: 0, block: 0, tries: 0, taste: rng.next() } }]));
     const lastHit: [Pid | null, Pid | null] = [null, null];
-    let shots: Shot[] = [], gust = rng.pick([-1, 1]) * rng.range(0.25, 0.5), gustIn = 10, wind = 0;
+    let shots: Shot[] = [], gust = rng.pick([-1, 1]) * rng.range(0.25, 0.5), gustIn = 10, wind = 0, stormIn = STORM_AT, solidAt = 0;
 
     const label: Record<Ammo, string> = { plain: 'Pull back, let go', heavy: 'HEAVY. Hits hard', split: 'SPLIT. Three of you', bouncy: 'BOUNCY. Never stops', royal: 'ROYAL. For the crown!' };
     const pad = (s: Slinger): ControllerSpec => ({ kind: 'sling', label: s.st === 'ready' ? label[s.ammo] : 'Folding up. Line up the next one', color: s.ammo === 'royal' ? '#f2b632' : undefined });
     for (const s of state.folk) ctx.control(s.id, pad(s));
 
-    const left = (team: 0 | 1) => [...bodies.values()].reduce((n, o) => n + (o.team === team ? PARTS[o.k].worth : 0), 0) / FULL;
+    /** Share of the walls that still stands. */
+    const walls = (team: 0 | 1) => [...bodies.values()].reduce((n, o) => n + (o.team === team ? PARTS[o.k].worth : 0), 0) / FULL[state.storm ? 1 : 0];
+    /** What the board shows, and what counts when time is up: a quarter for each crown, a quarter for the walls. */
+    const left = (team: 0 | 1) => (state.crowns[team] + walls(team)) / 4;
     let told = '';
     function hud() {
       const scores = Object.fromEntries(ctx.ids.map((id) => [id, men.get(id)!.bricks])), teamScores = [`${Math.round(left(0) * 100)}%`, `${Math.round(left(1) * 100)}%`], text = JSON.stringify([scores, teamScores]);
@@ -77,7 +90,7 @@ export default defineLogic<State>({
 
     /** Takes a piece out of the game: folded flat on the page, or torn to bits. */
     function drop(id: number, how: 'fold' | 'tear') {
-      const o = bodies.get(id)!, team = o.team, by = lastHit[team], man = by ? men.get(by)! : null;
+      const o = bodies.get(id)!, team = o.team, by = ctx.time - o.hitAt < 2 ? o.by : lastHit[team], man = by ? men.get(by)! : null;
       world.remove(o.b); bodies.delete(id); state[SIDE[team]] = state[SIDE[team]].filter((b) => b !== o.s);
       ctx.emit(how, { i: o.s.id, team, x: Math.round(o.b.x), y: Math.round(o.b.y), ang: r2(o.b.ang) });
       if (ctx.finished) return;
@@ -88,15 +101,27 @@ export default defineLogic<State>({
         ctx.sfx('crown'); ctx.sfx('cheer', { vol: 0.7 }); ctx.buzz(ctx.teams[1 - team]!, 'win'); ctx.buzz(ctx.teams[team]!, 'hit');
         if (state.crowns[team] === 0) { end(); return; }
         for (const s of state.folk) if (seats.get(s.id)!.team === team) { s.ammo = 'royal'; ctx.control(s.id, pad(s)); }
-        ctx.banner('Crown down!', { sub: `${team ? 'Teal' : 'Red'} answers with royal shots`, color: '#f7c948', sec: 1.3 });
+        // Down to the last one in the first chapter: the next chapter starts at once, with that crown on top of a new tower.
+        if (!state.storm && state.crowns[team] === 1) stormIn = Math.min(stormIn, 0.45);
+        else ctx.banner('Crown down!', { sub: `${team ? 'Teal' : 'Red'} answers with royal shots`, color: '#f7c948', sec: 1.3 });
       } else ctx.sfx(how === 'tear' ? 'slice' : 'card_flip', { vol: 0.55, rate: rng.range(0.7, 1.1) });
+    }
+
+    /** Second chapter: both castles fold flat, two towers pop up. Leftover walls become a shield, lost crowns stay lost. */
+    function storm() {
+      const old = { red: state.red, teal: state.teal }, spare = [walls(0), walls(1)] as const;
+      state.storm = true; gustIn = 0; solidAt = ctx.time + REBUILD;
+      for (const [id, o] of bodies) { world.remove(o.b); bodies.delete(id); }
+      for (const team of [0, 1] as const) build(team, 1, state.crowns[team], Math.min(WALLS, 1 + Math.round(spare[team] * (WALLS - 1))));
+      ctx.emit('chapter', old); ctx.sfx('page'); ctx.sfx('gong', { vol: 0.6 }); ctx.after(REBUILD * 0.55, () => ctx.sfx('spring', { rate: 0.6 }));
+      ctx.banner('Storm chapter!', { sub: Math.min(...state.crowns) === 1 ? 'Last crown up top. Wild wind, faster slings' : 'New towers. Wild wind, faster slings', color: '#ffffff' });
     }
 
     function end() {
       const a = left(0), b = left(1), winner = state.crowns[0] === 0 ? 1 : state.crowns[1] === 0 ? 0 : Math.abs(a - b) < 0.004 ? -1 : a > b ? 0 : 1;
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       for (const s of state.folk) { const m = men.get(s.id)!; scores[s.id] = r2(m.bricks * 4 + m.crowns * 10 + m.dmg * 3 + m.bonks * 2 + (seats.get(s.id)!.team === winner ? 100 : 0)); display[s.id] = m.bricks === 1 ? '1 piece' : `${m.bricks} pieces`; stats[s.id] = { hits: m.bricks }; s.x2 = s.y2 = 0; }
-      ctx.hud({ timer: null }); ctx.sfx('fanfare_big'); ctx.sfx('cheer_big');
+      hud(); ctx.hud({ timer: null }); ctx.sfx('fanfare_big'); ctx.sfx('cheer_big');
       ctx.finish({ scores, winner, display, stats }, { outro: 5.4, banner: '' });
     }
 
@@ -124,7 +149,7 @@ export default defineLogic<State>({
           for (const k of [-1, 1]) shots.push({ ...q, id: serial++, vx: q.vx * (1 + k * 0.1), vy: q.vy + k * 190, w: -q.w * k, bumped: new Map() });
         }
         const there = q.team ? q.x < FOLD_X : q.x > FOLD_X, floor = (there ? PAGE_Y : home(q.team, 0, 4).y) - q.r * 0.8;
-        if (there) for (const b of [...world.list]) {
+        if (there && ctx.time > solidAt) for (const b of [...world.list]) {
           if (b.set === q.team || Math.abs(b.x - q.x) > b.rad + q.r || Math.abs(b.y - q.y) > b.rad + q.r) continue;
           const o = bodies.get(b.id), hard = bump(q, b, punch[q.team]! * (o?.k === 'crown' ? CROWN_PUSH : PUSH)); if (hard < 110) continue;
           if (q.st === 'air') { q.st = 'hit'; q.left = q.k === 'bouncy' ? 1.7 : 1.05; }
@@ -135,7 +160,7 @@ export default defineLogic<State>({
           ctx.sfx(q.k === 'heavy' || q.k === 'royal' ? 'hit_hard' : q.k === 'bouncy' ? 'boing' : 'hit_soft', { vol: clamp(hard / 1400, 0.25, 0.9), pan: (q.x - 960) / 1100 });
           if (!o || ctx.finished) continue;
           const dmg = (hard / 1150) * AMMO[q.k].bite * punch[q.team]! * (q.small ? 0.6 : 1), m = men.get(q.by)!;
-          lastHit[o.team] = q.by; m.dmg += dmg; o.hp -= dmg; ctx.buzz(q.by, 'hit');
+          lastHit[o.team] = o.by = q.by; o.hitAt = ctx.time; m.dmg += dmg; o.hp -= dmg; ctx.buzz(q.by, 'hit');
           if (o.hp <= 0) drop(b.id, 'tear'); else { const f = o.hp / PARTS[o.k].hp; if (f < 0.8) o.s.worn = f < 0.4 ? 2 : 1; }
         }
         if (q.y > floor && q.vy > 0) {
@@ -164,7 +189,7 @@ export default defineLogic<State>({
         const t = ctx.time;
         if (!ctx.finished) {
           if ((gustIn -= dt) <= 0) { gustIn = rng.range(8, 12) * (state.storm ? 0.6 : 1); gust = rng.range(0.3, 0.75) * (state.storm ? 1.35 : 1) * (gust > 0 ? -1 : 1); ctx.sfx('whoosh_big', { vol: 0.35 }); }
-          if (!state.storm && t > STORM_AT) { state.storm = true; gustIn = 0; ctx.sfx('page'); ctx.sfx('gong', { vol: 0.6 }); ctx.banner('Storm chapter!', { sub: 'Wild wind, faster slings', color: '#ffffff' }); }
+          if (!state.storm && (stormIn -= dt) <= 0) storm();
         }
         wind = damp(wind, gust, 1.6, dt); state.wind = r2(wind);
         fly(dt); world.step(dt);
@@ -173,7 +198,9 @@ export default defineLogic<State>({
           if (!o.b.awake) continue;
           o.s.x = Math.round(o.b.x); o.s.y = Math.round(o.b.y); if (o.s.ang !== undefined || Math.abs(o.b.ang) > 0.008) o.s.ang = r2(o.b.ang);
           const low = o.b.y + Math.abs(Math.sin(o.b.ang)) * o.b.hw + Math.abs(Math.cos(o.b.ang)) * o.b.hh;
-          if (low > PAGE_Y || o.b.x < -80 || o.b.x > 2000) drop(id, 'fold');
+          // A crown that touches the ground is lost. Everything else has to fall off the edge.
+          if (o.k === 'crown' && !state.storm && state.crowns[o.team] === 1) continue;
+          if (low > (o.k === 'crown' ? FLOOR_Y - 5 : PAGE_Y) || o.b.x < -80 || o.b.x > 2000) drop(id, 'fold');
         }
         if (ctx.finished) return;
         for (const s of state.folk) {

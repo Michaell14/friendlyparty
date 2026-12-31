@@ -5,13 +5,15 @@ import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
 import { cardBack, cardFace, easel, gavel, GOLD, GOLD_HI, goldFrame, hall, hang, INK, LEAF, PAPER, PEN, plate, portrait, portraitEyes, RED, TEAL, velvet, wander, type Frame } from './scene';
-import { DOT, REPLAY, UNVEIL } from './timing';
+import { DOT, LATE, REPLAY, UNVEIL } from './timing';
 
 interface Actor { id: Pid; x: number; y: number; h: number; tx: number; ty: number; th: number; face: 1 | -1; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; say: { text: string; at: number } | null; seed: number }
 /** A title card: `turn` 0 back … 1 face; flies in from its author. */
 interface Card { x: number; y: number; from: { x: number; y: number } | null; at: number; flip: number; dim: number; pop: Spring }
 
-const CX = 960, CY = 470, ART = 560, HEAD = 'Cabin Sketch', SPEECH_SEC = 2.7;
+const CX = 960, CY = 470, ART = 560, HEAD = 'Cabin Sketch', DASH = [22, 16], SOLID: number[] = [], SPEECH_SEC = 2.7;
+/** The sign in the studio has opinions. */
+const SIGNS = ['Please do not feed them.', 'No peeking.', 'Genius takes a minute.', 'If it drips, it is art.', 'Applause only on request.', 'That is meant to look like that.', 'Every hand here is a crab.'];
 const money = (n: number) => `$${n}`;
 
 export default defineView2D<State>((v) => {
@@ -41,7 +43,7 @@ export default defineView2D<State>((v) => {
     rest.forEach((a, i) => { const l = i < left, k = l ? i : i - left, m = l ? left : rest.length - left, span = 690; go(a, l ? 70 + ((k + 0.5) / m) * span : 1850 - span + ((k + 0.5) / m) * span); });
     go(byId.get(artist)!, CX);
   };
-  const row = (h: number) => { const pitch = Math.min(300, 1780 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch, 1034, h)); };
+  const row = (h: number) => { const pitch = Math.min(420, 1780 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch, 1034, h)); };
   studio();
   for (const a of actors) { a.x = a.tx; a.y = a.ty; a.h = a.th; }
 
@@ -53,6 +55,8 @@ export default defineView2D<State>((v) => {
   let shown: Pid | null = null, last: Pid | null = null, lotAt = -9, soldAt = -9, price = 0, hush = false, sale = -9, over: { at: number; win: Pid[] } | null = null;
   let cards: Card[] = [], votesAt = -9;
   let small: Frame | null = null;
+  /** Shown without an auction; and what the brass plate says while the cards are turned. */
+  let parade = false, call = '';
 
   const cardAt = (i: number, total: number) => { const rows = Math.ceil(total / 2), h = rows > 3 ? 138 : 160, pitch = rows > 3 ? 162 : 196; return { x: i % 2 ? 1601 : 319, y: (rows > 3 ? 188 : 212) + (i >> 1) * pitch, h }; };
 
@@ -65,7 +69,7 @@ export default defineView2D<State>((v) => {
     g.translate(x, 96); g.rotate(swing.x); g.translate(0, y - 96 + drop); g.scale(zoom.x, zoom.x);
     g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.moveTo(-60, -430 - drop); g.lineTo(-210, -320); g.moveTo(60, -430 - drop); g.lineTo(210, -320); g.stroke(); g.strokeStyle = GOLD; g.lineWidth = 3.5; g.stroke();
     hang(g, main, 0, 0);
-    const p = (since - UNVEIL - 0.1) / REPLAY, strokes = s[`art_${id}`], O = -ART / 2;
+    const p = parade ? 1 : (since - UNVEIL - 0.1) / REPLAY, strokes = s[`art_${id}`], O = -ART / 2;
     if (strokes) {
       if (p >= 1 || over) g.drawImage(art(s, id)!, O, O, ART, ART);
       else if (p > 0) {
@@ -73,7 +77,7 @@ export default defineView2D<State>((v) => {
         pencil(tip.x, tip.y);
       }
     } else text('(blank)', 0, 0, 90, '#c9bda2');
-    if (since < UNVEIL + 0.65 && !over) {
+    if (since < UNVEIL + 0.65 && !over && !parade) {
       const f = clamp01((since - UNVEIL) / 0.6), e = f * f;
       g.save(); g.globalAlpha = 1 - clamp01((f - 0.7) / 0.3); g.translate(0, e * 620); g.rotate(e * 0.12); g.scale(1 + e * 0.1, 1 - e * 0.45); g.drawImage(cloth, O - 32, O - 20, ART + 64, ART + 70); g.restore();
     }
@@ -93,12 +97,28 @@ export default defineView2D<State>((v) => {
 
   function board(s: string, y = 146) { g.drawImage(plaque, CX - 357, y - 54, 720, 122); text(s, CX, y + 2, 58, INK, 590); }
 
+  /** The label under a painting that needs no auction. */
+  function caption(s: string, t: number) {
+    const k = ease.outBack(clamp01(t / 0.3)), out = clamp01((v.clock - lotAt - LATE + 0.25) / 0.25), sheetH = 128;
+    g.save(); g.globalAlpha = 1 - out; g.translate(CX, 748); g.scale(k * 1.5, k); g.drawImage(sheet('face', sheetH), -290, -sheetH / 2 - 10, 586, sheetH + 34); g.restore();
+    if (k > 0.2) { g.save(); g.globalAlpha = 1 - out; g.translate(CX, 748); g.scale(k, k); textBox(g, s, -385, -52, 770, 104, { size: 68, min: 44, maxLines: 2, color: PEN, lineHeight: 1, weight: 700 }); g.restore(); }
+  }
+
   /* -------------------------------------------------------------- cards */
 
   function drawCards(s: State, dt: number) {
     const total = s.phase === 'title' ? s.slots : s.labels.length, open = s.phase !== 'title', filled = s.phase === 'title' ? s.done.length : total;
     while (cards.length < filled) { const at = cardAt(cards.length, total); cards.push({ x: at.x, y: at.y, from: null, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) }); }
     const turning = s.phase === 'reveal';
+    if (s.phase === 'title') { // nails and chalk marks for the titles still to come
+      g.lineWidth = 4; g.strokeStyle = GOLD_HI;
+      for (let i = filled; i < total; i++) {
+        const at = cardAt(i, total), k = clamp01((v.clock - lotAt - 1 - i * 0.08) / 0.3); if (k <= 0) continue;
+        g.globalAlpha = 0.34 * k; g.setLineDash(DASH); g.beginPath(); g.roundRect(at.x - 262, at.y - at.h / 2 + 6, 524, at.h - 12, 10); g.stroke(); g.setLineDash(SOLID);
+        g.globalAlpha = 0.9 * k; g.beginPath(); g.arc(at.x, at.y - at.h / 2 + 6, 8, 0, TAU); g.fillStyle = GOLD_HI; g.fill();
+      }
+      g.globalAlpha = 1;
+    }
     for (let i = 0; i < filled; i++) {
       const c = cards[i]!, at = cardAt(i, total), l = s.labels[i];
       c.x = damp(c.x, at.x, 9, dt); c.y = damp(c.y, at.y, 9, dt);
@@ -112,7 +132,8 @@ export default defineView2D<State>((v) => {
       g.drawImage(sheet(!up || !l ? 'back' : l.st ?? 'face', at.h), -290, -at.h / 2 - 10, 586, at.h + 34);
       if (up && l) {
         const voted = (l.votes?.length ?? 0) > 0 && v.clock > votesAt + 0.2;
-        textBox(g, l.t, -246, -at.h / 2 + 12, 492, at.h - (voted ? 46 : 24), { size: 50, min: 34, maxLines: 2, color: PEN, lineHeight: 1.02, weight: 700 });
+        const room = l.fav ? 40 : 0;
+        textBox(g, l.t, -246 + (x < CX ? room : 0), -at.h / 2 + 12, 492 - room, at.h - (voted ? 46 : 24), { size: 50, min: 34, maxLines: 2, color: PEN, lineHeight: 1.02, weight: 700 });
       }
       g.restore();
     }
@@ -120,19 +141,30 @@ export default defineView2D<State>((v) => {
     for (let i = 0; i < filled; i++) {
       const c = cards[i]!, l = s.labels[i], h = cardAt(i, total).h, { x, y } = c;
       if (!l || c.flip < 0.5) continue;
+      // Everything about a card hangs on its lower edge: who fell for it on the left, who wrote it on the right.
+      const many = l.votes?.length ?? 0, step = Math.min(76, (l.st === 'fake' ? 250 : 290) / Math.max(1, many - 1));
       l.votes?.forEach((id, j) => {
         const t = clamp01((v.clock - votesAt - j * 0.07) / 0.45); if (t <= 0) return;
-        const a = byId.get(id)!, q = ease.outCubic(t), bx = lerp(a.x, x - 222 + j * 76, q), by = lerp(a.y - a.h * 0.7, y + h / 2 + 2, q) - Math.sin(t * Math.PI) * 60;
+        const a = byId.get(id)!, q = ease.outCubic(t), bx = lerp(a.x, x - 226 + j * step, q), by = lerp(a.y - a.h * 0.7, y + h / 2 + 2, q) - Math.sin(t * Math.PI) * 60;
         g.save(); g.globalAlpha = 1 - c.dim * 0.6; badge(id, bx, by, 35 * (0.6 + 0.4 * q), l.st === 'fake' ? 'sad' : l.st === 'real' ? 'happy' : 'focus'); g.restore();
       });
       if (l.st) {
         g.save(); g.globalAlpha = 1 - c.dim * 0.6;
-        if (l.st === 'fake') (l.by?.length ? l.by : [null]).forEach((id, j) => { if (id) v.tag(id, x + 118 - j * 210, y - h / 2 + 18, { size: 32, text: `by ${v.player(id).name}` }); else label('by the gallery', x + 110, y - h / 2 - 6); });
-        if (l.fav) stamp(g, 'Artist’s pick', x - 176, y - h / 2 + 2, { size: 34, color: TEAL, rot: -0.05 });
+        if (l.st === 'fake') { if (l.by?.length) l.by.forEach((id, j) => { const who = `by ${v.player(id).name}`; g.font = font(32); v.tag(id, x + Math.min(168, 246 - g.measureText(who).width / 2), y + h / 2 + 24 - j * 46, { size: 32, text: who }); }); else label('by the gallery', x + 156, y + h / 2 + 2); }
+        if (l.fav) rosette(x + (x < CX ? -1 : 1) * 262, y - 10, clamp01((v.clock - favAt) / 0.3));
         if (l.st === 'real') stamp(g, 'REAL', x + 196, y + h / 2 - 16, { size: 62, color: LEAF, rot: -0.14, pop: clamp01((v.clock - soldAt) / 0.16) });
         g.restore();
       }
     }
+  }
+  /** The artist's own favourite among the fakes. */
+  let favAt = -9;
+  function rosette(x: number, y: number, t: number) {
+    const k = ease.outBack(t); if (k <= 0) return;
+    g.save(); g.translate(x, y); g.scale(k, k); g.rotate(Math.sin(v.clock * 2.2) * 0.06); g.lineWidth = 4.5; g.strokeStyle = INK; g.lineJoin = 'round';
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(d * 4, 14); g.lineTo(d * 30, 74); g.lineTo(d * 14, 66); g.lineTo(d * 4, 80); g.closePath(); g.fillStyle = TEAL; g.fill(); g.stroke(); }
+    g.beginPath(); for (let i = 0; i <= 24; i++) { const a = (i / 24) * TAU, q = i % 2 ? 36 : 44; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fillStyle = TEAL; g.fill(); g.stroke();
+    g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 3; g.stroke(); g.beginPath(); shapePath(g, 'heart', 17, 0, 2); g.fillStyle = RED; g.fill(); g.restore();
   }
   function label(s: string, x: number, y: number) { g.font = font(32); g.textAlign = 'center'; const w = g.measureText(s).width + 34; g.fillStyle = INK; g.beginPath(); g.roundRect(x - w / 2, y - 24, w, 48, 24); g.fill(); g.fillStyle = PAPER; g.textBaseline = 'middle'; g.fillText(s, x, y + 2); }
   function badge(id: Pid, x: number, y: number, r: number, mood: Mood) {
@@ -165,7 +197,7 @@ export default defineView2D<State>((v) => {
     if (painting && pose === 'drive') { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); brush(h.x, h.y, Math.sin(v.clock * 5 + a.seed) * 0.3 - 1.75, p.color, a.h / 270); }
     if (artist && !over && view === 'front' && !a.act) { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); palette(h.x, h.y, a.h / 300, a.face); }
     if (s.phase === 'guess' && !busy && !artist && !a.act) { const h = handOf(p.char, { ...o, style: 'sketch', color: p.color }); paddle(h.x, h.y, a.h / 250, p.color, p.shape, h.x < a.x ? -1 : 1); }
-    if (busy && !artist && (s.phase === 'title' || s.phase === 'guess' || s.phase === 'sale') && Math.abs(vx) < 60) for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(a.x + (i - 1) * 24, a.y - a.h - 22 - Math.max(0, Math.sin(v.clock * 4 - i * 0.7)) * 9, 8, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 3.5; g.strokeStyle = PEN; g.stroke(); }
+    if (busy && !artist && (s.phase === 'title' || s.phase === 'guess' || (s.phase === 'sale' && !two)) && Math.abs(vx) < 60) for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(a.x + (i - 1) * 24, a.y - a.h - 22 - Math.max(0, Math.sin(v.clock * 4 - i * 0.7)) * 9, 8, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 3.5; g.strokeStyle = PEN; g.stroke(); }
   }
   function brush(x: number, y: number, rot: number, color: string, k: number) {
     g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.lineCap = 'round'; g.lineWidth = 15; g.strokeStyle = PEN; g.beginPath(); g.moveTo(-26, 0); g.lineTo(54, 0); g.stroke(); g.lineWidth = 8; g.strokeStyle = '#c58e54'; g.stroke();
@@ -198,7 +230,8 @@ export default defineView2D<State>((v) => {
       g.drawImage(folk[who], x - 175, 128, 350, 430); portraitEyes(g, who, x, 340, 1, clamp(look, -1, 1), 0.7, (v.clock + x) % 4.3 < 0.16);
     }
     hang(g, sign, CX, 330);
-    text('Artists at work', CX, 296, 112, PEN, 660); text(s.done.length === n ? 'Everybody, brushes down!' : 'Please do not feed them.', CX, 384, 50, '#7a4660', 640, 'Gochi Hand');
+    text('Artists at work', CX, 296, 112, PEN, 660); const turn = v.clock / 8, open = turn % 1, tilt = clamp01(Math.min(open, 1 - open) * 40);
+    g.save(); g.translate(CX, 384); g.scale(1, s.last || s.done.length === n ? 1 : tilt); text(s.done.length === n ? 'Everybody, brushes down!' : s.last ? `Only ${v.player(s.last).name} is still painting.` : SIGNS[Math.floor(turn) % SIGNS.length]!, 0, 0, 54, '#7a4660', 640, 'Gochi Hand'); g.restore();
   }
   function easels(s: State) {
     for (const a of actors) {
@@ -208,13 +241,13 @@ export default defineView2D<State>((v) => {
       g.restore();
     }
   }
+  const two = n > 5, saleArt = n === 4 ? 372 : n === 5 ? 310 : 236;
   const spot = (i: number) => {
-    const cols = n <= 5 ? n : Math.ceil(n / 2), top = n <= 5 || i < cols, k = top ? i : i - cols, m = top ? cols : n - cols, pitch = n === 4 ? 460 : n === 5 ? 372 : n === 6 ? 560 : 462;
-    return { x: CX + (k - (m - 1) / 2) * pitch, y: n <= 5 ? 350 : top ? 230 : 562, w: pitch - 26 };
+    const cols = two ? Math.ceil(n / 2) : n, top = !two || i < cols, k = top ? i : i - cols, m = top ? cols : n - cols, pitch = n === 4 ? 464 : n === 5 ? 376 : n === 6 ? 580 : 466;
+    return { x: CX + (k - (m - 1) / 2) * pitch, y: two ? (top ? 244 : 614) : 340, w: Math.min(520, pitch - 24) };
   };
-  const saleArt = n === 4 ? 340 : n === 5 ? 286 : 190;
   function saleWall(s: State) {
-    small ??= goldFrame(saleArt, saleArt, n <= 5 ? 34 : 24);
+    small ??= goldFrame(saleArt, saleArt, two ? 22 : 34);
     s.wall.forEach((h, i) => {
       if (over?.win.includes(h.id)) return;
       const q = spot(i), t = clamp01((v.clock - sale - 0.1 - i * 0.08) / 0.5), y = lerp(-420, q.y, ease.outBack(t)), out = over ? clamp01((v.clock - over.at) / 0.7) : 0, best = Math.max(1, ...s.wall.map((x) => x.dots.length));
@@ -222,11 +255,11 @@ export default defineView2D<State>((v) => {
       hang(g, small!, q.x, y);
       const c = art(s, h.id), O = saleArt / 2;
       if (c) g.drawImage(c, q.x - O, y - O, saleArt, saleArt); else text('(blank)', q.x, y, saleArt * 0.2, '#c9bda2');
-      const ty = y + O + (n <= 5 ? 74 : 46), th = n <= 5 ? 116 : 68;
+      const ty = y + O + (two ? 40 : 78), th = two ? 66 : 120;
       g.fillStyle = PAPER; g.beginPath(); g.roundRect(q.x - q.w / 2, ty, q.w, th, 8); g.fill(); g.lineWidth = 3.5; g.strokeStyle = PEN; g.stroke();
-      textBox(g, h.title, q.x - q.w / 2 + 12, ty + 4, q.w - 24, th - 6, { size: n <= 5 ? 44 : 40, min: 30, maxLines: 2, color: PEN, lineHeight: 1, weight: 700 });
-      v.tag(h.id, q.x, y + O + (n <= 5 ? 46 : 32), { size: n <= 5 ? 34 : 30 });
-      h.dots.forEach((id, j) => { const dx = q.x + O + 14 - Math.floor(j / 4) * 54, dy = y - O + 26 + (j % 4) * (n <= 5 ? 66 : 50); dot(dx, dy, n <= 5 ? 28 : 24, id); });
+      textBox(g, h.title, q.x - q.w / 2 + 12, ty + 4, q.w - 24, th - 6, { size: two ? 40 : 46, min: 30, maxLines: 2, color: PEN, lineHeight: 1, weight: 700 });
+      v.tag(h.id, q.x, y + O + (two ? 30 : 48), { size: two ? 32 : 36 });
+      h.dots.forEach((id, j) => { const dx = q.x + O + 14 - Math.floor(j / 4) * 54, dy = y - O + 26 + (j % 4) * (two ? 58 : 70); dot(dx, dy, two ? 27 : 31, id); });
       if (s.phase === 'end' && !over && h.dots.length === best && h.dots.length > 1) { g.globalAlpha = 0.6 + Math.sin(v.clock * 4) * 0.2; g.lineWidth = 7; g.strokeStyle = GOLD_HI; g.strokeRect(q.x - O - 30, y - O - 30, saleArt + 60, saleArt + 60); }
       g.restore();
     });
@@ -252,11 +285,13 @@ export default defineView2D<State>((v) => {
         if (v.clock - over.at > 0.7) board(w.length > 1 ? 'Shared masterpieces' : 'The new master', 148);
       } else if (s.phase === 'sale' || s.phase === 'end') saleWall(s);
       else if (shown) {
-        if (last && since < 0.45) painting(s, last, CX, CY - (since / 0.45) ** 2 * 1000, 99);
-        else painting(s, shown, CX, CY, since);
-        if (since > 0.75) board(s.phase === 'title' ? 'Invent a title' : s.phase === 'guess' ? 'Which one is real?' : s.price === null ? (hush ? 'The real title is...' : 'Who fell for it?') : s.price ? `Sold for ${money(s.price)}` : 'Not sold. Too modern.');
+        if (last && since < 0.4) painting(s, last, CX, CY - (since / 0.4) ** 2 * 1000, 99);
+        else painting(s, shown, CX, CY, parade ? since - 0.12 : since);
+        const late = s.last ? `Waiting for ${v.player(s.last).name}` : '';
+        if (parade) { if (since > 0.3) board(`By ${v.player(shown).name}`); } else if (since > 0.75) board(s.phase === 'title' ? late || 'Invent a title' : s.phase === 'guess' ? late || 'Which one is real?' : s.price === null ? (hush ? 'The real title is...' : call || 'Who fell for it?') : s.price ? `Sold for ${money(s.price)}` : 'Not sold. Too modern.');
+        if (parade && s.late && since > 0.35) caption(s.late, since - 0.35);
         // For a moment after the switch the state may still be the last lot's.
-        if (s.artist === shown) drawCards(s, dt);
+        if (s.artist === shown && !parade) drawCards(s, dt);
       } else studioWall(s);
 
       if (!shown && !over && s.phase === 'draw') { for (const a of actors) person(a, s, dt); easels(s); } else {
@@ -273,14 +308,21 @@ export default defineView2D<State>((v) => {
       else if (name === 'lot') {
         last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; votesAt = -9; swing.x = 0; swing.kick(0.9); viewing(e.id);
         for (const a of actors) a.act = null;
+      } else if (name === 'late') {
+        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; parade = true; swing.x = 0; swing.kick(0.7); viewing(e.id);
+        for (const a of actors) { a.act = null; a.say = null; a.th = 212; }
+        act(e.id, 'cheer', LATE, 'happy');
       } else if (name === 'card') {
         const a = byId.get(e.id)!, i = cards.length, at = cardAt(i, s.slots); a.hop = 1; act(e.id, 'throw', 0.55);
         cards.push({ x: at.x, y: at.y, from: { x: a.x, y: a.y - a.h * 0.7 }, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) });
       } else if (name === 'titles') { cards.forEach((c, i) => { c.from = null; c.at = v.clock + 0.1 + i * 0.09; }); for (const a of actors) a.say = null; }
       else if (name === 'paddle') { const a = byId.get(e.id)!; a.hop = 0.8; }
-      else if (name === 'votes') votesAt = v.clock;
+      else if (name === 'votes') { votesAt = v.clock; call = ''; }
       else if (name === 'fake') {
         const c = cards[e.i]; if (c) { c.pop.x = 1.2; fx.burst({ x: c.x, y: c.y, n: 12, kind: 'shard', color: ['#f2cfc4', RED], speed: 420, area: 90 }); }
+        const l = s.labels[e.i], by = (l?.by ?? []).map((id: Pid) => v.player(id).name).join(' and ') || 'The gallery', k = e.victims.length;
+        if (l?.fav) favAt = v.clock;
+        call = !k ? 'The artist loves this one' : k > 1 ? `${by} fooled ${k}!` : `${by} fooled ${v.player(e.victims[0]).name}!`;
         for (const id of e.victims) act(id, 'hit', 0.9, 'shock');
         for (const id in e.gain) { act(id, 'dance', 1.5, 'smug'); if (e.gain[id]) cash(id, e.gain[id]); }
       } else if (name === 'hush') hush = true;
@@ -290,9 +332,9 @@ export default defineView2D<State>((v) => {
         fx.shake(e.all ? 0.5 : 0.3, 0.25);
         for (const a of actors) { const won = (e.gain[a.id] ?? 0) > 0; act(a.id, won ? 'cheer' : a.id === s.artist ? 'sad' : 'shrug', 2.9); if (won) { cash(a.id, e.gain[a.id]); a.hop = 1; } }
         if (price) fx.burst({ x: CX, y: CY, n: 34, kind: 'coin', color: [GOLD, GOLD_HI], speed: 760, area: 200, size: 34 });
-      } else if (name === 'sale') { shown = null; sale = v.clock; cards = []; row(n <= 5 ? 290 : 224); for (const a of actors) a.act = null; }
+      } else if (name === 'sale') { shown = null; sale = v.clock; cards = []; row(two ? 200 : 280); for (const a of actors) a.act = null; }
       else if (name === 'dot') {
-        const i = s.wall.findIndex((h) => h.id === e.id), q = spot(i); cash(e.id, DOT); byId.get(e.id)!.hop = 1; act(e.id, 'cheer', 1.1);
+        const i = s.wall.findIndex((h) => h.id === e.id), q = spot(i), k = s.wall[i]!.dots.length; fx.text(q.x, q.y - 20 + (k % 3) * 34, `+${money(DOT)}`, { color: GOLD_HI, size: 74, life: 1.1, tilt: 0 }); byId.get(e.id)!.hop = 1; act(e.id, 'cheer', 1.1);
         fx.ring(q.x + saleArt / 2, q.y, { color: RED, to: 110, width: 9 });
       } else if (name === 'finish') {
         over = { at: v.clock, win: e.winners }; v.sfx('camera'); zoom.x = 1; swing.x = 0; soldAt = -9;

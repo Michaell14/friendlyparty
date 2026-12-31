@@ -14,6 +14,7 @@ export default defineMeta({
   color2: '#8fa6bd',
   music: 'sneaky',
   duration: 140,
+  maxTime: 420,
   countdown: false,
   snapHz: 15,
   secretRoles: true,

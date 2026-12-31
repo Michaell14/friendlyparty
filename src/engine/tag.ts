@@ -197,6 +197,8 @@ export class Tags {
   /** Frame in which the edges of the picture were last looked up, and what they are. */
   private looked = 0;
   private left = -Infinity; private right = Infinity; private roof = -Infinity; private top = -Infinity;
+  /** The camera of the first tag of a frame. A tag that was only moved by g.translate() is counted in the same coordinates; one under another zoom stays as asked for. */
+  private zoom = 1; private ex = 0; private ey = 0;
 
   constructor(private calm = false) {}
 
@@ -236,10 +238,16 @@ export class Tags {
     }
     // Back after a pause: no folding or sliding from where it was a while ago.
     const fresh = s.seen < frame - 1;
-    s.seen = frame; s.lone = !!o.compact; s.still = !!o.fixed || o.text !== undefined;
-    if (fresh) { s.level = o.compact ? 2 : 0; s.w[0] = 0; s.lift = 0; }
     // The first tag of a frame tells where the picture is in the coordinates of this game's camera.
+    let other = false, dx = 0, dy = 0;
     if (this.looked !== frame) { this.looked = frame; this.look(g); }
+    else {
+      const m = g.getTransform();
+      other = Math.abs(m.a - this.zoom) > this.zoom * 0.01 || Math.abs(m.b) > this.zoom * 0.1;
+      if (!other) { dx = (m.e - this.ex) / m.a; dy = (m.f - this.ey) / m.a; x += dx; y += dy; }
+    }
+    s.seen = frame; s.lone = !!o.compact; s.still = !!o.fixed || o.text !== undefined || other;
+    if (fresh) { s.level = o.compact ? 2 : 0; s.w[0] = 0; s.lift = 0; }
     s.left = s.still ? -Infinity : this.left; s.right = s.still ? Infinity : this.right; s.top = s.still ? -Infinity : this.top;
     if (y - s.h < s.top) y = s.top + s.h + Math.min(0, y - this.roof) * 3;
     s.x = x; s.y = y;
@@ -247,12 +255,13 @@ export class Tags {
     const level = s.still ? (o.compact ? 2 : 0) : o.compact && s.w[0] <= s.w[2] ? 2 : s.level;
     const a = g.globalAlpha;
     g.globalAlpha = a * alpha;
-    this.paint(g, s, level, y - s.lift, fresh);
+    if (dx || dy) { g.translate(-dx, -dy); this.paint(g, s, level, y - s.lift, fresh); g.translate(dx, dy); } else this.paint(g, s, level, y - s.lift, fresh);
     g.globalAlpha = a;
   }
 
   private look(g: CanvasRenderingContext2D) {
     const m = g.getTransform(), w = g.canvas.width, ok = m.a > 0 && m.d > 0 && Math.abs(m.b) < m.a * 0.1;
+    this.zoom = m.a; this.ex = m.e; this.ey = m.f;
     this.left = ok ? -m.e / m.a : -Infinity; this.right = ok ? (w - m.e) / m.a : Infinity;
     this.roof = ok ? -m.f / m.d : -Infinity; this.top = ok ? ((STRIP * w) / W - m.f) / m.d : -Infinity;
   }

@@ -1,7 +1,7 @@
-import { bake, crownPath, dropShadow, fillTexture, font, heartPath, INK, mix, rand, shade, withAlpha, type G } from '@/engine/draw2d';
+import { bake, crownPath, dropShadow, fillTexture, font, heartPath, INK, mix, rand, shade, starPath, withAlpha, type G } from '@/engine/draw2d';
 import { H, W } from '@/engine/view';
 import { TAU } from '@/shared/math';
-import type { Kind } from './tide';
+import { SKIN, type Kind } from './tide';
 
 /** Evening gold above, emerald water below, crimson for everything pirate. */
 export const CREAM = '#fff3d6', GOLD = '#ffc23d', CRIMSON = '#c8323c', PLUM = '#53284a', SAND = '#f3cd8b', LEAF = '#17603f';
@@ -25,7 +25,7 @@ export function palm(g: G, x: number, y: number, h: number, lean: number, seed: 
   g.fillStyle = '#6b3a28'; for (const s of [-1, 1]) { g.beginPath(); g.arc(tx + s * h * 0.045, ty + h * 0.05, h * 0.045, 0, TAU); g.fill(); }
 }
 
-/** Sky, sun and the skull rock: the stage set at the back, down to where the water begins. */
+/** Sky, sun and far islands: the stage set at the back, down to where the water begins. */
 export const SKY_H = 600;
 export const backdrop = (scale: number) => bake(W, SKY_H, (g) => {
   g.fillStyle = '#e2604f'; g.fillRect(0, 0, W, H);
@@ -34,14 +34,18 @@ export const backdrop = (scale: number) => bake(W, SKY_H, (g) => {
   for (const [x, y, w] of [[250, 214, 300], [1610, 190, 340], [1240, 262, 190], [560, 286, 170]] as const) cut(g, '#fff6e2', () => { g.moveTo(x - w / 2, y); for (let i = 0; i < 5; i++) g.arc(x - w * 0.36 + i * w * 0.18, y - (i % 2 ? 18 : 6), w * (0.1 + (2 - Math.abs(i - 2)) * 0.025), Math.PI, 0); g.lineTo(x + w / 2, y); g.closePath(); }, { alpha: 0.2 });
   // Far islands left and right.
   for (const s of [-1, 1]) { const x = W / 2 + s * 700; cut(g, '#c96a62', () => { g.moveTo(x - 330, 520); g.quadraticCurveTo(x - 180, 372, x - 20, 402); g.quadraticCurveTo(x + 90, 330, x + 330, 520); }, { alpha: 0.25 }); palm(g, x - s * 120, 440, 130, s * -30, 4 + s, '#a04e50', '#a8505a'); palm(g, x + s * 60, 426, 110, s * 26, 9 + s, '#a04e50', '#a8505a'); }
-  // Skull rock.
+  g.globalAlpha = 0.4; fillTexture(g, 'grain', 0, 0, W, H); g.globalAlpha = 1;
+}, scale);
+
+/** Skull rock, apart from the sky so that light can fall behind it. 880 wide around the middle, from y = 170 down. */
+export const skull = (scale: number) => bake(880, SKY_H - 170, (g) => {
+  g.translate(440 - W / 2, -170);
   const cx = W / 2; cut(g, '#7b3f5c', () => { g.moveTo(cx - 420, 560); g.quadraticCurveTo(cx - 330, 430, cx - 240, 420); g.lineTo(cx + 240, 420); g.quadraticCurveTo(cx + 340, 440, cx + 420, 560); });
   for (const s of [-1, 1]) for (const [dx, h] of [[250, 150], [318, 112]] as const) palm(g, cx + s * dx, 452, h, s * 34, dx + s, '#5d2c46', '#1f6b4a');
   cut(g, PLUM, () => { g.moveTo(cx - 150, 500); g.lineTo(cx - 158, 424); g.quadraticCurveTo(cx - 224, 396, cx - 212, 318); g.bezierCurveTo(cx - 200, 196, cx + 200, 196, cx + 212, 318); g.quadraticCurveTo(cx + 224, 396, cx + 158, 424); g.lineTo(cx + 150, 500); g.closePath(); }, { y: 6, blur: 14, alpha: 0.4 });
   cut(g, '#6d3860', () => { g.moveTo(cx - 180, 310); g.bezierCurveTo(cx - 160, 216, cx + 60, 212, cx + 110, 246); g.bezierCurveTo(cx - 20, 238, cx - 130, 262, cx - 180, 310); }, { alpha: 0.15 });
   for (const s of [-1, 1]) { g.fillStyle = '#2a1028'; g.beginPath(); g.ellipse(cx + s * 88, 340, 58, 50, s * 0.2, 0, TAU); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.ellipse(cx + s * 88, 352, 24, 20, 0, 0, TAU); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.ellipse(cx + s * 88, 356, 11, 9, 0, 0, TAU); g.fill(); }
   g.fillStyle = '#2a1028'; g.beginPath(); g.moveTo(cx, 372); g.lineTo(cx - 20, 408); g.lineTo(cx + 20, 408); g.fill(); for (let i = -2; i <= 2; i++) { g.beginPath(); g.roundRect(cx + i * 52 - 19, 440, 38, 60, [17, 17, 0, 0]); g.fill(); }
-  g.globalAlpha = 0.4; fillTexture(g, 'grain', 0, 0, W, H); g.globalAlpha = 1;
 }, scale);
 
 /** One sheet of water: wider than the stage so that it can sway, and only as deep as the next one leaves it visible. */
@@ -60,7 +64,6 @@ export const islet = (seed: number) => bake(440, 300, (g) => {
   g.strokeStyle = CRIMSON; g.lineWidth = 11; g.lineCap = 'round'; const x = 160 - s * 92; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x - 17 * d, 216); g.lineTo(x + 17 * d, 238); g.stroke(); }
 }, 1.25);
 
-const SKIN: Record<Kind, [string, string]> = { plain: ['#a4552f', GOLD], hidden: ['#6a4bb0', '#e6d8ff'], share: ['#2f8f5b', '#d9f7c8'], curse: ['#2f2a3a', '#9ff06a'], steal: ['#b32a3a', '#ffd0c2'], hoard: ['#f0a81e', '#fff3b0'] };
 export const tint = (k: Kind) => SKIN[k][0];
 /** Little picture that tells the kinds apart without reading. */
 function emblem(g: G, kind: Kind, x: number, y: number, r: number, color: string) {
@@ -107,10 +110,19 @@ export function parrot(g: G, x: number, y: number, k: number, face: 1 | -1, wing
   g.restore();
 }
 
-/** Scuffle: flat paper dust with corners of trouble in it. */
-export const scuffle = (seed: number) => bake(420, 330, (g) => {
-  for (const [r, c, n] of [[150, '#e9d4ae', 9], [112, CREAM, 8]] as const) cut(g, c, () => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + seed; g.moveTo(210 + Math.cos(a) * r * 0.86 + r * 0.42, 165 + Math.sin(a) * r * 0.56); g.arc(210 + Math.cos(a) * r * 0.86, 165 + Math.sin(a) * r * 0.56, r * (0.36 + rand(i, seed) * 0.12), 0, TAU); } g.rect(210 - r * 0.8, 165 - r * 0.5, r * 1.6, r); }, { edge: false });
-  g.strokeStyle = '#c9a66d'; g.lineWidth = 7; g.lineCap = 'round'; for (let i = 0; i < 4; i++) { const a = seed * 2 + i * 1.6, x = 210 + Math.cos(a) * 70, y = 165 + Math.sin(a) * 40; g.beginPath(); g.arc(x, y, 18, a, a + 3.6); g.stroke(); }
+/** Scuffle: flat paper dust with fists, boots and a hat that nobody has asked for. */
+export const scuffle = (seed: number) => bake(460, 380, (g) => {
+  g.translate(25, 25);
+  for (let i = 0; i < 5; i++) {
+    const a = seed * 1.3 + (i / 5) * TAU, boot = (i + seed) % 2 === 0; g.save(); g.translate(205 + Math.cos(a) * 148, 165 + Math.sin(a) * 100); g.rotate(a + (rand(i, seed) - 0.5) * 0.7);
+    cut(g, ['#2f6fd0', CRIMSON, '#2f8f5b', PLUM, GOLD][(i + seed) % 5]!, () => g.roundRect(-34, -17, 58, 34, 10), { y: 3, blur: 5 });
+    if (boot) cut(g, '#4a2a22', () => { g.moveTo(18, -21); g.lineTo(46, -21); g.lineTo(48, 4); g.quadraticCurveTo(74, 10, 72, 34); g.lineTo(18, 32); g.closePath(); }, { y: 3, blur: 5 });
+    else { cut(g, '#fffaf0', () => { g.arc(42, 0, 27, 0, TAU); }, { y: 3, blur: 5 }); g.strokeStyle = '#c9a66d'; g.lineWidth = 4; for (const y of [-10, 1, 12]) { g.beginPath(); g.moveTo(50, y); g.lineTo(66, y); g.stroke(); } }
+    g.restore();
+  }
+  for (const [r, c, n] of [[138, '#e9d4ae', 9], [104, CREAM, 8]] as const) cut(g, c, () => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + seed; g.moveTo(205 + Math.cos(a) * r * 0.86 + r * 0.42, 165 + Math.sin(a) * r * 0.56); g.arc(205 + Math.cos(a) * r * 0.86, 165 + Math.sin(a) * r * 0.56, r * (0.36 + rand(i, seed) * 0.12), 0, TAU); } g.rect(205 - r * 0.8, 165 - r * 0.5, r * 1.6, r); }, { edge: false });
+  g.strokeStyle = '#c9a66d'; g.lineWidth = 7; g.lineCap = 'round'; for (let i = 0; i < 4; i++) { const a = seed * 2 + i * 1.6, x = 205 + Math.cos(a) * 70, y = 165 + Math.sin(a) * 40; g.beginPath(); g.arc(x, y, 18, a, a + 3.6); g.stroke(); }
+  g.fillStyle = CRIMSON; g.beginPath(); starPath(g, 205 + Math.cos(seed * 2) * 40, 160, 30, 5, 0.5, seed); g.fill();
 }, 1);
 
 /** Heap of gold for the last picture, 900 × 380, top at y = 40. */

@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#c2476b',
   color2: '#ffd166',
   music: 'western',
-  duration: 65,
+  duration: 72,
   maxTime: 150,
   snapHz: 20,
   does: 'Count the sheep',

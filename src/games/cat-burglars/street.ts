@@ -3,7 +3,7 @@ export const LEFT = 70, RIGHT = 1850, TOP = 415, BOTTOM = 1022;
 /** Garden 0 ends at LINE[0], garden 1 begins at LINE[1]. Between them is nobody's land. */
 export const LINE = [790, 1130] as const;
 /** Three rows of bushes per side and two ways through. */
-export const HEDGES = [{ y: 432, h: 78 }, { y: 636, h: 196 }, { y: 958, h: 90 }] as const, HEDGE_W = 34;
+export const HEDGES = [{ y: 432, h: 64 }, { y: 650, h: 168 }, { y: 972, h: 76 }] as const, HEDGE_W = 34;
 export const GAPS = [573, 895] as const;
 /** Lily pond left, kidney pool right. Wading is slow. */
 export const PONDS = [{ x: 420, y: 790, rx: 128, ry: 62 }, { x: 1500, y: 790, rx: 128, ry: 62 }] as const;

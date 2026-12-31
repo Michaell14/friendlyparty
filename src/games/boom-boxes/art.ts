@@ -116,20 +116,26 @@ export function hallArt(w: number): Art {
   }
   // Rails on top of the walls.
   const wall = '#4b2d7e', lit = '#6d46ad', dark = '#341d5c', rail = '#b9b0d8', wood = '#2a1748';
-  r(g, wall, ox, TOP, w * T, T - 13); r(g, lit, ox, TOP, w * T, 1);
+  r(g, wall, ox, TOP - 1, w * T, 4); r(g, lit, ox, TOP - 1, w * T, 1);
   r(g, wall, ox, TOP + 10 * T, w * T, T); r(g, wall, ox, TOP, T, ROWS * T); r(g, wall, right - T, TOP, T, ROWS * T);
   r(g, lit, ox, TOP, 1, ROWS * T); r(g, dark, ox + T - 2, TOP + 17, 2, 9 * T + 13); r(g, lit, right - T, TOP + 17, 1, 9 * T + 13); r(g, dark, right - 2, TOP, 2, ROWS * T); r(g, lit, ox + T, TOP + 10 * T, (w - 2) * T, 2);
-  for (let x = ox + 6; x < right - 8; x += 9) for (const y of [TOP + 3, TOP + 10 * T + 7]) r(g, wood, x, y, 4, 13);
-  for (let y = TOP + 8; y < TOP + 10 * T + 14; y += 9) for (const x of [ox + 7, right - T + 7]) r(g, wood, x, y, 15, 4);
-  for (const y of [TOP + 5, TOP + 12, TOP + 10 * T + 9, TOP + 10 * T + 16]) { r(g, rail, ox + 9, y, w * T - 18, 1); r(g, INK, ox + 9, y + 1, w * T - 18, 1); }
-  for (const x of [ox + 10, ox + 18, right - 20, right - 12]) { r(g, rail, x, TOP + 6, 1, 10 * T + 10); r(g, INK, x + 1, TOP + 6, 1, 10 * T + 10); }
+  for (let x = ox + 6; x < right - 8; x += 9) r(g, wood, x, TOP + 10 * T + 7, 4, 13);
+  for (let y = TOP + T + 2; y < TOP + 10 * T + 14; y += 9) for (const x of [ox + 7, right - T + 7]) r(g, wood, x, y, 15, 4);
+  for (const y of [TOP + 10 * T + 9, TOP + 10 * T + 16]) { r(g, rail, ox + 9, y, w * T - 18, 1); r(g, INK, ox + 9, y + 1, w * T - 18, 1); }
+  for (const x of [ox + 10, ox + 18, right - 20, right - 12]) { r(g, rail, x, TOP + T, 1, 9 * T + 16); r(g, INK, x + 1, TOP + T, 1, 9 * T + 16); }
+  // Buffers where the rail ends.
+  for (const x of [ox + 5, right - T + 5]) { r(g, INK, x, TOP + T - 5, 20, 7); for (let i = 0; i < 4; i++) r(g, i % 2 ? '#ffffff' : PINK, x + 1 + i * 5, TOP + T - 4, 4, 5); }
   // The strip for the equaliser.
-  r(g, INK, ox + T, TOP + 16, (w - 2) * T, 14); r(g, '#1c1036', ox + T, TOP + 17, (w - 2) * T, 12);
+  r(g, INK, ox + T, TOP + 2, (w - 2) * T, 28); r(g, '#1c1036', ox + T, TOP + 3, (w - 2) * T, 26);
   return c;
 }
-/** Equaliser strip along the back wall, one canvas per step. */
-export const eqArt = (w: number) => Array.from({ length: 8 }, (_, f) => bake((w - 2) * T, 12, (g) => {
-  for (let i = 0; i < (w - 2) * 6; i++) { const h = 1 + Math.floor(rand(i, f + 1) * (f % 2 ? 2.4 : 4)); for (let k = 0; k < h; k++) r(g, k === 3 ? PINK : k === 2 ? GOLD : i % 12 < 6 ? CYAN : '#8f6bff', i * 5 + 1, 9 - k * 3, 4, 2); }
+/** The equaliser along the back wall: two beats, four steps each. It jumps up on the beat and sinks until the next. */
+export const eqArt = (w: number) => Array.from({ length: 8 }, (_, f) => bake((w - 2) * T, 26, (g) => {
+  const beat = f >> 2, fall = [1, 0.86, 0.72, 0.58][f % 4]!, n = (w - 2) * 5, mid = (n - 1) / 2;
+  for (let i = 0; i < n; i++) {
+    const arch = 0.55 + 0.45 * Math.cos(((i - mid) / mid) * 4.2), h = Math.max(1, Math.round((2.4 + 5.6 * rand(i >> 1, beat + 1) * arch) * fall));
+    for (let k = 0; k < 8; k++) r(g, k >= h ? '#271845' : k > 6 ? PINK : k > 4 ? GOLD : k > 2 ? '#8f6bff' : CYAN, i * 6 + 1, 23 - k * 3, 5, 2);
+  }
 }));
 
 /** A tower of loudspeakers for the sides of the smaller halls. Returns where the cones go. */

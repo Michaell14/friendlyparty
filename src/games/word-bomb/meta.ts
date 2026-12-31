@@ -14,10 +14,11 @@ export default defineMeta({
   color2: '#b6f23c',
   music: 'action_c',
   duration: 90,
+  maxTime: 240,
   countdown: false,
   snapHz: 20,
   does: 'Type and throw',
   howTo: ["Type a word with the bomb's letters.", 'Send one early and it flies by itself.'],
-  tips: ['No word counts twice. Rare words are safer.', 'Light the last lamp on the machine for an extra heart.', 'Out? Every word you send is gone for the others.'],
+  tips: ['No word counts twice. Long words burn the fuse for the next one.', 'Light the last lamp on the machine for an extra heart.', 'Out? Words from the hatch make the fuse shorter.'],
   controls: [{ icon: 'type', label: 'Type a word' }],
 });

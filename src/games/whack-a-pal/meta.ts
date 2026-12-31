@@ -16,10 +16,10 @@ export default defineMeta({
   duration: 60,
   does: 'Pop up, dodge mallet',
   howTo: ['Crew: pop up and win enough tickets.', 'Mallet: whack them before they duck.'],
-  tips: ['Tickets only count once you are back down.', 'The more pals are up, the faster the tickets.', 'Wooden pals are fakes. Hitting one costs time.'],
+  tips: ['Tickets only count once you are back down.', 'More pals up together: tickets at double or triple speed.', 'Wooden pals are fakes. Against five or more, hits also shake the neighbours.'],
   controls: [{ icon: 'stick', label: 'Pick a hole' }, { icon: 'hold', label: 'Pop up or whack' }],
   roles: {
     solo: { name: 'The Mallet', howTo: 'Whack every pal who pops up.', tip: 'Tilt the stick towards a hole. The middle one is no tilt at all.', controls: [{ icon: 'stick', label: 'Pick a hole' }, { icon: 'a', label: 'Whack' }] },
-    crew: { name: 'The Pals', howTo: 'Win tickets together until the bell rings.', tip: 'Stay up for more tickets. Let go to keep them.', controls: [{ icon: 'stick', label: 'Sneak to a hole' }, { icon: 'hold', label: 'Hold to pop up' }] },
+    crew: { name: 'The Pals', howTo: 'Win tickets together until the bell rings.', tip: 'Pop up together for faster tickets. Let go to keep them.', controls: [{ icon: 'stick', label: 'Sneak to a hole' }, { icon: 'hold', label: 'Hold to pop up' }] },
   },
 });

@@ -64,9 +64,16 @@ export function bananaSheet(bare = false): Sheet {
   for (const act of Object.keys(FRAMES) as Act[]) out[act] = [false, true].map((back) => Array.from({ length: FRAMES[act] }, (_, i) => bake(BW, BH, (g) => { g.translate(FX, FY); paintBanana(g, act, i / FRAMES[act], back, bare); }, SCALE)));
   return out;
 }
+const HALOS = new Map<HTMLCanvasElement, HTMLCanvasElement>();
+/** The fat outline behind the banana the glove would take. Made when first needed, one colour per game. */
+function haloOf(img: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  let out = HALOS.get(img);
+  if (!out) HALOS.set(img, out = bake(BW, BH, (g) => { for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; g.drawImage(img, Math.cos(a) * 7, Math.sin(a) * 7, BW, BH); } g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, BW, BH); }, SCALE));
+  return out;
+}
 /** Stamp a banana with its feet at x,y. `u` is the place in the loop, any number. */
-export function stampBanana(g: G, sheet: Sheet, act: Act, u: number, x: number, y: number, face: 1 | -1, back = false, k = 1, rot = 0, sy = 1) {
-  const list = sheet[act][back ? 1 : 0]!, img = list[Math.floor((((u % 1) + 1) % 1) * list.length)]!;
+export function stampBanana(g: G, sheet: Sheet, act: Act, u: number, x: number, y: number, face: 1 | -1, back = false, k = 1, rot = 0, sy = 1, halo: string | null = null) {
+  const list = sheet[act][back ? 1 : 0]!, frame = list[Math.floor((((u % 1) + 1) % 1) * list.length)]!, img = halo ? haloOf(frame, halo) : frame;
   if (face === 1 && !rot && sy === 1) { g.drawImage(img, x - FX * k, y - FY * k, BW * k, BH * k); return; }
   g.save(); g.translate(x, y); if (rot) { g.translate(0, -58 * k); g.rotate(rot); g.translate(0, 58 * k); } g.scale(face / sy, sy); g.drawImage(img, -FX * k, -FY * k, BW * k, BH * k); g.restore();
 }

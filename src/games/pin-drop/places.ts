@@ -6,18 +6,24 @@ import type { Rng } from '@/shared/rng';
 import { kmBetween, STOPS, TWIST, type Motif } from './trip';
 
 const PICTURE: [Motif, RegExp][] = [
-  ['tower', /eiffel|big ben|pisa|toronto|baikonur/i],
-  ['statue', /liberty|redeemer|easter|rushmore/i],
-  ['temple', /angkor|kyoto|bagan|lalibela|thimphu|djenn|beijing|hiroshima|kathmandu|tokyo|seoul|xi.an/i],
-  ['dome', /taj|sophia|samarkand|moscow|istanbul|vatican|yamou|marrakesh|cairo/i],
-  ['pyramid', /giza|chich|tikal/i],
-  ['ruins', /colosseum|stonehenge|machu|pompeii|timgad|bekli|athens|petra/i],
+  // One of a kind: these have a picture of their own.
+  ['lean', /pisa/i], ['clock', /big ben/i], ['needle', /toronto/i], ['rocket', /baikonur/i], ['liberty', /liberty/i], ['moai', /easter/i], ['faces', /rushmore/i], ['stones', /stonehenge|bekli/i],
+  ['steps', /chich|tikal/i], ['terraces', /machu/i], ['facade', /petra|lalibela/i], ['mesa', /uluru|canyon|alice|coober|chuqui/i], ['mud', /djenn|timbuktu/i], ['bridge', /san francisco/i], ['opera', /sydney/i],
+  ['onion', /moscow/i], ['canal', /^venice|amsterdam|giethoorn|copenhagen/i], ['arena', /colosseum/i], ['loch', /loch/i], ['pillars', /zhang|sigiriya|meteora|cappadocia/i], ['baobab', /baobab/i], ['lotus', /angkor|bagan/i],
+  // And the rest by what sort of place it is.
+  ['tower', /eiffel/i],
+  ['statue', /redeemer/i],
+  ['temple', /kyoto|thimphu|beijing|hiroshima|kathmandu|tokyo|seoul|xi.an/i],
+  ['dome', /taj|sophia|samarkand|istanbul|vatican|yamou|marrakesh|cairo/i],
+  ['pyramid', /giza/i],
+  ['ruins', /pompeii|timgad|athens/i],
   ['falls', /falls/i],
-  ['mountain', /everest|fuji|kilim|zhang|sigiriya|meteora|cappadocia|yellowstone|quito|bogot/i],
+  ['mountain', /everest|fuji|kilim|yellowstone|quito|bogot|uyuni/i],
   ['ice', /south pole|longyear|hell|nuuk|oymyakon|iqaluit|reykjav|ushuaia|erebus/i],
   ['castle', /neuschwan|alhambra|mont-saint|edinburgh|bran castle|blarney|prague|qu.bec/i],
-  ['desert', /uluru|dubai|skeleton|nazca|area 51|timbuktu|alice|coober|kolmans|darvaza|canyon|uyuni|baobab|las vegas|chuqui/i],
-  ['sea', /loch|dead sea|baikal|titicaca|retba|barrier|point nemo|trench|canal|venice|giethoorn|gansbaai|sealand/i],
+  ['dunes', /skeleton|nazca|kolmans|darvaza/i],
+  ['desert', /area 51|las vegas/i],
+  ['sea', /dead sea|baikal|titicaca|retba|barrier|point nemo|trench|canal|gansbaai|sealand/i],
   ['island', /island|santorini|gal.pagos|bali|bora|tasmania|socotra|zanzibar|nauru|tristan|honolulu|kingston|singapore/i],
 ];
 export const pictureOf = (p: Place): Motif => PICTURE.find(([, re]) => re.test(p.name))?.[0] ?? 'city';
@@ -26,10 +32,10 @@ export const pictureOf = (p: Place): Motif => PICTURE.find(([, re]) => re.test(p
 const POOL = PLACES.filter((p) => !/disney|hollywood|indiana jones|star wars|found nemo/i.test(p.name + p.hint));
 const LEVEL: readonly (readonly number[])[] = [[1], [1, 2], [1], [2], [2, 3], [2]];
 
-/** A clue that does not give the name or the country away, for the stop without a name. */
+/** A clue that does not give the name or the country away and fits on one line, for the stop without a name. */
 const silent = (p: Place) => {
   const clue = p.hint.toLowerCase();
-  return !`${p.name} ${p.country}`.toLowerCase().split(/[^\p{L}]+/u).some((w) => w.length > 3 && clue.includes(w)) && p.hint.length > 34;
+  return !`${p.name} ${p.country}`.toLowerCase().split(/[^\p{L}]+/u).some((w) => w.length > 3 && clue.includes(w)) && p.hint.length > 34 && p.hint.length <= 98;
 };
 
 export const at = (p: Place) => lonLatToMap(p.lon, p.lat);

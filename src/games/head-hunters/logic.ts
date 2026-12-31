@@ -2,22 +2,25 @@ import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, stick } from '@/shared/math';
 import { CAST, KINDS, LIPS, makeCrowd, middle, place, REACH, type KindId, type Spot, type Suspect } from './crowd';
 
-const SPEED = 1300, STUN = 1.5, POSTER_SEC = 1.6, LIMIT = 12, AFTER_FIRST = 2.4, REVEAL = 1.55;
+const SPEED = 1300, STUN = 1.5, POSTER_SEC = 1.6, LIMIT = 12, AFTER_FIRST = 3, REVEAL = 1.55;
 const PAY = [5, 3, 2, 1];
-export const JAM_R = 200, JAM_SEC = 2.2;
-const JAM_CD = 2.4;
+/** A cloud hides a corner for a while, but never until the time is up: whoever knows where to look still gets there. */
+export const JAM_R = 200, JAM_SEC = 1.7;
+const JAM_CD = 2.3;
 
-export interface Lens { id: Pid; x: number; y: number; /** seek = searching, stun = caught the wrong one, found = done, may jam */ st: 'seek' | 'stun' | 'found'; /** bit per wanted one caught */ got: number; /** 0 = first; -1 = not yet */ place: number; rdy: boolean }
+export interface Lens { id: Pid; x: number; y: number; /** seek = searching, stun = caught the wrong one, found = done, may jam */ st: 'seek' | 'stun' | 'found'; /** bit per wanted one caught */ got: number; /** 0 = first; -1 = not yet */ place: number; rdy: boolean; /** last in the ranking, so their phone knows roughly where to look */ tip: boolean }
 export interface State {
   lenses: Lens[];
   round: { no: number; of: number; kind: KindId; seed: number; wanted: string[]; phase: 'poster' | 'seek' | 'reveal'; /** game time at which the crowd starts moving */ t0: number };
   /** Clouds of static: x, y, slot, game time at which they are gone. */
   jams: { id: number; x: number; y: number; s: number; end: number }[];
 }
-interface Mind { vx: number; vy: number; stun: number; cd: number; pts: number; found: number; wrong: number; quick: number; findAt: number; think: number; tx: number; ty: number; press: number; nerve: number }
+interface Mind { vx: number; vy: number; stun: number; cd: number; pts: number; found: number; wrong: number; quick: number; findAt: number; think: number; tx: number; ty: number; press: number; nerve: number; note?: string }
 
 const LOOK: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'CATCH' }] };
 const WAIT: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'CATCH', disabled: true }] };
+/** From this channel on, whoever is last gets a tip. */
+const TIP_FROM = 2;
 const JAM: ControllerSpec = { kind: 'pad', stick: true, note: 'Found! Now jam the others', buttons: [{ id: 'a', label: 'JAM' }] };
 const JAM_WAIT: ControllerSpec = { kind: 'pad', stick: true, note: 'Found! Now jam the others', buttons: [{ id: 'a', label: 'JAM', disabled: true }] };
 
@@ -28,7 +31,7 @@ export default defineLogic<State>({
     // The players themselves are the most wanted, then the rest of the cast.
     const mine = rng.shuffle(ctx.players.map((p) => p.char)), rest = rng.shuffle(CAST.filter((c) => !mine.includes(c))), queue = [...mine, ...rest];
     const state: State = {
-      lenses: ctx.ids.map((id, i) => ({ id, x: 960 + ((i + 0.5) / n - 0.5) * 1500, y: 940, st: 'seek', got: 0, place: -1, rdy: true })),
+      lenses: ctx.ids.map((id, i) => ({ id, x: 960 + ((i + 0.5) / n - 0.5) * 1500, y: 940, st: 'seek', got: 0, place: -1, rdy: true, tip: false })),
       round: next(0), jams: [],
     };
     const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { vx: 0, vy: 0, stun: 0, cd: 0, pts: 0, found: 0, wrong: 0, quick: 0, findAt: 0, think: 0, tx: 960, ty: 560, press: 0, nerve: rng.next() }]));
@@ -47,21 +50,35 @@ export default defineLogic<State>({
     function load() { crowd = makeCrowd(state.round.kind, state.round.seed, state.round.wanted); }
     const hud = () => ctx.hud({ label: `Channel ${state.round.no + 1}/${kinds.length}`, scores: Object.fromEntries(ctx.ids.map((id) => [id, minds.get(id)!.pts])) });
 
+    const pad = (id: Pid, on: boolean) => { const { note } = minds.get(id)!; ctx.control(id, note ? { ...(on ? LOOK : WAIT), note } : on ? LOOK : WAIT); };
+
+    /** Whoever is behind hears roughly where to look. Everybody can see that they know, so it pays to stay close to them. */
+    function tipOff(no: number) {
+      for (const l of state.lenses) { l.tip = false; delete minds.get(l.id)!.note; }
+      const order = ctx.ids.map((id) => minds.get(id)!.pts).sort((a, b) => a - b), low = order[0]!;
+      if (no < TIP_FROM || low === order.at(-1)) return;
+      const last = rng.shuffle(state.lenses.filter((l) => minds.get(l.id)!.pts === low)).slice(0, n > 6 ? 2 : 1), s = crowd[0]!, m = KINDS[state.round.kind].motion;
+      const text = m === 'lanes' || m === 'rush' ? (s.y < 520 ? 'top rows' : s.y > 790 ? 'bottom rows' : 'middle rows') : s.x < 700 ? 'left side' : s.x > 1220 ? 'right side' : 'in the middle';
+      for (const l of last) { l.tip = true; minds.get(l.id)!.note = `Tip: ${text}`; ctx.buzz(l.id, 'win'); }
+    }
+
     function begin(no: number) {
       state.round = no ? next(no) : state.round;
       if (no) load();
       state.jams = []; since = 0; firstAt = -1; order = 0;
       for (const l of state.lenses) { l.st = 'seek'; l.got = 0; l.place = -1; l.rdy = true; Object.assign(minds.get(l.id)!, { stun: 0, cd: 0, press: 0, think: 0 }); }
-      ctx.control('all', WAIT);
+      tipOff(no);
+      for (const id of ctx.ids) pad(id, false);
       ctx.sfx('channel_flip'); ctx.after(0.25, () => ctx.sfx('stamp', { vol: 0.8 }));
       if (no === kinds.length - 1) ctx.after(0.5, () => ctx.sfx('sting_suspense', { vol: 0.7 }));
       hud(); ctx.hud({ timer: null });
     }
     function open() {
       state.round = { ...state.round, phase: 'seek', t0: ctx.time }; since = 0;
-      ctx.control('all', LOOK); ctx.sfx('whoosh');
+      for (const id of ctx.ids) pad(id, true);
+      ctx.sfx('whoosh');
       const hard: Record<KindId, number> = { audience: 2.9, street: 3.1, dark: 4.4, lineup: 4, tiny: 4.2, pair: 2.6, rush: 3.2 };
-      for (const id of ctx.ids) { const m = minds.get(id)!; m.findAt = Math.max(1.1, hard[state.round.kind] * (1.5 - 0.75 * ctx.skill(id)) * rng.range(0.55, 1.45)); m.think = 0; }
+      for (const id of ctx.ids) { const m = minds.get(id)!; m.findAt = Math.max(1.1, hard[state.round.kind] * (1.5 - 0.75 * ctx.skill(id)) * rng.range(0.55, 1.45) * (m.note ? 0.55 : 1)); m.think = 0; }
     }
 
     function found(l: Lens, m: Mind, which: number) {
@@ -92,7 +109,7 @@ export default defineLogic<State>({
       if (best > REACH) { ctx.sfx('camera', { vol: 0.25, rate: 1.4 }); ctx.emit('miss', { id: l.id }); return; }
       if (who < state.round.wanted.length) return; // half of a pair twice: no harm done
       m.stun = STUN; m.wrong++; l.st = 'stun';
-      ctx.control(l.id, WAIT);
+      pad(l.id, false);
       ctx.sfx('static_burst', { vol: 0.5 }); ctx.sfx('wrong', { vol: 0.45 }); ctx.buzz(l.id, 'lose');
       ctx.emit('wrong', { id: l.id, i: who, say: rng.int(0, 99) });
     }
@@ -133,7 +150,7 @@ export default defineLogic<State>({
         for (const l of state.lenses) {
           const m = minds.get(l.id)!, s = stick(ctx.pad(l.id)), p = ctx.pad(l.id);
           let v = SPEED * s.m ** 0.7; // gentle near the middle for fine aiming, quick at the rim
-          if (l.st === 'stun') { v *= 0.25; if ((m.stun -= dt) <= 0) { l.st = 'seek'; if (round.phase === 'seek') ctx.control(l.id, LOOK); } }
+          if (l.st === 'stun') { v *= 0.25; if ((m.stun -= dt) <= 0) { l.st = 'seek'; if (round.phase === 'seek') pad(l.id, true); } }
           if (l.st !== 'found') for (const j of state.jams) if (Math.hypot(j.x - l.x, j.y - l.y) < JAM_R) { v *= 0.4; break; }
           const k = 1 - Math.exp(-16 * dt);
           m.vx += (s.x * v - m.vx) * k; m.vy += (s.y * v - m.vy) * k;

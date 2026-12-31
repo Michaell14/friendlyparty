@@ -1,10 +1,10 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp } from '@/shared/math';
-import { ASK, crossing, LATER, plan, REVEAL, ROUNDS, toFence, VERDICT_AT, worth, type Animal, type Plan, type Question, type Scene } from './herd';
+import { AFTER, ASK, crossing, LATER, passes, plan, ROUNDS, toFence, verdictAt, worth, type Animal, type Plan, type Question, type Scene } from './herd';
 
 /** Time to read the question before the first animal arrives, and to answer it afterwards. */
 const READ = 1.5, ANSWER = 9;
-const SUITS = 2, POINTS = [5, 3, 2, 1], FOOL_MAX = 3;
+const SUITS = 2, POINTS = [5, 3, 1], FOOL_MAX = 3;
 
 export interface Seat { id: Pid; /** In a wool suit somewhere in the herd. */ away: boolean; locked: boolean; suits: number }
 export interface Pick { id: Pid; n: number | null; pts: number; /** Rivals who fell for the wool suit. */ fooled: number; /** Furthest off: counting sheep did its job. */ nap: boolean }
@@ -66,11 +66,12 @@ export default defineLogic<State>({
     function sneak(s: Seat) {
       const m = minds.get(s.id)!;
       if (state.phase.st !== 'run' || m.ran || s.suits <= 0 || ctx.time >= lastIn) return;
-      const d = now.q === 'left' || (now.scene === 'dusk' && rng.chance(0.4)) ? -1 : 1, speed = now.herd[0]!.v;
+      // While the question is still secret, nothing about the suit may give it away.
+      const d = now.later && rng.chance(0.5) ? -1 : 1, speed = now.herd[0]!.v;
       const a: Animal = { id: nextId++, k: 's', who: s.id, t: Math.round((ctx.time + 0.35) * 1000) / 1000, lane: rng.int(0, 3), v: Math.round(speed * rng.range(0.94, 1.04)), d };
-      if (now.q === 'hats' || rng.chance(0.15)) a.hat = 1;
+      if (now.later ? rng.chance(0.45) : now.q === 'hats' || rng.chance(0.15)) a.hat = 1;
       if (now.q === 'flips') a.flip = 1;
-      if (now.q === 'black') a.dark = 1;
+      if (now.later ? rng.chance(0.5) : now.q === 'black') a.dark = 1;
       m.ran = a;
       state.herd = [...state.herd, a];
       state.seats = state.seats.map((x) => (x === s ? { ...x, away: true, suits: x.suits - 1 } : x));
@@ -112,14 +113,15 @@ export default defineLogic<State>({
       const picks = ctx.ids.map((id): Pick => {
         const m = minds.get(id)!, d = off(m.guess);
         const pts = (d === 0 ? POINTS[0]! : POINTS[Math.ceil(d / unit)] ?? 0) * times;
-        const fooled = m.ran ? Math.min(FOOL_MAX, ctx.ids.filter((o) => o !== id && (minds.get(o)!.guess ?? 0) > answer).length) : 0;
+        const fooled = m.ran && passes(now.q, m.ran) ? Math.min(FOOL_MAX, ctx.ids.filter((o) => o !== id && (minds.get(o)!.guess ?? 0) > answer).length) : 0;
         m.pts += pts + fooled; m.fooled += fooled; m.off += Math.min(d / unit, 12);
         if (d === 0) m.exact++;
         return { id, n: m.guess, pts, fooled, nap: d === worst && dozy };
       });
       state.shown = { q: now.q, answer, picks };
       ctx.control('all', { kind: 'info', title: 'Pens down', body: 'Eyes on the TV.' });
-      ctx.after(VERDICT_AT, () => {
+      const verdict = verdictAt(state.herd.some((a) => passes(now.q, a)));
+      ctx.after(verdict, () => {
         hud();
         const all = picks.filter((p) => p.n === answer).length;
         ctx.sfx(all ? 'correct' : 'aww', { vol: 0.8 });
@@ -130,7 +132,7 @@ export default defineLogic<State>({
           ctx.control(p.id, { kind: 'info', tone: p.pts >= 3 ? 'good' : p.nap ? 'calm' : 'bad', title: p.pts || p.fooled ? `+${p.pts + p.fooled}` : 'No points', body: p.n === null ? `It was ${answer}. You slept through it.` : p.n === answer ? `Exactly ${answer}.` : `It was ${answer}. You said ${p.n}.`, note: p.fooled ? `Your wool suit fooled ${p.fooled}.` : undefined });
         }
       });
-      endAt = ctx.time + REVEAL;
+      endAt = ctx.time + verdict + AFTER;
     }
 
     function done() {
@@ -177,7 +179,7 @@ export default defineLogic<State>({
         if (state.phase.st !== 'answer' || s.locked || ctx.time < m.lockAt) return;
         const truth = state.herd.reduce((sum, a) => sum + worth(now.q, a), 0), hard = { day: 0.55, gold: 0.75, fog: 1, night: 1.1, dusk: 1.35 }[now.scene];
         let n = truth + rng.gauss() * 0.72 * (0.35 + (1 - skill) * 1.7) * hard * (now.q === 'legs' ? 3.4 : 1);
-        for (const a of state.herd) if (a.k === 's' && a.who !== pid && now.q !== 'birds' && rng.chance(0.62 - skill * 0.5)) n += now.q === 'legs' ? 4 : 1;
+        for (const a of state.herd) if (a.who !== pid && passes(now.q, a) && rng.chance(0.62 - skill * 0.5)) n += passes(now.q, a);
         const step = now.q === 'legs' ? 2 : 1;
         pad.act({ k: 'slide', v: clamp(Math.round(n / step) * step, 0, now.q === 'legs' ? 80 : 24), final: true });
       },

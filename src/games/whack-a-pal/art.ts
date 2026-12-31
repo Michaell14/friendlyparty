@@ -137,6 +137,9 @@ export const puck = (): Cut => cut(150, 56, (k) => { k.fillStyle = INK; k.beginP
 
 export const flags = (): HTMLCanvasElement => bake(1920, 200, (g) => { bunting(g, -20, 96, 260, 118, [RED, YEL, TEAL, '#ff7eb6'], { sag: 30, size: 40 }); bunting(g, 1490, 118, 1960, 100, ['#ff7eb6', TEAL, YEL, RED], { sag: 40, size: 40 }); });
 
+/** Dark plate on the awning that holds the bulbs. */
+export const plate = (w: number): Cut => cut(w, 84, (k) => { k.fillStyle = INK; k.beginPath(); k.roundRect(0, 0, w, 84, 42); k.fill(); }, 7);
+
 /** Jagged star behind a hit, with a word on it. */
 export const pow = (word: string, c: string): Cut => cut(420, 300, (k) => {
   k.fillStyle = c; k.save(); k.translate(210, 150); k.scale(1.35, 0.95); k.beginPath(); starPath(k, 0, 0, 148, 13, 0.7, 0.2); k.fill(); k.fillStyle = withAlpha('#ffffff', 0.35); k.beginPath(); polyPath(k, 0, 0, 92, 13); k.fill(); k.restore();

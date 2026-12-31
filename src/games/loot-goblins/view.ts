@@ -153,14 +153,14 @@ export default defineView2D<State>((v) => {
       if (now && s.phase !== 'pick' && s.phase !== 'tell' && lootText && open) {
         const ty = FLOOR_Y - 108 - up8(age), each = `+${lootText.each}`, hw = Math.max(40, each.length * 8 + 26);
         g.fillStyle = '#ffcf3f'; g.fillRect(sx - hw - 1, ty - 6, hw * 2 + 2, 40); g.fillStyle = '#170f22'; g.fillRect(sx - hw, ty - 5, hw * 2, 38);
-        say(`${lootText.v} COINS`, sx, ty, '#ffffff'); say(each, sx - 18, ty + 13, GOLD, 16); say('EACH', sx + each.length * 8 + 1, ty + 18, GOLD);
+        say(`${lootText.v} COINS`, sx, ty, '#ffffff'); if (lootText.each === lootText.v) say(each, sx, ty + 13, GOLD, 16); else { say(each, sx - 18, ty + 13, GOLD, 16); say('EACH', sx + each.length * 8 + 1, ty + 18, GOLD); }
       }
       return;
     }
     if (now && s.phase === 'bust') return; // staged by bust()
     const b = B[r.v]!, age = now ? (s.phase === 'show' ? t : 9) : 9, rise = now && s.phase === 'show' ? ease.outBack(clamp01((age - 0.12) / 0.28)) : 1, img = b.lurk[Math.floor(v.clock * 2.2) % b.lurk.length]!;
     monster(r.v, sx, rise, img);
-    if (now && s.phase === 'show' && age > 0.3) { const q = ease.outBack(clamp01((age - 0.3) / 0.2)), y = Math.round(lerp(8, 34, q)); say(MONSTERS[r.v]!.toUpperCase(), sx, y, '#ffffff', 16); say('TWICE = BUST', sx, y + 19, '#ff8a78', 16); }
+    if (now && s.phase === 'show' && age > 0.3) { const q = ease.outBack(clamp01((age - 0.3) / 0.2)), y = Math.round(lerp(-20, 31, q)), tx = Math.min(sx, 332); g.fillStyle = '#6b4a86'; g.fillRect(tx - 105, y - 6, 210, 46); g.fillStyle = '#150d26'; g.fillRect(tx - 104, y - 5, 208, 44); pixelText(g, MONSTERS[r.v]!.toUpperCase(), tx, y, { size: 16, align: 'center' }); pixelText(g, 'TWICE = BUST', tx, y + 19, { size: 16, align: 'center', color: '#ff8a78' }); }
   }
   const up8 = (t: number) => Math.round(ease.outBack(clamp01((t - 0.3) / 0.25)) * 8);
   function monster(m: number, sx: number, rise: number, img: HTMLCanvasElement, dx = 0, dy = 0) {
@@ -180,10 +180,12 @@ export default defineView2D<State>((v) => {
 
   /** How likely the next door ends it: the number everybody in the room can shout about. */
   function odds(s: State, dt: number) {
-    hang.step(s.phase === 'pick' || (s.phase === 'tell' && v.time - s.at < SEC.sign) ? 1 : 0, dt);
+    const end = s.phase === 'show' && s.rooms[s.rooms.length - 1]?.k === 'hoard';
+    hang.step(end || s.phase === 'pick' || (s.phase === 'tell' && v.time - s.at < SEC.sign) ? 1 : 0, dt);
     if (hang.x < 0.02) return;
     const y = Math.round(lerp(-60, 0, hang.x)), c = s.risk < 20 ? '#7be08f' : s.risk < 35 ? GOLD : s.risk < 50 ? '#ff9a4a' : '#ff6a5a', text = `${s.risk}% BUST`;
     g.drawImage(IRON, 142, y);
+    if (end) { pixelText(g, 'LAST DOOR', 184, y + 34, { color: '#c0a8e0' }); pixelText(g, 'THE HOARD', 184, y + 46, { size: 16, color: GOLD }); return; }
     pixelText(g, 'NEXT DOOR', 188, y + 32, { color: '#c0a8e0' }); pixelText(g, text, 188, y + 42, { size: 16, color: c });
     for (let i = 0; i < 20; i++) { g.fillStyle = i < s.risk / 5 ? c : '#3a2d5c'; g.fillRect(188 + i * 7, y + 61, 5, 4); }
   }
@@ -280,7 +282,7 @@ export default defineView2D<State>((v) => {
       g.drawImage(FL[Math.floor(v.clock * 10) % 4]!, 10, 244);
     }
     const met = s.seen.length > 0, again = s.phase === 'bust';
-    pixelText(g, met ? 'MEET AGAIN = BUSTED' : 'WHO LIVES HERE', 243, y0 + 2, { color: again || (met && s.phase === 'pick' && pulse(v.clock, 0.9) > 0.5) ? '#ff8a78' : met ? '#ffd0c8' : '#8a7ab8', align: 'center' });
+    pixelText(g, met ? 'TWICE = BUST' : 'WHO LIVES HERE', 243, y0 + 2, { color: again || (met && s.phase === 'pick' && pulse(v.clock, 0.9) > 0.5) ? '#ff8a78' : met ? '#ffd0c8' : '#8a7ab8', align: 'center' });
     s.kinds.forEach((m, i) => {
       const x = 169 + i * 38, on = s.seen.includes(m), pop = boardPop(m); pop.step(1, dt); const y = 234 - Math.round((pop.x - 1) * 20), hot = again && s.rooms[s.rooms.length - 1]?.v === m && blink(v.time);
       if (on) { g.fillStyle = hot ? '#ffffff' : '#ff4a3a'; g.fillRect(x - 1, y - 1, 36, 33); g.fillStyle = hot ? '#ff4a3a' : '#4a1420'; g.fillRect(x, y, 34, 31); }
@@ -289,7 +291,7 @@ export default defineView2D<State>((v) => {
     });
     const left = s.rooms.reduce((a, r) => a + r.left, 0), crownIn = s.rooms.some((r) => r.crown), dbl = s.run === RUNS - 1;
     pixelText(g, `ROOM ${Math.max(1, s.rooms.length)}`, 335, y0 + 2, { color: '#c0a8e0' }); if (dbl) pixelText(g, 'DOUBLE', 470, y0 + 2, { color: '#ff8a3c', align: 'right' });
-    if (left) g.drawImage(HE[clamp(Math.ceil(left / 4), 0, 2)]!, 334, y0 + 36 - HE[clamp(Math.ceil(left / 4), 0, 2)]!.height); pixelText(g, String(left), 374, y0 + 14, { size: 16, color: left ? GOLD : '#5a4a88' }); pixelText(g, crownIn ? 'LEFT' : 'ON THE FLOOR', 374, y0 + 33, { color: '#8a7ab8' });
+    if (left) g.drawImage(HE[clamp(Math.ceil(left / 4), 0, 2)]!, 334, y0 + 36 - HE[clamp(Math.ceil(left / 4), 0, 2)]!.height); pixelText(g, String(left), 374, y0 + 14, { size: 16, color: left ? GOLD : '#5a4a88' }); if (!crownIn) pixelText(g, 'ON THE FLOOR', 374, y0 + 33, { color: '#8a7ab8' });
     if (crownIn) { g.drawImage(CR, 416, y0 + 14 + Math.round(Math.sin(v.clock * 3))); pixelText(g, `+${CROWN * (dbl ? 2 : 1)}`, 443, y0 + 18, { color: GOLD }); pixelText(g, 'IF ALONE', 408, y0 + 33, { color: '#ffd0c8' }); }
   }
 
@@ -330,9 +332,9 @@ export default defineView2D<State>((v) => {
         const top = a.y - H - 17 - jump;
         if (a.mode === 'in' && !(going && cur === 0) && a.sign < 0.5) plate(a, x, top, a.shown);
         if (a.mode !== 'in') continue;
-        if (s.phase === 'pick') g.drawImage(c.ready ? BU.set : BU.wait[Math.floor(v.clock * 4 + a.slot) % 3]!, Math.round(x) - 11, Math.round(top - 17 + (c.ready ? 0 : Math.sin(v.clock * 4 + a.slot) * 1.5)));
+        if (s.phase === 'pick') g.drawImage(c.ready ? BU.set : BU.wait[Math.floor(v.clock * 4 + a.slot) % 3]!, Math.round(x) - 11, Math.round(top - (roomy ? 24 : 17) + (c.ready ? 0 : Math.sin(v.clock * 4 + a.slot) * 1.5)));
         a.sign = s.phase === 'tell' && t > SEC.sign - 0.12 ? approach(a.sign, 1, dt * 6) : 0;
-        if (scared && t < 1) say('!', x, top - 14, '#ffe45c', 16);
+        if (scared && t < 1) say('!', x, top - (roomy ? 24 : 14), '#ffe45c', 16);
       }
       // Signs go up together, in front of everything.
       for (const a of order) if (a.mode === 'in' && a.sign > 0) { const c = list.find((x) => x.id === a.id)!, im = c.sign === 'home' ? SG.home : SG.go, q = ease.outBack(a.sign), h = Math.round(40 * Math.min(1, q)); g.drawImage(im, 0, 0, 34, h, Math.round(a.x - cam) - 17, Math.round(a.y - H - 34 - (q - 1) * 20) + 40 - h - 6, 34, h); }

@@ -1,11 +1,11 @@
 import { defineView2D } from '@/engine/view';
 import { displayText, glow, glowSprite, keyed, makeCanvas, rand, speech, Spring, sunburst } from '@/engine/draw2d';
 import { warmChar, type PaintOpts } from '@/characters/paint';
-import { clamp, clamp01, damp, ease, TAU } from '@/shared/math';
+import { blink, clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { LENGTH, type Ghost, type State } from './logic';
 import { bakeOffice, biscuit, doughnut, lampMask, sideOf } from './art';
-import { biscuitSpots, cellX, cellY, CELL, N, ROOM_X, ROOM_Y } from './office';
+import { biscuitSpots, cellX, cellY, CELL, N, ROOM_X, ROOM_Y, Y0 } from './office';
 
 const TALL = 132, FEET = 30, LAMP = 235, LENS = 520;
 
@@ -14,7 +14,7 @@ interface Pane { x: number; y: number; w: number; h: number; ang: number }
 export default defineView2D<State>((v) => {
   const { g, fx } = v, crew = v.teams[1]!, solo = v.solo!;
   fx.style({ font: 'Creepster', textOutline: '#0b1238' });
-  for (const p of v.players) warmChar(p.char, { h: 110, style: p.id === solo ? 'toon' : 'ghost', color: p.color, view: 'side' }, ['walk', 'push']);
+  for (const p of v.players) for (const style of p.id === solo ? ['toon'] as const : ['ghost', 'flat'] as const) warmChar(p.char, { h: TALL, style, color: p.color, view: 'side' }, p.id === solo ? ['run', 'idle'] : ['walk', 'push']);
 
   const cookie = biscuit(), pink = doughnut(false), gold = doughnut(true), mask = lampMask();
   const lens = makeCanvas(LENS, LENS), lg = lens.getContext('2d')!;
@@ -81,12 +81,23 @@ export default defineView2D<State>((v) => {
     }
   }
 
+  /** In the top row there is no room over the head, so the name goes under the feet. */
+  const tagY = (feet: number, head: number, cell: number) => (cell < Y0 + CELL ? feet + 56 : head);
+  /** Words that would cover each other take turns; nothing goes under the score strip. */
+  const said: { x: number; y: number; at: number }[] = [];
+  function say(x: number, y: number, text: string, color: string, size: number, life = 1) {
+    x = clamp(x, 60 + text.length * size * 0.26, 1860 - text.length * size * 0.26); y = clamp(y, 230, 1010);
+    for (const w of said) if (v.clock - w.at < 0.9 && Math.abs(w.x - x) < 420 && Math.abs(w.y - y) < 95) y = w.y + (w.y > 700 ? -105 : 105);
+    said.push({ x, y, at: v.clock }); if (said.length > 5) said.shift();
+    fx.text(x, y, text, { color, size, life });
+  }
+
   const facing = (h: number) => (h === 1 ? 'front' : h === 3 ? 'back' : 'side') as 'front' | 'back' | 'side';
 
   function drawGhost(o: Ghost, s: State, dt: number) {
     const a = actor(o.id), p = v.player(o.id), t = v.clock + p.slot * 0.37, float = Math.sin(t * 2.6) * 6;
     if (o.h === 0) a.face = 1; else if (o.h === 2) a.face = -1;
-    if (o.st === 'eyes') { a.old.length = 0; const d = Math.hypot(ROOM_X - o.x, ROOM_Y - o.y) || 1; eyes(o.x, o.y - 24 + float, p.color, (ROOM_X - o.x) / d, (ROOM_Y - o.y) / d); v.tag(o.id, o.x, o.y - 62, { size: 24, compact: true }); a.back = 0; return; }
+    if (o.st === 'eyes') { a.old.length = 0; const d = Math.hypot(ROOM_X - o.x, ROOM_Y - o.y) || 1; eyes(o.x, o.y - 24 + float, p.color, (ROOM_X - o.x) / d, (ROOM_Y - o.y) / d); v.tag(o.id, o.x, tagY(o.y + 10, o.y - 62, o.y), { compact: true }); a.back = 0; return; }
     if (o.st === 'clock') { a.back += dt; eyes(o.x, o.y - 24 + float, p.color, 0, 0.6); v.char(o.id, { x: o.x, y: o.y + FEET, h: TALL, pose: 'sleep', view: 'front', alpha: clamp01(a.back / 0.9) * 0.7, squash: 0.5 + clamp01(a.back / 0.9) * 0.5 }); return; }
     if ((a.next -= dt) <= 0) { a.next = 0.045; a.old.push({ x: o.x, y: o.y }); if (a.old.length > 7) a.old.shift(); }
     const y = o.y + FEET + float, scared = o.st === 'scared', near = Math.hypot(o.x - s.solo.x, o.y - s.solo.y) < 330, happy = s.solo.st === 'caught';
@@ -95,11 +106,15 @@ export default defineView2D<State>((v) => {
     const old = a.old[a.old.length - 1];
     if (old && Math.hypot(old.x - o.x, old.y - o.y) > 200) a.old.length = 0; // came back from somewhere else
     if (v.quality !== 'low') for (const k of o.dash ? [0, 2, 4] : [1, 4]) { const q = a.old[k]; if (q) v.char(o.id, { ...look, x: q.x, y: q.y + FEET + float, h: TALL * (0.8 + k * 0.03), alpha: o.dash ? 0.3 : 0.17 }); }
-    glow(g, o.x, y - TALL * 0.45, 128, '#1c2f78', 1, false); // they bring the cold with them, even into the light
-    glow(g, o.x, y - TALL * 0.42, 92, scared ? '#eaf4ff' : p.color, scared ? 0.35 + 0.2 * Math.sin(t * 14) : 0.52);
-    v.char(o.id, { ...look, x: o.x + (scared ? Math.sin(t * 46) * 4 : 0), y, h: TALL * a.pop.step(1, dt), alpha: scared ? 0.72 : 0.96 });
+    glow(g, o.x, y - TALL * 0.45, 132, '#15245f', 1, false); // they bring the cold with them, even into the light
+    glow(g, o.x, y - TALL * 0.42, 122, scared ? '#eaf4ff' : p.color, scared ? 0.35 + 0.2 * Math.sin(t * 14) : 0.8);
+    // Their own light falls on the carpet: the colour says who it is from across the room.
+    g.beginPath(); g.ellipse(o.x, o.y + FEET + 4, 50, 17, 0, 0, TAU); g.globalAlpha = scared ? 0.25 : 0.55; g.fillStyle = p.color; g.fill(); g.globalAlpha = 1;
+    const h = TALL * a.pop.step(1, dt), x = o.x + (scared ? Math.sin(t * 46) * 4 : 0);
+    if (!scared) v.char(o.id, { ...look, style: 'flat', x, y, h: h * 0.98, alpha: 0.62 });
+    v.char(o.id, { ...look, x, y, h, alpha: scared ? 0.72 : 0.8 });
     if (scared && v.quality === 'high') fx.burst({ x: o.x, y: y - TALL * 0.8, n: dt * 5, kind: 'drop', color: '#bfe6ff', size: 13, speed: 120 });
-    v.tag(o.id, o.x, Math.max(130, y - TALL - 4), crew.length > 4 ? { size: 24, compact: true } : { size: 23 });
+    v.tag(o.id, o.x, tagY(o.y + FEET, y - TALL - 4, o.y));
   }
 
   function drawSolo(s: State, dt: number) {
@@ -109,14 +124,14 @@ export default defineView2D<State>((v) => {
       const u = clamp01((boo += dt) / 0.95), up = Math.sin(Math.min(1, u * 1.1) * Math.PI) * 74;
       v.char(o.id, { style: 'toon', x: o.x, y: o.y + FEET - up, h: TALL * (1.15 + 0.25 * Math.sin(u * Math.PI)), pose: 'fall', mood: 'shock', view: 'front', face: a.face, lean: Math.sin(t * 30) * 0.12, alpha: u > 0.8 ? (1 - u) * 5 : 1 });
       const by = s.ghosts.find((q) => q.id === booBy);
-      if (by) speech(g, 'BOO!', by.x, by.y - 92, { kind: 'shout', size: 54, dx: by.x < o.x ? -170 : 170, lift: 70, family: 'Creepster', fill: '#e8f3ff', color: '#17276a', pop: ease.outBack(clamp01(boo * 6)) });
+      if (by) speech(g, 'BOO!', by.x, by.y - 92, { kind: 'shout', size: 54, dx: by.x > 1560 || (by.x < o.x && by.x > 360) ? -170 : 170, lift: 70, family: 'Creepster', fill: '#e8f3ff', color: '#17276a', pop: ease.outBack(clamp01(boo * 6)) });
       return;
     }
     const mv = actor(o.id), moving = Math.hypot(o.x - mv.x, o.y - mv.y) > 0.8; mv.x = o.x; mv.y = o.y;
     g.beginPath(); g.ellipse(o.x, o.y + FEET, 40, 12, 0, 0, TAU); g.fillStyle = 'rgba(80,30,30,.35)'; g.fill();
-    v.char(o.id, { style: 'toon', x: o.x, y: o.y + FEET + 2, h: TALL * (strong ? 1.2 : 1.06) * a.pop.step(1, dt), face: a.face, view: facing(o.h), pose: moving ? 'run' : 'idle', mood: strong ? 'angry' : near ? 'shock' : 'happy', t: t * (o.sprint ? 1.5 : 1), alpha: o.safe && !v.calm && Math.sin(t * 16) > 0.1 ? 0.45 : 1 });
+    v.char(o.id, { style: 'toon', x: o.x, y: o.y + FEET + 2, h: TALL * (strong ? 1.2 : 1.06) * a.pop.step(1, dt), face: a.face, view: facing(o.h), pose: moving ? 'run' : 'idle', mood: strong ? 'angry' : near ? 'shock' : 'happy', t: t * (o.sprint ? 1.5 : 1), alpha: o.safe && !v.calm && !blink(t) ? 0.45 : 1 });
     if (o.sprint) fx.burst({ x: o.x, y: o.y + FEET, n: dt * 40, kind: 'smoke', color: '#ffe0ae', size: 34, speed: 60, layer: 'back' });
-    v.tag(o.id, o.x, Math.max(132, o.y + FEET - TALL * (strong ? 1.26 : 1.12)), { size: 25 });
+    v.tag(o.id, o.x, tagY(o.y + FEET, o.y + FEET - TALL * (strong ? 1.26 : 1.12), o.y));
   }
 
   /* ------------------------------------------------------------ the last picture */
@@ -133,12 +148,14 @@ export default defineView2D<State>((v) => {
       const side = i % 2 ? 1 : -1, rank = Math.floor(i / 2), hop = f.won ? 0 : Math.abs(Math.sin(t * 5 + i)) * 26 * k, wide = n > 4 ? 176 : 270;
       const a = place(o.id, 960 + side * (330 + rank * wide), 985 - rank * 34 - (i % 2) * 14, (n > 4 ? 255 : 320) - rank * 18, o);
       glow(g, a.x, a.y - a.h * 0.45, a.h * 0.75, '#24408f', 0.6 * k, false); glow(g, a.x, a.y - a.h * 0.45, a.h * 0.7, v.player(o.id).color, 0.4);
-      v.char(o.id, { x: a.x, y: a.y - hop, h: a.h, view: 'front', face: side < 0 ? 1 : -1, pose: f.won ? 'sad' : 'cheer', t: t + i * 0.31, alpha: f.won ? 1 - 0.12 * k : 1 });
-      v.tag(o.id, a.x, a.y - a.h - 14 - hop, { size: 28, compact: n > 4 });
+      const look = { x: a.x, y: a.y - hop, h: a.h, view: 'front', face: side < 0 ? 1 : -1, pose: f.won ? 'sad' : 'cheer', t: t + i * 0.31 } as const;
+      v.char(o.id, { ...look, style: 'flat', h: a.h * 0.98, alpha: 0.55 }); v.char(o.id, { ...look, alpha: f.won ? 0.85 : 0.92 });
+      v.tag(o.id, a.x, a.y - a.h - 14 - hop);
     });
     const a = place(solo, 960, f.won ? 1010 : 1000, f.won ? 560 : 420, s.solo);
     if (f.won) { v.char(solo, { style: 'toon', x: a.x, y: a.y, h: a.h, view: 'front', pose: 'cheer', mood: 'happy' }); g.drawImage(gold, a.x + a.h * 0.42, a.y - a.h * 0.98 + Math.sin(t * 5) * 10, 150 * k, 150 * k); } else {
-      v.char(solo, { x: a.x, y: a.y - 14 + Math.sin(t * 2.4) * 14, h: a.h, view: 'front', pose: 'shrug', mood: 'sad' });
+      const look = { x: a.x, y: a.y - 14 + Math.sin(t * 2.4) * 14, view: 'front', pose: 'shrug', mood: 'sad' } as const;
+      v.char(solo, { ...look, style: 'flat', h: a.h * 0.98, alpha: 0.55 }); v.char(solo, { ...look, h: a.h });
       const pop = ease.outBack(clamp01((t - f.at - 0.9) * 3));
       if (pop > 0) { g.save(); g.translate(a.x + 74, a.y - a.h * 0.3); g.rotate(0.12); g.scale(pop, pop); g.fillStyle = '#ffffff'; g.strokeStyle = '#0c1435'; g.lineWidth = 6; g.beginPath(); g.roundRect(-96, -46, 192, 92, 12); g.fill(); g.stroke(); g.fillStyle = '#ff5d5d'; g.fillRect(-93, -43, 186, 24); displayText(g, 'NEW HERE', 0, 14, { size: 38, fill: '#17276a', outline: null, depth: 0, family: 'Gabarito', weight: 800 }); g.restore(); }
     }
@@ -191,21 +208,22 @@ export default defineView2D<State>((v) => {
       if (name === 'treat') {
         fx.ring(d.x, d.y, { color: d.gold ? '#ffd338' : '#ffe0ae', to: d.gold ? 220 : 640, width: 26, life: 0.6 });
         fx.burst({ x: d.x, y: d.y, n: 18, kind: 'dot', color: d.gold ? ['#ffd338', '#fff3b0'] : ['#ff6fae', '#ffffff', '#ffd60a'], size: 18, speed: 520 });
-        if (d.gold) fx.text(d.x, d.y - 70, '-5', { color: '#ffd338', size: 84 }); else { fx.text(d.x + (960 - d.x) * 0.45, d.y > 400 ? d.y - 230 : d.y + 210, 'LIGHTS ON!', { color: '#ffd98a', size: 96, life: 1.3 }); fx.flash('#ffe0ae', 0.35, 0.5); fx.shake(0.3, 0.25); }
+        if (d.gold) say(d.x, d.y - 70, '-5', '#ffd338', 84); else { say(d.x + (960 - d.x) * 0.45, d.y > 400 ? d.y - 230 : d.y + 210, 'LIGHTS ON!', '#ffd98a', 96, 1.3); fx.flash('#ffe0ae', 0.35, 0.5); fx.shake(0.3, 0.25); }
         actor(solo).pop.kick(4);
       } else if (name === 'baked') { fx.ring(d.x, d.y, { color: d.gold ? '#ffd338' : '#ff6fae', to: 130, width: 14 }); fx.burst({ x: d.x, y: d.y, n: 9, kind: 'star', color: d.gold ? '#ffd338' : '#ffb0d3', size: 26 }); } else if (name === 'slip') { fx.ring(d.x, d.y, { color: '#a8f0ff', to: 90, width: 9, life: 0.35 }); fx.burst({ x: d.x, y: d.y, n: 7, kind: 'spark', color: '#c9f6ff', size: 22, speed: 360 }); } else if (name === 'eaten') {
         fx.hitstop(0.09); fx.shake(0.35, 0.25);
         fx.burst({ x: d.x, y: d.y - 30, n: 16, kind: 'smoke', color: ['#cfe4ff', v.player(d.id).color], size: 56, speed: 330 });
-        fx.text(d.x, d.y - 80, d.n > 1 ? `GULP x${d.n}` : 'GULP!', { color: '#ffd98a', size: 72 + d.n * 8 });
+        say(d.x, d.y - 80, `GULP -${d.worth}`, '#ffd98a', 72 + Math.min(4, d.n) * 8);
         actor(solo).pop.kick(6);
-      } else if (name === 'punch') { const p = v.player(d.id); fx.text(ROOM_X, ROOM_Y - 60, 'KA-CHUNK', { color: p.color, size: 44 }); } else if (name === 'mark') fx.text(clamp(s.solo.x, 240, 1680), clamp(s.solo.y - 150, 190, 1000), `${d.n} TO GO`, { color: '#ffe2a0', size: 80, life: 1.4 });
+      } else if (name === 'punch') { const p = v.player(d.id); say(ROOM_X, ROOM_Y - 60, 'KA-CHUNK', p.color, 50); } else if (name === 'mark') say(s.solo.x, s.solo.y - 170, `${d.n} TO GO`, '#ffe2a0', 80, 1.4);
       else if (name === 'caught') {
         booBy = d.by; boo = 0;
+        if (d.pals.length && s.solo.lives > 0) say(960, 300, d.pals.length > 1 ? 'STAFF MEETING!' : 'SANDWICHED!', '#cfe4ff', 120, 1.5);
         fx.hitstop(0.12); fx.shake(0.7, 0.5); fx.flash('#a9d0ff', 0.3, 0.55);
         fx.ring(d.x, d.y, { color: '#cfe4ff', to: 420, width: 34, life: 0.6 });
         fx.burst({ x: d.x, y: d.y, n: 14, kind: 'dot', color: '#ffe2a0', size: 22, speed: 620, gravity: 900 });
         actor(d.by).pop.kick(7);
-      } else if (name === 'back') { lamp = 0; fx.ring(d.x, d.y, { color: '#ffd98a', to: 240, width: 18 }); } else if (name === 'finish') finale = { won: d.winner === 0, at: v.clock };
+      } else if (name === 'back') { lamp = 0; fx.ring(d.x, d.y, { color: '#ffd98a', to: 240, width: 18 }); if (d.lives === 1) say(d.x, d.y - 180, 'LAST HEART', '#ff8f9c', 84, 1.6); } else if (name === 'finish') finale = { won: d.winner === 0, at: v.clock };
     },
   };
 }, { fonts: ['Creepster'] });

@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#0b6b57',
   color2: '#f2bd4b',
   music: 'quiz',
-  duration: 110,
+  duration: 115,
   does: 'Answer first',
   howTo: ['Pick the right answer. Fast ones pay more.', 'Locked in? Bet on who gets it wrong.'],
   tips: ['Right answers in a row pay a growing bonus.', 'From question five on, everything counts double.', 'Before the last question you choose how much to stake.'],

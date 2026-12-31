@@ -141,7 +141,7 @@ function draw(P: Plates, n: number, stars: string[]) {
   ROPES.slice(1).forEach((r, i) => {
     const x = X(r, far - 4), y = far - 4;
     P.put(path((p) => p.ellipse(x, y, 30, 11, 0, 0, TAU)), 0, 5, true); P.put(rect(x - 7, y - 92, 14, 90, 3), 0.15, 5); P.put(path((p) => p.arc(x, y - 100, 15, 0, TAU)), 0.6, 5); P.hatch(rect(x, y - 88, 7, 84), 7, 3);
-    P.key.save(); P.key.transform(1, 0, -SLANT, 1, X(r, 1032) + 34 + 1032 * SLANT, 0); P.key.font = '400 54px "Bagel Fat One"'; P.key.fillText(['¼', '½', '¾'][i]!, 0, 1032); P.key.restore();
+    P.key.save(); P.key.transform(1, 0, -SLANT, 1, X(r, 1032) + 34 + 1032 * SLANT, 0); P.key.font = '400 46px "Bagel Fat One"'; P.key.fillText(['1/3', '2/3'][i]!, 0, 1032); P.key.restore();
   });
   band(0, 0.5, 0, 4); band(100, 0.9, 0, 4);
   P.hatch(strip(100, 0.9), 12, 6);

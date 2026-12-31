@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#3f63c9',
   color2: '#ffb84d',
   music: 'spooky',
-  duration: 70,
+  duration: 54,
   does: 'Escape the night shift',
   howTo: ['Worker: eat every biscuit. Ghosts: catch the worker.', 'Doughnuts turn the lights on. Ghosts, beware.'],
   controls: [{ icon: 'stick', label: 'Move' }, { icon: 'a', label: 'Sprint or dash' }],

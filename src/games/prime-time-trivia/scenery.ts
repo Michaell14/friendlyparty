@@ -45,27 +45,29 @@ export function catIcon(g: G, cat: Cat, x: number, y: number, r: number, color: 
 
 /** Backdrop, floor, footlights. Returns the painted wall so that it can follow the light. */
 export function studio(kit: Kit3D, scene: THREE.Object3D) {
-  const wall = new Card(48, 22, 1536, scene, 0, 6.2, -9);
-  wall.paint((g, w, h) => {
-    g.fillStyle = DEEP; g.fillRect(0, 0, w, h);
-    sunburst(g, w / 2, h * 1.02, w * 0.75, 26, GREEN);
+  const paper = (base: string, rays: string) => (g: G, w: number, h: number) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    sunburst(g, w / 2, h * 1.02, w * 0.75, 26, rays);
     g.strokeStyle = 'rgba(242,189,75,.5)'; g.lineWidth = 3;
     for (let i = 0; i <= 26; i++) { const a = Math.PI + (i / 26) * Math.PI; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * 150, h * 1.02 + Math.sin(a) * 150); g.lineTo(w / 2 + Math.cos(a) * w, h * 1.02 + Math.sin(a) * w); g.stroke(); }
     // Fans of three arcs, the pattern every cinema of the time had on its walls.
     for (const r of [330, 520, 710, 900]) { g.lineWidth = r === 520 ? 14 : 6; g.strokeStyle = r === 520 ? 'rgba(242,189,75,.55)' : 'rgba(242,189,75,.34)'; g.beginPath(); g.arc(w / 2, h * 1.02, r, Math.PI, 0); g.stroke(); }
-  });
+  };
+  const wall = new Card(48, 22, 1536, scene, 0, 6.2, -9); wall.paint(paper(DEEP, GREEN));
+  // The second half has a wall of its own, faded in over the first.
+  const late = new Card(48, 22, 1536, scene, 0, 6.2, -8.9, true); late.paint(paper('#3b1238', '#5e1c50')); late.mat.opacity = 0; late.mesh.visible = false;
   const set = new THREE.Group(); scene.add(set);
   kit.floor(60, 24, NIGHT, { y: 0, z: -2, pattern: 'checker', pattern2: DEEP, repeat: [30, 12], parent: set });
   kit.box(40, 0.5, 1.2, DEEP, { y: -0.27, z: 4.6, outline: true, parent: set }); kit.box(40, 0.12, 0.3, GOLD, { y: 0.02, z: 4.75, kind: 'metal', parent: set });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) kit.tube(0.62, 0.62, 16, i % 2 ? '#8f2f3d' : '#ab3d47', { x: s * (12.1 + i * 0.95), y: 7, z: -6.5 + (i % 2) * 0.35, round: 0.1, parent: set });
   kit.bake(set);
   const lamps = kit.pool(kit.geo.ball(0.13, 8), '#ffffff', 27, { kind: 'flat', cast: false });
-  return { wall, foot(t: number, mode: 'calm' | 'party' | 'dark') { for (let i = 0; i < 27; i++) { const on = mode === 'dark' ? false : mode === 'party' ? (i + Math.floor(t * 5)) % 3 !== 0 : (i + Math.floor(t * 1.4)) % 4 !== 0; lamps.set(i, (i - 13) * 0.72, 0.16, 4.75, { s: on ? 1.2 : 0.85, color: on ? '#fff0b8' : '#7a5a22' }); } lamps.commit(); } };
+  return { wall, late, foot(t: number, mode: 'calm' | 'party' | 'dark') { for (let i = 0; i < 27; i++) { const on = mode === 'dark' ? false : mode === 'party' ? (i + Math.floor(t * 5)) % 3 !== 0 : (i + Math.floor(t * 1.4)) % 4 !== 0; lamps.set(i, (i - 13) * 0.72, 0.16, 4.75, { s: on ? 1.2 : 0.85, color: on ? '#fff0b8' : '#7a5a22' }); } lamps.commit(); } };
 }
 
 /* ------------------------------------------------------------------ the board */
 
-export interface Face { kicker: string; text: string; cat?: Cat | null; tone?: 'ink' | 'gold' | 'title' }
+export interface Face { kicker: string; text: string; cat?: Cat | null; tone?: 'ink' | 'gold' | 'title'; /** a shout: as large as it gets */ big?: boolean }
 const PLATE_W = 7, PLATE_H = 1.06;
 
 export class Board {
@@ -99,7 +101,7 @@ export class Board {
   }
   /** The question panel. */
   say(f: Face) {
-    const key = f.kicker + f.text; if (key === this.shown) return; this.shown = key; this.pop.v = 1.5;
+    const key = f.kicker + f.text; if (key === this.shown) return; this.shown = key; this.pop.v = f.big ? 4 : 1.5;
     this.head.paint((g, w, h) => {
       const gold = f.tone === 'gold', bg = gold ? GOLD : IVORY;
       g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, h, 26); g.fill(); g.save(); g.clip(); sunburst(g, w / 2, h * 1.6, w, 30, gold ? '#ffd277' : '#ffeac0');
@@ -109,7 +111,7 @@ export class Board {
       g.fillStyle = DEEP; g.beginPath(); g.roundRect(w / 2 - tw / 2, 0, tw, 50, [0, 0, 22, 22]); g.fill();
       if (f.cat) catIcon(g, f.cat, w / 2 - tw / 2 + 40, 25, 15, GOLD);
       g.fillStyle = gold ? IVORY : GOLD; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(f.kicker, w / 2 - tw / 2 + (f.cat ? 68 : 24), 27);
-      textBox(g, f.text, 46, 54, w - 92, h - 64, { size: 66, min: 38, weight: 800, color: NIGHT, lineHeight: 1.04 });
+      textBox(g, f.text, 46, 54, w - 92, h - 64, f.big ? { size: 118, min: 50, family: 'Bagel Fat One', color: NIGHT, maxLines: 1 } : { size: 66, min: 38, weight: 800, color: NIGHT, lineHeight: 1.04 });
     });
   }
   /** Turns the four plates to show answers, or their backs with null. */
@@ -236,7 +238,7 @@ export class Host {
 
 /* ------------------------------------------------------------------ podiums */
 
-export type Panel = { t: 'idle' | 'locked' | 'late' } | { t: 'pick'; i: number; ok: boolean | null } | { t: 'text'; text: string; ok: boolean };
+export type Panel = { t: 'idle'; streak: number } | { t: 'locked' } | { t: 'late' } | { t: 'stake'; text: string; all: boolean } | { t: 'pick'; i: number; ok: boolean | null } | { t: 'text'; text: string; ok: boolean };
 export class Podium {
   readonly group = new THREE.Group(); private card: Card; private key = ''; private flip = 1; private next: Panel | null = null;
   constructor(kit: Kit3D, scene: THREE.Object3D, private p: PlayerInfo) {
@@ -244,7 +246,7 @@ export class Podium {
     kit.tube(0.8, 0.8, 4.4, JADE, { parent: G, y: -2.3, outline: true }); kit.tube(0.9, 0.86, 0.16, GOLD, { parent: G, y: -0.17, kind: 'metal', outline: true });
     kit.tube(0.86, 0.9, 0.12, p.color, { parent: G, y: -0.05, outline: true }); kit.tube(0.85, 0.85, 0.09, GOLD, { parent: G, y: -1.52, kind: 'metal' });
     kit.box(1.44, 1.16, 0.3, NIGHT, { parent: G, y: -0.86, z: 0.68, round: 0.12, outline: true });
-    this.card = new Card(1.3, 1.02, 260, G, 0, -0.86, 0.84); this.show({ t: 'idle' }); this.flip = 1;
+    this.card = new Card(1.3, 1.02, 260, G, 0, -0.86, 0.84); this.show({ t: 'idle', streak: 0 }); this.flip = 1;
   }
   show(f: Panel) { const key = JSON.stringify(f); if (key === this.key) return; this.key = key; this.next = f; this.flip = 0; }
   update(dt: number, light: number) {
@@ -254,14 +256,15 @@ export class Podium {
   private draw(f: Panel) {
     const { p } = this;
     this.card.paint((g, w, h) => {
-      const top = h - 58, bg = f.t === 'locked' ? p.color : f.t === 'pick' ? (f.ok === false ? '#3d4a46' : ANSWER[f.i]!) : f.t === 'text' ? (f.ok ? GOLD : '#3d4a46') : DEEP;
+      const top = h - 58, bg = f.t === 'locked' ? p.color : f.t === 'pick' ? (f.ok === false ? '#3d4a46' : ANSWER[f.i]!) : f.t === 'text' ? (f.ok ? GOLD : '#3d4a46') : f.t === 'stake' ? (f.all ? CORAL : IVORY) : DEEP;
       g.fillStyle = NIGHT; g.fillRect(0, 0, w, h); g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, w - 8, top - 6, 16); g.fill();
       const ink = f.t === 'idle' || f.t === 'late' || ((f.t === 'pick' || f.t === 'text') && f.ok === false) ? '#8fb5a8' : NIGHT;
       if (f.t === 'pick') { g.fillStyle = ink; g.font = font(140, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(LETTERS[f.i]!, w / 2, top / 2 + 9); }
       else if (f.t === 'text') textBox(g, f.text, 14, 8, w - 28, top - 12, { size: 72, family: 'Bagel Fat One', color: ink });
+      else if (f.t === 'stake') textBox(g, f.text, 14, 8, w - 28, top - 12, { size: 72, family: 'Bagel Fat One', color: ink });
       else if (f.t === 'locked') { g.fillStyle = NIGHT; g.beginPath(); g.roundRect(w / 2 - 42, top / 2 - 10, 84, 60, 12); g.fill(); g.strokeStyle = NIGHT; g.lineWidth = 15; g.beginPath(); g.moveTo(w / 2 - 27, top / 2); g.lineTo(w / 2 - 27, top / 2 - 20); g.arc(w / 2, top / 2 - 20, 27, Math.PI, 0); g.lineTo(w / 2 + 27, top / 2); g.stroke(); g.fillStyle = p.color; g.beginPath(); g.arc(w / 2, top / 2 + 16, 10, 0, TAU); g.fill(); }
       else if (f.t === 'late') textBox(g, 'No answer', 14, 8, w - 28, top - 12, { size: 50, weight: 800, color: ink });
-      else { g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, 50, w / 2, top / 2 + 4); g.fill(); }
+      else { g.fillStyle = p.color; g.beginPath(); const row = Math.min(5, f.streak); shapePath(g, p.shape, row ? 38 : 50, w / 2, top / 2 + (row ? -18 : 4)); g.fill(); g.fillStyle = GOLD; for (let i = 0; i < row; i++) { g.beginPath(); starPath(g, w / 2 + (i - (row - 1) / 2) * 42, top - 32, 19); g.fill(); } }
       textBox(g, p.name, 10, top, w - 20, 56, { size: 46, min: 22, weight: 800, color: IVORY, maxLines: 1 });
     });
   }

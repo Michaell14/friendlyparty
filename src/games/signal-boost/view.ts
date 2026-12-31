@@ -6,7 +6,7 @@ import type { Pid } from '@/shared/types';
 import { ghost, globe, LAMP, LINE, lit, PAPER, parts } from './craft';
 import { PARTS, type Seat, type State } from './logic';
 
-const NAVY = '#0d2a63', MONO = 'Share Tech Mono', CX = 960, CY = 388, SIZE = 0.94, DESK = 996;
+const NAVY = '#0d2a63', MONO = 'Share Tech Mono', CX = 960, CY = 376, SIZE = 0.87, DESK = 996;
 const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
 export default defineView2D<State>((v) => {
@@ -23,9 +23,9 @@ export default defineView2D<State>((v) => {
     c.textAlign = 'left'; ['FIG. 1', 'BROADCAST SATELLITE', 'NOT TO SCALE, SORRY'].forEach((t, i) => c.fillText(t, 62, 162 + i * 36));
     c.textAlign = 'right'; ['REV. 47', 'BUDGET: A SANDWICH', 'APPROVED BY NOBODY'].forEach((t, i) => c.fillText(t, 1858, 162 + i * 36));
     // Side drawings: what else is in the box
-    c.textAlign = 'center'; c.fillText('FIG. 2: SPARE DUCK', 212, 610); c.fillText('FIG. 3: BUDGET', 1708, 610);
-    c.save(); c.translate(204, 610); c.scale(0.95, 0.95); ghost(c, craft[8]!, 1); c.restore();
-    c.setLineDash([11, 9]); c.lineWidth = 3; c.lineJoin = 'round'; for (const [y, h, w] of [[474, 26, 84], [506, 10, 94], [520, 12, 90], [538, 26, 84]] as const) { c.beginPath(); c.roundRect(1708 - w, y, w * 2, h, 9); c.stroke(); } c.beginPath(); c.moveTo(1708, 474); c.lineTo(1708, 432); c.arc(1708, 424, 9, Math.PI / 2, Math.PI * 2.4); c.stroke(); c.setLineDash([]);
+    c.textAlign = 'center'; c.fillText('FIG. 2: SPARE DUCK', 212, 550); c.fillText('FIG. 3: BUDGET', 1708, 550);
+    c.save(); c.translate(204, 566); c.scale(0.95, 0.95); ghost(c, craft[8]!, 1); c.restore();
+    c.setLineDash([11, 9]); c.lineWidth = 3; c.lineJoin = 'round'; for (const [y, h, w] of [[430, 26, 84], [462, 10, 94], [476, 12, 90], [494, 26, 84]] as const) { c.beginPath(); c.roundRect(1708 - w, y, w * 2, h, 9); c.stroke(); } c.beginPath(); c.moveTo(1708, 430); c.lineTo(1708, 388); c.arc(1708, 380, 9, Math.PI / 2, Math.PI * 2.4); c.stroke(); c.setLineDash([]);
   });
   const plan = bake(1280, 660, (c) => { c.translate(640, 330); for (const p of craft) ghost(c, p); });
   const built = bake(1280, 660, () => {}), bg = built.getContext('2d')!;
@@ -42,8 +42,8 @@ export default defineView2D<State>((v) => {
     const r = 46;
     g.save(); g.translate(x, y); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = LINE; g.fillStyle = NAVY;
     if (q.kind === 'dial') {
-      const a = -2.2 + ((Number(q.val) - 1) / 5) * 4.4;
-      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.lineWidth = 6; g.stroke(); g.lineWidth = 4; g.beginPath(); for (let i = 0; i < 6; i++) { const b = -2.2 + (i / 5) * 4.4 - Math.PI / 2; g.moveTo(Math.cos(b) * 34, Math.sin(b) * 34); g.lineTo(Math.cos(b) * 41, Math.sin(b) * 41); } g.stroke();
+      const a = -2 + ((Number(q.val) - 1) / 3) * 4;
+      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.lineWidth = 6; g.stroke(); g.lineWidth = 4; g.beginPath(); for (let i = 0; i < 4; i++) { const b = -2 + (i / 3) * 4 - Math.PI / 2; g.moveTo(Math.cos(b) * 34, Math.sin(b) * 34); g.lineTo(Math.cos(b) * 41, Math.sin(b) * 41); } g.stroke();
       g.strokeStyle = color; g.lineWidth = 8; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - Math.PI / 2) * 30, Math.sin(a - Math.PI / 2) * 30); g.stroke(); mono(q.val, 0, 26, 32, LAMP);
     } else if (q.kind === 'mode') { g.beginPath(); g.roundRect(-58, -32, 116, 64, 12); g.fill(); g.lineWidth = 6; g.stroke(); g.fillStyle = color; g.beginPath(); g.arc(-34, -40, 9, 0, TAU); g.arc(34, -40, 9, 0, TAU); g.fill(); mono(q.val.toUpperCase(), 0, 2, 32, LAMP); } else if (q.kind === 'lever') {
       const d = DIR[(q.val.toLowerCase() || 'up') as keyof typeof DIR] ?? DIR.up, k = 0.35 + 0.65 * clamp01(press);
@@ -78,7 +78,7 @@ export default defineView2D<State>((v) => {
   function person(q: Seat, i: number, s: State, dt: number) {
     const p = v.player(q.id), c = crew(q.id), { st } = s.phase, x = seatX(i), o: PaintOpts = { x, y: DESK, h: tall, pose: 'idle', mood: 'focus', t: v.clock + i * 0.4 };
     c.work += dt; c.yay += dt; c.ouch += dt; const press = c.press.step(0, dt);
-    if (won !== null) { o.pose = won ? 'cheer' : 'shrug'; o.mood = won ? 'happy' : 'sad'; } else if (st === 'rocks') { const w = s.rock && q.ok ? DIR[s.rock.way] : null; o.pose = w ? 'jump' : 'idle'; o.mood = 'shock'; if (w) { o.lean = w[0] * 0.3; o.x += w[0] * 14; o.y += w[1] * 14; } else o.look = { x: 0, y: -1 }; } else if (st === 'flare') { o.pose = 'push'; o.mood = 'angry'; o.t = v.clock * 1.6; } else if (st === 'launch') { o.pose = q.ok ? 'cheer' : 'idle'; o.mood = q.ok ? 'happy' : 'shock'; } else if (c.ouch < 0.9) { o.pose = 'hit'; o.mood = 'shock'; } else if (c.yay < 0.6) { o.pose = 'cheer'; o.mood = 'happy'; } else if (c.work < 0.4) o.pose = 'push'; else if (st === 'work' && q.shout) { o.pose = q.late > 0.68 ? 'cheer' : 'point'; o.mood = q.late > 0.68 ? 'angry' : 'normal'; const k = v.players.findIndex((r) => r.id === q.to); if (o.pose === 'point') o.face = k >= i ? 1 : -1; } else o.look = { x: 0, y: 1 };
+    if (q.nap && won === null) { o.pose = 'sleep'; o.mood = 'sleepy'; } else if (won !== null) { o.pose = won ? 'cheer' : 'shrug'; o.mood = won ? 'happy' : 'sad'; } else if (st === 'rocks') { const w = s.rock && q.ok ? DIR[s.rock.way] : null; o.pose = w ? 'jump' : 'idle'; o.mood = 'shock'; if (w) { o.lean = w[0] * 0.3; o.x += w[0] * 14; o.y += w[1] * 14; } else o.look = { x: 0, y: -1 }; } else if (st === 'flare') { o.pose = 'push'; o.mood = 'angry'; o.t = v.clock * 1.6; } else if (st === 'launch') { o.pose = q.ok ? 'cheer' : 'idle'; o.mood = q.ok ? 'happy' : 'shock'; } else if (q.jam) { o.pose = 'shrug'; o.mood = 'shock'; } else if (c.ouch < 0.9) { o.pose = 'hit'; o.mood = 'shock'; } else if (c.yay < 0.6) { o.pose = 'cheer'; o.mood = 'happy'; } else if (c.work < 0.4) o.pose = 'push'; else if (st === 'work' && q.shout) { o.pose = q.late > 0.68 ? 'cheer' : 'point'; o.mood = q.late > 0.68 ? 'angry' : 'normal'; const k = v.players.findIndex((r) => r.id === q.to); if (o.pose === 'point') o.face = k >= i ? 1 : -1; } else o.look = { x: 0, y: 1 };
     v.char(q.id, o);
     // Desk with the name of the gadget: the one thing everybody has to know about themselves.
     const w = Math.min(gap - 12, 316), hi = c.work < 0.3;
@@ -86,8 +86,8 @@ export default defineView2D<State>((v) => {
     if (st === 'launch' || won !== null) { const k = q.ok || won ? 1 : 0; g.beginPath(); g.ellipse(x, DESK - 34 + k * 8, 56, 19, 0, 0, TAU); g.fillStyle = k ? LAMP : '#f0503a'; g.fill(); g.lineWidth = 6; g.strokeStyle = LINE; g.stroke(); }
     const flip = clamp01((v.clock - stageAt - i * 0.05) / 0.3);
     if (st !== 'rocks' && st !== 'flare' && st !== 'launch' && won === null) { g.save(); g.translate(x + w / 2 - 50, DESK - 66); g.scale(ease.outBack(flip) * 0.92, ease.outBack(flip) * 0.92); gadget(q, 0, 0, press, p.color); g.restore(); }
-    const label = won !== null || st === 'launch' ? p.name.toUpperCase() : st === 'rocks' ? 'SWIPE' : st === 'flare' ? 'SHIELD' : q.name.toUpperCase(), fit = Math.min(36, (w - 20) / (label.length * 0.55));
-    mono(label, x, DESK + 11, fit, '#ffffff');
+    const label = won !== null || st === 'launch' ? p.name.toUpperCase() : st === 'rocks' ? 'SWIPE' : st === 'flare' ? 'SHIELD' : q.jam ? 'JAMMED' : q.name.toUpperCase(), fit = Math.min(36, (w - 20) / (label.length * 0.55));
+    mono(label, x, DESK + 11, fit, q.jam ? '#ffb27a' : '#ffffff');
   }
 
   function satellite(s: State, dt: number) {
@@ -184,7 +184,7 @@ export default defineView2D<State>((v) => {
       s.seats.forEach((q, i) => person(q, i, s, dt));
       s.seats.forEach((q, i) => bubbleFor(q, i, dt, s));
       callout(!!s.rock);
-      if (st === 'flare') displayText(g, `SHIELD ${Math.round(shieldV * 100)}%`, CX, 655, { size: 90, fill: LAMP, outline: NAVY });
+      if (st === 'flare' && v.time - s.phase.at > 1.15) displayText(g, `SHIELD ${Math.round(shieldV * 100)}%`, CX, 655, { size: 90, fill: LAMP, outline: NAVY });
       creep(s, dt);
       if (v.time < 3.4 || won !== null) s.seats.forEach((q, i) => { if (won === null) v.tag(q.id, seatX(i), DESK - tall - 54, { size: n > 6 ? 28 : 34 }); });
     },
@@ -193,7 +193,10 @@ export default defineView2D<State>((v) => {
       const at = (id: Pid) => seatX(v.players.findIndex((p) => p.id === id));
       if (name === 'move') { const c = crew(d.id); c.work = 0; c.press.kick(8); } else if (name === 'done') {
         const a = crew(d.by), b = crew(d.to); a.yay = 0; a.pop.kick(-9); a.late = 0; b.work = 0;
-        sparks.push({ x: at(d.to), at: v.clock, c: LAMP }); fx.burst({ x: at(d.by), y: DESK - tall - 60, n: 7, kind: 'star', color: [LAMP, '#ffffff'], speed: 330, size: 18 });
+        sparks.push({ x: at(d.to), at: v.clock, c: LAMP }); fx.burst({ x: at(d.by), y: DESK - tall - 60, n: d.loud ? 16 : 7, kind: 'star', color: [LAMP, '#ffffff'], speed: d.loud ? 480 : 330, size: d.loud ? 24 : 18 });
+        if (d.loud) fx.text(clamp(at(d.by), 190, 1730), DESK - tall - 90, 'Loud and clear!', { color: LAMP, size: n > 6 ? 42 : 52 });
+      } else if (name === 'jam') {
+        const x = at(d.id) + Math.min(gap - 12, 316) / 2 - 50; crew(d.id).press.kick(14); fx.burst({ x, y: DESK - 80, n: 12, kind: 'smoke', color: ['#dfe8ff', '#9fb2dd'], speed: 200, size: 46 });
       } else if (name === 'miss') {
         for (const id of [d.by, d.to]) crew(id).ouch = 0;
         const x = at(d.by); fx.burst({ x, y: DESK - tall - 70, n: 12, kind: 'bolt', color: ['#dfe8ff', '#7f92bd'], speed: 420, size: 26 }); fx.text(x, DESK - tall - 70, 'Too late', { color: '#ffb27a', size: 54 }); fx.shake(0.3);

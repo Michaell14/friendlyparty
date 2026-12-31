@@ -1,9 +1,9 @@
-import { displayText, keyed, onSteps, rand, shade, speedLines, starPath } from '@/engine/draw2d';
+import { bake, displayText, keyed, onSteps, rand, shade, speedLines, starPath } from '@/engine/draw2d';
 import { defineView2D, H, W } from '@/engine/view';
-import { handOf, paintBust, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
+import { handOf, paintBust, paintChar, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { burst, caption, coverArt, cushionArt, hubArt, INK, nameArt, napkin, pageArt, PAPER, propArt, RED, SUN, swoosh, TEAL } from './art';
+import { burst, caption, coverArt, cushionArt, holeArt, hubArt, INK, nameArt, napkin, pageArt, PAPER, propArt, RED, sofaArt, SUN, swoosh, TEAL } from './art';
 import { FAN } from './room';
 import type { Fighter, Loot, State, Thing } from './logic';
 
@@ -11,18 +11,18 @@ const WORDS = { small: ['BIFF!', 'BOP!', 'TOK!', 'DOINK!'], big: ['WHAP!', 'THWA
 const BYES = ['SO LONG!', 'BYE!', 'SEE YA!', 'WHEEE!', 'TATA!', 'NEXT PAGE!'];
 
 interface Look { /** Last seen place and speed. */ x: number; y: number; vx: number; vy: number; n: number; t: number; st: string; spin: number; squash: number; kick: number; mood: Mood | null; moodT: number; tp: number }
-interface Word { text: string; x: number; y: number; t: number; size: number; rot: number; color: string; art: HTMLCanvasElement; big: boolean }
+interface Word { text: string; x: number; y: number; t: number; size: number; rot: number; color: string; art: HTMLCanvasElement; big: boolean; life?: number }
 interface Exit { x: number; y: number; dir: number; t: number; color: string; text: string; tx: number; ty: number }
 
 export default defineView2D<State>((v) => {
   const g = v.g, fx = v.fx, many = v.players.length > 5;
   fx.style({ outline: INK, font: 'Bangers', textOutline: INK, textDepth: 3, amount: many ? 0.7 : 1 });
 
-  let day: HTMLCanvasElement | null = null, night: HTMLCanvasElement | null = null, dusk = 0, tall = 160;
+  let day: HTMLCanvasElement | null = null, night: HTMLCanvasElement | null = null, sofa: HTMLCanvasElement | null = null, dusk = 0, tall = 160;
   const hub = hubArt(), chute = napkin(), props: Record<Thing, HTMLCanvasElement> = { bat: propArt.bat(), remote: propArt.remote(), pizza: propArt.pizza() };
   const cushions = keyed((id) => cushionArt(v.player(String(id)).color)), arcs = keyed((id) => swoosh(v.player(String(id)).color));
   const pows = [burst(SUN, '#ffffff', 120, 11, 1), burst('#ffffff', SUN, 120, 10, 2), burst(RED, SUN, 170, 14, 3), burst(TEAL, '#ffffff', 150, 13, 4)];
-  const boxes = [caption('MEANWHILE, ON THE SOFA...'), caption('LATER, AND STILL NO APOLOGY...'), caption('ONE MORE. THEN BED.')];
+  const boxes = [caption('MEANWHILE, ON THE SOFA...'), caption('LATER, AND STILL NO APOLOGY...'), caption('SETTLE THIS. THEN BED.')];
   const looks = new Map<Pid, Look>(v.players.map((p) => [p.id, { x: 0, y: 0, vx: 0, vy: 0, n: 0, t: 9, st: '', spin: 0, squash: 0, kick: 0, mood: null, moodT: 0, tp: -1 }]));
   const words: Word[] = [], exits: Exit[] = [];
   let count = 0, bigAt = -9, pausedAt = -9, focus: { x: number; y: number; t: number } | null = null, end: { t: number; id: Pid } | null = null, cover: HTMLCanvasElement | null = null, plate: ReturnType<typeof nameArt> | null = null, page = 0, pageAt = -9;
@@ -31,6 +31,23 @@ export default defineView2D<State>((v) => {
   function say(list: readonly string[], x: number, y: number, size: number, big: boolean, color = '#ffffff') {
     count++; if (words.length > 5) words.shift();
     words.push({ text: list[Math.floor(rand(count, 7) * list.length)]!, x: clamp(x, 170, W - 170), y: clamp(y, 210, H - 130), t: 0, size, rot: (rand(count, 3) - 0.5) * 0.4, color, art: pows[big ? 2 + (count % 2) : count % 2]!, big });
+  }
+
+  /** Whoever leaves the page leaves a hole in it. Torn into the finished drawing itself, so it costs nothing afterwards; the night page starts whole. */
+  const holes: { x: number; y: number; page: number }[] = [];
+  function tear(id: Pid, side: string, dx: number, dy: number) {
+    const night2 = page > 0, sheet = night2 ? night : day; if (!sheet || !sofa) return;
+    const p = v.player(id), size = Math.ceil(tall * 1.9), c = sheet.getContext('2d')!, tip = (rand(count, 5) - 0.5) * 0.4, along = side === 't' || side === 'b';
+    const x0 = along ? clamp(dx, 260, W - 260) : side === 'l' ? tall * 0.62 : W - tall * 0.62, y0 = side === 't' ? 100 + tall * 0.6 : side === 'b' ? H - tall * 0.6 : clamp(dy, 100 + tall * 0.6, H - tall * 0.65);
+    // Next to the hole that is already there, not on top of it. No room means no hole, so that every shape can be recognised.
+    let x = x0, y = y0, best = -1;
+    for (let i = 0; i < 17; i++) {
+      const o = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * tall * 0.45, px = along ? clamp(x0 + o, 260, W - 260) : x0, py = along ? y0 : clamp(y0 + o, 100 + tall * 0.6, H - tall * 0.65); let near = tall;
+      for (const q of holes) if (q.page === +night2) near = Math.min(near, Math.hypot(q.x - px, q.y - py)); if (near > best + 1) { best = near; x = px; y = py; }
+    }
+    if (best < tall * 0.86) return; holes.push({ x, y, page: +night2 });
+    const figure = bake(size, size, (q) => { q.translate(size / 2, size / 2); q.rotate((side === 'l' ? -0.25 : side === 'r' ? 0.25 : 0) + tip); paintChar(q, p.char, { x: 0, y: tall * 0.5, h: tall, pose: 'cheer', t: 0.1, face: side === 'l' ? 1 : -1, style: 'comic', color: p.color }); });
+    c.drawImage(holeArt(figure, p.color, count), x - size / 2, y - size / 2); c.drawImage(sofa, 0, 0);
   }
 
   function fan(a: number, front: boolean) {
@@ -130,10 +147,17 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(m.x + 14, y - 15); g.scale(pop, pop); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = INK; g.lineWidth = 9; g.strokeText(text, 0, 0); g.fillStyle = heat(m.dmg); g.fillText(text, 0, 0); g.restore();
   }
 
+  /** In a tie-break an arrow hangs over everybody it is about. */
+  function target(m: Fighter) {
+    // Above the damage, or from below for somebody at the very top.
+    const low = m.y - tall - 84 < 176, x = clamp(m.x, 80, W - 80), y = (low ? Math.max(m.y, 120) + 92 : m.y - tall - 84) + Math.sin(v.clock * 7) * 8;
+    g.save(); g.translate(x, y); if (low) g.scale(1, -1); g.beginPath(); g.moveTo(-20, -52); g.lineTo(20, -52); g.lineTo(20, -20); g.lineTo(44, -20); g.lineTo(0, 22); g.lineTo(-44, -20); g.lineTo(-20, -20); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = INK; g.lineWidth = 14; g.stroke(); g.fillStyle = RED; g.fill(); g.strokeStyle = PAPER; g.lineWidth = 3; g.stroke(); g.restore();
+  }
+
   function lettering(dt: number) {
     for (let i = words.length - 1; i >= 0; i--) {
-      const w = words[i]!, life = w.big ? 0.75 : 0.42; if ((w.t += dt) > life) { words.splice(i, 1); continue; }
-      const k = ease.outBack(clamp01(w.t / 0.12)), a = 1 - clamp01((w.t - life + 0.12) / 0.12), s = (w.size / 100) * k; g.save(); g.globalAlpha = a; g.translate(w.x, w.y); g.rotate(w.rot); g.save(); g.scale(s * (w.big ? 1.5 : 1.15), s); g.drawImage(w.art, -w.art.width / 2, -w.art.height / 2); g.restore();
+      const w = words[i]!, life = w.life ?? (w.big ? 0.75 : 0.42); if ((w.t += dt) > life) { words.splice(i, 1); continue; }
+      const k = ease.outBack(clamp01(w.t / 0.12)), a = 1 - clamp01((w.t - life + 0.12) / 0.12), s = (w.size / 100) * k; g.save(); g.globalAlpha = a; g.translate(w.x, w.y); g.rotate(w.rot); g.save(); g.scale(s * (w.big ? 1.25 : 1.15), s * (w.big ? 0.85 : 1)); if (!w.life) g.drawImage(w.art, -w.art.width / 2, -w.art.height / 2); g.restore();
       displayText(g, w.text, 0, 0, { size: 90, family: 'Bangers', weight: 400, fill: w.color, outline: INK, outlineW: 9, depth: 6, scale: s * (w.big ? 1.05 : 0.8) }); g.restore();
     }
   }
@@ -171,7 +195,7 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       // The big drawing of the winner is made first, from the last blow on, so it is sharp by the time the cover drops.
       if (end) { const p = v.player(end.id); handOf(p.char, { x: 0, y: 0, h: 720, style: 'comic', color: p.color, pose: 'cheer', mood: 'happy', t: v.clock }, 'lead', g.getTransform().a); }
-      if (!day) { tall = s.room.tall; for (const p of v.players) warmChar(p.char, { h: tall * g.getTransform().a, style: 'comic', color: p.color }, ['idle', 'run', 'jump', 'fall', 'punch', 'hit']); day = pageArt(false, s.room); night = pageArt(true, s.room); }
+      if (!day) { tall = s.room.tall; for (const p of v.players) warmChar(p.char, { h: tall * g.getTransform().a, style: 'comic', color: p.color }, ['idle', 'run', 'jump', 'fall', 'punch', 'hit']); day = pageArt(false, s.room); night = pageArt(true, s.room); sofa = sofaArt(s.room); }
       if (page !== s.page.n) { page = s.page.n; pageAt = v.clock; }
       dusk = damp(dusk, s.page.n ? 1 : 0, 2.2, dt);
       if (dusk < 0.995) g.drawImage(day, 0, 0); if (dusk > 0.005) { g.globalAlpha = dusk; g.drawImage(night!, 0, 0); g.globalAlpha = 1; }
@@ -184,6 +208,7 @@ export default defineView2D<State>((v) => {
       // Whoever is being hit is drawn last, on top.
       for (const pass of [0, 1]) for (const m of s.men) if ((m.st === 'hurt' || m.st === 'smash' ? 1 : 0) === pass) fighter(m, dt);
       for (const l of s.loot) if (l.st === 2) thing(l);
+      if (s.page.top && !end) for (const m of s.men) if (m.st !== 'out' && s.page.top.includes(m.id)) target(m);
       const paused = v.clock - pausedAt; if (paused < 1.15) { const a = Math.min(1, paused * 8, (1.15 - paused) * 6); g.globalAlpha = 0.3 * a; g.fillStyle = '#4d6bff'; g.fillRect(0, 0, W, H); g.globalAlpha = a; displayText(g, 'PAUSE', 250, 960, { size: 96, family: 'Bangers', weight: 400, fill: PAPER, outline: INK, outlineW: 10 }); g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 8; for (const x of [410, 446]) { g.beginPath(); g.rect(x, 922, 24, 74); g.fill(); g.stroke(); } g.globalAlpha = 1; }
       lettering(dt); finale(s, dt);
     },
@@ -196,7 +221,7 @@ export default defineView2D<State>((v) => {
         const hard = d.v > 1500, k = d.k as string; feel(d.by, hard ? 'smug' : 'angry', 0.8);
         fx.burst({ x: d.x, y: d.y, n: hard ? 12 : 5, kind: k === 'swing' ? 'feather' : 'star', color: k === 'swing' ? '#ffffff' : [SUN, '#ffffff'], size: hard ? 40 : 28, speed: hard ? 720 : 420, gravity: k === 'swing' ? 300 : 900, life: k === 'swing' ? 1 : 0.45 });
         const list = k === 'swing' ? WORDS.bat : k === 'pizza' ? WORDS.pizza : k === 'dunk' ? WORDS.dunk : hard || k === 'smash' ? WORDS.big : WORDS.small;
-        if (hard) { const busy = exits.some((e) => e.t < 0.5) || v.clock - bigAt < 0.9; say(list, d.x, d.y - 40, busy ? 78 : 122, !busy, k === 'pizza' ? SUN : '#ffffff'); if (!busy) { bigAt = v.clock; fx.shake(0.4, 0.28); fx.hitstop(0.05); focus = { x: d.x, y: d.y, t: 0 }; } } else if (d.v > 1150 || (k !== 'jab' && d.v > 950)) say(list, d.x, d.y - 40, 62, false); else { words.push({ text: '', x: d.x, y: d.y, t: 0.1, size: 32, rot: d.v, color: '#fff', art: pows[1]!, big: false }); if (words.length > 6) words.shift(); }
+        if (hard) { const busy = exits.some((e) => e.t < 0.5) || v.clock - bigAt < 0.9; say(list, d.x, d.y - 40, busy ? 78 : 112, !busy, k === 'pizza' ? SUN : '#ffffff'); if (!busy) { bigAt = v.clock; fx.shake(0.4, 0.28); fx.hitstop(0.05); focus = { x: d.x, y: d.y, t: 0 }; } } else if (d.v > 1150 || (k !== 'jab' && d.v > 950)) say(list, d.x, d.y - 40, 62, false); else { words.push({ text: '', x: d.x, y: d.y, t: 0.1, size: 32, rot: d.v, color: '#fff', art: pows[1]!, big: false }); if (words.length > 6) words.shift(); }
       }
       if (name === 'splat') fx.burst({ x: d.x, y: d.y, n: 12, kind: 'dot', color: ['#ffd35c', RED, '#d98a3a'], size: 24, speed: 480, gravity: 1200, life: 0.6 });
       if (name === 'take') { feel(d.p, 'happy', 1); fx.text(d.x, Math.max(200, d.y - 50), d.k === 'pizza' ? '-35%' : d.k === 'bat' ? 'PILLOW!' : 'REMOTE!', { color: SUN, size: 46 }); fx.burst({ x: d.x, y: d.y + 60, n: 8, kind: 'star', color: SUN, size: 26, speed: 320, life: 0.4 }); }
@@ -209,8 +234,13 @@ export default defineView2D<State>((v) => {
         const taken = (px: number, py: number) => exits.some((e) => e.t < 0.9 && Math.abs(e.tx - px) < 420 && Math.abs(e.ty - py) < 120);
         for (const q of [140, -140, 280]) if (taken(tx, ty)) ty = clamp(ty + q, 230, H - 120);
         exits.push({ x, y, tx, ty, dir, t: 0, color, text: d.by ? BYES[count % BYES.length]! : 'OOPS!' }); if (exits.length > 3) exits.shift();
+        tear(d.p, d.side, d.x, d.y);
         fx.shake(0.5, 0.35); fx.burst({ x: clamp(d.x, 20, W - 20), y: clamp(d.y, 100, H - 20), n: 18, kind: 'star', color: [color, SUN, '#ffffff'], size: 40, speed: 900, dir, spread: 0.8, gravity: 500, life: 0.8 });
         const by = d.by && s.men.find((m) => m.id === d.by); if (by) { feel(d.by, 'happy', 1.6); let py = Math.max(200, by.y - tall - 50); while (taken(by.x, py)) py += 60; fx.text(by.x, py, `+${d.n}`, { color: SUN, size: 70 }); }
+      }
+      if (name === 'run') {
+        for (let i = words.length - 1; i >= 0; i--) if (words[i]!.life) words.splice(i, 1);
+        words.push({ text: d.n === 2 ? 'DOUBLE K.O.!' : d.n === 3 ? 'TRIPLE K.O.!' : `${d.n} IN A ROW!`, x: W / 2, y: 205, t: 0, size: d.n > 2 ? 165 : 135, rot: -0.05, color: v.player(d.p).color, art: pows[2]!, big: true, life: d.n > 2 ? 1.4 : 1 }); fx.shake(d.n > 2 ? 0.7 : 0.45, 0.4);
       }
       if (name === 'off') dust(d.x, d.y, 5);
       if (name === 'finish') end = { t: 0, id: d.winners[0] };

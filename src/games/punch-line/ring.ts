@@ -12,12 +12,12 @@ const ROPE_Y = 690;
 
 const outline = (g: G, w = 8) => { g.strokeStyle = INK; g.lineWidth = w; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); };
 /** Edge between the red and the blue half, from top to bottom. */
-const SPLIT: readonly (readonly [number, number])[] = [[1030, 60], [930, 400], [1004, 380], [890, 780], [968, 756], [900, 1100]];
-function half(g: G, side: 0 | 1) { g.beginPath(); g.moveTo(side ? 1930 : -10, 60); for (const [x, y] of SPLIT) g.lineTo(x, y); g.lineTo(side ? 1930 : -10, 1100); g.closePath(); }
+const SPLIT: readonly (readonly [number, number])[] = [[1048, -10], [1030, 60], [930, 400], [1004, 380], [890, 780], [968, 756], [900, 1100]];
+function half(g: G, side: 0 | 1) { g.beginPath(); g.moveTo(side ? 1930 : -10, -10); for (const [x, y] of SPLIT) g.lineTo(x, y); g.lineTo(side ? 1930 : -10, 1100); g.closePath(); }
 
 /** Heads and raised arms of the crowd, one colour, as deep as a comic background gets. */
 function crowd(g: G, y: number, color: string, seed: number, size: number) {
-  g.fillStyle = color; g.beginPath();
+  g.fillStyle = color; g.fillRect(0, y + size * 0.95, 1920, 600); g.beginPath();
   for (let i = -1; i < 1980 / (size * 1.25); i++) {
     const x = i * size * 1.25 + rand(i, seed) * size * 0.5, up = rand(i, seed + 1) * size * 0.5, r = size * (0.42 + rand(i, seed + 2) * 0.12); g.moveTo(x + r, y - up); g.arc(x, y - up, r, 0, TAU); g.rect(x - r * 1.3, y - up + r * 0.7, r * 2.6, size * 3);
     if (rand(i, seed + 3) > 0.72) { const d = rand(i, seed + 4) > 0.5 ? 1 : -1; g.moveTo(x + d * r, y); g.lineTo(x + d * r * 1.6, y - size * 1.25 - up); g.lineTo(x + d * r * 2.3, y - size * 1.2 - up); g.lineTo(x + d * r * 1.9, y + size * 0.4); g.closePath(); }
@@ -38,16 +38,25 @@ export const arena = () => bake(1920, 1080, (g) => {
   // White gutter between the two pictures; it stops where the ring begins.
   g.save(); g.beginPath(); g.rect(0, 0, 1920, ROPE_Y - 104); g.clip(); g.beginPath(); SPLIT.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.lineJoin = 'miter'; g.strokeStyle = INK; g.lineWidth = 38; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 22; g.stroke(); g.restore();
 });
-/** `hooks` are the places where punch balls hang; posters go between them. */
+/** Height of the rail in the gym. In a full house it hangs lower and the posters move up onto the free wall. */
+export const railAt = (n: number) => (n > 4 ? 512 : 280);
+/** `hooks` are the places where punch balls hang. */
 export const gym = (hooks: number[]) => bake(1920, 1080, (g) => {
+  const n = hooks.length, full = n > 4, rail = railAt(n);
   g.fillStyle = YELLOW; g.fillRect(0, 0, 1920, 1080); sunburst(g, 960, 560, 1500, 30, '#ffd552'); halftoneFade(g, 0, 330, 1920, 520, '#ff9d2e', { gap: 24, dir: Math.PI / 2, from: 0, to: 0.7 });
   g.fillStyle = '#c96a35'; g.fillRect(0, 862, 1920, 230); g.beginPath(); for (let i = 0; i < 13; i++) { g.moveTo(960 + (i - 6) * 130, 862); g.lineTo(960 + (i - 6) * 210, 1080); } g.moveTo(-10, 862); g.lineTo(1930, 862); g.moveTo(-10, 948); g.lineTo(1930, 948); outline(g, 6);
   halftoneFade(g, 0, 862, 1920, 218, '#8f3f26', { gap: 22, dir: Math.PI / 2, from: 0, to: 0.5 });
   // Posters of fights nobody remembers.
   const posters = [['ROUND', 'ONE'], ['NO', 'BITING'], ['MIND', 'THE JAB'], ['LAUGH', 'LAST']] as const;
-  const mid = hooks.map((h, i) => (i ? (h + hooks[i - 1]!) / 2 : h - 115)), spots = [0, 1, hooks.length - 2, hooks.length - 1].map((i) => mid[i]!);
-  posters.forEach(([a, b], i) => { const x = spots[i]!, c = [CORNER[1], CREAM, CREAM, CORNER[0]][i]!; g.save(); g.translate(x, 390 + (i % 2) * 8); g.rotate((rand(i, 2) - 0.5) * 0.08); g.scale(0.68, 0.68); g.fillStyle = c; g.beginPath(); g.rect(-92, -120, 184, 240); g.fill(); outline(g, 7); g.fillStyle = c === CREAM ? INK : CREAM; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(fitSize(a, 150, 62, COMIC), COMIC); g.fillText(a, 0, -56); g.font = font(fitSize(b, 150, 62, COMIC), COMIC); g.fillText(b, 0, 2); g.beginPath(); starPath(g, 0, 70, 32); g.fillStyle = c === CREAM ? CORNER[0] : YELLOW; g.fill(); outline(g, 5); g.restore(); });
-  g.fillStyle = '#c9ced8'; g.beginPath(); g.rect(-10, 268, 1940, 24); g.fill(); outline(g, 7);
+  const spots = full ? [250, 540, 1380, 1670] : hooks.map((h, i) => (i ? (h + hooks[i - 1]!) / 2 : h - (hooks[1]! - h) / 2));
+  posters.forEach(([a, b], i) => { const x = spots[i]!, k = full ? 0.92 : 0.62, c = [CORNER[1], CREAM, CREAM, CORNER[0]][i]!; g.save(); g.translate(x, full ? 372 + (i % 2) * 10 : 386); g.rotate((rand(i, 2) - 0.5) * 0.08); g.scale(k, k); g.fillStyle = c; g.beginPath(); g.rect(-92, -120, 184, 240); g.fill(); outline(g, 7); g.fillStyle = c === CREAM ? INK : CREAM; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(fitSize(a, 150, 62, COMIC), COMIC); g.fillText(a, 0, -56); g.font = font(fitSize(b, 150, 62, COMIC), COMIC); g.fillText(b, 0, 2); g.beginPath(); starPath(g, 0, 70, 32); g.fillStyle = c === CREAM ? CORNER[0] : YELLOW; g.fill(); outline(g, 5); g.restore(); });
+  // Tonight's programme, for a house that is full.
+  if (full) {
+    g.save(); g.translate(960, 374); g.rotate(-0.012); g.fillStyle = PLUM; g.beginPath(); g.rect(-262, -116, 524, 232); g.fill(); outline(g, 9); g.strokeStyle = YELLOW; g.lineWidth = 5; g.strokeRect(-246, -100, 492, 200); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = CREAM; g.font = font(50, COMIC); g.fillText('Tonight', 0, -64); g.fillStyle = YELLOW; g.font = font(104, COMIC); g.fillText(`${n} bouts, 1 belt`, 0, 22, 450);
+    for (const k of [-1, 1]) { g.beginPath(); starPath(g, k * 160, -66, 22); g.fillStyle = CORNER[0]; g.fill(); outline(g, 4); } g.restore();
+  }
+  g.fillStyle = '#c9ced8'; g.beginPath(); g.rect(-10, rail - 12, 1940, 24); g.fill(); outline(g, 7);
 });
 
 /** Hooded robe without arms; 400 units tall, feet at the bottom centre. */
@@ -75,9 +84,9 @@ export function hooded(g: G, sprite: HTMLCanvasElement, x: number, y: number, h:
   g.fillStyle = '#ffffff'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(12 + s * 23, -314, 13, 19 * blink, 0, 0, TAU); g.fill(); }
   glove(g, 84 + o.jab * 92, -238 - sway - o.jab * 30, 42, o.color, -0.25 + o.jab * 0.2); g.restore();
 }
-/** Punch ball on its rope; swing in radians around the rail, `len` down to its middle. */
-export function ball(g: G, x: number, len: number, swing: number, color: string, r: number) {
-  g.save(); g.translate(x, 280); g.rotate(swing); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len - r * 1.5); outline(g, 9); g.fillStyle = CREAM; g.beginPath(); g.roundRect(-r * 0.3, len - r * 1.9, r * 0.6, r * 0.6, 6); g.fill(); outline(g, 6);
+/** Punch ball on its rope; swing in radians around the rail at `top`, `len` down to its middle. */
+export function ball(g: G, x: number, top: number, len: number, swing: number, color: string, r: number) {
+  g.save(); g.translate(x, top); g.rotate(swing); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len - r * 1.5); outline(g, 9); g.fillStyle = CREAM; g.beginPath(); g.roundRect(-r * 0.3, len - r * 1.9, r * 0.6, r * 0.6, 6); g.fill(); outline(g, 6);
   g.translate(0, len); const pear = () => { g.beginPath(); g.moveTo(-r * 0.34, -r * 1.35); g.bezierCurveTo(-r * 0.7, -r * 0.7, -r * 1.1, -r * 0.3, -r, r * 0.25); g.bezierCurveTo(-r * 0.9, r * 1.2, r * 0.9, r * 1.2, r, r * 0.25); g.bezierCurveTo(r * 1.1, -r * 0.3, r * 0.7, -r * 0.7, r * 0.34, -r * 1.35); g.closePath(); };
   pear(); g.fillStyle = color; g.fill(); g.fillStyle = shade(color, -0.28); g.beginPath(); g.ellipse(r * 0.5, r * 0.3, r * 0.3, r * 0.62, 0.35, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.65)'; g.beginPath(); g.ellipse(-r * 0.42, -r * 0.2, r * 0.17, r * 0.34, 0.3, 0, TAU); g.fill(); pear(); outline(g, 8); g.restore();
 }
@@ -102,7 +111,7 @@ export function dots(g: G, u: number) {
 /** Front of tomorrow's issue; the winner and the caption are drawn on top. */
 export const cover = () => bake(1920, 1080, (g) => {
   g.fillStyle = COOL; g.fillRect(0, 0, 1920, 1080); sunburst(g, 960, 660, 1700, 30, '#8ad6f7'); halftoneFade(g, 0, 480, 1920, 600, CORNER[1], { gap: 26, dir: Math.PI / 2, from: 0, to: 0.8 });
-  for (const [x, y, r] of [[250, 470, 120], [1680, 440, 135]] as const) { g.save(); g.fillStyle = YELLOW; g.beginPath(); boltPath(g, x, y, r); g.fill(); outline(g, 10); g.restore(); }
+  for (const [x, y, r] of [[250, 470, 120]] as const) { g.save(); g.fillStyle = YELLOW; g.beginPath(); boltPath(g, x, y, r); g.fill(); outline(g, 10); g.restore(); }
   displayText(g, 'PUNCH LINE', 960, 200, { size: 225, family: COMIC, fill: YELLOW, fill2: '#ff9d2e', outline: INK, outlineW: 20, depth: 14, depthColor: PLUM, spacing: 6 });
   g.save(); g.translate(250, 220); g.rotate(-0.08); g.fillStyle = CREAM; g.beginPath(); g.rect(-120, -78, 240, 156); g.fill(); outline(g, 8); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(50, COMIC); g.fillText('Champion', 0, -34); g.fillText('issue', 0, 24); g.restore();
 });

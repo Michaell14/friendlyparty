@@ -14,7 +14,7 @@ const ART: [Pose, number, number, Mood][] = [
   ['cheer', 0.12, 0, 'smug'], ['dance', 0.2, 0, 'normal'], ['think', 0.4, 0, 'focus'], ['point', 0.2, -0.08, 'smug'], ['aim', 0.3, 0.06, 'focus'], ['punch', 0.2, 0.1, 'angry'],
   ['shrug', 0.4, 0, 'dead'], ['climb', 0.2, 0, 'shock'], ['jump', 0.1, -0.12, 'happy'], ['throw', 0.12, -0.1, 'focus'], ['dance', 0.68, 0.1, 'love'], ['carry', 0.3, 0, 'smug'],
 ];
-const MUTTER = ['Hm?', 'Hoo’s there?', 'Hoo goes there?', 'What was that?'], NOTHING = ['Just the pipes.', 'Must be the wind.', 'Old buildings…', 'Never mind.'], GOTCHA = ['HOO!', 'YOO-HOO!', 'AHA!', 'YOU MOVED!'];
+const MUTTER = ['Hm?', 'Hoo’s there?', 'Hoo goes there?', 'What was that?'], NOTHING = ['Just the pipes.', 'Must be the wind.', 'Old buildings…', 'Never mind.'], DOUBT = ['Hmmm…', 'One moment.', 'Did that one blink?'], GOTCHA = ['HOO!', 'YOO-HOO!', 'AHA!', 'YOU MOVED!'];
 
 const newThief = () => ({ gait: 0, v: 0, last: 0, base: new Spring(0), pop: 0, wob: 0, caughtAt: -9, step: 0, frozen: 0, art: 0, hx: -200 });
 
@@ -49,7 +49,7 @@ export default defineView2D<State>((v) => {
   let dome = 1;
   const say = (list: string[], sec: number) => { line = list[talk++ % list.length]!; lineFor = sec; lineAt = 0; };
 
-  const inkFor = (look: Look): InkName => (look === 'look' ? 'look' : look === 'tell' || look === 'turn' ? 'tell' : look === 'alarm' ? (!v.calm && Math.floor(v.clock * 3) % 2 ? 'look' : 'tell') : 'safe');
+  const inkFor = (look: Look): InkName => (look === 'look' ? 'look' : look === 'tell' || look === 'turn' || look === 'squint' ? 'tell' : look === 'alarm' ? (!v.calm && Math.floor(since / 0.65) % 2 ? 'look' : 'tell') : 'safe');
 
   function room() {
     if (wipe < 1) {
@@ -177,7 +177,7 @@ export default defineView2D<State>((v) => {
       room();
       if (st === 'look') beam(s.spot.x, s.spot.y, ease.outBack(clamp01(since / 0.22)));
       else if (st === 'alarm') for (let i = 0; i < 2; i++) { const q = v.clock * 2.6 + i * 2.2; beam(lerp(260, 1350, 0.5 + Math.sin(q) * 0.5), 800 + Math.cos(q * 1.3) * 170, 0.9); }
-      owl.draw(g, st, INKS[ink], st === 'look' ? s.spot : { x: OWL.x - 700, y: 700 }, s.owl.wired, v.clock);
+      owl.draw(g, st, INKS[ink], st === 'look' || st === 'squint' ? s.spot : { x: OWL.x - 700, y: 700 }, s.owl.wired, v.clock);
 
       if (st === 'hum' && (notes -= dt) < 0) { notes = 0.6; const e = owl.eyes(); v.fx.burst({ x: OWL.x - 150 - v.rng.range(0, 50), y: e.y - 30, n: 1, kind: 'note', color: KEY, outline: STOCK, size: 46, speed: 90, dir: -2.3, spread: 0.3, gravity: -60, life: 1.3 }); }
       treasure(dt, s.thieves.filter((t) => t.gem < 2).length - (taken ? 0 : 1));
@@ -192,13 +192,13 @@ export default defineView2D<State>((v) => {
 
     event(name, d, s) {
       const at = (id: Pid) => { const t = s.thieves.find((x) => x.id === id)!; return placeOf(n, lane.get(id)!, t.prog); };
-      if (name === 'tell') { if (d.by) say(['Hey!', 'Hoo said that?', 'Rude.'], 0.9); else say(MUTTER, 0.9); } else if (name === 'fake') say(NOTHING, 1.3);
+      if (name === 'tell') { if (d.by) say(['Hey!', 'Hoo said that?', 'Rude.'], 0.9); else say(MUTTER, 0.9); } else if (name === 'fake') say(NOTHING, 1.3); else if (name === 'squint') say(DOUBT, 1.1);
       else if (name === 'look') v.fx.shake(0.12);
       else if (name === 'psst') {
         const p = at(d.id);
         v.fx.text(p.x + 40, p.y - p.h - 50, 'PSST!', { color: v.player(d.id).color, size: 74, font: 'Bagel Fat One' }); v.fx.ring(p.x, p.y - p.h * 0.6, { color: KEY, to: 190, width: 8 }); anim(d.id).pop = 1;
       } else if (name === 'hush') { const p = at(d.id); v.fx.text(p.x, p.y - p.h - 40, 'not again', { color: STOCK, size: 36 }); }
-      else if (name === 'struck') { const p = at(d.id), a = anim(d.id); a.pop = 1; v.fx.text(p.x + p.h * 0.36, p.y - p.h * 0.9 - a.base.x * 26, `+${d.n}`, { color: STOCK, size: 40 + d.n * 5, life: 0.5 }); v.fx.burst({ x: p.x, y: p.y - 10, n: 6, kind: 'dot', color: STOCK, size: 16, speed: 260, flat: 0.3, gravity: 200, life: 0.35 }); } else if (name === 'bank') {
+      else if (name === 'struck') { const p = at(d.id), a = anim(d.id); a.pop = 1; v.fx.text(p.x + p.h * 0.56, p.y - p.h * 0.62 - a.base.x * 26, `+${d.n}`, { color: STOCK, size: 40 + d.n * 5, life: 0.5 }); v.fx.burst({ x: p.x, y: p.y - 10, n: 6, kind: 'dot', color: STOCK, size: 16, speed: 260, flat: 0.3, gravity: 200, life: 0.35 }); } else if (name === 'bank') {
         const p = at(d.id); v.fx.text(p.x, p.y - p.h - 40, `+${d.n}`, { color: '#ffd45e', size: 58 + d.n * 2, life: 1.2 }); v.fx.burst({ x: p.x, y: p.y - 12, n: 5 + d.n, kind: 'square', color: [STOCK, INKS.tell], size: 20, speed: 420, dir: -Math.PI / 2, spread: 1, floor: p.y + 10 }); anim(d.id).pop = 0.8;
       } else if (name === 'caught') {
         const p = at(d.id), a = anim(d.id); a.caughtAt = v.clock; owl.startle(); say(GOTCHA, 1);

@@ -19,5 +19,5 @@ export const PEGS: PegAt[] = ROWS.flatMap((r, row) => Array.from({ length: r.n }
 export const DOMES = ROWS.filter((r) => r.slides).flatMap((r) => [{ x: -HALF, y: r.y }, { x: HALF, y: r.y }]);
 export const pocketX = (k: number) => (k - (POCKETS - 1) / 2) * POCKET_W;
 export const pocketAt = (x: number) => Math.max(0, Math.min(POCKETS - 1, Math.round(x / POCKET_W + (POCKETS - 1) / 2)));
-export const TRUCK_REACH = 1.6;
+export const TRUCK_REACH = 1.45;
 export const DROPS = 4;

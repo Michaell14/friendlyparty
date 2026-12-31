@@ -48,14 +48,14 @@ export function button(g: G, x: number, y: number, r: number, color: string, thr
   g.restore();
 }
 
-/** Lettering filled with slanted satin stitch. */
+/** Lettering filled with slanted satin stitch; `plain` for reading: no outline, dark thread on light cloth. */
 const words = new Map<string, { c: HTMLCanvasElement; ax: number; ay: number }>();
-export function threadText(g: G, text: string, x: number, y: number, size: number, color: string, scale = 1, rot = 0) {
-  const key = `${text}|${size}|${color}`;
+export function threadText(g: G, text: string, x: number, y: number, size: number, color: string, scale = 1, rot = 0, plain = false) {
+  const key = `${text}|${size}|${color}|${plain}`;
   let s = words.get(key);
   if (!s) {
     if (words.size > 90) words.clear();
-    const t = displaySprite(text, { size, family: 'Rye', fill: color, outline: SEAM, outlineW: size * 0.055, depth: size * 0.05 });
+    const t = displaySprite(text, { size, family: 'Rye', fill: color, outline: plain ? null : SEAM, outlineW: size * 0.055, depth: plain ? 0 : size * 0.05 });
     const c = bake(t.w, t.h, (q) => {
       q.drawImage(t.c, 0, 0);
       q.globalCompositeOperation = 'source-atop'; q.lineWidth = Math.max(1.4, size * 0.022);

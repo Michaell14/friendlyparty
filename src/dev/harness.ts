@@ -44,7 +44,7 @@ async function main() {
   const bannerEl = document.getElementById('banner')!;
   const log: string[] = [];
   const specs: Record<string, ControllerSpec> = {};
-  let banner: { text: string; until: number; color?: string } | null = null;
+  let banner: { text: string; sub?: string; until: number; color?: string } | null = null;
   const errors: string[] = [];
   let events: { time: number; ev: GameEvent }[] = [];
   // Games may emit while they are being created, before there is a runner.
@@ -56,7 +56,7 @@ async function main() {
   });
   const stage = new Stage(document.getElementById('stage')!, {
     meta, players, ...publicSides(meta, teams, solo), factory, manual, calm: q.has('calm'),
-    onBanner: (b) => { banner = { text: b.text, until: stage.buffer.time + b.sec, color: b.color }; },
+    onBanner: (b) => { banner = { text: b.text, sub: b.sub, until: stage.buffer.time + b.sec, color: b.color }; },
     onError: (err) => errors.push(`view: ${(err as Error)?.stack ?? err}`),
   });
   await document.fonts.ready;
@@ -78,6 +78,7 @@ async function main() {
     const b = banner && banner.until > stage.buffer.time ? banner : null;
     bannerEl.textContent = b?.text ?? '';
     bannerEl.style.color = b?.color ?? '#fff';
+    if (b?.sub) bannerEl.append(Object.assign(document.createElement('div'), { className: 'sub', textContent: b.sub }));
   };
 
   const keys = new Set<string>();

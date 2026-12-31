@@ -15,6 +15,8 @@ interface Actor {
   popped: number; air: { x: number; y: number; vx: number; vy: number; spin: number; vs: number; down: boolean } | null;
   /** 0 = on the counter, 1 = on top of the bottle. */
   up: number; foam: number; level: number; hurt: number;
+  /** 1 right after the bottle next door has burst. */
+  jolt: number;
 }
 
 export default defineView2D<State>((v) => {
@@ -22,12 +24,12 @@ export default defineView2D<State>((v) => {
   fx.style({ outline: INK, font: FONT, textOutline: INK });
   const posters = new Map<string, HTMLCanvasElement>(), poster = (f: number) => { const l = FLAVOURS[f]!.look; let c = posters.get(l); if (!c) posters.set(l, (c = bakePoster(LOOK[l]))); return c; };
   const glass = bakeGlass(), fronts = v.players.map(bakeFront), cork = bakeCork(), cap = bakeCap(), rim = bakeRim(), puff = bakePuff(), inside = new Path2D(); bottlePath(inside, -4);
-  const actors: Actor[] = v.players.map((_, i) => ({ x: 960 + (i - (n - 1) / 2) * gap, tilt: new Spring(0, 3, 0.35), sq: new Spring(1, 4.5, 0.4), popped: -1, air: null, up: 1, foam: 0, level: 0, hurt: 0 }));
+  const actors: Actor[] = v.players.map((_, i) => ({ x: 960 + (i - (n - 1) / 2) * gap, tilt: new Spring(0, 3, 0.35), sq: new Spring(1, 4.5, 0.4), popped: -1, air: null, up: 1, foam: 0, level: 0, hurt: 0, jolt: 0 }));
   for (const p of v.players) { const px = (h: number) => (h * g.canvas.width) / 1920, o = { style: 'print', color: p.color, view: 'front' } as const; warmChar(p.char, { ...o, h: px(seat) }, ['sit', 'drive', 'cheer', 'fall']); warmChar(p.char, { ...o, h: px(tall) }, ['aim', 'hit', 'sad']); }
 
-  let round = 0, turn = 1, old = -1, duel = 0, line = 0, judged = 0, phase = '', over = 0, winner = -1, title = new Spring(1, 2.6, 0.45), jets: Jet[] = [], purse: number[] = [], jetT = -1, shout: { text: string; fill: string; t: number; sec: number } | null = null;
+  let round = 0, turn = 1, old = -1, duel = 0, line = 0, judged = 0, phase = '', over = 0, winner = -1, title = new Spring(1, 2.6, 0.45), jets: Jet[] = [], purse: number[] = [], jetT = -1, shout: { text: string; fill: string; t: number; sec: number; y: number } | null = null;
   const foamList: Puff[] = [];
-  const say = (text: string, fill: string, sec = 0.9) => { shout = { text, fill, t: 0, sec }; };
+  const say = (text: string, fill: string, sec = 0.9, y = 500) => { shout = { text, fill, t: 0, sec, y }; };
 
   /** All rims first, then all bodies: single bubbles become one cloud. */
   function cloud(list: Puff[]) {
@@ -56,7 +58,8 @@ export default defineView2D<State>((v) => {
     const a = actors[i]!, b = s.b[i]!, c = inks(), t = v.clock;
     a.level = b.prog >= a.level ? damp(a.level, b.prog, 18, dt) : damp(a.level, b.prog, 7, dt);
     // Shaking and trembling are two movements: one is the player, the other one is the soda.
-    const shake = Math.sin(t * 34 + i) * b.e * 0.075, fear = b.w * b.w * (Math.sin(t * 47 + i * 2) * 0.035 + Math.sin(t * 29) * 0.02), hop = Math.abs(Math.sin(t * 17 + i)) * b.e * 14;
+    const shake = Math.sin(t * 34 + i) * b.e * 0.075, fear = b.w * b.w * (Math.sin(t * 47 + i * 2) * 0.035 + Math.sin(t * 29) * 0.02), hop = Math.abs(Math.sin(t * 17 + i)) * b.e * 14 + Math.sin(a.jolt * Math.PI) * 34;
+    a.jolt = Math.max(0, a.jolt - dt * 3.6);
     if (a.popped >= 0) a.popped += dt;
     const rot = a.tilt.step(0, dt) + shake + fear, y = COUNTER + 4 - hop + sink * 620, open = a.popped >= 0;
     g.fillStyle = INK; g.globalAlpha = 0.28; g.beginPath(); g.ellipse(a.x + 8, COUNTER + 10, 74 * k, 11, 0, 0, TAU); if (sink < 0.1) g.fill(); g.globalAlpha = 1;
@@ -89,7 +92,7 @@ export default defineView2D<State>((v) => {
     a.up = Math.min(1, a.up + dt / 0.55);
     const climb = ease.inOutQuad(a.up), hop = a.up < 1 ? Math.sin(a.up * Math.PI) * 120 : 0, judge = s.phase === 'judge', best = judge && b.rank === 1;
     let pose: Pose = 'sit', mood: Mood = 'happy';
-    if (a.up < 1) pose = 'jump'; else if (best) { pose = 'cheer'; } else if (judge) { pose = b.st === 'flat' ? 'shrug' : b.rank > 3 ? 'sad' : 'sit'; mood = b.st === 'flat' || b.rank > 3 ? 'sad' : 'smug'; } else if (s.phase !== 'ready') { pose = b.e > 0.05 ? 'drive' : 'sit'; mood = b.w > 0.62 ? 'shock' : b.w > 0.3 || b.e > 0.05 ? 'focus' : 'smug'; }
+    if (a.up < 1) pose = 'jump'; else if (best) { pose = 'cheer'; } else if (judge) { pose = b.st === 'flat' ? 'shrug' : b.rank > 3 ? 'sad' : 'sit'; mood = b.st === 'flat' || b.rank > 3 ? 'sad' : 'smug'; } else if (s.phase !== 'ready') { pose = b.e > 0.05 ? 'drive' : 'sit'; mood = b.w > 0.62 || a.jolt > 0 ? 'shock' : b.w > 0.3 || b.e > 0.05 ? 'focus' : 'smug'; }
     const y = lerp(COUNTER + 30, on.y + 26, climb) - hop - (best ? Math.abs(Math.sin(t * 6)) * 26 : 0);
     v.char(id, { x: lerp(a.x, on.x, climb), y, h: seat, pose, mood, t, face: i % 2 ? -1 : 1, lean: on.rot * 1.5, squash: 1 + Math.sin(v.clock * 34 + i) * b.e * 0.05, look: judge || s.phase === 'ready' ? undefined : { x: 0, y: b.w > 0.3 ? 1 : 0 } });
     if (b.e > 0.35) { g.strokeStyle = INK; g.lineWidth = 6; g.lineCap = 'round'; for (const d of [-1, 1]) for (const m of [0, 1]) { const q = 88 + m * 20 + b.e * 10; g.beginPath(); g.arc(a.x, COUNTER - 190 * k, q * k, d > 0 ? -0.34 : Math.PI - 0.34, d > 0 ? 0.34 : Math.PI + 0.34); g.globalAlpha = b.e * (m ? 0.5 : 0.9); g.stroke(); } g.globalAlpha = 1; }
@@ -112,20 +115,21 @@ export default defineView2D<State>((v) => {
 
   /** Last round: everybody down on the counter, hugging the bottle like a cannon. */
   function gunner(i: number, s: State, dt: number) {
-    const a = actors[i]!, b = s.b[i]!, p = v.players[i]!, t = v.clock + i * 0.37, jet = jets.find((j) => j.from === p.id), armed = b.st === 'kept', to = jet && jetT >= 0 ? actors[index(jet.to)]! : null;
+    const a = actors[i]!, b = s.b[i]!, p = v.players[i]!, t = v.clock + i * 0.37, jet = jets.find((j) => j.from === p.id), full = b.st === 'kept', to = jet && jetT >= 0 ? actors[index(jet.to)]! : null;
     a.hurt = Math.max(0, a.hurt - dt);
     const face: 1 | -1 = to ? (to.x > a.x ? 1 : -1) : i % 2 ? -1 : 1, up = Math.sin(Math.min(1, duel) * Math.PI) * 60, fire = jetT > 0.5 && jetT < 1.6, x = a.x - (fire ? face * 8 : 0) + (a.hurt > 0 ? Math.sin(t * 40) * 5 : 0), y = COUNTER + 34 - up;
-    const pose: Pose = a.hurt > 0 ? 'hit' : !armed ? (jetT > 1.2 ? 'shrug' : 'idle') : jetT > LAND ? (jet!.n ? 'cheer' : 'shrug') : 'drive';
-    v.char(p.id, { x, y, h: tall, pose, face, t, mood: pose === 'drive' ? (b.set ? 'angry' : 'focus') : !armed && jetT < 0 ? 'shock' : undefined, squash: a.sq.step(1, dt) });
+    const pose: Pose = a.hurt > 0 ? 'hit' : jetT > LAND ? (jet?.n ? 'cheer' : 'shrug') : 'drive';
+    v.char(p.id, { x, y, h: tall, pose, face, t, mood: pose === 'drive' ? (b.set ? 'angry' : 'focus') : undefined, squash: a.sq.step(1, dt) });
     const aim = face * (to ? 0.86 : 0.72 + (b.set ? Math.sin(t * 20) * 0.04 : Math.sin(t * 2.4) * 0.06)), z = 0.44, L = LIP * z, bx = x - face * 4, by = y - tall * 0.05;
-    if (armed && !(jetT > LAND)) { g.save(); g.translate(bx, by); g.rotate(aim); g.scale(z, z); put(g, glass); g.save(); g.clip(inside); g.fillStyle = inks().soda; g.fillRect(-70, jetT > 0.5 ? -340 + clamp((jetT - 0.5) / 1.1, 0, 1) * 310 : -340, 140, 350); g.restore(); put(g, fronts[i]!); if (jetT < 0.5) { g.translate(0, -LIP + 8); put(g, cork); } g.restore(); }
+    if (!(jetT > LAND)) { g.save(); g.translate(bx, by); g.rotate(aim); g.scale(z, z); put(g, glass); g.save(); g.clip(inside); g.fillStyle = inks().soda; const fill = full ? 340 : 96; g.fillRect(-70, -fill + clamp((jetT - 0.5) / 1.1, 0, 1) * (fill - 30), 140, 350); g.restore(); put(g, fronts[i]!); if (jetT < 0.5 && full) { g.translate(0, -LIP + 8); put(g, cork); } g.restore(); }
     return { x: bx + Math.sin(aim) * L, y: by - Math.cos(aim) * L };
   }
 
   /** Thick ink, foam and soda in three strokes: from the bottle over everybody's heads onto the target. */
-  function stream(j: Jet, from: { x: number; y: number }, rank: number) {
+  function stream(j: Jet, from: { x: number; y: number }) {
+    const rank = j.w;
     const b = actors[index(j.to)]!, u1 = ease.inQuad(clamp((jetT - 0.5) / 0.45, 0, 1)), u0 = clamp((jetT - 1.55) / 0.4, 0, 1); if (u1 <= 0 || u0 >= 1) return;
-    const tx = b.x, ty = COUNTER - tall * 0.72, dx = tx - from.x, top = Math.min(from.y, ty) - 90 - Math.abs(dx) * 0.2 - rank * 16, w = [40, 32, 24][Math.min(2, rank)]!;
+    const tx = b.x, ty = COUNTER - tall * 0.72, dx = tx - from.x, top = Math.min(from.y, ty) - 90 - Math.abs(dx) * 0.2 - rank * 16, w = [44, 34, 25, 16][rank]!;
     const at = (u: number) => ({ x: lerp(from.x, tx, u), y: (1 - u) ** 2 * from.y + 2 * u * (1 - u) * (2 * top - (from.y + ty) / 2) + u * u * ty }), steps = 40;
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const [c, q] of [[INK, w + 15], ['#ffffff', w], [inks().soda, w * 0.34]] as const) { g.strokeStyle = c; g.lineWidth = q; g.beginPath(); for (let i = 0; i <= steps; i++) { const u = lerp(u0, u1, i / steps), p = at(u), wob = Math.sin(u * 22 - v.clock * 26 + rank) * 7 * Math.sin(u * Math.PI); g.lineTo(p.x, p.y + wob); } g.stroke(); }
@@ -135,7 +139,7 @@ export default defineView2D<State>((v) => {
 
   function headline(s: State, dt: number) {
     const f = FLAVOURS[round]!, c = inks(), big = s.phase === 'ready', y = 178, z = title.step(big ? 1.08 : 0.9, dt), last = s.round.n === 2 && s.phase !== 'ready';
-    let head = f.name, small = f.mood; if (s.phase === 'judge') small = 'The burst line!'; if (s.phase === 'aim' || s.phase === 'spray') { head = 'Crossfire'; small = s.phase === 'aim' ? 'Pick somebody on your phone' : 'Hold on to your caps'; }
+    let head = f.name, small = f.mood; if (s.phase === 'judge') small = 'The burst line!'; if (s.phase === 'aim' || s.phase === 'spray') { head = s.phase === 'aim' ? 'Spray somebody!' : 'Crossfire'; small = s.phase === 'aim' ? 'Pick who loses caps to you' : 'Hold on to your caps'; }
     if (over && winner >= 0) { head = v.players[winner]!.name + '!'; small = `${s.b[winner]!.caps} bottle ${s.b[winner]!.caps === 1 ? 'cap' : 'caps'}`; }
     const size = fitSize(head.toUpperCase(), 1080, 142, FONT), up = over ? ease.outBack(clamp((over - 0.5) / 0.5, 0, 1)) : 1; if (up <= 0) return;
     g.save(); g.translate(960, y); g.scale(z * up, z * up); g.rotate(-0.025 + Math.sin(v.clock * 1.3) * 0.006);
@@ -145,17 +149,17 @@ export default defineView2D<State>((v) => {
   }
 
   function sticker(i: number, s: State) {
-    const b = s.b[i]!, a = actors[i]!, u = ease.outBack(clamp((judged - 0.45 - (b.rank ? 0.12 * Math.min(4, b.rank) : 0)) / 0.3, 0, 1)); if (u <= 0) return;
+    const b = s.b[i]!, a = actors[i]!, u = ease.outBack(clamp((judged - 0.62 - (b.rank ? 0.12 * Math.min(4, b.rank) : 0)) / 0.3, 0, 1)); if (u <= 0) return;
     const best = b.rank === 1, text = b.st === 'pop' ? 'BURST' : b.st === 'flat' ? 'FLAT' : `${b.pct}%`, r = (best ? 78 : 62) * (n > 6 ? 0.92 : 1), x = a.x + (n > 6 ? 40 : 62), y = COUNTER - (b.st === 'pop' ? 300 : 236) * k;
     g.save(); g.translate(x, y); g.scale(u, u); g.rotate(best ? Math.sin(v.clock * 4) * 0.08 : 0.08); g.lineJoin = 'round'; g.beginPath(); burstPath(g, 4, 5, r * 1.12, r, i); g.fillStyle = INK; g.fill(); g.beginPath(); burstPath(g, 0, 0, r * 1.12, r, i); g.fillStyle = best ? GOLD : b.st === 'kept' ? CREAM : RED; g.fill(); g.strokeStyle = INK; g.lineWidth = 5; g.stroke();
     displayText(g, text, 0, 2, { size: best ? 60 : 48, family: FONT, fill: b.st === 'kept' ? INK : CREAM, outline: null, depth: 0, maxW: r * 1.55 }); g.restore();
     // What it earned: caps on a little stack.
-    const e = ease.outBack(clamp((judged - 1.1) / 0.3, 0, 1)); if (b.got && e > 0 && judged < 2.8) { const cy = COUNTER - 78 * k; g.save(); g.translate(a.x, cy); g.scale(e, e); g.translate(-20, 0); put(g, cap); displayText(g, `+${b.got}`, 48, 2, { size: 66, family: FONT, fill: GOLD, outline: INK, outlineW: 12, depth: 5, depthColor: INK }); g.restore(); }
+    const e = ease.outBack(clamp((judged - 1.2) / 0.3, 0, 1)); if (b.got && e > 0) { const cy = COUNTER - 78 * k; g.save(); g.translate(a.x, cy); g.scale(e, e); g.translate(-20, 0); put(g, cap); displayText(g, `+${b.got}`, 48, 2, { size: 66, family: FONT, fill: GOLD, outline: INK, outlineW: 12, depth: 5, depthColor: INK }); g.restore(); }
   }
 
   function limitLine(s: State) {
     if (s.limit < 0 || line <= 0) return;
-    const y = lerp(-60, COUNTER + 4 + levelY(s.limit) * k, ease.outBounce(clamp(line / 0.5, 0, 1)));
+    const y = lerp(-60, COUNTER + 4 + levelY(s.limit) * k, ease.outBounce(clamp(line / 0.7, 0, 1)));
     g.lineCap = 'butt'; for (const [c, w] of [[INK, 18], [GOLD, 9]] as const) { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(c === INK ? [] : [38, 18]); g.beginPath(); g.moveTo(0, y); g.lineTo(1920, y); g.stroke(); } g.setLineDash([]);
     for (const d of [0, 1]) { g.beginPath(); const x = d ? 1920 : 0, q = d ? -1 : 1; g.moveTo(x, y - 40); g.lineTo(x + q * 62, y); g.lineTo(x, y + 40); g.closePath(); g.fillStyle = RED; g.fill(); g.strokeStyle = INK; g.lineWidth = 7; g.stroke(); }
   }
@@ -191,16 +195,15 @@ export default defineView2D<State>((v) => {
         const sink = ease.inCubic(clamp(duel, 0, 1)), order = v.players.map((_, i) => i);
         if (sink < 1) { const tops = order.map((i) => bottle(i, s, dt, sink)); for (const i of order) { const a = actors[i]!; if (a.popped >= 0) fountain(tops[i]!.mouth.x, tops[i]!.mouth.y, a.popped, k, i); } cloud(foamList); if (!fight) limitLine(s); if (!fight) for (const i of order) rider(i, s, dt, tops[i]!); }
         if (fight) {
-          for (const i of order) pile(i, s);
-          const guns = order.map((i) => gunner(i, s, dt)); order.forEach((i) => { const a = actors[i]!; if (jetT < 0 && s.b[i]!.st === 'pop') a.foam = 1; wet(a.x, COUNTER + 34 - tall * 0.86, a.foam, 150); }); cloud(foamList);
-          if (jetT >= 0) { jets.forEach((j, r) => stream(j, guns[index(j.from)]!, r)); cloud(foamList); loot(); }
+          const guns = order.map((i) => gunner(i, s, dt)); for (const i of order) pile(i, s); order.forEach((i) => { const a = actors[i]!; if (jetT < 0) a.foam = 0; wet(a.x, COUNTER + 34 - tall * 0.86, a.foam, 150); }); cloud(foamList);
+          if (jetT >= 0) { jets.forEach((j) => stream(j, guns[index(j.from)]!)); cloud(foamList); loot(); }
         }
         cloud(foamList); fx.draw();
         if (s.phase === 'judge') for (const i of order) sticker(i, s);
       }
       if (!over) for (const [i, p] of v.players.entries()) v.tag(p.id, actors[i]!.x, 1064, { size: Math.max(24, Math.floor(fitSize(p.name, gap - 74, 32))) });
       if (over) headline(s, dt);
-      if (shout) { shout.t += dt; const q = shout, u = ease.outBack(clamp(q.t / 0.16, 0, 1)) * clamp((q.sec - q.t) / 0.15, 0, 1); if (q.t > q.sec) shout = null; else { g.save(); g.translate(960, 500); g.scale(u, u); g.rotate(-0.05); g.lineJoin = 'round'; for (const [c, o] of [[INK, 10], [q.fill, 0]] as const) { g.beginPath(); burstPath(g, o, o, 470, 215, 7); g.fillStyle = c; g.fill(); } g.strokeStyle = INK; g.lineWidth = 8; g.stroke(); displayText(g, q.text, 0, 4, { size: 170, maxW: 640, family: FONT, fill: CREAM, outline: INK, outlineW: 20, depth: 10, depthColor: INK, spacing: 4 }); g.restore(); } }
+      if (shout) { shout.t += dt; const q = shout, u = ease.outBack(clamp(q.t / 0.16, 0, 1)) * clamp((q.sec - q.t) / 0.15, 0, 1); if (q.t > q.sec) shout = null; else { g.save(); g.translate(960, q.y); g.scale(u, u); g.rotate(-0.05); g.lineJoin = 'round'; for (const [c, o] of [[INK, 10], [q.fill, 0]] as const) { g.beginPath(); burstPath(g, o, o, q.y < 400 ? 640 : 470, q.y < 400 ? 150 : 215, 7); g.fillStyle = c; g.fill(); } g.strokeStyle = INK; g.lineWidth = 8; g.stroke(); displayText(g, q.text, 0, 4, { size: q.y < 400 ? 128 : 170, maxW: q.y < 400 ? 860 : 640, family: FONT, fill: CREAM, outline: INK, outlineW: 20, depth: 10, depthColor: INK, spacing: 4 }); g.restore(); } }
     },
 
     event(name, d, s) {
@@ -210,7 +213,9 @@ export default defineView2D<State>((v) => {
       else if (name === 'pop' && a) {
         const y = COUNTER - (LIP + 30) * k; a.popped = 0; a.tilt.kick(v.rng.range(-1.5, 1.5)); a.sq.kick(-3);
         a.air = { x: a.x, y, vx: v.rng.range(-40, 40), vy: -1680, spin: 0, vs: v.rng.range(9, 14) * v.rng.sign(), down: false };
-        fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
+        fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); if (d.chain === (n > 5 ? 4 : 3)) say('CHAIN REACTION!', '#2380a8', 1.4, 232); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
+      } else if (name === 'jolt') {
+        for (const id of d.ids) { const q = actors[index(id)]!; q.jolt = 1; q.sq.kick(-3.4); q.tilt.kick(v.rng.range(0.7, 1.1) * v.rng.sign()); fx.ring(q.x, COUNTER + 6, { color: CREAM, to: 130, width: 10, flat: 0.22 }); }
       } else if (name === 'spray') { jets = d.jets; purse = s.b.map((b) => b.caps); jetT = 0; }
       else if (name === 'finish') { over = 0.001; winner = v.players.findIndex((p) => p.id === d.winners[0]); fx.burst({ x: 960, y: 700, n: 40, kind: 'bubble', color: '#ffffff', speed: 1000, size: 40, life: 1 }); }
     },

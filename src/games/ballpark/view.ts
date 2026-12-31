@@ -1,10 +1,9 @@
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { fitSize, font, glow, speech, Spring, withAlpha } from '@/engine/draw2d';
-import { drawTag } from '@/engine/tag';
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { bag, baseball, BOARD, board, chip, CREAM, crowd, cup, FEET, field, Flaps, GOLD, INK, mast, mole, NIGHT, pennant, RED, sign, sky, SKIES, tooHigh } from './art';
+import { bag, baseball, BOARD, board, chip, CREAM, crowd, cup, FEET, field, Flaps, GOLD, INK, mast, mole, NIGHT, pennant, RED, sign, sky, SKIES, TAN, tooHigh } from './art';
 import type { State } from './logic';
 import { beats, full, LINE, short } from './rules';
 
@@ -14,7 +13,7 @@ export default defineView2D<State>((v) => {
   const { g, fx, players } = v, n = players.length, rnd = () => v.rng.range(0, 1);
   fx.style({ outline: INK, textOutline: INK, textDepth: 5 });
   const skies = SKIES.map((_, i) => sky(i)), stands = [crowd(0), crowd(1)], park = field(), frame = board(), lights = mast(), cushion = bag(), ball = baseball(), stampOver = tooHigh(), crown = cup(), moles = [mole(false), mole(true)];
-  const cast = players.map((p, i) => ({ id: p.id, p, i, chip: chip(p), x: 960 + (i - (n - 1) / 2) * Math.min(230, 1800 / n), hop: new Spring(0, 3, 0.3), run: 0, dust: 0, chips: [0, 1].map(() => ({ x: 0, y: 0, s: 0, on: -1 })) }));
+  const cast = players.map((p, i) => ({ id: p.id, p, i, chip: chip(p), x: 960 + (i - (n - 1) / 2) * Math.min(380, 1800 / n), hop: new Spring(0, 3, 0.3), run: 0, dust: 0, /** 1 = a seat in the stands */ up: 0, chips: [0, 1].map(() => ({ x: 0, y: 0, s: 0, on: -1 })) }));
   type Kid = (typeof cast)[number];
   const byId = new Map<Pid, Kid>(cast.map((k) => [k.id, k]));
   for (const p of players) warmChar(p.char, { h: 250, style: 'print', color: p.color }, ['idle', 'think', 'run', 'cheer', 'point']);
@@ -26,11 +25,13 @@ export default defineView2D<State>((v) => {
   /** Where the bases lie. One shared by several players is wider. */
   let spots: { x: number; w: number }[] = [];
   function layBases(s: State) {
-    const share = s.bases.map((b) => Math.max(1, 0.45 + b.by.length * 0.55)), all = share.reduce((a, q) => a + q, 0), unit = Math.min(280, 1870 / Math.max(1, all)); let x = 960 - (all * unit) / 2;
+    const share = s.bases.map((b) => Math.max(1, 0.45 + b.by.length * 0.55)), all = share.reduce((a, q) => a + q, 0), unit = Math.min(350, 1870 / Math.max(1, all)); let x = 960 - (all * unit) / 2;
     spots = share.map((q) => { const w = q * unit; x += w; return { x: x - w / 2, w }; });
   }
+  /** What somebody just too high has to say. */
+  let near: { ids: Pid[]; text: string; until: number } | null = null, hintK = 1, level = false;
   const at = (i: number) => spots[i] ?? { x: 960, w: 200 };
-  const home = (k: Kid) => 960 + (k.i - (n - 1) / 2) * Math.min(300, 1800 / n);
+  const home = (k: Kid) => 960 + (k.i - (n - 1) / 2) * Math.min(380, 1800 / n);
 
   /* ------------------------------------------------------------ park and board */
 
@@ -51,7 +52,7 @@ export default defineView2D<State>((v) => {
   }
 
   function scoreboard(s: State, t: number, dt: number) {
-    const b = s.answer ? beats(s.answer.base) : null, told = b !== null && t > b.pay + 0.5, text = over ? 'And the closest of them all' : told && s.answer!.fact ? s.answer!.fact : s.q.text;
+    const b = s.answer ? beats(s.answer.base) : null, told = b !== null && t > b.pay + 0.5, text = over ? (level ? 'Level on points, but closer guesses' : 'Most valuable guesser') : told && s.answer!.fact ? s.answer!.fact : s.q.text;
     if (text !== title.text) { title = { text, c: sign(text, told && !over ? GOLD : CREAM), k: 0 }; } title.k = clamp01(title.k + dt * 3.2); boardHop.step(0, dt);
     const y = BOARD.y + boardHop.x; g.drawImage(frame, BOARD.x - 30, y - 20, BOARD.w + 60, BOARD.h + 180);
     g.save(); g.beginPath(); g.rect(BOARD.x + 26, y + 24, BOARD.w - 52, 162); g.clip(); const rise = (1 - ease.outCubic(title.k)) * 170; g.drawImage(title.c, BOARD.x + 55, y + 28 + rise, BOARD.w - 110, 154); g.restore();
@@ -59,10 +60,19 @@ export default defineView2D<State>((v) => {
     const name = over?.win ? byId.get(over.win)!.p.name.toUpperCase().slice(0, 12) : null, down = b !== null && t > b.land;
     const digits = s.answer ? full(s.answer.v, s.q.year) : '';
     if (name) big.set(name, 0.09, 4); else if (down) big.set(digits, 0.03, 4); else big.set(s.ph === 'reveal' ? '????' : s.ph === 'bet' ? '???' : '??', 0.1, 2);
-    big.step(dt, 13); const h = 112, w = big.width(h), unit = name || s.q.year || s.q.unit === 'in total' ? '' : s.q.unit, us = unit ? fitSize(unit, 420, 58, 'Rye') : 0; g.font = font(us || 10, 'Rye'); const uw = unit ? g.measureText(unit).width + 30 : 0;
+    const hint = s.ph === 'guess' && !over ? 1 : 0; hintK = clamp01(hintK + (hint ? dt * 3 : -dt * 5));
+    if (hintK > 0) {
+      const text = `Between ${full(s.q.min, s.q.year)} and ${full(s.q.max, s.q.year)}${s.q.year || s.q.unit === 'in total' ? '' : ` ${s.q.unit}`}`; g.save(); g.beginPath(); g.rect(BOARD.x + 26, y + 194, BOARD.w - 52, 124); g.clip();
+      g.font = font(fitSize(text, BOARD.w - (s.round.last ? 580 : 180), 76, 'Rye'), 'Rye'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = TAN; g.fillText(text, BOARD.x + BOARD.w / 2, y + 260 + (1 - ease.outCubic(hintK)) * 130); g.restore();
+    }
+    big.step(dt, 13); if (hintK > 0) { doubled(s); return; } const h = 112, w = big.width(h), unit = name || s.q.year || s.q.unit === 'in total' ? '' : s.q.unit, us = unit ? fitSize(unit, 420, 58, 'Rye') : 0; g.font = font(us || 10, 'Rye'); const uw = unit ? g.measureText(unit).width + 30 : 0;
     const cx = BOARD.x + BOARD.w / 2 - uw / 2; big.draw(g, cx, y + 203, h);
     if (unit) { g.fillStyle = CREAM; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(unit, cx + w / 2 + 30, y + 203 + h / 2 + 2); }
-    if (s.round.last && !over) { g.save(); g.translate(BOARD.x + 128, y + 260); g.rotate(-0.1); g.scale(1 + 0.03 * Math.sin(v.clock * 3), 1); g.drawImage(flag('double', true), -110, -34, 220, 67); g.restore(); }
+    doubled(s);
+  }
+  function doubled(s: State) {
+    const y = BOARD.y + boardHop.x;
+    if (s.round.last && !over) { g.save(); g.translate(BOARD.x + 142, y + 260); g.rotate(-0.1); g.scale(1 + 0.03 * Math.sin(v.clock * 3), 1); g.drawImage(flag('double', true), -110, -34, 220, 67); g.restore(); }
   }
 
   /* ------------------------------------------------------------ bases, chips, ball */
@@ -82,8 +92,8 @@ export default defineView2D<State>((v) => {
       if (q.v === null) { const up = ease.outBack(clamp01((t - (s.ph === 'line' ? 1.3 : -1)) / 0.4)), jump = win && !v.calm ? Math.abs(Math.sin(v.clock * 7)) * 34 : Math.sin(v.clock * 1.7) * 4, mh = 190 * up; g.save(); g.beginPath(); g.rect(x - 140, 0, 280, y - 2); g.clip(); g.drawImage(moles[win ? 1 : 0]!, x - 85, y - mh + 12 - jump, 170, 190); g.restore(); }
       g.drawImage(cushion, x - 95 * z, y - 16, 190 * z, 60);
       const p = plates[i]!;
-      if (q.v === null) { p.set('', 0); g.fillStyle = INK; g.beginPath(); g.roundRect(x - pw / 2 + 14, y + 52, pw - 28, 82, 12); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.roundRect(x - pw / 2 + 19, y + 57, pw - 38, 72, 8); g.fill(); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(fitSize('Lower', pw - 60, 54, 'Bagel Fat One'), 'Bagel Fat One'); g.fillText('Lower', x, y + 95); }
-      else { p.set(t > LINE.plate + i * 0.1 || s.ph !== 'line' ? short(q.v, s.q.year) : '?', 0.05, 3); p.step(dt); const hh = Math.min(82, (82 * (w - 16)) / Math.max(1, p.width(82))); p.draw(g, x, y + 52 + (82 - hh) / 2, hh); }
+      if (q.v === null) { const word = s.q.year ? 'Earlier' : 'Lower'; p.set('', 0); g.fillStyle = INK; g.beginPath(); g.roundRect(x - pw / 2 + 14, y + 52, pw - 28, 82, 12); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.roundRect(x - pw / 2 + 19, y + 57, pw - 38, 72, 8); g.fill(); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(fitSize(word, pw - 60, 54, 'Bagel Fat One'), 'Bagel Fat One'); g.fillText(word, x, y + 95); }
+      else { p.set(t > LINE.plate + i * 0.1 || s.ph !== 'line' ? short(q.v, s.q.year) : '?', 0.05, 3); p.step(dt); const hh = Math.min(82, (82 * (w - 34)) / Math.max(1, p.width(82))); p.draw(g, x, y + 52 + (82 - hh) / 2, hh); }
       if (s.ph !== 'line') { const f = flag(`pays ${q.pays}`, win), fz = Math.min(1, (w - 12) / 190) * (win ? 1.08 : 1); g.drawImage(f, x - 95 * fz, y + 142, 190 * fz, 58 * fz); }
       g.globalAlpha = 1;
       if (landed && q.v !== null && i > s.answer!.base) { const a = ease.outBack(clamp01((t - b!.land - 0.25 - (i - s.answer!.base) * 0.09) / 0.25)); if (a > 0) { const sw = Math.min(170, w - 24), sh = (sw * stampOver.height) / stampOver.width; g.save(); g.translate(x, y + 94); g.rotate(-0.12); g.scale(2 - a, 2 - a); g.globalAlpha = clamp01(a * 1.5); g.drawImage(stampOver, -sw / 2, -sh / 2, sw, sh); g.restore(); } }
@@ -118,13 +128,18 @@ export default defineView2D<State>((v) => {
 
   /* ------------------------------------------------------------ mascots */
 
+  const seat = (k: Kid) => lerp(FEET, 492, k.up);
   function mascot(s: State, k: Kid, t: number, dt: number) {
     const mine = s.bases.findIndex((q) => q.by.includes(k.id)), b = s.answer ? beats(s.answer.base) : null, landed = b !== null && t > b.land, gain = s.gain[k.id] ?? 0;
-    let tx = home(k), h = n > 6 ? 240 : n > 4 ? 262 : 290, y = FEET, pose: Pose = 'think', mood: Mood | undefined, face: 1 | -1 = k.i < n / 2 ? 1 : -1, look: { x: number; y: number } | undefined = { x: 0, y: -0.7 };
+    let sits = false, tx = home(k), h = n > 6 ? 246 : n > 4 ? 276 : 322, y = FEET, pose: Pose = 'think', mood: Mood | undefined, face: 1 | -1 = k.i < n / 2 ? 1 : -1, look: { x: number; y: number } | undefined = { x: 0, y: -0.7 };
     if (s.ph !== 'guess' && !over) {
-      if (mine >= 0) { const q = s.bases[mine]!, c = at(mine), many = q.by.length, j = q.by.indexOf(k.id); tx = c.x + (j - (many - 1) / 2) * Math.min(170, c.w / many); }
-      else { tx = k.i % 2 ? 1990 : -70; } // no guess, no base: watch from the dugout
+      if (mine >= 0) { const q = s.bases[mine]!, c = at(mine), many = q.by.length, j = q.by.indexOf(k.id); tx = c.x + (j - (many - 1) / 2) * Math.min(200, c.w / many); }
+      else { // no guess, no base: a seat in the stands, and the chips are still theirs
+        const idle = cast.filter((q) => !s.bases.some((c) => c.by.includes(q.id))), j = idle.indexOf(k), m = (idle.length + 1) >> 1, x = 112 + ((j >> 1) - (m - 1) / 2) * Math.min(100, 190 / m);
+        sits = true; tx = j % 2 ? 1920 - x : x;
+      }
     }
+    k.up = damp(k.up, sits ? 1 : 0, 7, dt); if (!over) { y = seat(k); h = lerp(h, 200, k.up); }
     if (over) {
       const a = v.clock - over.at, z = ease.inOutCubic(clamp01(a / 0.9)), won = over.win === k.id, rest = cast.filter((q) => q.id !== over!.win), j = rest.indexOf(k), left = j % 2 === 0, row = j >> 1;
       tx = won ? 960 : 960 + (left ? -1 : 1) * (326 + row * 168); h = won ? lerp(h, 500, z) : Math.min(h, 236); y = won ? lerp(FEET, 1040, z) : 940 - (row % 2) * 34; pose = won ? (Math.floor(a / 1.5) % 2 ? 'dance' : 'cheer') : 'cheer'; mood = 'happy'; look = undefined; face = left ? 1 : -1;
@@ -137,12 +152,14 @@ export default defineView2D<State>((v) => {
       else if (s.ph === 'line') { pose = 'idle'; mood = 'smug'; }
       else if (s.ph === 'bet') { const to = s.bets[k.id]?.[0]; if (to === undefined) { pose = 'think'; mood = undefined; } else { const dx = at(to).x - k.x; pose = Math.abs(dx) < 60 ? 'cheer' : 'point'; mood = 'smug'; face = dx < 0 ? -1 : 1; look = undefined; } }
       else if (b && !landed) { pose = 'idle'; mood = 'shock'; const p = trail.at(-1); look = p ? { x: clamp((p.x - k.x) / 300, -1, 1), y: -0.8 } : look; }
+      else if (near && v.clock < near.until && near.ids.includes(k.id)) { pose = 'hit'; mood = 'shock'; look = undefined; }
       else if (b) { const won = t > b.pay ? gain > 0 : mine === s.answer!.base || s.bets[k.id]?.includes(s.answer!.base); pose = won ? 'cheer' : mine > s.answer!.base ? 'dizzy' : 'shrug'; mood = won ? 'happy' : undefined; look = undefined; }
     }
-    g.fillStyle = 'rgba(39,28,42,.4)'; g.beginPath(); g.ellipse(k.x + 6, y + 2, h * 0.3, h * 0.05, 0, 0, TAU); g.fill();
-    v.char(k.id, { x: k.x, y: y + Math.min(0, k.hop.x), h, pose, mood, face, look, t: v.clock + k.i * 0.43, lean: k.run > 0.5 ? face * 0.12 : 0 });
-    if (over && over.win === k.id) { const a = ease.outBounce(clamp01((v.clock - over.at - 0.8) / 0.7)); if (a > 0) { const yy = lerp(60, y - h - 6, a); g.drawImage(crown, k.x - 88, yy - 96, 176, 129); } }
-    else drawTag(g, k.p, clamp(k.x, 90, 1830), y - h - 6 + Math.min(0, k.hop.x), { size: 30, compact: !over && (s.ph === 'reveal' || (mine >= 0 && s.bases[mine]!.by.length > 1)) });
+    g.save(); if (k.up > 0.6 && !over) { g.beginPath(); g.rect(0, 0, 1920, 434); g.clip(); } // behind the wall
+    else { g.fillStyle = 'rgba(39,28,42,.4)'; g.beginPath(); g.ellipse(k.x + 6, y + 2, h * 0.3, h * 0.05, 0, 0, TAU); g.fill(); }
+    v.char(k.id, { x: k.x, y: y + Math.min(0, k.hop.x), h, pose, mood, face, look, t: v.clock + k.i * 0.43, lean: k.run > 0.5 ? face * 0.12 : 0 }); g.restore();
+    if (over && over.win === k.id) { const a = ease.outBounce(clamp01((v.clock - over.at - 0.8) / 0.7)); if (a > 0) { const yy = lerp(60, y - h + 14, a); g.drawImage(crown, k.x - 88, yy - 96, 176, 129); } }
+    else if (!(near && v.clock < near.until && near.ids[0] === k.id)) v.tag(k.id, k.x, y - h - 6 + Math.min(0, k.hop.x), { size: 30 });
   }
 
   return {
@@ -155,15 +172,19 @@ export default defineView2D<State>((v) => {
       for (const k of order) mascot(s, k, t, dt);
       if (over) { const a = v.clock - over.at; if (!v.calm && a < 4.6 && v.rng.chance(dt * 3.2)) { const x = v.rng.pick([v.rng.range(60, 230), v.rng.range(1690, 1860)]), y = v.rng.range(150, 330), c = v.rng.pick([GOLD, RED, CREAM, '#8fcf9a']); fx.burst({ x, y, n: 22, kind: 'star', color: [c, CREAM], size: 26, speed: 420, life: 1.1 }); fx.ring(x, y, { color: c, to: 130, width: 8 }); v.sfx('explosion_small', { vol: 0.25, rate: 1.4 }); } if (a < 4) fx.burst({ x: v.rng.range(200, 1720), y: 480, n: (v.quality === 'high' ? 26 : 10) * dt, kind: 'confetti', color: [RED, GOLD, CREAM], size: 22, speed: 90, gravity: 360, life: 2.2, area: 60 }); return; }
       chips(s, t, dt); hopper(s, t);
+      if (near && v.clock < near.until) { const k = byId.get(near.ids[0]!)!; speech(g, near.text, k.x, FEET - (n > 6 ? 252 : n > 4 ? 282 : 328), { size: 50, weight: 800, fill: CREAM, stroke: INK, color: RED, pop: ease.outBack(clamp01(Math.min(near.until - v.clock, 1) * 5)) }); }
       // One of them is always very sure of it.
-      if (s.ph === 'bet' && t > 1.7 && t < 3.6) { const k = cast[(s.round.no * 5) % n]!; if (k.run < 0.3 && s.bases.some((q) => q.by.includes(k.id))) speech(g, SURE[(s.round.no * 3 + k.i) % SURE.length]!, k.x, FEET - 330, { size: 44, weight: 800, fill: CREAM, stroke: INK, color: INK, pop: ease.outBack(clamp01(Math.min(t - 1.7, 3.6 - t) * 5)) }); }
+      if (s.ph === 'bet' && t > 1.7 && t < 3.6) { const k = cast[(s.round.no * 5) % n]!; if (k.run < 0.3 && s.bases.some((q) => q.by.includes(k.id))) speech(g, SURE[(s.round.no * 3 + k.i) % SURE.length]!, k.x, FEET - (n > 6 ? 300 : n > 4 ? 330 : 376), { size: 44, weight: 800, fill: CREAM, stroke: INK, color: INK, pop: ease.outBack(clamp01(Math.min(t - 1.7, 3.6 - t) * 5)) }); }
     },
     event(name, d, s) {
       if (name === 'land') {
         const { x } = at(d.base); knock[d.base]!.kick(260); boardHop.kick(120); joy = 1; fx.shake(0.4); fx.ring(x, FEET, { color: CREAM, to: 240, width: 16 }); fx.burst({ x, y: FEET, n: 16, kind: 'smoke', color: [CREAM, '#cf9c66'], size: 40, speed: 380, life: 0.6 });
         const exact = s.bases[d.base]?.v === s.answer?.v; for (const pid of s.bases[d.base]?.by ?? []) byId.get(pid)!.hop.kick(-900);
         if (exact) { fx.text(clamp(x, 330, 1590), FEET - 380, 'Home run!', { color: GOLD, size: 120, life: 1.8 }); fx.burst({ x, y: FEET - 200, n: 30, kind: 'star', color: [GOLD, CREAM, RED], size: 34, speed: 700 }); }
-      } else if (name === 'pay') for (const [pid, p] of Object.entries(s.gain)) { const k = byId.get(pid)!; fx.text(k.x, FEET - 290, `+${p}`, { color: GOLD, size: 60 + Math.min(12, p) * 5, life: 1.7 }); fx.burst({ x: k.x, y: FEET - 200, n: 6 + p, kind: 'coin', color: [GOLD, CREAM], size: 30, speed: 460 }); k.hop.kick(-760); }
+      } else if (name === 'sold') for (const pid in d) { const k = byId.get(pid)!; fx.text(k.x, seat(k) - 110, `Sold +${d[pid]}`, { color: CREAM, size: n > 6 ? 46 : 66, life: 1.2 }); k.hop.kick(-420); fx.burst({ x: k.x, y: FEET - 40, n: 3 + d[pid], kind: 'coin', color: [CREAM, GOLD], size: 26, speed: 380 }); }
+      else if (name === 'near') near = { ids: s.bases[d.base]?.by ?? [], text: d.by === 1 ? 'By one!' : `By ${short(d.by, s.q.year)}!`, until: v.clock + 1.9 };
+      else if (name === 'pay') for (const [pid, p] of Object.entries(s.gain)) { const k = byId.get(pid)!; fx.text(k.x, seat(k) - 130, `+${p}`, { color: GOLD, size: 60 + Math.min(12, p) * 5, life: 1.7 }); fx.burst({ x: k.x, y: FEET - 200, n: 6 + p, kind: 'coin', color: [GOLD, CREAM], size: 30, speed: 460 }); k.hop.kick(-760); }
+      else if (name === 'level') level = true;
       else if (name === 'finish') { over = { at: v.clock, win: d.winners?.[0] ?? null }; joy = 1; }
     },
   };

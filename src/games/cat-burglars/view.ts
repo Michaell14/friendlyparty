@@ -1,7 +1,7 @@
 import { defineView2D } from '@/engine/view';
 import { displayText, keyed, speech, Spring, starPath, sunburst, withAlpha } from '@/engine/draw2d';
 import { warmChar, type PaintOpts } from '@/characters/paint';
-import { clamp, clamp01, ease, TAU } from '@/shared/math';
+import { blink, clamp, clamp01, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { DUCHESS, LURE, type Burglar, type Cat, type State } from './logic';
 import { bakeStreet, bush, corner, HORIZON, LAMPS, lampPost, milkFloat, shadow, TEAM, tree } from './art';
@@ -17,7 +17,6 @@ export default defineView2D<State>((v) => {
   fx.style({ font: 'Gabarito', textOutline: '#0a2a36', flat: true });
   for (const p of v.players) warmChar(p.char, { h: TALL, style: 'flat', color: p.color, view: 'side' }, ['run', 'carry', 'idle']);
   const street = bakeStreet(), post = lampPost(), bushes = [bush(0), bush(1)], trees = [tree(0), tree(1)], milk = milkFloat(), leaves = corner();
-  const crowded = v.players.length > 4;
 
   const actor = keyed(() => ({ x: 0, y: 0, move: 0, pop: new Spring(1, 3, 0.35), lean: 0, call: -9, since: 0, st: 'run' }));
   const kitty = keyed(() => ({ say: -9, love: -9, hide: 1 }));
@@ -37,16 +36,16 @@ export default defineView2D<State>((v) => {
     a.move += (clamp01(speed / 200) - a.move) * Math.min(1, dt * 12); a.x = p.x; a.y = p.y; if (a.st !== p.st) { a.st = p.st; a.since = 0; } a.since += dt;
     const air = clamp01(1 - p.alt / 420), moving = a.move > 0.25;
     shadow(g, p.x + (sideAt(p.x) === 0 ? -1 : 1) * p.alt * 0.25, p.y + p.alt * 0.12, 52 * air, 128 * air);
-    g.beginPath(); g.ellipse(p.x, p.y, 42 * air, 15 * air, 0, 0, TAU); g.fillStyle = withAlpha(TEAM[team], 0.42); g.fill(); g.lineWidth = 4; g.strokeStyle = TEAM[team]; g.stroke();
+    g.beginPath(); g.ellipse(p.x, p.y, 58 * air, 21 * air, 0, 0, TAU); g.fillStyle = withAlpha(TEAM[team], 0.5); g.fill(); g.lineWidth = 10; g.strokeStyle = '#0a2a36'; g.stroke(); g.lineWidth = 6; g.strokeStyle = TEAM[team]; g.stroke();
     const act = (q: Partial<PaintOpts>) => void Object.assign(o, q), y = p.y - p.alt, h = TALL * a.pop.step(1, dt), o: PaintOpts = { x: p.x, y, h, face: p.f, view: 'side', t };
     if (p.st === 'leap') act({ pose: 'fly', mood: 'focus' }); else if (p.st === 'flop') act({ pose: 'slide', mood: 'shock' }); else if (p.st === 'down') act({ pose: a.since < 0.36 ? 'fall' : 'ko', view: 'front', mood: 'dead', spin: a.since < 0.36 ? a.since * 9 : 0 }); else if (p.st === 'fly') act({ pose: 'fall', mood: 'shock', spin: a.since * 8 * p.f, view: 'front' }); else if (p.st === 'dizzy') act({ pose: 'dizzy', view: 'front' });
     else if (p.cat >= 0) act({ pose: 'carry', legs: moving ? 'run' : undefined, mood: s.cats.some((c) => c.id === p.cat) && s.players.some((q) => side.get(q.id) !== team && Math.hypot(q.x - p.x, q.y - p.y) < 260) ? 'shock' : 'smug', t: t * 0.8 });
     else if (moving) act({ pose: 'run', mood: sideAt(p.x) === team ? 'angry' : 'smug', lean: 0.1 }); else if (v.clock - a.call < 0.5) act({ pose: 'point', view: 'front', mood: 'happy' }); else act({ pose: 'idle', view: 'front' });
-    if (p.safe && !v.calm && Math.sin(v.clock * 16) > 0.2) o.alpha = 0.5;
+    if (p.safe && !v.calm && !blink(v.clock)) o.alpha = 0.5;
     v.char(p.id, o);
     if (p.cat >= 0) { const c = s.cats.find((q) => q.id === p.cat); if (c) drawCat(g, c.id, 'drape', p.x - p.f * 6, y - h * 0.94 + Math.sin(t * 16) * 2 * a.move, { face: p.f, t: v.clock, size: 1.02 }); }
     if (moving && p.st === 'run' && v.quality !== 'low') fx.burst({ x: p.x - p.f * 14, y: p.y, n: dt * 7, kind: 'dot', color: '#8fb7ad', size: 15, speed: 50, life: 0.35, layer: 'back', alpha: 0.6 });
-    v.tag(p.id, p.x, y - h - (p.cat >= 0 ? 52 : 8), crowded ? { size: 23, compact: true } : { size: 22 });
+    if (!photo) v.tag(p.id, p.x, y - h - (p.cat >= 0 ? 52 : 8));
   }
 
   function cat(c: Cat, dt: number) {
@@ -55,7 +54,7 @@ export default defineView2D<State>((v) => {
     if (y > HORIZON) shadow(g, c.x, c.y, 40 * big, (c.st === 'sleep' ? 40 : 74) * big);
     if (c.st === 'lured') { if (c.alt < 1) k.love += dt; } else k.love = 0;
     drawCat(g, c.id, c.st === 'hop' || c.alt > 4 ? 'hop' : c.st === 'sleep' ? 'sleep' : c.st === 'sit' ? 'sit' : 'walk', c.x, y, { face: c.f, t, speed: c.st === 'walk' ? 0.65 : c.st === 'trot' ? 1.2 : 1.5, rot: c.st === 'hop' ? -0.2 * c.f : 0 });
-    if (c.st === 'sleep') { const u = (t * 0.45 + c.id * 0.31) % 1; displayText(g, 'z', c.x + 34 * c.f + u * 16, y - 46 - u * 34, { size: 20 + u * 14, fill: '#cfeee6', outline: null, depth: 0, alpha: Math.sin(u * Math.PI) * 0.8 }); }
+    if (c.st === 'sleep') { const u = (t * 0.45 + c.id * 0.31) % 1; displayText(g, 'z', c.x + 34 * c.f + u * 16, y - 46 - u * 34, { size: 34, scale: 0.6 + u * 0.4, fill: '#cfeee6', outline: null, depth: 0, alpha: Math.sin(u * Math.PI) * 0.8 }); }
     if (c.id === DUCHESS) { const b = Math.sin(t * 3) * 4; displayText(g, '3', c.x, y - 150 + b, { size: 46, fill: '#ffc83d', outline: '#0a2a36' }); }
   }
 
@@ -67,7 +66,7 @@ export default defineView2D<State>((v) => {
   }
 
   function beam(b: { cat: number; side: 0 | 1; at: number }, s: State) {
-    const p = s.players.find((q) => q.cat === b.cat), u = (v.clock - b.at) / 1.05; if (!p || u > 1) return;
+    const p = s.players.find((q) => q.cat === b.cat), u = (v.clock - b.at) / 1.05; if (!p || u > 1 || photo) return;
     const w = LOOKOUT[b.side], a = Math.min(1, u * 8, (1 - u) * 4) * 0.34, dx = p.x - w.x, dy = p.y - w.y, l = Math.hypot(dx, dy) || 1;
     g.fillStyle = `rgba(255,226,140,${a})`; g.beginPath(); g.moveTo(w.x, w.y); g.lineTo(p.x - (dy / l) * 92, p.y + (dx / l) * 46); g.ellipse(p.x, p.y, 96, 42, 0, 0, TAU); g.lineTo(p.x + (dy / l) * 92, p.y - (dx / l) * 46); g.closePath(); g.fill();
   }
@@ -98,10 +97,11 @@ export default defineView2D<State>((v) => {
     f.cats.forEach((c, i) => { const a = clamp01((u - 0.5 - i * 0.09) * 5); if (a > 0) drawCat(g, c, 'sit', (i - (m - 1) / 2) * step, 296 + (1 - ease.outBack(a)) * 130, { face: i < m / 2 ? 1 : -1, size: 1.55, t: t + i * 0.4 }); });
     g.restore();
     displayText(g, draw ? 'The whole street, and nobody is speaking' : `The household, after midnight`, 0, 368, { size: 44, fill: '#5d3330', outline: null, depth: 0, family: 'Gabarito', weight: 700, maxW: 1240 });
-    for (const [i, id] of win.entries()) v.tag(id, (i - (n - 1) / 2) * gap, 214 - tall - 58, { size: 28, compact: n > 4 });
     g.restore();
+    // Names go on in picture coordinates, once the frame hangs still.
+    if (u > 0.5) for (const [i, id] of win.entries()) { const x = (i - (n - 1) / 2) * gap, y = 214 - tall - 34, c = Math.cos(0.022), q = Math.sin(-0.022); v.tag(id, 960 + x * c - y * q, 560 + x * q + y * c, { size: 32 }); }
     // The neighbours have come to look, and they are not in the picture.
-    lose.forEach((id, i) => { const s = i % 2 ? 1 : -1, x = 960 + s * (800 - Math.floor(i / 2) * 150), up = ease.outCubic(clamp01((u - 0.9 - i * 0.12) * 2.5)); v.char(id, { x, y: 1130 + (1 - up) * 280, h: 270, view: 'front', face: s < 0 ? 1 : -1, pose: 'sad', mood: 'sad', t: t + i, look: { x: -s, y: -0.6 } }); v.tag(id, x, 1130 + (1 - up) * 280 - 292, { size: 24, compact: true }); });
+    lose.forEach((id, i) => { const s = i % 2 ? 1 : -1, x = 960 + s * (800 - Math.floor(i / 2) * 150), up = ease.outCubic(clamp01((u - 0.9 - i * 0.12) * 2.5)); v.char(id, { x, y: 1130 + (1 - up) * 280, h: 270, view: 'front', face: s < 0 ? 1 : -1, pose: 'sad', mood: 'sad', t: t + i, look: { x: -s, y: -0.6 } }); if (up > 0.4) v.tag(id, x, 1130 + (1 - up) * 280 - 292); });
     if (v.quality !== 'low') fx.burst({ x: 960, y: -20, n: dt * 22, area: 900, kind: 'confetti', color: [col, '#f7ead0', '#35c2cc'], size: 24, speed: 60, gravity: 360, life: 3 });
   }
 
@@ -121,7 +121,7 @@ export default defineView2D<State>((v) => {
       rows.sort((a, b) => a.y - b.y); for (const r of rows) r.draw();
       g.drawImage(leaves, 0, 850, 330, 260); g.save(); g.translate(1920, 850); g.scale(-1, 1); g.drawImage(leaves, 0, 0, 330, 260); g.restore();
       let talk = 0;
-      for (const c of s.cats) { const k = kitty(c.id), u = v.clock - k.say; if (u > 0.95 || c.st !== 'held' || talk++ > 1) continue; speech(g, WORDS[c.id]!, c.x + (c.f > 0 ? 40 : -40), c.y - c.alt - TALL - 26, { dx: c.f > 0 ? 80 : -80, lift: 34, size: 25, kind: 'shout', family: 'Gabarito', fill: '#fff6dc', stroke: '#0a2a36', lw: 4, color: '#0a2a36', pop: ease.outBack(clamp01(Math.min(u * 7, (0.95 - u) * 9))) }); }
+      if (!photo) for (const c of s.cats) { const k = kitty(c.id), u = v.clock - k.say; if (u > 0.95 || c.st !== 'held' || talk++ > 1) continue; speech(g, WORDS[c.id]!, c.x + (c.f > 0 ? 40 : -40), c.y - c.alt - TALL - 26, { dx: c.f > 0 ? 150 : -150, lift: 4, size: 25, kind: 'shout', family: 'Gabarito', fill: '#fff6dc', stroke: '#0a2a36', lw: 4, color: '#0a2a36', pop: ease.outBack(clamp01(Math.min(u * 7, (0.95 - u) * 9))) }); }
       if (photo) portrait(dt);
     },
 
@@ -134,17 +134,17 @@ export default defineView2D<State>((v) => {
       } else if (name === 'clash') { fx.shake(0.4, 0.3); fx.burst({ x: d.x, y: d.y - 70, n: 14, kind: 'star', color: ['#ffc83d', '#ff6b57'], size: 38, speed: 480 }); fx.text(d.x, d.y - 130, 'BONK', { color: '#fff6dc', size: 62 }); } else if (name === 'home') fx.burst({ x: d.x, y: d.y, n: 12, kind: 'smoke', color: '#a9cfc2', size: 50, speed: 260, flat: 0.4 });
       else if (name === 'grab') { actor(d.id).pop.kick(3); fx.burst({ x: d.x, y: d.y - 40, n: 6, kind: 'heart', color: '#ff8d9c', size: 28, speed: 210 }); } else if (name === 'drop') fx.burst({ x: d.x, y: d.y - 90, n: 8, kind: 'feather', color: '#fff6dc', size: 24, speed: 260 });
       else if (name === 'gain') {
-        flash[d.side as 0 | 1] = v.clock; const c = TEAM[d.side as 0 | 1], x = clamp(d.x, 160, 1760);
-        fx.text(x, d.y - 170, d.by ? `+${d.n}` : 'WALKED IN', { color: c, size: d.by ? 92 : 50, life: 1.2 });
+        const c = TEAM[d.side as 0 | 1], x = clamp(d.x, 160, 1760) + (v.clock - flash[d.side as 0 | 1] < 0.8 ? (d.side ? 130 : -130) : 0); flash[d.side as 0 | 1] = v.clock;
+        fx.text(x, d.y - 215, d.by ? `+${d.n}` : 'WALKED IN', { color: c, size: d.by ? 92 : 50, life: 1.2 });
         fx.burst({ x: d.x, y: d.y - 60, n: 14, kind: 'heart', color: [c, '#fff6dc'], size: 34, speed: 380 });
-        if (d.n > 1) { fx.shake(0.6, 0.4); fx.burst({ x: d.x, y: d.y - 80, n: 26, kind: 'confetti', color: [c, '#ffc83d', '#fff6dc'], size: 28, speed: 640 }); }
+        if (d.n > 1) { fx.text(clamp(d.x, 420, 1500), d.y - 310, 'SHE LIKES IT HERE', { color: '#fff6dc', size: 62, life: 1.8 }); fx.shake(0.6, 0.4); fx.burst({ x: d.x, y: d.y - 80, n: 26, kind: 'confetti', color: [c, '#ffc83d', '#fff6dc'], size: 28, speed: 640 }); }
       } else if (name === 'meow') { kitty(d.cat).say = v.clock; if (d.side >= 0) beams.push({ cat: d.cat, side: d.side, at: v.clock }); } else if (name === 'whistle') {
         actor(d.id).call = v.clock; const c = v.player(d.id).color;
         for (const [to, life] of [[LURE, 0.6], [LURE * 0.72, 0.75], [LURE * 0.44, 0.9]] as const) fx.ring(d.x, d.y - 20, { color: c, to, width: 9, life, flat: 0.62 });
         fx.burst({ x: d.x, y: d.y - 110, n: 6, kind: 'note', color: ['#fff6dc', c], size: 36, speed: 330, gravity: -60 });
       } else if (name === 'splash') fx.burst({ x: d.x, y: d.y, n: 12, kind: 'drop', color: ['#dffcf8', '#35c2cc'], size: 24, speed: 380, gravity: 900, dir: -Math.PI / 2, spread: 0.9 }); else if (name === 'horn') { horn = v.clock; fx.text(d.x, 400, 'HONK', { color: '#fff1c4', size: 54 }); } else if (name === 'milk') { fx.shake(0.5, 0.35); fx.burst({ x: d.x, y: d.y - 50, n: 18, kind: 'drop', color: '#ffffff', size: 28, speed: 520, gravity: 900 }); fx.text(clamp(d.x, 300, 1620), d.y - 150, 'MILK!', { color: '#ffffff', size: 68 }); } else if (name === 'duchess') { fx.ring(d.x, d.y, { color: '#ffc83d', to: 420, width: 22, life: 0.8, flat: 0.5 }); fx.burst({ x: d.x, y: d.y - 60, n: 24, kind: 'star', color: ['#ffc83d', '#fff6dc'], size: 34, speed: 520 }); } else if (name === 'finish') {
         const w = d.winner as number; photo = { at: v.clock, winner: w, cats: s.cats.filter((c) => (w < 0 ? true : sideAt(c.x) === w)).map((c) => c.id).sort((a, b) => (a === DUCHESS ? 0 : a) - (b === DUCHESS ? 0 : b)) };
-        fx.flash('#fff6dc', 0.5, 0.8); fx.hitstop(0.2);
+        fx.clear(); fx.flash('#fff6dc', 0.5, 0.8); fx.hitstop(0.2);
       }
     },
   };

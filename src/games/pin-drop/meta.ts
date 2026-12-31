@@ -17,7 +17,7 @@ export default defineMeta({
   countdown: false,
   snapHz: 15,
   does: 'Pin the place',
-  howTo: ['Drop your pin close to the place.', 'Done early? Plant a false pin for others.'],
-  tips: ['Closest pin of a stop gets 20 extra.', 'Every rival who falls for your false pin pays you 15.', 'The last stop counts double.'],
+  howTo: ['Drop your pin close to the place.', 'Done early? Advise the others. Or lie.'],
+  tips: ['Every rival who believes your false pin is worth 15.', 'Good advice that a lost rival ignored is worth 10.', 'Closest pin gets 20 extra. The last stop counts double.'],
   controls: [{ icon: 'pin', label: 'Drop a pin' }],
 });

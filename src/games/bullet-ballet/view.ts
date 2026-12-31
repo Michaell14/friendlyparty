@@ -3,7 +3,7 @@ import { defineView2D } from '@/engine/view';
 import { paintChar, warmChar, type Mood, type Pose } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { DIVA_HALF, FINALE_AT, type Dancer, type State } from './logic';
+import { bend, DIVA_HALF, FINALE_AT, type Dancer, type State } from './logic';
 import { boxLeft, boxY, DIVA_Y, LASER, noteAt, noteCount, WARN, type Volley } from './patterns';
 import { bouquet, box, BOXES, bubble, DARK, flat, glyph, GOLD, gondola, head, HEADS, house, NOTES, parapet, pipes, planet, ringPx, SHIP, sky, stars, tutu, VELVET } from './pix';
 
@@ -50,7 +50,7 @@ export default defineView2D<State>((v) => {
     bg.forEach((b, i) => { if (i ? heat < 0.01 : heat > 0.99) return; g.globalAlpha = i ? heat : 1; g.drawImage(b, 0, y); g.drawImage(b, 0, y - 512); });
     g.globalAlpha = 1;
     blit(world, 62, ((scroll * 0.35 + 118) % 420) - 110);
-    for (const s of stars) { const sy = Math.floor((s.y + scroll * (0.7 + s.z * 0.9)) % 270), on = Math.sin(v.clock * 3 + s.tw) > -0.5; g.fillStyle = on ? (s.z === 2 ? '#ffffff' : '#a99be0') : '#55458f'; g.fillRect(s.x, sy, 1, s.z === 2 ? 3 : 1); }
+    for (const s of stars) { const sy = Math.floor((s.y + scroll * (0.7 + s.z * 0.9)) % 270), on = Math.sin(v.clock * 3 + s.tw) > -0.5; g.fillStyle = on ? (s.z === 2 ? '#a99be0' : '#7568b4') : '#4a3c80'; g.fillRect(s.x, sy, 1, s.z === 2 ? 2 : 1); }
   }
 
   /** Boxes, curtains and the people who paid for this. */
@@ -109,7 +109,7 @@ export default defineView2D<State>((v) => {
       return;
     }
     // Untouchable for a moment: a see-through shimmer instead of blinking.
-    const ghostly = c.safe && !end; if (ghostly) { ringPx(g, X, Y, 27 + Math.floor(v.clock * 6) % 2, '#ffffff', 1, 2); g.globalAlpha = 0.6; }
+    const ghostly = c.safe && !end; if (ghostly) { ringPx(g, X, Y, 27 + Math.floor(v.clock * 6) % 2, '#ffffff', 1, 2); g.globalAlpha = 0.8; }
     const feet = Y + Math.round(size * 0.5), lean = clamp(a.vx / 2600, -0.24, 0.24), bow = end?.win === 1 && Math.abs(end.t - 2.8 - i * 0.12) < 0.17;
     // Slippers with a pilot light.
     if (!bow) for (const s of [-1, 1]) { const f = 5 + Math.floor(rand(Math.floor(v.clock * 24) + i * 7, s + 3) * 6), q = X + s * 5 - Math.round(lean * 10); g.fillStyle = '#ff7a2e'; g.fillRect(q - 2, feet - 2, 4, f); g.fillStyle = '#ffe27a'; g.fillRect(q - 1, feet - 2, 2, f - 2); g.fillStyle = '#ffffff'; g.fillRect(q - 1, feet - 2, 2, 2); }
@@ -119,10 +119,10 @@ export default defineView2D<State>((v) => {
     g.globalAlpha = 1;
     if (c.rose && !end) { ringPx(g, X, Y, 25, '#ff7f9f', 1, 3); }
     if (!end) {
-      blit(mark.get(c.id)!, X - 5, feet - size - 12);
-      if (c.bomb) { g.fillStyle = DARK; g.fillRect(X + 7, feet - size - 10, 7, 7); g.fillStyle = '#ffd35c'; g.fillRect(X + 8, feet - size - 9, 5, 5); g.fillStyle = '#ffffff'; g.fillRect(X + 9, feet - size - 8, 2, 2); }
+      if (v.time >= 3) blit(mark.get(c.id)!, X - 5, feet - size - 12);
+      if (c.bomb && v.time >= 3) { g.fillStyle = DARK; g.fillRect(X + 7, feet - size - 10, 7, 7); g.fillStyle = '#ffd35c'; g.fillRect(X + 8, feet - size - 9, 5, 5); g.fillStyle = '#ffffff'; g.fillRect(X + 9, feet - size - 8, 2, 2); }
       // Trail of notes going up.
-      if (v.time > 0 && (a.gun -= dt) <= 0) { a.gun += 0.18; if (a.gun < 0) a.gun = 0.1; for (const q of c.rose ? [-1, 0, 1] : [0]) { const o = shots[shotI++ % shots.length]!; o.x = x + q * 14; o.y = y - 80; o.vx = q * 90; o.c = c.rose ? '#ff9fc0' : '#c8f7ff'; o.on = true; } if (v.rng.next() < 0.3) v.sfx('retro_blip', { vol: 0.05, rate: 1.8, pan: (x - 960) / 1200 }); }
+      if (v.time > 0 && (a.gun -= dt) <= 0) { a.gun += 0.18; if (a.gun < 0) a.gun = 0.1; for (const q of c.rose ? [-1, 0, 1] : [0]) { const o = shots[shotI++ % shots.length]!; o.x = x + q * 14; o.y = y - 80; o.vx = q * 90; o.c = v.player(c.id).color; o.on = true; } if (v.rng.next() < 0.3) v.sfx('retro_blip', { vol: 0.05, rate: 1.8, pan: (x - 960) / 1200 }); }
     }
   }
 
@@ -173,9 +173,9 @@ export default defineView2D<State>((v) => {
       smoke(dt);
       ship(s, dt);
       for (const o of shots) if (o.on) {
-        o.y -= 1350 * dt; o.x += o.vx * dt;
+        o.y -= 1350 * dt; o.x += (o.vx + bend(s.diva.x - o.x)) * dt;
         if (o.y < DIVA_Y + 40) { o.on = o.y > 60 && Math.abs(o.x - s.diva.x) >= DIVA_HALF; if (!o.on && o.y > 60) { hit = 1; if (v.rng.next() < 0.6) v.fx.burst({ x: o.x, y: DIVA_Y + v.rng.range(10, 70), n: 2, kind: 'square', color: ['#ffffff', '#ffd35c'], size: 14, speed: 260, dir: Math.PI / 2, spread: 1.2, life: 0.25 }); } }
-        const X = px(o.x), Y = px(o.y); g.fillStyle = o.c; g.fillRect(X - 1, Y, 2, 7); g.fillStyle = '#ffffff'; g.fillRect(X, Y, 1, 4);
+        const X = px(o.x), Y = px(o.y); g.fillStyle = DARK; g.fillRect(X - 2, Y - 1, 5, 11); g.fillStyle = o.c; g.fillRect(X - 1, Y, 3, 9); g.fillStyle = '#ffffff'; g.fillRect(X, Y, 1, 5);
       }
       if (!end) for (const o of s.volleys) if (o.k === 'laser') volley(o);
       s.crew.forEach((c, i) => { if (c.st === 'pod') dancer(c, i, dt); });
@@ -191,6 +191,10 @@ export default defineView2D<State>((v) => {
       const z = end ? 1 + ease.inOutCubic(clamp01((end.t - (end.win ? 1.6 : 0.3)) / 1)) * (end.win ? 0.45 : 0.32) : 1;
       const ox = 960 - 960 * z, oy = end?.win === 1 ? clamp(600 - 660 * z, 1080 - 1080 * z, 0) : (1 - z) * 340;
       ps.present(v.g, { x: ox, y: oy, w: 1920 * z });
+      // Who is who: at the start, and for the applause.
+      if (!end && v.time < 3) { v.tag(diva.id, s.diva.x, DIVA_Y + 190); for (const c of s.crew) { const a = crewAt(c.id); v.tag(c.id, a.x, a.y - size * 2 - 8); } }
+      if (end?.win === 0 && end.t > 1.2 && end.t < 3.6) v.tag(diva.id, 960, 812, { size: 36 });
+      if (end?.win && end.t > 2.5 && end.t < 3.6) for (const c of s.crew) { const a = crewAt(c.id); v.tag(c.id, ox + a.x * z, oy + (a.y + 150) * z); }
       if (end && end.t > (end.win ? 1.9 : 0.9)) displayText(v.g, end.win ? 'BRAVO!' : 'ENCORE!', 960, end.win ? 250 : 910, { size: 128, family: FONT, fill: '#ffd35c', fill2: '#ff9a3c', outline: DARK, outlineW: 14, depth: 16, depthColor: '#7d1535', scale: ease.outBack(clamp01((end.t - (end.win ? 1.9 : 0.9)) / 0.35)) });
     },
 
@@ -202,7 +206,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'wipe') { for (const o of s.volleys) if (o.k !== 'laser') deadOf(o).fill(1); v.fx.flash('#ffffff', 0.3, 0.6); clap = 1; for (const c of s.crew) ring(c.x, c.y, 260, '#ffffff', 2); }
       else if (name === 'hurt') { const c = who(d.id), a = crewAt(d.id); a.hurt = 0.45; v.fx.burst({ x: c.x, y: c.y, n: 14, kind: 'petal', color: [v.player(d.id).color, '#ffffff'], size: 28, speed: 420, life: 0.9 }); } else if (name === 'pod') {
         const c = who(d.id); crewAt(d.id).pop = 1; v.fx.shake(0.3, 0.25); v.fx.hitstop(0.05); ring(c.x, c.y, 170, '#9adcf2', 2); v.fx.burst({ x: c.x, y: c.y, n: 12, kind: 'square', color: ['#ffffff', '#9adcf2', v.player(d.id).color], size: 18, speed: 560 }); ouch = 0; arm = 0.6; clap = 0.6;
-      } else if (name === 'free') { const c = who(d.id); crewAt(d.id).pop = 1; crewAt(d.by).pop = 1; ring(c.x, c.y, 200, '#ffffff', 2); v.fx.burst({ x: c.x, y: c.y, n: 9, kind: 'heart', color: ['#ff8fbe', '#ffb8d6'], size: 26, speed: 420, gravity: -80 }); v.fx.text(c.x, c.y - 110, 'SAVED!', { color: '#8ff0a8', size: 36 }); } else if (name === 'rose') { const c = who(d.id); v.fx.text(c.x, c.y - 120, 'TRIPLE!', { color: '#ff9fc0', size: 36 }); v.fx.burst({ x: c.x, y: c.y, n: 16, kind: 'petal', color: ['#ff4f7f', '#ffb0c8'], size: 30, speed: 420 }); } else if (name === 'act') { v.fx.shake(0.7, 0.5); v.fx.flash('#ff4f9a', 0.3, 0.4); ouch = 0.6; clap = 1; ring(s.diva.x, DIVA_Y, 900, '#ff8fbe', 3); } else if (name === 'finale') { clap = 1; v.fx.flash('#ffd35c', 0.25, 0.3); } else if (name === 'finish') { end = { win: d.winner, t: 0 }; for (const o of shots) o.on = false; clap = 1; if (d.winner === 1) { v.fx.flash('#ffffff', 0.4, 0.7); v.fx.shake(1, 0.8); } }
+      } else if (name === 'free') { const c = who(d.id); crewAt(d.id).pop = 1; ring(c.x, c.y, 200, '#ffffff', 2); if (!d.by) return; crewAt(d.by).pop = 1; v.fx.burst({ x: c.x, y: c.y, n: 9, kind: 'heart', color: ['#ff8fbe', '#ffb8d6'], size: 26, speed: 420, gravity: -80 }); v.fx.text(c.x, c.y - 110, 'SAVED!', { color: '#8ff0a8', size: 36 }); } else if (name === 'rose') { const c = who(d.id); v.fx.text(c.x, c.y - 120, 'TRIPLE!', { color: '#ff9fc0', size: 36 }); v.fx.burst({ x: c.x, y: c.y, n: 16, kind: 'petal', color: ['#ff4f7f', '#ffb0c8'], size: 30, speed: 420 }); } else if (name === 'act') { v.fx.shake(0.7, 0.5); v.fx.flash('#ff4f9a', 0.3, 0.4); ouch = 0.6; clap = 1; ring(s.diva.x, DIVA_Y, 900, '#ff8fbe', 3); } else if (name === 'finale') { clap = 1; v.fx.flash('#ffd35c', 0.25, 0.3); } else if (name === 'finish') { end = { win: d.winner, t: 0 }; for (const o of shots) o.on = false; clap = 1; if (d.winner === 1) { v.fx.flash('#ffffff', 0.4, 0.7); v.fx.shake(1, 0.8); } }
     },
   };
 }, { fonts: [FONT] });

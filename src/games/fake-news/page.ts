@@ -68,17 +68,24 @@ const sheet = (g: G, w: number, h: number, seed: number) => paper(g, 14, 14, w -
 /** A front page with the news of the round, with or without words in the gap. True ones are printed in blue. */
 export const frontPage = (n: number, line: string, fill: string | null, real = false) => bake(PAGE_W, PAGE_H, (g) => {
   sheet(g, PAGE_W, PAGE_H, n); masthead(g, PAPERS[n - 1]!, `Edition ${n} of ${ROUNDS}`, n === ROUNDS ? 'EXTRA' : 'Free of facts');
-  headline(g, line, fill, 48, 112, 912, real ? 322 : 356, { size: 104, min: 56, spot: real ? TRUE : SPOT }); for (let i = 0; i < 3; i++) small(g, 48 + i * 312, 480, 288, 50, n * 10 + i); frame(g, real ? 'true' : 'ask');
+  headline(g, line, fill, 48, 112, 912, fill === null ? 356 : 316, { size: 104, min: 56, spot: real ? TRUE : SPOT }); for (let i = 0; i < 3; i++) small(g, 48 + i * 312, 480, 288, 50, n * 10 + i); frame(g, real ? 'true' : 'ask');
 });
 export const titlePage = () => bake(PAGE_W, PAGE_H, (g) => {
   sheet(g, PAGE_W, PAGE_H, 9); masthead(g, 'Late Edition', 'Hot off the press', 'Free of facts');
   g.save(); g.fillStyle = INKY; g.textAlign = 'center'; g.textBaseline = 'middle'; g.translate(PAGE_W / 2, 268); g.scale(0.92, 1); g.font = font(262, HEAVY, 900); g.fillText('FAKE NEWS', 0, 10); g.restore();
   g.fillStyle = SPOT; g.fillRect(48, 408, PAGE_W - 96, 74); g.fillStyle = SHEET; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(46, 'Special Elite'); g.fillText('Printed first. Checked never.', PAGE_W / 2, 449); for (let i = 0; i < 4; i++) small(g, 48 + i * 332, 498, 308, 36, 70 + i);
 });
-export const winnerPage = (name: string, points: string) => bake(PAGE_W, PAGE_H, (g) => {
+/** Shown before the last round, when the lights go out. */
+export const extraPage = () => bake(PAGE_W, PAGE_H, (g) => {
+  sheet(g, PAGE_W, PAGE_H, 7); masthead(g, 'Special Edition', 'Tonight only', 'Late as ever'); g.fillStyle = SPOT; g.fillRect(48, 122, PAGE_W - 96, 268); g.save(); g.beginPath(); g.rect(48, 122, PAGE_W - 96, 268); g.clip(); sunburst(g, PAGE_W / 2, 300, 900, 26, '#f26a50'); g.restore();
+  g.save(); g.fillStyle = SHEET; g.textAlign = 'center'; g.textBaseline = 'middle'; g.translate(PAGE_W / 2, 262); g.scale(0.92, 1); g.font = font(fitSize('EXTRA! EXTRA!', 1300, 220, HEAVY, 900), HEAVY, 900); g.fillText('EXTRA! EXTRA!', 0, 4); g.restore();
+  g.fillStyle = INKY; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(88, HEAVY, 900); g.fillText('Everything counts double', PAGE_W / 2, 470);
+});
+/** `fame` is what the winner will be remembered for. */
+export const winnerPage = (name: string, points: string, fame: string) => bake(PAGE_W, PAGE_H, (g) => {
   sheet(g, PAGE_W, PAGE_H, 5); masthead(g, 'The Morning After', 'Last edition', 'Sold out');
-  textBox(g, name.toUpperCase(), 48, 112, 912, 190, { size: 190, min: 70, weight: 900, color: SPOT, maxLines: 1, align: 'left' });
-  textBox(g, 'IS THE TALK OF THE TOWN', 48, 296, 912, 92, { size: 78, min: 40, weight: 900, color: INKY, maxLines: 1, align: 'left' });
+  textBox(g, `${name} wins!`.toUpperCase(), 48, 112, 912, 164, { size: 176, min: 60, weight: 900, color: SPOT, maxLines: 1, align: 'left' });
+  textBox(g, fame.toUpperCase(), 48, 278, 912, 112, { size: 66, min: 40, weight: 900, color: INKY, maxLines: 2, align: 'left', lineHeight: 0.98 });
   g.fillStyle = INKY; g.fillRect(48, 396, 912, 5); textBox(g, points, 48, 404, 912, 72, { size: 56, min: 34, family: 'Special Elite', color: INKY, align: 'left', maxLines: 1 }); for (let i = 0; i < 3; i++) small(g, 48 + i * 312, 484, 288, 46, 40 + i); frame(g, 'glory');
 });
 /** The headline as a strip above the clippings. */
@@ -92,6 +99,8 @@ export const clipping = (letter: string, text: string, w: number, h: number, see
 });
 /** Loose sheet with typed lines, used in typewriters and in the air. */
 export const note = (seed: number) => bake(96, 128, (g) => { paper(g, 6, 6, 84, 116, { fill: SHEET, seed, shadow: 0, lines: null }); g.fillStyle = INKY; for (let i = 0; i < 6; i++) { let at = 18; for (let k = 0; at < 74; k++) { const w = 6 + rand(i * 9 + k, seed) * 18; g.fillRect(at, 22 + i * 15, Math.min(w, 80 - at), 5); at += w + 5; } } });
+/** What finished people throw at slow ones. */
+export const paperBall = () => bake(72, 72, (g) => { g.beginPath(); for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU, r = 25 + rand(i, 6) * 8; g.lineTo(36 + Math.cos(a) * r, 36 + Math.sin(a) * r); } g.closePath(); g.fillStyle = SHEET; g.fill(); g.strokeStyle = INKY; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(20, 30); g.lineTo(34, 40); g.lineTo(52, 24); g.moveTo(34, 40); g.lineTo(30, 56); g.moveTo(44, 44); g.lineTo(54, 48); g.stroke(); });
 /** Ragged hole in a picture, with the paper bent outwards. */
 export function hole(g: G, x: number, y: number, r: number) {
   g.fillStyle = SHEET; g.strokeStyle = INKY; g.lineWidth = 6; g.lineJoin = 'round'; g.beginPath(); starPath(g, x, y, r * 1.24, 13, 0.74, 0.2); g.fill(); g.stroke(); g.fillStyle = INKY; g.beginPath(); starPath(g, x, y, r * 0.98, 13, 0.86, 0.44); g.fill();

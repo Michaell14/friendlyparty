@@ -1,7 +1,7 @@
 /** Everything in the pop-up book that is cut, folded and glued once: skies, hills, castles' parts, props, pages. */
 import { bake, cloudPath, crownPath, dropShadow, fillTexture, font, mix, rand, ridgePath, shade, withAlpha, type G } from '@/engine/draw2d';
 import { TAU } from '@/shared/math';
-import { castle, CASTLE_X, FLOOR_Y, FOLD_X, PAGE_Y, PLINTH_W, type Kind } from './castle';
+import { CASTLE_X, FLOOR_Y, FOLD_X, PAGE_Y, parts, PLINTH_W, TOWER_FROM, type Kind } from './castle';
 
 export const TITLE = 'Bagel Fat One', HAND = 'Gochi Hand', CREAM = '#fbf3dc', PAGE = '#f4e8cb', PLUM = '#3b2347', GOLD = '#f6bf3c', FOLD_LINE = 'rgba(59,35,71,.28)';
 interface Cloth { face: string; dark: string; light: string; roof: string; pale: string }
@@ -50,8 +50,8 @@ export const cloud = (seed: number, dark: boolean) => bake(300, 260, (g) => {
   const p = new Path2D(); cloudPath(p, 150, 180, 230, 104, 9, seed); cut(g, p, dark ? '#8f7ba6' : '#fffaf0', { shadow: 8, inside: () => { g.fillStyle = dark ? 'rgba(40,20,70,.22)' : 'rgba(110,160,170,.2)'; const q = new Path2D(); cloudPath(q, 150, 212, 220, 90, 8, seed + 1); g.fill(q); } });
 });
 
-/** Hills and the open page. The sky shows through above. */
-export const land = () => bake(1920, 1080, (g) => {
+/** Hills and the open page, with the backing cards of the first or the second chapter. The sky shows through above. */
+export const land = (second: boolean) => bake(1920, 1080, (g) => {
   const hill = (y: number, amp: number, seed: number, scale: number, fill: string, step: number) => { const p = new Path2D(); ridgePath(p, -40, 2000, y, amp, 900, seed, scale); p.closePath(); cut(g, p, fill, { shadow: 12, inside: () => pleats(g, -80, 2080, 380, 520, step) }); };
   hill(610, 70, 4, 420, '#a8b8c9', 150); hill(700, 54, 9, 360, '#a5c29a', 128); hill(780, 36, 2, 300, '#6d9f7f', 108);
   // Little trees along the front ridge, each with its own fold.
@@ -63,16 +63,19 @@ export const land = () => bake(1920, 1080, (g) => {
   // A few printed lines for whoever reads the page.
   g.fillStyle = withAlpha(PLUM, 0.62); g.font = font(25, HAND, 400); g.textAlign = 'center';
   ['Two neighbours', 'shared one hedge.', 'It did not last.'].forEach((s, i) => g.fillText(s, 840, 944 + i * 34)); ['Words were said.', 'Then somebody', 'found a sling.'].forEach((s, i) => g.fillText(s, 1080, 944 + i * 34));
-  for (const team of [0, 1] as const) plinth(g, team);
+  for (const team of [0, 1] as const) plinth(g, team, second);
   // Grass cut-outs the slingers stand on
   for (const s of [0, 1]) { g.save(); if (s) { g.translate(1920, 0); g.scale(-1, 1); } const p = new Path2D(); p.moveTo(-20, 1090); p.lineTo(-20, 1022); for (let x = -20; x < 716; x += 22) { const b = 1024 + Math.max(0, x - 560) * 0.32, k = rand(x, 11); p.lineTo(x + 6, b - 10 - k * 14); p.lineTo(x + 13, b); p.lineTo(x + 22, b - 3); } p.lineTo(730, 1090); p.closePath(); cut(g, p, '#7fae6c', { shadow: 8, inside: () => pleats(g, -40, 800, 990, 110, 92, 0.8) }); g.restore(); }
 });
 
-function plinth(g: G, team: 0 | 1) {
+/** Outline of the backing card, as distance from the middle toward the enemy and height. */
+const CARD = [[-322, 0, -322, 286, -232, 366, -140, 286, -126, 366, 0, 476, 126, 366, 140, 290, 232, 392, 322, 290, 322, 0], [-322, 0, -322, 206, -230, 300, -140, 214, -140, 474, 0, 590, 140, 474, 140, 344, 230, 372, 322, 316, 322, 0]] as const;
+
+function plinth(g: G, team: 0 | 1, second: boolean) {
   const c = CLOTH[team], x = CASTLE_X[team], l = x - PLINTH_W / 2;
   // Backing card with the cutting plan: shows what used to stand here.
-  const back = new Path2D(); back.moveTo(x - 322, FLOOR_Y); back.lineTo(x - 322, 520); back.lineTo(x - 232, 440); back.lineTo(x - 140, 520); back.lineTo(x - 126, 440); back.lineTo(x, 330); back.lineTo(x + 126, 440); back.lineTo(x + 140, 530); back.lineTo(x + 232, 450); back.lineTo(x + 322, 530); back.lineTo(x + 322, FLOOR_Y); back.closePath();
-  cut(g, back, c.pale, { shadow: 10, inside: () => { g.strokeStyle = withAlpha(c.dark, 0.5); g.lineWidth = 2.5; g.setLineDash([10, 8]); for (const p of castle(team)) { g.beginPath(); if (p.k === 'roof') { g.moveTo(p.x - p.w / 2, p.y + p.h / 2); g.lineTo(p.x, p.y - p.h / 2); g.lineTo(p.x + p.w / 2, p.y + p.h / 2); g.closePath(); } else if (p.k === 'crown') crownPath(g, p.x, p.y + p.h / 2, p.w); else g.rect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h); g.stroke(); } g.setLineDash([]); } });
+  const back = new Path2D(), card = CARD[second ? 1 : 0]; for (let i = 0; i < card.length; i += 2) back.lineTo(x + card[i]! * (team ? -1 : 1), FLOOR_Y - card[i + 1]!); back.closePath();
+  cut(g, back, c.pale, { shadow: 10, inside: () => { g.strokeStyle = withAlpha(c.dark, 0.5); g.lineWidth = 2.5; g.setLineDash([10, 8]); for (const p of parts(team).filter((_, i) => i >= TOWER_FROM === second)) { g.beginPath(); if (p.k === 'roof') { g.moveTo(p.x - p.w / 2, p.y + p.h / 2); g.lineTo(p.x, p.y - p.h / 2); g.lineTo(p.x + p.w / 2, p.y + p.h / 2); g.closePath(); } else if (p.k === 'crown') crownPath(g, p.x, p.y + p.h / 2, p.w); else g.rect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h); g.stroke(); } g.setLineDash([]); } });
   for (const k of [-0.34, 0, 0.34]) tab(g, x + k * PLINTH_W, PAGE_Y, 104, c.light);
   cut(g, rect(l, FLOOR_Y, PLINTH_W, PAGE_Y - FLOOR_Y, 2), c.light, { shadow: 9, inside: () => { pleats(g, l - 30, PLINTH_W + 60, FLOOR_Y, 80, 76, 0.7); g.fillStyle = withAlpha(c.dark, 0.35); for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) if (rand(i, r + 3) > 0.45) g.fillRect(l + 12 + i * 78 + (r % 2) * 30, FLOOR_Y + 22 + r * 19, 34, 4); } });
   cut(g, rect(l - 10, FLOOR_Y - 3, PLINTH_W + 20, 13, 2), mix(c.light, CREAM, 0.45), { edge: 2, shadow: 3 });

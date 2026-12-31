@@ -9,7 +9,7 @@ import { BAR, FINALE, LANES, LEAD, STEP, timeOf, type Note } from './chart';
 import { times, type State } from './logic';
 
 // The runway: lights roll down it from the back wall and land on four pads at the front.
-const LANE = 1.24, HIT = 4.5, LONG = 17.5, WIDE = LANE * 4 + 0.5;
+const LANE = 1.36, HIT = 4.5, LONG = 17.5, WIDE = LANE * 4 + 0.5;
 const laneX = (l: number) => (l - 1.5) * LANE;
 /** Height of the runway, `u` from 0 at the pads to 1 at the top. */
 const rise = (u: number) => 0.16 + 5 * clamp01((u - 0.3) / 0.7) ** 2;
@@ -22,11 +22,11 @@ const GLOW = ['#ff4f9a', '#ff8a3c', '#ffb52e', '#2fd6b5', '#7a7cff'];
 
 /** Where everybody dances: on both sides of the runway, the second row high up in the gaps of the first. */
 function spots(n: number): { x: number; z: number; base: number; size: number }[] {
-  const near = n <= 4 ? [[5.05, 2.2], [8.75, 0.9]] : [[4.55, 3.3], [7.95, 2.5]], far = n <= 6 ? [[8, -1.9]] : [[4.6, -1.7], [8.3, -1.9]];
+  const near = n <= 4 ? [[5.2, 2.2], [8.8, 0.9]] : [[4.95, 3.3], [8.05, 2.5]], far = n <= 6 ? [[7.9, -1.9]] : [[4.25, -1.9], [7.75, -2.1]];
   const size = n <= 4 ? 1.95 : 1.36, left = Math.ceil(n / 2);
   return Array.from({ length: n }, (_, i) => {
     const side = i < left ? -1 : 1, k = i < left ? left - 1 - i : i - left, row = k < 2 ? near : far, [x, z] = row[k % 2] as [number, number];
-    return { x: x * side, z, base: k < 2 ? 0.3 : 2.75, size };
+    return { x: x * side, z, base: k < 2 ? 0.3 : 3.1, size };
   });
 }
 
@@ -59,7 +59,7 @@ export default defineView3D<State>((v) => {
     }
     return on;
   };
-  for (const w of ['SOLO', 'COPY!', 'DOUBLE', 'POSE!', 'ALIVE!']) word(w);
+  for (const w of ['SOLO', 'COPY!', 'DOUBLE', 'POSE!', 'ALIVE!', 'ALL IN!']) word(w);
 
   // Light floor.
   const TW = 1.62, tiles: { x: number; z: number; a: number; b: number }[] = [];
@@ -79,7 +79,7 @@ export default defineView3D<State>((v) => {
   for (const s of [-1, 1]) kit.mesh(strip(0.14, 0.07, -0.06), '#ffd98a', { x: s * (WIDE / 2 + 0.02), kind: 'glow', cast: false, parent: ramp });
   const pads = LANES.map((l, i) => ({ ring: kit.ringMesh(0.5, 0.085, l.color, { x: laneX(i), y: 0.3, z: HIT, rx: Math.PI / 2, kind: 'glow', cast: false, segments: 30, parent: ramp }), disc: kit.tube(0.42, 0.46, 0.14, mix(l.color, INK, 0.45), { x: laneX(i), y: 0.24, z: HIT, kind: 'flat', cast: false, segments: 26, parent: ramp }), hit: 0 }));
   // Arrows point the same way as on the phone.
-  const arrow = kit.geo.tube(0.24, 0.24, 0.1, 0, 3), turn = [-Math.PI / 2, 0, Math.PI, Math.PI / 2];
+  const arrow = kit.geo.tube(0.29, 0.29, 0.1, 0, 3), turn = [-Math.PI / 2, 0, Math.PI, Math.PI / 2];
   LANES.forEach((l, i) => { kit.mesh(arrow, l.color, { x: laneX(i), y: 0.33, z: HIT, ry: turn[i], kind: 'glow', cast: false, parent: ramp }); });
   const padOn = LANES.map((l) => kit.mat(mix(l.color, '#ffffff', 0.55), { kind: 'glow' })), padOff = LANES.map((l) => kit.mat(mix(l.color, INK, 0.45), { kind: 'flat' }));
   const NOTES = 48, notes = kit.pool(kit.geo.box(LANE * 0.86, 0.3, 0.78, 0.13), '#ffffff', NOTES, { kind: 'glow', cast: false }), cores = kit.pool(arrow, '#ffffff', NOTES, { kind: 'glow', cast: false });
@@ -102,14 +102,14 @@ export default defineView3D<State>((v) => {
 
   const HOME: [[number, number, number], [number, number, number]] = [[0, 7.7, 17], [0, 3.15, -2]];
   kit.cam.set(...HOME, 44); kit.cam.drift(0.25);
-  let heard = 0, beatNo = -1, stepNo = -1, pulse = 0, spotlight: Pid | null = null, stage: '' | 'next' | 'solo' | 'copy' = '', over: { at: number; id: Pid | null } | null = null, bow: { id: Pid; pay: number; hard: boolean; at: number } | null = null;
+  let heard = 0, beatNo = -1, stepNo = -1, pulse = 0, spotlight: Pid | null = null, stage: '' | 'next' | 'solo' | 'copy' = '', over: { at: number; id: Pid | null } | null = null, together = -9, bow: { id: Pid; pay: number; hard: boolean; at: number } | null = null;
 
   /** Heartbeat: a sharp spike on every beat, taller the livelier the party. */
   const ecg = (b: number, p: number) => { const f = b - Math.floor(b), k = 0.12 + p * 0.95; return k * (f < 0.06 ? -0.12 * (f / 0.06) : f < 0.14 ? lerp(-0.12, 1, (f - 0.06) / 0.08) : f < 0.22 ? lerp(1, -0.42, (f - 0.14) / 0.08) : f < 0.29 ? lerp(-0.42, 0, (f - 0.22) / 0.07) : f > 0.45 && f < 0.7 ? 0.2 * Math.sin(((f - 0.45) / 0.25) * Math.PI) : 0); };
 
   function wall(s: State, beat: number) {
     const bar = beat / 4, at = s.star ? s.star.at : -99, step = beat * 2, inSolo = step >= at && step < at + BAR, inCopy = step >= at + BAR && step < at + BAR * 2;
-    const text = over ? (v.clock - over.at > 1.2 ? 'ALIVE!' : 'POSE!') : inSolo ? 'SOLO' : inCopy ? 'COPY!' : bar >= FINALE && bar < FINALE + 2 ? 'DOUBLE' : null, on = text ? word(text) : null, c = text === 'COPY!' ? colors[3]! : text === 'SOLO' ? colors[2]! : colors[0]!;
+    const text = over ? (v.clock - over.at > 1.2 ? 'ALIVE!' : 'POSE!') : inSolo ? 'SOLO' : inCopy ? 'COPY!' : bar >= FINALE && bar < FINALE + 2 ? 'DOUBLE' : v.clock - together < 1.5 ? 'ALL IN!' : null, on = text ? word(text) : null, c = text === 'COPY!' ? colors[3]! : text === 'SOLO' ? colors[2]! : colors[0]!;
     let line = 0;
     for (let x = 0; x < COLS; x++) {
       const age = (COLS - 1 - x) / COLS, val = ecg((Math.floor(beat * 14) - (COLS - 1 - x)) / 14, pulse), y = Math.round(ROWS - 3 - val * (ROWS - 4)), from = x ? line : y;
@@ -125,15 +125,23 @@ export default defineView3D<State>((v) => {
     bulbs.commit();
   }
 
+  /** Everybody on the same light: its colour rolls across the floor. */
+  const waves: { l: number; at: number }[] = [];
   function lights(beat: number) {
     const b = Math.floor(beat), f = beat - b, soft = calm ? 0.35 : lerp(1, 0.45, smoothstep(f * 1.3)), power = (0.22 + pulse * 0.42) * lerp(0.75, 1, soft) * (stage === 'solo' ? 0.5 : 1), kind = Math.floor(b / 8) % 4;
+    while (waves.length && v.clock - waves[0]!.at > 1) waves.shift();
     tiles.forEach((t, i) => {
       const gx = Math.round(t.x / TW), gz = Math.round(t.z / TW);
       const on = kind === 0 ? (gx + gz + b) % 2 === 0 : kind === 1 ? (Math.abs(gx) + b) % 3 === 0 : kind === 2 ? (Math.max(Math.abs(gx), Math.abs(gz)) + 40 - b) % 3 === 0 : t.b > 0.45;
+      let swell = 0, by = 0;
+      for (const w of waves) { const far = Math.abs(Math.hypot(t.x - laneX(w.l), t.z - HIT) - (v.clock - w.at) * 17); if (far < 2.2 && 1 - far / 2.2 > swell) { swell = 1 - far / 2.2; by = w.l; } }
       const hue = colors[(t.a + (kind === 3 ? b : Math.floor(b / 4))) % 5]!;
       tint.copy(dark).lerp(hue, on ? 0.35 + power * 0.6 : 0.2);
-      floor.set(i, t.x, -0.1, t.z, { color: tint });
-      if (on) shine.set(i, t.x, 0.005, t.z, { color: tint.copy(dark).lerp(hue, 0.25 + power * 0.75) }); else shine.hide(i);
+      if (swell) tint.lerp(laneColor[by]!, swell);
+      const lift = calm || (Math.abs(t.x) < WIDE / 2 + 0.9 && !over) ? 0 : swell * 0.24;
+      floor.set(i, t.x, -0.1 + lift, t.z, { color: tint });
+      if (swell > 0.25) shine.set(i, t.x, 0.005 + lift, t.z, { color: tint.copy(laneColor[by]!).lerp(white, 0.35 * swell) });
+      else if (on) shine.set(i, t.x, 0.005, t.z, { color: tint.copy(dark).lerp(hue, 0.25 + power * 0.75) }); else shine.hide(i);
     });
     floor.commit(); shine.commit();
     beams.forEach((q, i) => { const a = beat * 0.39 + i * 1.3; q.aim((i - 2) * 3.6 + Math.sin(a) * 3, 0, -1 + Math.cos(a * 0.8) * 3); q.power(stage === 'solo' ? 0 : 0.12 + pulse * 0.4); });
@@ -194,7 +202,7 @@ export default defineView3D<State>((v) => {
       const d = s.dancers[c.i]!, foot = v.project({ x: c.at.x, y: Math.max(0.1, c.at.base > 1 && over?.id !== c.id ? c.h - 0.55 : c.h * 0.45), z: c.at.z + 1.05 });
       const sings = s.star?.id === c.id;
       v.tag(c.id, foot.x, foot.y + 16, { size: sings || over?.id === c.id ? 40 : 27 });
-      if (d.combo >= 5 && !over) displayText(g, `${d.combo}${times(d.combo) > 1 ? `  ×${times(d.combo)}` : ''}`, foot.x, foot.y + 32, { size: 31, fill: times(d.combo) > 2 ? '#ffb52e' : times(d.combo) > 1 ? '#ffe45c' : '#ffffff', outline: INK, outlineW: 8, depth: 0 });
+      if (d.combo >= 5 && !over && !(sings && stage === 'next')) displayText(g, `${d.combo}${times(d.combo) > 1 ? `  ×${times(d.combo)}` : ''}`, foot.x, foot.y + 32, { size: 31, fill: times(d.combo) > 2 ? '#ffb52e' : times(d.combo) > 1 ? '#ffe45c' : '#ffffff', outline: INK, outlineW: 8, depth: 0 });
     }
     // How it went goes on top of every name plate.
     for (const c of cast) {
@@ -207,7 +215,7 @@ export default defineView3D<State>((v) => {
     if (bow && v.clock - bow.at < 1.5 && !over) { const c = byId.get(bow.id)!, p = v.project({ x: c.at.x, y: c.h + c.rig.height * c.size + 0.6, z: c.at.z }), k = v.clock - bow.at; displayText(g, bow.pay ? `${bow.hard ? 'Too hot' : 'Tricky'} +${bow.pay}` : 'All copied', clamp(p.x, 250, 1670), Math.max(350, p.y) - k * 16, { size: 54, fill: '#ffb52e', outline: INK, outlineW: 11, depth: 4, depthColor: INK, scale: ease.outBack(clamp01(k / 0.2)) }); }
     if (s.star && stage) {
       const { name } = v.player(s.star.id), t = v.time - timeOf(s.star.at), k = stage === 'next' ? t + timeOf(BAR) : stage === 'solo' ? t : t - timeOf(BAR), grow = ease.outBack(clamp01(k / 0.22)) * clamp01(((stage === 'copy' ? 1 : 1.75) - k) / 0.15);
-      if (stage === 'next') { const c = byId.get(s.star.id)!, p = v.project({ x: c.at.x, y: c.h + c.rig.height * c.size + 0.9, z: c.at.z }); displayText(g, 'You are next', clamp(p.x, 200, 1720), p.y - 20, { size: 50, fill: '#ffe45c', outline: INK, outlineW: 11, depth: 4, depthColor: INK, scale: ease.outBack(clamp01(k / 0.22)) }); } else if (grow > 0) displayText(g, stage === 'solo' ? `${name} makes one up` : `Now copy ${name}`, 960, 384, { size: 64, fill: stage === 'solo' ? '#ffe45c' : '#7ff0c8', outline: INK, outlineW: 13, depth: 5, depthColor: INK, maxW: 540, scale: grow });
+      if (stage === 'next') { const c = byId.get(s.star.id)!, p = v.project({ x: c.at.x, y: Math.max(0.1, c.at.base > 1 ? c.h - 0.55 : c.h * 0.45), z: c.at.z + 1.05 }); displayText(g, 'You are next', clamp(p.x, 200, 1720), Math.min(1030, p.y + 72), { size: 50, fill: '#ffe45c', outline: INK, outlineW: 11, depth: 4, depthColor: INK, scale: ease.outBack(clamp01(k / 0.22)) }); } else if (grow > 0) displayText(g, stage === 'solo' ? `${name} makes one up` : `Now copy ${name}`, 960, 384, { size: 64, fill: stage === 'solo' ? '#ffe45c' : '#7ff0c8', outline: INK, outlineW: 13, depth: 5, depthColor: INK, maxW: 470, scale: grow });
     }
   }
 
@@ -253,6 +261,9 @@ export default defineView3D<State>((v) => {
       if (name === 'hit') {
         const c = cast[d.i]!; c.word = d.q; c.said = 0;
         if (d.q < 3) { flights.push({ i: d.i, l: d.l, at: v.clock, q: d.q }); if (!d.q) c.rig.squash(0.93); } else if (d.was >= 4) { c.trip = 0.4; kit.fx.dust({ x: c.at.x, y: c.h, z: c.at.z + 0.4 }, { n: 5 }); if (d.was >= 10) v.sfx('record_scratch', { vol: 0.25, pan: c.at.x / 12 }); }
+      } else if (name === 'all') {
+        waves.push({ l: d.l, at: v.clock }); v.sfx('sparkle', { vol: 0.35, rate: 0.9 + d.l * 0.12 });
+        if (d.n % 6 === 0) { together = v.clock; crowds.forEach((q) => q.wave()); kit.cheer(0.8, 1); }
       } else if (name === 'invent') {
         pads[d.l]!.hit = 1; kit.fx.ring({ x: laneX(d.l), y: 0.4, z: HIT }, { color: '#ffffff', to: 1.5, life: 0.35 });
         const c = byId.get(spotlight ?? '');

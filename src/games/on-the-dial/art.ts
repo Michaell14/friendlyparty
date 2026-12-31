@@ -5,7 +5,7 @@ import type { PlayerInfo } from '@/shared/types';
 import { BANDS } from './rules';
 
 export const NIGHT = '#1d1a2b', CREAM = '#fff0d2', AMBER = '#ffbd59', BRASS = '#dba84e', WALNUT = '#8a4b2a', GLASS = '#231a22', MINT = '#7fd6c2', RED = '#ff4b3e';
-export const TABLE = 806, FEET = 1040;
+export const TABLE = 806, FEET = 1026;
 /** Radios in their own coordinates: the glass, the speaker with the clue, the brass strip. */
 export const RADIO_H = 690, PANE = { x: 40, y: 38, h: 252 }, CARD = { y: 402, h: 162 }, STRIP = { y: 588, h: 66 };
 export const paneW = (w: number) => w - PANE.x * 2;

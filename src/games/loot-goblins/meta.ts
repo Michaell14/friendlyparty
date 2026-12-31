@@ -13,10 +13,10 @@ export default defineMeta({
   color: '#5b2f8a',
   color2: '#ffcf3f',
   music: 'sneaky',
-  duration: 95,
+  duration: 97,
   does: 'Grab loot, get out',
   howTo: ['Bring home the most coins.', 'Same monster twice? Everyone inside loses the lot.'],
-  tips: ['Every room is split between those inside.', 'Run home in time to keep yours.'],
+  tips: ['Every room is split between those inside.', 'Run home in time to keep yours.', 'A crown is only for somebody who leaves alone.'],
   controls: [{ icon: 'choose', label: 'Deeper or run home' }],
   snapHz: 15,
 });

@@ -5,20 +5,35 @@ import type { Doodle } from './level';
 export const INK = '#26337f', RED = '#d9252f', PENCIL = '#73778c', PAPER = '#fcfaf2', HAND = 'Gochi Hand';
 /** Pale on purpose: the strong colours belong to the players. */
 const MARKERS = ['#fff2a6', '#dff3c8', '#e3e9fb', '#fff2a6', '#ffe6cf'];
-export const SHEET = 960;
+export const SHEET = 480;
 
 /** Ballpoint: goes over every line twice and never hits it quite the same way. */
 function pen(g: G, path: () => void, color = INK, w = 5) { g.strokeStyle = color; g.lineCap = g.lineJoin = 'round'; g.lineWidth = w; g.beginPath(); path(); g.stroke(); g.save(); g.translate(1.6, -1.3); g.globalAlpha *= 0.45; g.lineWidth = w * 0.55; g.beginPath(); path(); g.stroke(); g.restore(); }
 const line = (g: G, ...p: number[]) => { for (let i = 0; i + 3 < p.length; i += 2) wobblyLine(g, p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, 2.4, i + 3); };
 const word = (g: G, s: string, x: number, y: number, size: number, color: string, rot = 0) => displayText(g, s, x, y, { size, fill: color, outline: null, depth: 0, family: HAND, weight: 400, rot });
 
-/** One sheet of ruled paper; it repeats every SHEET units. */
-export const ruled = () => bake(1920, SHEET, (g) => {
-  g.fillStyle = pattern(g, texture('paper', { color: PAPER })); g.fillRect(0, 0, 1920, SHEET); g.fillStyle = 'rgba(252,250,242,.55)'; g.fillRect(0, 0, 1920, SHEET);
-  g.fillStyle = '#bfd3ee'; for (let y = 24; y < SHEET; y += 48) g.fillRect(0, y, 1920, 2.5);
-  g.fillStyle = '#f2a0a6'; g.fillRect(150, 0, 3, SHEET); g.fillRect(158, 0, 2, SHEET);
-  for (const y of [240, 720]) { g.beginPath(); g.arc(66, y, 24, 0, TAU); g.fillStyle = '#d8d4c6'; g.fill(); g.beginPath(); g.arc(69, y + 4, 21, 0, TAU); g.fillStyle = '#b3ad9c'; g.fill(); }
+/** The exercise book runs out sheet by sheet: ruled, squared, yellow legal pad, millimetre paper. Each repeats every SHEET units. */
+const SHEETS = [{ paper: PAPER, wash: 'rgba(252,250,242,.55)', line: '#bfd3ee', margin: '#f2a0a6' }, { paper: '#f6faf7', wash: 'rgba(244,250,247,.5)', line: '#bfe0dc', margin: '#f2a0a6' }, { paper: '#fdf3bf', wash: 'rgba(255,244,188,.5)', line: '#b9cfd8', margin: '#ee8d8d' }, { paper: '#fdf1ea', wash: 'rgba(255,242,234,.5)', line: '#f3c6b2', margin: '#e58d8d' }] as const;
+export const bakeSheet = (n: number) => bake(1920, SHEET, (g) => {
+  const s = SHEETS[n % SHEETS.length]!, fill = (c: string, x: number, y: number, w: number, h: number) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  g.fillStyle = pattern(g, texture('paper', { color: s.paper })); g.fillRect(0, 0, 1920, SHEET); fill(s.wash, 0, 0, 1920, SHEET);
+  if (n % 4 === 3) { g.globalAlpha = 0.5; for (let x = 0; x < 1920; x += 16) fill(s.line, x, 0, 1, SHEET); for (let y = 0; y < SHEET; y += 16) fill(s.line, 0, y, 1920, 1); g.globalAlpha = 1; for (let x = 0; x < 1920; x += 80) fill(s.line, x, 0, 2.5, SHEET); for (let y = 0; y < SHEET; y += 80) fill(s.line, 0, y, 1920, 2.5); } else for (let y = 24; y < SHEET; y += 48) fill(s.line, 0, y, 1920, 2.5);
+  if (n % 4 === 1) for (let x = 14; x < 1920; x += 48) fill(s.line, x, 0, 2, SHEET);
+  if (n % 4 !== 3) { fill(s.margin, 150, 0, 3, SHEET); fill(s.margin, 158, 0, 2, SHEET); }
+  g.beginPath(); g.arc(66, 240, 24, 0, TAU); g.fillStyle = '#d8d4c6'; g.fill(); g.beginPath(); g.arc(69, 244, 21, 0, TAU); g.fillStyle = '#b3ad9c'; g.fill();
 });
+/** The top edge of a sheet lies over the next one: paper above y = 40, its shadow below. */
+export const bakeEdge = (n: number) => bake(1920, 100, (g) => {
+  const edge = (dy: number) => { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 40 + dy); for (let i = 0; i <= 60; i++) g.lineTo(i * 32, 40 + dy + Math.sin(i * 0.33 + n) * 4 + (rand(i, n + 3) - 0.5) * 5); g.lineTo(1920, 0); g.closePath(); };
+  for (const [d, a] of [[34, 0.05], [22, 0.07], [11, 0.12]] as const) { edge(d); g.fillStyle = `rgba(60,50,80,${a})`; g.fill(); }
+  edge(0); g.save(); g.clip(); g.drawImage(bakeSheet(n), 0, SHEET - 40, 1920, 40, 0, 0, 1920, 40); g.restore(); edge(0); g.strokeStyle = 'rgba(90,80,110,.35)'; g.lineWidth = 2.5; g.stroke();
+});
+/** The equals sign everybody wants: two fat bars on a highlighter blot, with a small pair of wings. */
+export const bakeEquals = () => stickerize(bake(260, 190, (g) => {
+  for (const s of [-1, 1]) { g.save(); g.translate(130 + s * 66, 92); g.scale(s, 1); g.beginPath(); g.moveTo(0, 20); g.bezierCurveTo(10, -30, 40, -46, 58, -44); g.bezierCurveTo(52, -34, 54, -30, 60, -20); g.bezierCurveTo(48, -16, 46, -10, 48, 2); g.bezierCurveTo(34, 2, 32, 8, 30, 18); g.closePath(); g.fillStyle = '#ffffff'; g.fill(); pen(g, () => { g.moveTo(0, 20); g.bezierCurveTo(10, -30, 40, -46, 58, -44); g.bezierCurveTo(52, -34, 54, -30, 60, -20); g.bezierCurveTo(48, -16, 46, -10, 48, 2); g.bezierCurveTo(34, 2, 32, 8, 30, 18); }, INK, 4); g.restore(); }
+  g.beginPath(); blobPath(g, 130, 95, 74, 70, 0.06, 4, 0, 9); g.fillStyle = '#ffd84a'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+  for (const y of [72, 104]) { g.beginPath(); g.roundRect(90, y, 80, 20, 6); g.fillStyle = INK; g.fill(); }
+}, 1.5), { border: 8, shadow: 6 }).c;
 
 /** What a bored person draws in a maths lesson. All in pencil, all behind the action. */
 export const NOTES: ((g: G) => void)[] = [

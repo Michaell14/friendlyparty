@@ -5,14 +5,14 @@ import { BODY, BUMPER, DOME, DOMES, DROPS, HALF, PEG, PEGS, POCKETS, pocketAt, p
 const GRAVITY = 14, FALL_MAX = 10, STEER = 13, STEER_MAX = 5.4, SPRING = 2.3, KICK = 8.5;
 const HOP_UP = 6.6, HOP_SIDE = 5, HOP_REACH = 2.7, HOP_SHOVE = 6.5, TILT_PUSH = 4.2, TILT_PAUSE = 0.8;
 const WALK = 9, AIM_SEC = 7, PAY_SEC = 2.6;
-/** What the truck carries when nobody has lost anything yet. */
-const POT = 40;
+/** What the truck carries to begin with, right after somebody emptied it, and what every new dive adds. */
+const POT = 40, POT_AFTER = 20, POT_GROWS = 20;
 
 /** roof = choosing, air = falling, in = in a pocket, truck = hit the jackpot */
 export interface Diver { id: Pid; x: number; y: number; st: 'roof' | 'air' | 'in' | 'truck'; /** pocket, or place in the truck */ k: number; /** how many got there before */ n: number; hop: boolean; tp: number }
 export interface State {
   divers: Diver[];
-  /** One character per peg: '.' dark, '0'..'7' lit by that slot, 'g' part of a finished row. */
+  /** One character per peg: '.' dark, 'x' lit by the house, '0'..'7' lit by that slot, 'g' part of a finished row. */
   pegs: string;
   board: { drop: number; phase: 'aim' | 'fall' | 'pay'; /** 0 = BUST */ vals: number[]; bumpers: number[]; stars: number[]; mult: number };
   /** The sliding rows. */
@@ -30,6 +30,7 @@ export default defineLogic<State>({
     const n = ctx.players.length, { rng } = ctx;
     const spots = rng.shuffle(ctx.ids.map((_, i) => ((i + 0.5) / n - 0.5) * 24));
     const lamps: string[] = PEGS.map(() => '.');
+    freshLamps();
     const state: State = {
       divers: ctx.ids.map((id, i) => ({ id, x: spots[i]!, y: ROOF + BODY, st: 'roof', k: 0, n: 0, hop: true, tp: 0 })),
       pegs: lamps.join(''),
@@ -41,6 +42,12 @@ export default defineLogic<State>({
     const full: boolean[] = ROWS.map(() => false);
     let phaseAt = 0, aimEnd = AIM_SEC, truckPhase = -0.9, slidePhase = 0, slideAmp = 0, tiltAt = -9, dingAt = -9;
 
+    /** All lamps out, except a few per row in small parties: four people alone hardly ever finish one. */
+    function freshLamps() {
+      lamps.fill('.');
+      const gift = n < 5 ? 3 : n < 7 ? 2 : n < 8 ? 1 : 0;
+      if (gift) ROWS.forEach((_, row) => { for (const i of rng.sample(PEGS.map((_, j) => j).filter((j) => PEGS[j]!.row === row), gift)) lamps[i] = 'x'; });
+    }
     /** Pocket values: the best one always sits next to trouble. */
     function deal(drop: number): number[] {
       const vals = new Array<number>(POCKETS).fill(-1), best = rng.int(2, POCKETS - 3);
@@ -66,12 +73,12 @@ export default defineLogic<State>({
       const order = [...state.divers].sort((a, b) => a.x - b.x);
       order.forEach((d, i) => { Object.assign(d, { x: ((i + 0.5) / n - 0.5) * 24, y: ROOF + BODY, st: 'roof', k: 0, n: 0, hop: true, tp: d.tp + 1 }); });
       for (const b of bodies.values()) Object.assign(b, { vx: 0, vy: 0, air: 0, tilted: false, think: 0, goAt: rng.range(1.4, AIM_SEC - 1.2) });
-      state.truck.pot *= last ? 2 : 1;
+      state.truck.pot = (state.truck.pot + POT_GROWS) * (last ? 2 : 1);
       ctx.control('all', DROP);
       ctx.sfx('respawn', { vol: 0.6 }); ctx.sfx('card_flip', { vol: 0.6 });
       ctx.emit('deal');
       if (drop === 1) ctx.banner('Bumpers!', { color: '#ff7ab0', sec: 1.3 });
-      if (drop === 2) { lamps.fill('.'); full.fill(false); state.pegs = lamps.join(''); ctx.banner('Loose rows, fresh lamps', { color: '#8fd8ff', sec: 1.4 }); ctx.sfx('rumble', { vol: 0.5 }); }
+      if (drop === 2) { freshLamps(); full.fill(false); state.pegs = lamps.join(''); ctx.banner('Loose rows, fresh lamps', { color: '#8fd8ff', sec: 1.4 }); ctx.sfx('rumble', { vol: 0.5 }); }
       if (last) { ctx.banner('LAST DIVE', { sub: 'Everything pays double', color: '#ffd23f', sec: 1.6 }); ctx.sfx('siren', { vol: 0.4 }); }
       hud();
     }
@@ -151,7 +158,7 @@ export default defineLogic<State>({
         const v = state.truck.pot;
         d.st = 'truck'; d.n = state.divers.filter((o) => o !== d && o.st === 'truck').length;
         d.k = clamp(d.x - state.truck.x, -1, 1);
-        state.truck.pot = 25 * m;
+        state.truck.pot = POT_AFTER * m;
         earn(d.id, v);
         ctx.sfx('coin_many'); ctx.sfx('cheer_big', { vol: 0.8 }); ctx.sfx('horn', { vol: 0.5 }); ctx.buzz(d.id, 'win');
         ctx.emit('jackpot', { id: d.id, v });
@@ -178,14 +185,15 @@ export default defineLogic<State>({
     function end() {
       const best = Math.max(...ctx.ids.map((id) => bodies.get(id)!.coins + bodies.get(id)!.lamps / 100));
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
+      let aside = 0;
       for (const d of state.divers) {
         const b = bodies.get(d.id)!;
         scores[d.id] = b.coins + b.lamps / 100;
         display[d.id] = `${b.coins} coins`;
         stats[d.id] = { coins: b.coins, falls: b.busts, hits: b.shoves };
-        // The winner takes the truck home.
+        // The winner takes the truck home. It parks in the middle, so the others make room left and right of it.
         if (scores[d.id] === best) Object.assign(d, { st: 'truck', k: 0, n: 0, tp: d.tp + 1 });
-        else if (d.st === 'truck') Object.assign(d, { st: 'in', k: pocketAt(state.truck.x), n: 0, tp: d.tp + 1 });
+        else { const k = [3, 5, 2, 6][aside % 4]!; Object.assign(d, { st: 'in', k, x: pocketX(k), y: BODY, n: Math.floor(aside / 4), tp: d.tp + 1 }); aside++; }
       }
       state.truck.pot = Math.floor(best);
       ctx.sfx('fanfare_big');

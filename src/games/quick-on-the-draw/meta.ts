@@ -14,10 +14,11 @@ export default defineMeta({
   color2: '#ffd98a',
   music: 'cartoon',
   duration: 140,
+  maxTime: 420,
   countdown: false,
   snapHz: 15,
   does: 'Draw live, guess fast',
-  howTo: ['One draws live on the board.', 'Type guesses. Early ones pay more.'],
-  tips: ['The one drawing earns something for every right guess.', 'Guess as often as you like. Wrong ones cost nothing but dignity.', 'Letters appear when time runs short. The last lesson pays double.'],
+  howTo: ['One or two draw live on the board.', 'Type guesses. Early ones pay more.'],
+  tips: ['In a duel both artists draw the same word. The class picks a winner.', 'Artists earn something for every right guess. Wrong guesses cost nothing.', 'Letters appear when time runs short. The last lesson pays double.'],
   controls: [{ icon: 'draw', label: 'Draw live' }, { icon: 'type', label: 'Type guesses' }],
 });

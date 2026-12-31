@@ -5,6 +5,8 @@ import { approach, clamp, clamp01, lerp } from '@/shared/math';
 export const LINE = 9000;
 export const METRE = 60;
 const JUMP_SEC = 0.58;
+/** Steps a second that legs can turn into speed. Faster thumbs than this gain nothing, so it is a race and not a finger test. */
+const CADENCE = 7.5;
 /** Half the thickness of the sleeping dog. */
 export const DOG_R = 46;
 const DOG_SPEED = 1700;
@@ -52,7 +54,7 @@ function course(heat: number, n: number, flip: boolean): Item[] {
     : [hurdle(1350, n), hurdle(2300, n, 90), puddle(3150, q, 105), puddle(3520, p, 105), hurdle(4350, n, 120, 2), puddle(6100, [0, n - 1], 120), hurdle(6850, n, 110, 1), hurdle(7420, n, 70, 4)];
 }
 
-interface Body { v: number; last: 'a' | 'b' | ''; air: number; hurt: number; soak: number; buffer: number; passed: Set<number>; dogs: number; falls: number; splashed: number; rate: number; next: number; miss: Map<number, number>; early: number }
+interface Body { v: number; /** steps in the legs, refilled CADENCE times a second */ legs: number; last: 'a' | 'b' | ''; air: number; hurt: number; soak: number; buffer: number; passed: Set<number>; dogs: number; falls: number; splashed: number; rate: number; next: number; miss: Map<number, number>; early: number }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -60,12 +62,12 @@ export default defineLogic<State>({
     const runners: Runner[] = ctx.ids.map((id) => ({ id, x: 0, lift: 0, st: 'run', wet: false, place: 0, gap: 0 }));
     const state: State = { heat: 0, phase: 'race', at: 0, items: course(0, n, flip), down: [], dog: { x: BEDS[0]!, awake: false }, gust: 0, slow: false, runners };
     state.down = state.items.map(() => 0);
-    const body = new Map<Pid, Body>(ctx.ids.map((id) => [id, { v: 0, last: '', air: -1, hurt: 0, soak: 0, buffer: 0, passed: new Set(), dogs: 0, falls: 0, splashed: 0, rate: lerp(5.4, 9.4, ctx.skill(id)) + ctx.rng.gauss() * 0.4, next: 0.15 + ctx.rng.range(0, 0.2), miss: new Map(), early: 0 }]));
+    const body = new Map<Pid, Body>(ctx.ids.map((id) => [id, { v: 0, legs: 1, last: '', air: -1, hurt: 0, soak: 0, buffer: 0, passed: new Set(), dogs: 0, falls: 0, splashed: 0, rate: lerp(5.4, 9.4, ctx.skill(id)) + ctx.rng.gauss() * 0.4, next: 0.15 + ctx.rng.range(0, 0.2), miss: new Map(), early: 0 }]));
     const laneOf = new Map(ctx.ids.map((id, i) => [id, i]));
     /** Race clock: stands still between heats and runs slower in the slow last moment. */
     let clock = 0, first = 0, bed = 0, slowFor = 0, bang = 0, places = 0, nextHud = 0;
 
-    const pad = (title?: string, note?: string) => ctx.control('all', { kind: 'pad', title, note, buttons: [{ id: 'a', label: 'Left', icon: 'left', color: '#35c8f5' }, { id: 'b', label: 'Right', icon: 'right', color: '#ff8fb8' }, { id: 'c', label: 'Jump', icon: 'jump', color: '#ffd23f' }] });
+    const pad = (title?: string, note?: string) => ctx.control('all', { kind: 'pad', title, note, buttons: [{ id: 'a', label: 'Left', icon: 'left', color: '#35c8f5', press: 'mash' }, { id: 'b', label: 'Right', icon: 'right', color: '#ff8fb8', press: 'mash' }, { id: 'c', label: 'Jump', icon: 'jump', color: '#ffd23f' }] });
     pad();
     ctx.hud({ label: 'Heat 1/2' });
 
@@ -114,13 +116,14 @@ export default defineLogic<State>({
         const stop = LINE + 330 + ((r.place * 5) % 7) * 34;
         b.v = approach(b.v, clamp((stop - r.x) * 2.4, 0, 700), 1600 * dt); r.x += b.v * dt; r.lift = approach(r.lift, 0, 4 * dt); return;
       }
-      b.hurt -= dt; b.soak -= dt; b.buffer -= dt;
+      b.hurt -= dt; b.soak -= dt; b.buffer -= dt; b.legs = Math.min(1.7, b.legs + CADENCE * dt);
       if (r.st === 'trip' && b.hurt <= 0) r.st = 'run';
       if (p.cDown) b.buffer = 0.14;
       if (r.st === 'run') {
         for (const side of ['a', 'b'] as const) if ((side === 'a' ? p.aDown : p.bDown) && b.last !== side) {
           b.last = side;
-          if (b.air < 0) b.v += 230 * (1 - b.v / 1000) * (state.slow ? 0.4 : 1) * (b.soak > 0 ? 0.55 : 1);
+          const step = Math.min(1, b.legs); b.legs -= step;
+          if (b.air < 0) b.v += 230 * step * (1 - b.v / 1000) * (state.slow ? 0.4 : 1) * (b.soak > 0 ? 0.55 : 1);
         }
         if (b.air < 0 && b.buffer > 0) { b.air = 0; b.buffer = 0; ctx.emit('jump', { id: r.id }); }
       }
@@ -225,7 +228,7 @@ export default defineLogic<State>({
         for (const r of runners) move(r, step, front);
         if (state.phase !== 'race') return;
         if (ctx.time > nextHud) { nextHud = ctx.time + 0.5; ctx.hud({ scores: Object.fromEntries(order().map((r, i) => [r.id, ['1st', '2nd', '3rd'][i] ?? `${i + 1}th`])) }); }
-        if (places === n || (places && clock - first > 3.4) || race > 40) heatOver();
+        if (places === n || (places && clock - first > 3.4) || race > 30) heatOver();
       },
       bot(pid, pad) {
         const r = runners[laneOf.get(pid)!]!, b = body.get(pid)!, lane = laneOf.get(pid)!, sk = ctx.skill(pid);

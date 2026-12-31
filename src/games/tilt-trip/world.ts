@@ -87,7 +87,7 @@ export function buildWorld(kit: Kit3D, scene: THREE.Scene, maze: Maze, x: number
 /** What grows on the island. All of it stands behind the board or beside it, never in front. */
 function scenery(kit: Kit3D, parent: THREE.Object3D, theme: Theme, r: (i: number, k?: number) => number) {
   const Y = -1.05, box = (w: number, h: number, d: number, col: string, x: number, y: number, z: number, kind: 'toon' | 'glow' | 'ice' = 'toon') => kit.box(w, h, d, col, { x, y: Y + y + h / 2, z, round: 0, kind, parent });
-  const spots: [number, number, number][] = [[-16.5, -11.5, 1.25], [-11.5, -12.4, 1], [-6.6, -12, 1.15], [0.5, -12.6, 0.95], [6.4, -12, 1.2], [11.8, -12.3, 1], [16.6, -11.2, 1.25], [-16.6, -5, 0.85], [16.8, -5.4, 0.85], [-16.8, 1.6, 0.95], [16.8, 2.4, 0.95], [-16.4, 8.2, 0.8], [16.4, 8.6, 0.8]];
+  const spots: [number, number, number][] = [[-15.2, -10.4, 1.1], [-10.6, -11, 0.85], [-6, -10.8, 0.95], [0.4, -11, 0.85], [5.8, -10.8, 0.95], [10.6, -11, 0.85], [15.2, -10.4, 1.1], [-16.6, -5, 0.85], [16.8, -5.4, 0.85], [-16.8, 1.6, 0.95], [16.8, 2.4, 0.95], [-16.4, 8.2, 0.8], [16.4, 8.6, 0.8]];
   spots.forEach(([x, z, s], i) => {
     if (theme === 'candy') {
       const col = ['#ff5f9e', '#ffd23f', '#48d6a0', '#5cc4ff', '#a97bff'][i % 5]!;

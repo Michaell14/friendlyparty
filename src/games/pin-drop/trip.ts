@@ -6,7 +6,8 @@ export const TWIST: Record<number, 'riddle' | 'express' | 'double'> = { 3: 'ridd
 /** Seconds after the pins go up. `tags` is when the first distance is shown; the closest comes last. */
 export const SHOW = { planes: 0.15, truth: 1.55, zoom: 1.95, tags: 2.95, tagsFor: 1.5, points: 4.75, end: 7.4 } as const;
 
-export type Motif = 'city' | 'tower' | 'statue' | 'temple' | 'dome' | 'ruins' | 'pyramid' | 'mountain' | 'island' | 'falls' | 'desert' | 'ice' | 'castle' | 'sea';
+export type Motif = 'city' | 'tower' | 'statue' | 'temple' | 'dome' | 'ruins' | 'pyramid' | 'mountain' | 'island' | 'falls' | 'desert' | 'ice' | 'castle' | 'sea'
+  | 'lean' | 'clock' | 'needle' | 'rocket' | 'liberty' | 'moai' | 'faces' | 'stones' | 'steps' | 'terraces' | 'facade' | 'mesa' | 'dunes' | 'mud' | 'bridge' | 'opera' | 'onion' | 'canal' | 'arena' | 'loch' | 'pillars' | 'baobab' | 'lotus';
 
 /** When the k-th distance of n is shown: slowly at first, a breath before the winner. */
 export const tagAt = (k: number, n: number) => (k === n - 1 ? SHOW.tags + SHOW.tagsFor : SHOW.tags + (k / Math.max(1, n - 1)) * SHOW.tagsFor * 0.72);

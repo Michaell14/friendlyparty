@@ -90,7 +90,7 @@ export class Bricks {
       for (let j = i + 1; j < L.length; j++) {
         const b = L[j]!;
         if ((!a.awake && !b.awake) || !near(a, b, 3)) continue;
-        const n = touch(a, b, this.spare), key = a.id * 256 + b.id; let p = this.pairs.get(key);
+        const n = touch(a, b, this.spare), key = a.id * 65536 + b.id; let p = this.pairs.get(key);
         if (!n) { if (p) this.pairs.delete(key); continue; }
         if (!p) this.pairs.set(key, (p = { a, b, c: [], seen: 0 }));
         const old = p.c; p.c = []; p.seen = this.tick;
@@ -120,6 +120,8 @@ export class Bricks {
     for (const b of L) {
       if (!b.awake) continue;
       b.x += b.vx * dt; b.y += b.vy * dt; b.ang += b.w * dt; b.w *= 0.995;
+      // Tall towers would sway for ever: slow things lose their last bit of motion sooner.
+      if (Math.abs(b.vx) < 40 && Math.abs(b.w) < 0.3) { b.vx *= 0.94; b.w *= 0.94; }
       if (Math.abs(b.vx) + Math.abs(b.vy) < 16 && Math.abs(b.w) < 0.12) b.still += dt; else b.still = 0;
     }
     for (const b of L) if (b.awake && b.still > SLEEP_AFTER && L.every((o) => o.set !== b.set || !o.im || o.still > SLEEP_AFTER)) for (const o of L) if (o.set === b.set) { o.awake = false; o.vx = o.vy = o.w = 0; }

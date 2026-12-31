@@ -32,20 +32,20 @@ export function spiral(w: number): number[] {
 /** Round time at which number i of the spiral lands. */
 export const landsAt = (i: number, w: number) => CLOSE_AT + ((i + 1) / spiral(w).length) * CLOSE_FOR;
 
-/** Length of the rail around the hall, and the place on it: cell position plus the direction that points inwards. */
-export const railLength = (w: number) => 2 * (w - 1) + 2 * (ROWS - 1);
+/** The rail for carts runs down the left wall, along the front and up the right wall. The back wall belongs to the equaliser. */
+const DEEP = ROWS - 2;
+export const railLength = (w: number) => 2 * DEEP + w - 1;
+/** Place on the rail in cells, plus the direction that points into the hall. */
 export function onRail(s: number, w: number): { x: number; y: number; nx: number; ny: number } {
-  const a = w - 1, b = ROWS - 1, L = railLength(w);
-  s = ((s % L) + L) % L;
-  if (s < a) return { x: s, y: 0, nx: 0, ny: 1 };
-  if (s < a + b) return { x: a, y: s - a, nx: -1, ny: 0 };
-  if (s < 2 * a + b) return { x: a - (s - a - b), y: b, nx: 0, ny: -1 };
-  return { x: 0, y: b - (s - 2 * a - b), nx: 1, ny: 0 };
+  const a = w - 1, b = ROWS - 1, q = Math.min(railLength(w), Math.max(0, s));
+  if (q <= DEEP) return { x: 0, y: 1 + q, nx: 1, ny: 0 };
+  if (q < DEEP + a) return { x: q - DEEP, y: b, nx: 0, ny: -1 };
+  return { x: a, y: b - (q - DEEP - a), nx: -1, ny: 0 };
 }
 /** Nearest place on the rail to a cell. */
 export function railFor(x: number, y: number, w: number): number {
-  const a = w - 1, b = ROWS - 1, m = Math.min(x, y, a - x, b - y);
-  return m === y ? x : m === a - x ? a + y : m === b - y ? a + b + (a - x) : 2 * a + b + (b - y);
+  const a = w - 1, b = ROWS - 1, m = Math.min(x, a - x, b - y);
+  return m === b - y ? DEEP + x : m === x ? Math.max(0, y - 1) : DEEP + a + b - Math.max(1, y);
 }
 
 /** Cells hit by a blast: calls `hit` outwards in four directions until it says stop. */

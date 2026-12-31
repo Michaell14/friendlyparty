@@ -4,7 +4,7 @@ import { bake, displayText, INK, keyed, layoutText, mix, panel, pattern, PHOSPHO
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import { KINDS, LIPS, makeCrowd, place, POSTER, type KindId, type Spot, type Suspect } from './crowd';
-import { JAM_R, type Lens, type State } from './logic';
+import { JAM_R, JAM_SEC, type Lens, type State } from './logic';
 import { SETS } from './sets';
 
 /** What the crowd wears, away from the eight player colours. */
@@ -25,7 +25,7 @@ export default defineView2D<State>((v) => {
 
   let shown = -1, prints = 0, backdrop: HTMLCanvasElement | null = null, print: HTMLCanvasElement | null = null, crowd: Suspect[] = [], spots: Spot[] = [], line: number[] = [], stamped = 0, frozen = 0, revealAt = -1, over: string[] | null = null, overAt = 0;
   let nope: { i: number; at: number; text: string } | null = null;
-  const lens = keyed(() => ({ hurt: 0, pop: new Spring(1, 3, 0.4), side: 1, up: -1 }));
+  const lens = keyed(() => ({ hurt: 0, pop: new Spring(1, 3, 0.4), side: 1, up: -1, size: 1 }));
 
   function load(s: State) {
     const { round } = s;
@@ -94,7 +94,19 @@ export default defineView2D<State>((v) => {
       displayText(g, String(round.no * 13 + 7), 125, 984, { size: 58, outline: null, fill: PHOSPHOR }); textBox(g, title, 212, 936, tw - 170, 92, { size: 50, align: 'left', color: INK, maxLines: 1 });
       g.restore();
       if (k.hint && round.kind !== 'lineup') { const hw = layoutText(k.hint, 620, 90, { size: 60, family: 'Bagel Fat One' }).w + 80; g.save(); g.translate(1860 - hw / 2 + (1 - q) * 900, 980); g.rotate(0.03); panel(g, -hw / 2, -50, hw, 100, { fill: '#ffe066', r: 26, lw: 7, shadow: 9 }); textBox(g, k.hint, -hw / 2, -50, hw, 100, { size: 60, family: 'Bagel Fat One', color: INK, maxLines: 1 }); g.restore(); }
+      const told = s.lenses.filter((l) => l.tip);
+      if (told.length) {
+        const text = `${told.map((l) => v.player(l.id).name).join(' and ')} got a tip`, hw = layoutText(text, 1200, 80, { size: 46 }).w + 128, z = ease.outBack(clamp01((age - 0.55) / 0.35));
+        g.save(); g.translate(60 - (1 - z) * 1300, 826); panel(g, 0, 0, hw, 80, { fill: '#ffe066', r: 22, lw: 7, shadow: 8 }); bulb(56, 38, 1); textBox(g, text, 96, 0, hw - 116, 80, { size: 46, align: 'left', color: INK, maxLines: 1 }); g.restore();
+      }
     } else if (u >= 1) pushPin(g, POSTER.x + (w * small) / 2, POSTER.y - 6, 13, '#e23b36');
+  }
+
+  /** Somebody knows something. */
+  function bulb(x: number, y: number, k: number) {
+    g.save(); g.translate(x, y); g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 6;
+    g.beginPath(); g.arc(0, -6, 19, 2.3, 0.84 + TAU); g.lineTo(9, 18); g.lineTo(-9, 18); g.closePath(); g.fillStyle = '#ffffff'; g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(-7, 26); g.lineTo(7, 26); g.stroke(); g.restore();
   }
 
   /** A player's lens: ring to aim with, and next to it a little set with their face on air. */
@@ -102,6 +114,7 @@ export default defineView2D<State>((v) => {
     const p = v.player(l.id), a = lens(l.id), stun = l.st === 'stun', done = l.st === 'found';
     a.hurt -= dt; const pop = a.pop.step(1, dt);
     a.side = damp(a.side, l.x > 1770 ? -1 : 1, 9, dt); a.up = damp(a.up, l.y < 270 ? 1 : -1, 9, dt);
+    a.size = damp(a.size, (done ? 0.72 : 1) * (v.players.length > 6 ? 0.86 : 1), 9, dt);
     const x = l.x + (stun ? Math.sin(v.clock * 26) * 5 * clamp01(a.hurt) : 0), { y } = l, r = R * pop;
     if (!done) {
       g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = 19; g.strokeStyle = INK; g.stroke(); g.lineWidth = 11; g.strokeStyle = stun ? '#8f8ba6' : p.color; g.stroke();
@@ -109,8 +122,8 @@ export default defineView2D<State>((v) => {
       g.strokeStyle = INK; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 4; i++) { const q = (i * TAU) / 4; g.moveTo(x + Math.cos(q) * (r - 10), y + Math.sin(q) * (r - 10)); g.lineTo(x + Math.cos(q) * (r - 24), y + Math.sin(q) * (r - 24)); } g.stroke();
       g.strokeStyle = stun ? '#c9c5da' : p.color; g.lineWidth = 5; g.stroke();
     }
-    const q = 47, bx = x + a.side * 74, by = y + a.up * 66;
-    g.save(); g.translate(bx, by); g.scale(pop, pop);
+    const q = 47, bx = x + a.side * (30 + 44 * a.size), by = y + a.up * (24 + 42 * a.size);
+    g.save(); g.translate(bx, by); g.scale(pop * a.size, pop * a.size);
     // Aerials, screen, face
     g.strokeStyle = INK; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-4, -q); g.lineTo(-24, -q - 24); g.moveTo(4, -q); g.lineTo(24, -q - 24); g.stroke();
     g.beginPath(); g.roundRect(-q - 7, -q - 7, q * 2 + 14, q * 2 + 14, 26); g.fillStyle = INK; g.fill();
@@ -121,6 +134,7 @@ export default defineView2D<State>((v) => {
     g.restore();
     g.translate(a.side * (q - 2), -a.up * (q - 2)); g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 20, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, 13); g.fill();
     g.restore();
+    if (l.tip && !done) { g.beginPath(); g.arc(bx - a.side * 42, by + a.up * 42 * a.size, 25, 0, TAU); g.fillStyle = '#ffe066'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); bulb(bx - a.side * 42, by + a.up * 42 * a.size - 5, 0.68); }
     if (done) {
       // Only a dashed circle is left of the lens, so that nobody hides the wanted one from the rest.
       g.setLineDash([15, 13]); g.lineDashOffset = -v.clock * 30; g.beginPath(); g.arc(x, y, 46, 0, TAU); g.lineWidth = 11; g.strokeStyle = INK; g.stroke(); g.lineWidth = 6; g.strokeStyle = l.rdy ? '#ffffff' : p.color; g.stroke(); g.setLineDash([]);
@@ -150,7 +164,7 @@ export default defineView2D<State>((v) => {
     done.forEach((l, i) => {
       const p = v.player(l.id), q = ease.outBack(clamp01((age - 0.25 - i * 0.08) / 0.3)), x = 960 + (i - (done.length - 1) / 2) * Math.min(230, 1700 / done.length), y = 940;
       if (q <= 0) return;
-      g.save(); g.translate(x, y); g.scale(q, q);
+      g.save(); g.translate(x, y + (1 - q) * 280);
       panel(g, -84, -84, 168, 168, { fill: p.color, r: 34, lw: 9, shadow: 9 });
       g.save(); g.beginPath(); g.roundRect(-70, -70, 140, 140, 24); g.fillStyle = '#fbf7ff'; g.fill(); g.clip(); paintBust(g, p.char, { x: 0, y: 4, size: 140, color: p.color, mood: i ? 'happy' : 'love', t: v.clock + i }); g.restore();
       displayText(g, `+${([5, 3, 2, 1][l.place] ?? 1) * (last ? 2 : 1)}`, 52, -86, { size: i ? 70 : 92, fill: i ? '#ffffff' : '#ffe066', rot: 0.08 });
@@ -202,7 +216,7 @@ export default defineView2D<State>((v) => {
         g.drawImage(dark, 0, 0, 1920, 1080);
       }
       if (nope) { const q = spots[nope.i]!, m = crowd[nope.i]!; speech(g, nope.text, q.x + 10, q.y - m.h * 0.95, { size: 40, pop: ease.outBack(clamp01((v.clock - nope.at) / 0.22)) }); }
-      for (const j of s.jams) { const left = j.end - v.time; cloud(j.x, j.y, JAM_R * ease.outBack(clamp01(left < 0.25 ? left / 0.25 : (2.2 - left) / 0.22)), v.players[j.s]!.color, j.id); }
+      for (const j of s.jams) { const left = j.end - v.time; cloud(j.x, j.y, JAM_R * ease.outBack(clamp01(left < 0.25 ? left / 0.25 : (JAM_SEC - left) / 0.22)), v.players[j.s]!.color, j.id); }
       if (round.phase === 'reveal') reveal(s); else poster(s);
       if (round.phase === 'seek') { for (const l of s.lenses) if (l.st === 'found') drawLens(l, dt); for (const l of s.lenses) if (l.st !== 'found') drawLens(l, dt); }
       // Changing channels: a moment of snow, wiped upwards.
@@ -215,7 +229,9 @@ export default defineView2D<State>((v) => {
       if (name === 'found' && l) {
         const p = v.player(d.id); lens(d.id).pop.kick(9);
         fx.ring(l.x, l.y, { color: p.color, to: 210, width: 16 }); fx.burst({ x: l.x, y: l.y, n: 22, kind: 'star', color: [p.color, '#ffffff', '#ffe066'], speed: 620, size: 26 });
-        fx.text(clamp(l.x, 200, 1720), clamp(l.y - 130, 170, 950), d.place ? `+${d.v}` : `FIRST! +${d.v}`, { color: d.place ? '#ffffff' : '#ffe066', size: d.place ? 80 : 110 });
+        // The first in capitals, the rest fan out above it so that they do not pile up.
+        if (d.place) fx.text(clamp(l.x + (d.place % 2 ? 1 : -1) * (70 + d.place * 22), 90, 1830), clamp(l.y - 120, 170, 950), `+${d.v}`, { color: '#ffffff', size: 62 });
+        else fx.text(clamp(l.x, 360, 1560), clamp(l.y - 150, 190, 930), `FIRST! +${d.v}`, { color: '#ffe066', size: 110 });
         if (!d.place) fx.shake(0.3);
       } else if (name === 'half' && l) { lens(d.id).pop.kick(6); fx.text(l.x, l.y - 120, 'One more!', { color: v.player(d.id).color, size: 64 }); fx.burst({ x: l.x, y: l.y, n: 10, kind: 'star', color: '#ffe066', speed: 420, size: 20 }); }
       else if (name === 'wrong' && l) { lens(d.id).hurt = 0.6; lens(d.id).pop.kick(-7); nope = { i: d.i, at: v.clock, text: NOPE[d.say % NOPE.length]! }; fx.burst({ x: l.x, y: l.y, n: 9, kind: 'bolt', color: ['#d9d6e6', '#8f8ba6'], speed: 380, size: 24 }); }

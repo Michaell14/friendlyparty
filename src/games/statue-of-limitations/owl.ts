@@ -7,7 +7,7 @@ import { KEY, STOCK } from './print';
 export const OWL = { x: 1716, y: 650 };
 const RX = 168, RY = 128, NECK = -376;
 /** Head directions, 0 = straight at us: watching the diamond, and watching the lanes. */
-const AWAY = 2.75, AT = -0.42;
+const AWAY = 2.75, AT = -0.42, ASIDE = 0.98;
 const EYE = 0.47;
 
 function body(g: G, ink: string) {
@@ -94,11 +94,11 @@ export class Owl {
   startle() { this.shock = 1; this.say = 0.7; }
 
   update(st: Look, dt: number, clock: number) {
-    const up = st === 'tell' ? 1 : st === 'hum' ? 0 : 0.6;
+    const up = st === 'tell' || st === 'squint' ? 1 : st === 'hum' ? 0 : 0.6;
     this.perk = damp(this.perk, up, st === 'tell' ? 26 : 9, dt);
     if (st === 'alarm') this.a -= dt * 9;
     else {
-      const to = st === 'turn' || st === 'look' ? AT : AWAY + (st === 'tell' ? -0.32 : Math.sin(clock * 1.7) * 0.06);
+      const to = st === 'turn' || st === 'look' ? AT : st === 'squint' ? ASIDE : AWAY + (st === 'tell' ? -0.32 : Math.sin(clock * 1.7) * 0.06);
       if (this.a < -4) this.a += TAU * Math.ceil((-4 - this.a) / TAU);
       this.a = damp(this.a, to, st === 'turn' || st === 'look' ? 17 : 13, dt);
     }
@@ -139,7 +139,7 @@ export class Owl {
       if (c < 0.12) continue;
       g.beginPath(); g.ellipse(x, 8, r * c, r * blink, 0, 0, TAU); g.fillStyle = st === 'alarm' ? STOCK : '#fff3b8'; g.fill(); g.lineWidth = 7; g.strokeStyle = KEY; g.stroke();
       if (st === 'alarm') { g.beginPath(); for (let i = 0; i <= 26; i++) { const q = i * 0.55 + clock * 14 * s, rr = i * 1.8; g.lineTo(x + Math.cos(q) * rr * c, 8 + Math.sin(q) * rr); } g.lineWidth = 6; g.stroke(); continue; }
-      const p = 24 - this.shock * 8 + (wired ? -6 : 0), px = x + look.x * 21 * c, py = 8 + look.y * 21 * blink;
+      const p = 24 - this.shock * 8 + (wired ? -6 : 0), px = x + look.x * (st === 'squint' ? 28 : 21) * c, py = 8 + look.y * 21 * blink;
       g.beginPath(); g.ellipse(px, py, p * c, p * blink, 0, 0, TAU); g.fillStyle = KEY; g.fill();
       g.beginPath(); g.arc(px - 7 * c, py - 9, 6, 0, TAU); g.fillStyle = STOCK; g.fill();
       if (wired) { g.beginPath(); g.ellipse(x, 8, (r - 13) * c, r - 13, 0, 0.3, 2.2); g.lineWidth = 3; g.stroke(); }

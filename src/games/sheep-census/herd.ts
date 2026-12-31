@@ -48,6 +48,9 @@ export function worth(q: Question, a: Animal): number {
   }
 }
 
+/** What somebody in a wool suit passes for until the hood comes off. */
+export const passes = (q: Question, a: Animal): number => (a.k === 's' ? worth(q, { ...a, k: a.dark ? 'b' : 'w' }) : 0);
+
 export interface Plan { scene: Scene; q: Question; later: boolean; herd: Animal[] }
 
 /** Builds round `i` (0-based). Times count from the first animal. */
@@ -59,19 +62,19 @@ export function plan(rng: Rng, i: number): Plan {
   let q: Question, scene: Scene, gap: number, speed: number;
   if (i === 0) {
     q = 'sheep'; scene = 'day'; gap = 0.39; speed = 650;
-    add(rng.int(7, 10), { k: 'w' });
+    add(rng.int(7, 12), { k: 'w' });
   } else if (i === 1) {
     q = rng.pick(['black', 'hats'] as const); scene = 'gold'; gap = 0.31; speed = 700;
-    if (q === 'black') { add(rng.int(4, 7), { k: 'b' }); add(rng.int(6, 8), { k: 'w' }); mark(2, 'hat', () => true); } else { add(rng.int(8, 10), { k: 'w' }); add(rng.int(2, 3), { k: 'b' }); mark(rng.int(4, 7), 'hat', () => true); }
+    if (q === 'black') { add(rng.int(3, 8), { k: 'b' }); add(rng.int(6, 8), { k: 'w' }); mark(2, 'hat', () => true); } else { add(rng.int(8, 10), { k: 'w' }); add(rng.int(2, 3), { k: 'b' }); mark(rng.int(3, 8), 'hat', () => true); }
   } else if (i === 2) {
     q = rng.pick(['flips', 'sheep'] as const); scene = 'fog'; gap = 0.32; speed = 690;
-    if (q === 'flips') { add(rng.int(9, 11), { k: 'w' }); add(2, { k: 'b' }); mark(rng.int(4, 7), 'flip', () => true); } else { add(rng.int(7, 9), { k: 'w' }); add(rng.int(1, 3), { k: 'b' }); add(rng.int(3, 4), { k: 'c' }); }
+    if (q === 'flips') { add(rng.int(9, 11), { k: 'w' }); add(2, { k: 'b' }); mark(rng.int(4, 9), 'flip', () => true); } else { add(rng.int(7, 11), { k: 'w' }); add(rng.int(1, 4), { k: 'b' }); add(rng.int(3, 4), { k: 'c' }); }
   } else if (i === 3) {
     q = 'wolves'; scene = 'night'; gap = 0.32; speed = 670;
-    add(rng.int(7, 9), { k: 'w' }); add(rng.int(3, 5), { k: 'x' });
+    add(rng.int(8, 12), { k: 'w' }); add(rng.int(2, 5), { k: 'x' });
   } else {
     q = rng.pick(['legs', 'sheep', 'black', 'birds', 'left', 'hats'] as const); scene = 'dusk'; gap = 0.33; speed = 730;
-    add(rng.int(4, 5), { k: 'w' }); add(rng.int(2, 4), { k: 'b' }); add(rng.int(3, 4), { k: 'c' }); mark(rng.int(2, 4), 'hat', () => true);
+    add(rng.int(4, 6), { k: 'w' }); add(rng.int(3, 6), { k: 'b' }); add(rng.int(3, 5), { k: 'c' }); mark(rng.int(4, 7), 'hat', () => true);
   }
   let order = rng.shuffle(cast);
   // The big one comes when everybody thinks it is over.
@@ -81,12 +84,18 @@ export function plan(rng: Rng, i: number): Plan {
     let lane = rng.int(0, 3);
     if (lane === last) lane = (lane + rng.int(1, 3)) % 4;
     last = lane;
-    if (id) t += s.k === 'g' ? 0.75 : gap * rng.range(0.62, 1.3);
+    // Later on some of them come side by side.
+    if (id) t += s.k === 'g' ? 0.8 : gap * (i > 1 && rng.chance(0.3) ? 0.3 : rng.range(0.7, 1.35));
     const big = s.k === 'g';
     return { id, ...s, t, lane: big ? 2 : lane, v: Math.round(speed * (big ? 0.82 : rng.range(0.95, 1.06))), d: scene === 'dusk' && !big && lane % 2 ? -1 : 1 };
   });
   return { scene, q, later: i === ROUNDS - 1, herd };
 }
 
-/** The reveal: players hop onto the tape measure, the flock is counted one by one, then the verdict. Seconds from its start. */
-export const TALLY_AT = 0.65, VERDICT_AT = 2.1, REVEAL = 3.45;
+/**
+ * The reveal, in seconds from its start: players hop onto the tape measure and the flock is counted one by one. If somebody
+ * in a wool suit was counted along, there is a pause, the hoods come off and the number drops. Then the verdict.
+ */
+export const TALLY_AT = 0.65, HOODS_AT = 2.3;
+export const verdictAt = (hoods: boolean) => (hoods ? 3.05 : 2.05);
+export const AFTER = 1.35;

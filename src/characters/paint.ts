@@ -68,11 +68,16 @@ const sets = new Map<string, (Frame | undefined)[]>();
 const latest = new Map<string, Frame>();
 let bytes = 0, count = 0, clock = 0, winAt = -1e9, winMs = 0, winN = 0, strain = 0, strainAt = 0, baked = 0;
 
+/** The largest drawing that had to wait: a big winner goes before the crowd in the next frame. */
+let eager = 0, eagerAt = -1e9;
 /** A few milliseconds of drawing per display frame; everything beyond that waits its turn. */
-function mayBake(limit: number) {
+function mayBake(limit: number, size = 0) {
   const now = performance.now();
   if (now - winAt > 14) { winAt = now; winMs = 0; winN = 0; }
-  return winN === 0 || (winMs < 4 && winN < 12) || (winMs < 6 && winN < limit);
+  const first = eager > size * 1.5 && now - eagerAt < 150;
+  const ok = !first && (winN === 0 || (winMs < 4 && winN < 12) || (winMs < 6 && winN < limit));
+  if (ok) { if (size >= eager) eager = 0; } else if (size > eager || now - eagerAt > 150) { eager = size; eagerAt = now; }
+  return ok;
 }
 function store(home: (Frame | undefined)[], slot: number, make: () => Omit<Frame, 'home' | 'slot' | 'used' | 'bytes'>): Frame {
   const t0 = performance.now(), m = make(), i = m.img as HTMLCanvasElement, f: Frame = { ...m, home, slot, used: ++clock, bytes: i.width * i.height * 4 };
@@ -158,12 +163,14 @@ function frameFor(charId: string, o: { style?: CharStyle2D; color?: string; view
   let f = home[slot];
   const spec = (k: number, uu: number, b: boolean): Spec => ({ id: charId, style, color, v: VIEW[view], pose, mood: o.mood, legs, lx, ly, px: size, u: uu, blink: b, seed: k + 1, bust });
   if (!f) {
-    if (mayBake(2)) f = store(home, slot, () => bake(spec(i, u, blink)));
+    if (mayBake(2, size)) f = store(home, slot, () => bake(spec(i, u, blink)));
     else {
       for (let d = 0; d < n && !f; d++) f = home[(i + n - d) % n] ?? home[(i + d) % n];
       f ??= latest.get(who) ?? store(home, slot, () => bake(spec(i, u, blink)));
     }
   } else if (n > 1 && !L.mirror) {
+    // Marked as in use first: making room for the next step must not throw out the one about to be drawn.
+    f.used = ++clock;
     // Draw the next step ahead of time while there is slack, so loops never catch up with the cache.
     const j = (i + 1) % n;
     if (!home[j] && mayBake(1)) store(home, j, () => bake(spec(j, j / n, false)));
@@ -235,7 +242,7 @@ export function warmChar(charId: string, o: Omit<PaintOpts, 'x' | 'y'>, poses: P
   const jobs: (() => void)[] = [];
   for (const pose of poses) { const L = LOOPS[pose]; for (let i = 0; i < L.n; i++) jobs.push(() => { const t = L.mirror ? (Math.asin(L.n > 1 ? (i / (L.n - 1)) * 2 - 1 : 0) / TAU) * L.sec + L.sec : ((i + 0.5) / L.n) * L.sec; frameFor(charId, { ...o, pose, t }, o.h, false); }); }
   const later = typeof requestIdleCallback === 'function' ? (fn: () => void) => requestIdleCallback(fn, { timeout: 400 }) : (fn: () => void) => setTimeout(fn, 30);
-  const next = () => { if (jobs.length && bytes < CAP * 0.8) { for (let i = 0; i < 2; i++) jobs.shift()?.(); later(next); } };
+  const next = () => { if (jobs.length && bytes < CAP * 0.95) { for (let i = 0; i < 2; i++) jobs.shift()?.(); later(next); } };
   later(next);
 }
 

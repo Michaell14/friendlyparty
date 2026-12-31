@@ -5,7 +5,7 @@ import { TAU } from '@/shared/math';
 /** Night violet, acid green, hot pink, warning yellow. Nothing else gets to be bright. */
 export const LIME = '#b6f23c', PINK = '#ff4f9a', SUN = '#ffd91f', NIGHT = '#241048', WALL = '#4a2190', STEEL = '#6f5cb0', PALE = '#efe6ff';
 export const FEET = 946, MUZZLE = { x: W / 2, y: 462, r: 158 };
-export const LAMP = { y: 212, r: 54, gap: 126, x: (i: number) => W / 2 + (i - 2) * 126 };
+export const LAMP = { y: 194, label: 288, r: 52, gap: 126, x: (i: number) => W / 2 + (i - 2) * 126 };
 export const VAT = { x: 1690, y: 236, w: 262, h: 430 }, PORT = { x: 232, y: 420, r: 186 };
 
 const ink = (g: G, lw = 8) => { g.lineWidth = lw; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke(); };
@@ -74,9 +74,9 @@ export const machine = (scale: number) => bake(840, 350, (g) => {
   g.translate(420 - W / 2, -78);
   g.beginPath(); g.moveTo(888, 318); g.lineTo(1032, 318); g.lineTo(1064, 404); g.lineTo(856, 404); g.closePath(); g.fillStyle = STEEL; g.fill(); ink(g, 8); g.fillStyle = withAlpha('#ffffff', 0.25); g.fillRect(900, 322, 26, 78); hazard(g, 846, 384, 228, 30);
   g.beginPath(); g.roundRect(582, 92, 756, 236, 40); g.fillStyle = INK; g.fill(); g.beginPath(); g.roundRect(588, 86, 744, 234, 38); g.fillStyle = PINK; g.fill(); ink(g, 9);
-  g.save(); g.clip(); g.fillStyle = withAlpha('#ffffff', 0.28); g.fillRect(588, 86, 744, 34); halftoneFade(g, 588, 210, 744, 112, withAlpha('#8a1d6b', 0.7), { gap: 16, dir: Math.PI / 2, from: 0, to: 0.8 }); g.restore(); g.beginPath(); g.roundRect(588, 86, 744, 234, 38); ink(g, 9);
-  g.beginPath(); g.roundRect(616, 140, 688, 144, 72); g.fillStyle = '#1b0c3a'; g.fill(); ink(g, 8);
-  for (const [x, y] of [[618, 116], [1302, 116], [618, 300], [1302, 300]] as const) bolt(g, x, y, 11);
+  g.save(); g.clip(); g.fillStyle = withAlpha('#ffffff', 0.28); g.fillRect(588, 86, 744, 26); halftoneFade(g, 588, 210, 744, 112, withAlpha('#8a1d6b', 0.7), { gap: 16, dir: Math.PI / 2, from: 0, to: 0.8 }); g.restore(); g.beginPath(); g.roundRect(588, 86, 744, 234, 38); ink(g, 9);
+  g.beginPath(); g.roundRect(616, 126, 688, 134, 67); g.fillStyle = '#1b0c3a'; g.fill(); ink(g, 8);
+  for (const [x, y] of [[616, 112], [1304, 112], [616, 294], [1304, 294]] as const) bolt(g, x, y, 11);
 }, scale);
 
 export const gear = (r: number, color: string) => bake(r * 2 + 20, r * 2 + 20, (g) => {

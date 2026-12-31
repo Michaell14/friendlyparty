@@ -13,10 +13,11 @@ export default defineMeta({
   color: '#e8432e',
   color2: '#efe6d2',
   music: 'cozy',
-  duration: 150,
+  duration: 145,
+  maxTime: 380,
   countdown: false,
   does: 'Invent the news',
   howTo: ['Fill the gap with your best lie.', 'Then find the one true headline.'],
   tips: ['Every player who believes your lie brings you readers.', 'No idea? Send a question mark and the office writes one.', 'The last edition counts double.'],
-  controls: [{ icon: 'type', label: 'Write' }, { icon: 'choose', label: 'Vote' }],
+  controls: [{ icon: 'type', label: 'Write' }, { icon: 'choose', label: 'Vote' }, { icon: 'tap', label: 'Throw paper' }],
 });

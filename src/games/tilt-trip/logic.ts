@@ -88,6 +88,8 @@ export default defineLogic<State>({
     function finish() {
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       for (const b of state.balls) { const m = body(b); scores[b.id] = r2(m.pts + (n - b.place) / 100); display[b.id] = `${m.pts} points`; stats[b.id] = { falls: m.falls, hits: m.hits }; }
+      // Level on points: the second maze decides, and the screen says so.
+      const top = Math.max(...state.balls.map((b) => body(b).pts)); ctx.emit('total', { pts: top, level: state.balls.filter((b) => body(b).pts === top).length > 1 });
       ctx.sfx('cheer_big'); ctx.sfx('fanfare_small');
       ctx.finish({ scores, display, stats }, { outro: 3.8, banner: '' });
     }

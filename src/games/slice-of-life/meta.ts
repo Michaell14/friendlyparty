@@ -13,11 +13,11 @@ export default defineMeta({
   color: '#d8382c',
   color2: '#f2c879',
   music: 'kitchen',
-  duration: 65,
+  duration: 66,
   snapHz: 15,
   words: 1,
   does: 'Cut it in half',
   howTo: ['Cut each dish exactly in half.', 'Some tickets want a third instead.'],
-  tips: ['Drag the ends of your line before you press Cut.', 'The cat eats the worst cut, then owes that cook a favour.', 'Less than one percent off earns a bonus. The last dish counts double.'],
+  tips: ['Drag the ends of your line before you press Cut.', 'Worst cut? You get the cat. Send it to steal half a plate.', 'Less than one percent off earns a bonus. The last dish counts double.'],
   controls: [{ icon: 'cut', label: 'Draw a line, then Cut' }],
 });

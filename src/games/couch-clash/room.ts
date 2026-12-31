@@ -8,7 +8,7 @@ export interface Ledge { x0: number; x1: number; y: number; /** The seat cannot 
 export interface Room { tall: number; x0: number; x1: number }
 
 /** More people, longer sofa, slightly smaller fighters. */
-export const roomFor = (n: number): Room => (n <= 5 ? { tall: 166, x0: 400, x1: 1520 } : { tall: 148, x0: 316, x1: 1604 });
+export const roomFor = (n: number): Room => (n <= 5 ? { tall: 192, x0: 400, x1: 1520 } : { tall: 166, x0: 316, x1: 1604 });
 export const SHELVES = [{ x0: 70, x1: 330, y: 560 }, { x0: 1590, x1: 1850, y: 500 }];
 export const ARM_W = 128;
 

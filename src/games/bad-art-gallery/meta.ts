@@ -14,6 +14,7 @@ export default defineMeta({
   color2: '#f0b63c',
   music: 'cozy',
   duration: 170,
+  maxTime: 420,
   countdown: false,
   snapHz: 15,
   does: 'Draw, then fake titles',
