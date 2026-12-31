@@ -1,0 +1,66 @@
+/** The live minigame on a TV or laptop: connects the network stream to a Stage and overlays the house HUD. */
+import { signal } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { audio } from '@/engine/audio';
+import { onStream, serverNow, setView, shell } from '@/engine/net';
+import { Stage } from '@/engine/stage';
+import { gameMeta } from '@/games/registry';
+import { loadView } from '@/games/views';
+import type { HudState } from '@/shared/types';
+import type { GameEvent } from '@/shared/runner';
+import { Banner, Countdown, GameHud } from '@/shell/overlay';
+
+/** Starts downloading a game's code while the instructions are on screen, so play begins without a wait. */
+export function preloadGame(id: string) {
+  const meta = gameMeta(id);
+  if (!meta) return;
+  void loadView(id).catch(() => {});
+  if (meta.view === '3d') void import('@/engine/stage3d');
+}
+
+export function GameScreen() {
+  const box = useRef<HTMLDivElement>(null);
+  const s = shell.value!;
+  const game = s.game!;
+  const meta = gameMeta(game.id)!;
+  const [failed, setFailed] = useState(false);
+  const [hud] = useState(() => signal<HudState>({}));
+  const [banner] = useState(() => signal<(Extract<GameEvent, { e: 'banner' }> & { key: number }) | null>(null));
+
+  useEffect(() => {
+    let stage: Stage | null = null, dead = false, bannerKey = 0;
+    // Messages can arrive before the view's code has: keep them so nothing is lost.
+    const early: Parameters<Parameters<typeof onStream>[0]>[0][] = [];
+    const feed = (m: (typeof early)[number]) => {
+      if (m.t === 'snap' && m.g === game.run) stage!.buffer.push(m.time, m.d, !!m.full);
+      else if (m.t === 'ev' && m.g === game.run) stage!.buffer.pushEvent(m.time, m.ev);
+    };
+    const off = onStream((m) => { if (stage) feed(m); else if (m.t === 'snap' || m.t === 'ev') early.push(m); });
+    audio.music(meta.music);
+    loadView(game.id).then(async (factory) => {
+      if (dead) return;
+      const st = new Stage(box.current!, {
+        meta, factory, players: s.players, teams: game.teams, solo: game.solo,
+        onHud: (h) => { hud.value = h ?? {}; },
+        onBanner: (b) => { banner.value = { ...b, key: ++bannerKey }; },
+      });
+      await st.start();
+      if (dead) { st.dispose(); return; }
+      stage = st;
+      if (import.meta.env.DEV) (window as any).stage = st;
+      if (!early.some((m) => m.t === 'snap' && m.full)) setView(true); // ask for a complete snapshot
+      for (const m of early.splice(0)) feed(m);
+    }).catch((err) => { console.error(err); if (!dead) setFailed(true); });
+    return () => { dead = true; off(); stage?.dispose(); stage = null; };
+  }, [game.run]);
+
+  return (
+    <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: 'var(--ink)' }}>
+      <div ref={box} style={{ position: 'absolute', inset: 0 }} />
+      <GameHud hud={hud} players={s.players} teams={game.teams} solo={game.solo} meta={meta} />
+      <Banner banner={banner} />
+      {meta.countdown !== false && <Countdown goAt={game.goAt} now={serverNow} />}
+      {failed && <p class="display" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
+    </div>
+  );
+}

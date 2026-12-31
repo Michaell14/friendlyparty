@@ -1,0 +1,55 @@
+/* Design tokens and reset for everything outside the minigames. See docs/ART_BIBLE.md. */
+:root {
+  --ink: #17122b;
+  --ink-2: #2a2347;
+  --ink-3: #453c6b;
+  --phosphor: #f6f7ff;
+  --phosphor-2: #dfe2f5;
+  --yellow: #ffd60a;
+  --cyan: #12d6df;
+  --green: #35d07f;
+  --magenta: #f53d9b;
+  --red: #ff4438;
+  --blue: #3d5bff;
+  --bars: linear-gradient(90deg, var(--yellow) 0 16.66%, var(--cyan) 0 33.33%, var(--green) 0 50%, var(--magenta) 0 66.66%, var(--red) 0 83.33%, var(--blue) 0);
+
+  --display: 'Bagel Fat One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --text: 'Gabarito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+  --in: cubic-bezier(0.55, 0, 1, 0.45);
+
+  /* The player's own colour; set on a container with style={{ '--me': color }}. */
+  --me: var(--cyan);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100%; background: var(--ink); color: var(--ink);
+  font-family: var(--text); font-weight: 600; line-height: 1.25; -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+}
+#app { min-height: 100dvh; }
+h1, h2, h3, p, figure, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+img, canvas, svg { display: block; }
+:focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+[hidden] { display: none !important; }
+
+.display { font-family: var(--display); font-weight: 400; line-height: 0.95; letter-spacing: 0.002em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/*
+ * TV layouts are sized in --u: 1/1920 of the 16:9 frame's width. A screen written at 1920×1080 therefore
+ * looks identical on a 13" laptop and a 75" television. Use calc(var(--u) * N) for every length on the TV.
+ */
+.tv { position: fixed; inset: 0; background: var(--ink); overflow: hidden; --u: min(100vw / 1920, 100dvh / 1080); }
+.tv-frame { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 1920); height: calc(var(--u) * 1080); transform: translate(-50%, -50%); overflow: hidden; font-size: calc(var(--u) * 32); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

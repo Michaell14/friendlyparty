@@ -1,3 +1,6 @@
 import '@/styles/fonts.css';
+import '@/styles/base.css';
 import { render } from 'preact';
-render(<p>Friendly Party</p>, document.getElementById('app')!);
+import { App } from './app';
+
+render(<App />, document.getElementById('app')!);
