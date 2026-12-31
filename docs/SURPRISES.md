@@ -5,7 +5,8 @@ are ideas. Always there: the last game counts double, and the finale hands out u
 
 Ground rules, so that surprises add laughs and not arguments:
 - They live in the party around the games, so all of them work with every game. Only the Golden Antenna needs help from a game.
-- One surprise at most per round, about every second or third round, never two of the same kind in a row. Never in the first round.
+- One surprise at most per round, about every third round (3 in a party of 8, 6 in a marathon), never two of the same kind in a row, never at the
+  start or in the last game. Pirates only in the second half. With the setting "lots" surprises may follow each other directly; that is what it is for.
 - One surprise is worth 2–6 points, a win is worth 10. The better player still usually wins; the player in last place gets the better odds.
 - Nobody loses points they already had, except in a duel both sides agreed to.
 - Setting "Surprises": off, some (default), lots.
@@ -42,7 +43,7 @@ Ground rules, so that surprises add laughs and not arguments:
 ## Why these
 - **Choice before luck.** People enjoy a risk they picked and resent one that picked them. So most surprises ask a question, and pure luck stays small.
 - **Close calls are told, not hidden.** Results say by how little ("0.2 seconds behind Zoe") and come out one place at a time.
-- **Tension, then a breath.** Never a surprise directly after a surprise; results and votes stay calm.
+- **Tension, then a breath.** Normally never a surprise directly after a surprise; results and votes stay calm.
 - **The end is what people remember.** Album, titles, contracts and jackpot all pay out in the finale.
 
 ## How it works (first eight: 1, 2, 3, 8, 9, 12, 15, 21)

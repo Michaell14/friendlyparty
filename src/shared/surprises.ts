@@ -56,14 +56,14 @@ export const WORTH = { mission: 4, antenna: 2, pot: 6, pirate: 2, envelope: [1, 
 /* ------------------------------------------------------------------ when */
 
 /**
- * The rounds that get a surprise, fixed when the party starts. Not in the first round (people are still finding their thumbs), not
- * in the last (it counts double already), and with "some" never two rounds running, so each one stays an event.
+ * The rounds that get a surprise, fixed when the party starts. Not at the start (people are still finding their thumbs), not in the
+ * last round (it counts more already). With "some" about as many as there are kinds and never two rounds running, so each stays an event.
  */
 export function schedule(rounds: number, level: SurpriseLevel, rng: Rng): Set<number> {
   const out = new Set<number>();
   if (level === 'off' || rounds < 3) return out;
-  const want = Math.max(1, Math.round(rounds * (level === 'some' ? 0.36 : 0.6)));
-  const open = Array.from({ length: rounds - 2 }, (_, i) => i + 2);
+  const want = level === 'some' ? Math.round(1 + rounds * 0.23) : Math.round(rounds * 0.6), from = rounds >= 8 ? 3 : 2;
+  const open = Array.from({ length: rounds - from }, (_, i) => i + from);
   const first = rng.shuffle(open);
   for (const r of first) if (out.size < want && !out.has(r - 1) && !out.has(r + 1)) out.add(r);
   if (level === 'lots') for (const r of first) if (out.size < want) out.add(r);

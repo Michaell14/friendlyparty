@@ -12,6 +12,9 @@ export interface RoundPoints {
 /** Points for places 1..8. Close enough that nobody is out of it, steep enough that winning matters. */
 const PLACE_POINTS = [10, 7, 5, 4, 3, 2, 1, 1];
 
+/** What the last game counts, so that a long evening is still open when it starts (docs/PACING.md, section 2). */
+export const lastGameFactor = (rounds: number): number => (rounds < 2 ? 1 : rounds < 12 ? 2 : rounds < 20 ? 3 : 4);
+
 export function rankByScore(ids: Pid[], scores: Record<Pid, number>): Record<Pid, number> {
   const sorted = ids.slice().sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   const place: Record<Pid, number> = {};

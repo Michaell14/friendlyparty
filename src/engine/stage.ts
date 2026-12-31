@@ -6,12 +6,20 @@ import type { GameEvent } from '@/shared/runner';
 import type { GameMeta, Pid, PlayerInfo } from '@/shared/types';
 import { createRng } from '@/shared/rng';
 import { paintChar } from '@/characters/paint';
-import type { CharStyle2D, CharStyle3D } from '@/shared/types';
+import type { CharStyle2D, CharStyle3D, HudState } from '@/shared/types';
 import { audio } from './audio';
 import { createFx2D } from './fx2d';
 import { drawTag } from './tag';
 import { SnapshotBuffer } from './snapshots';
 import { H, W, type GameView, type Quality, type View2D, type View3D, type ViewFactory } from './view';
+
+/** Looks over the stage's shoulder and photographs the good moments, see shell/albumShutter.ts. */
+export interface Shutter {
+  event(ev: GameEvent): void;
+  hud(h: HudState): void;
+  /** Right after a frame was drawn, in the same task: later a WebGL canvas has lost its pixels. `clock` in seconds; `struggling`: frames come too slowly already. */
+  frame(base: HTMLCanvasElement, over: HTMLCanvasElement | null, clock: number, struggling: boolean): void;
+}
 
 export interface StageOpts {
   meta: GameMeta;
@@ -24,6 +32,7 @@ export interface StageOpts {
   onHud?: (hud: any) => void;
   onError?: (err: unknown) => void;
   calm?: boolean;
+  shutter?: Shutter;
   /** Harness: no rAF loop, the caller drives frames. */
   manual?: boolean;
 }
@@ -77,6 +86,8 @@ export class Stage {
     const { meta, players, teams, solo, factory } = this.opts;
     const byId = new Map(players.map((p) => [p.id, p]));
     const calm = this.opts.calm ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Six or more people make enough sparks by themselves.
+    const density = players.length >= 6 ? 0.7 : 1;
     const self = this;
     const common = {
       meta, players, teams, solo, calm,
@@ -92,7 +103,7 @@ export class Stage {
     if (this.dead) return;
     if (factory.kind === '2d') {
       const g = this.base.getContext('2d', { alpha: false })!;
-      const fx = createFx2D(g, { calm, quality: () => self.stats.quality });
+      const fx = createFx2D(g, { calm, density, quality: () => self.stats.quality });
       const v: View2D = {
         ...common, g, fx,
         get time() { return self.buffer.time; }, get clock() { return self.clock; }, get quality() { return self.stats.quality; },
@@ -117,8 +128,9 @@ export class Stage {
       if (this.dead) return;
       this.over = this.canvas();
       const g = this.over.getContext('2d')!;
-      const fx = createFx2D(g, { calm, quality: () => self.stats.quality });
-      const world = three.createWorld(this.base, { calm, quality: () => self.stats.quality });
+      const fx = createFx2D(g, { calm, density, quality: () => self.stats.quality });
+      const world = three.createWorld(this.base, { calm, density, quality: () => self.stats.quality });
+      this.base = world.renderer.domElement; // it took the place of the plain canvas
       const v: View3D = {
         ...common, g, fx, scene: world.scene, camera: world.camera, renderer: world.renderer, kit: world.kit,
         get time() { return self.buffer.time; }, get clock() { return self.clock; }, get quality() { return self.stats.quality; },
@@ -174,13 +186,15 @@ export class Stage {
     const t0 = performance.now();
     const due = this.buffer.advance(dt);
     const state = this.buffer.sample();
-    if (state._hud !== this.lastHud) { this.lastHud = state._hud; this.opts.onHud?.(state._hud); }
+    if (state._hud !== this.lastHud) { this.lastHud = state._hud; this.opts.onHud?.(state._hud); this.opts.shutter?.hud(state._hud ?? {}); }
     for (const ev of due) {
+      this.opts.shutter?.event(ev);
       if (ev.e === 'sfx') audio.sfx(ev.name, ev);
       else if (ev.e === 'banner') this.opts.onBanner?.(ev);
       else this.safe(() => this.view!.event?.(ev.name, ev.data, state));
     }
     this.safe(() => this.renderFrame(dt, state));
+    if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.slowFor > 0.4 || dt > 0.05);
     this.stats.frameMs += (performance.now() - t0 - this.stats.frameMs) * 0.08;
   }
 

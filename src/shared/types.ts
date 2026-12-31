@@ -68,6 +68,9 @@ export interface GameMeta {
   music: TrackName;
   /** Nominal length in seconds (what the intro card promises). */
   duration: number;
+  /** How loud and busy it is, how much there is to read, write or say (1 to 3). Only where the category's usual mark is wrong, see shared/lineup.ts. */
+  noise?: 1 | 2 | 3;
+  words?: 1 | 2 | 3;
   /** Two or three short imperative sentences. The first one is the goal. */
   howTo: string[];
   controls: ControlHint[];
@@ -284,6 +287,8 @@ export interface GameCtx {
   rng: Rng;
   /** Seconds since the countdown ended. */
   readonly time: number;
+  /** 1, or 1.5 when the party asked for more time. Multiply every deadline for reading, writing, drawing and choosing by it; never the action. */
+  readonly patience: number;
 
   pad(pid: Pid): Pad;
 

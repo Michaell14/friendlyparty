@@ -7,7 +7,8 @@ import {
 } from '../src/shared/protocol';
 import { COUNTDOWN_SEC, GameRunner, STEP } from '../src/shared/runner';
 import { createRng } from '../src/shared/rng';
-import { awardPoints, makeTeams, publicSides, type RoundPoints } from '../src/shared/scoring';
+import { offer } from '../src/shared/lineup';
+import { awardPoints, lastGameFactor, makeTeams, publicSides, type RoundPoints } from '../src/shared/scoring';
 import {
   allInChange, canPirate, dealMissions, drawKind, duelPoints, fitsGame, missionDone, schedule, WORTH,
   type Duel, type DuelChoice, type Mission, type PrivateNote, type RoundBonus, type SurpriseKind, type Twist, type TwistKind,
@@ -39,12 +40,20 @@ export interface Conn {
 export const TIMINGS = {
   /** Voting, and the short version when there is nothing to vote on. */
   guide: 16, guideShort: 3.2,
+  /** Everybody but one has voted: that one gets this much longer. */
+  oneMissing: 5,
   /** Time to enjoy which channel won. */
   reveal: 2.8,
   /** Instructions wait for everyone to press ready, but not forever. */
   intro: 45, introAlone: 6,
+  /** ... shorter for a game this room has played before, and nobody waits longer than this once most are ready. */
+  introAgain: 20, mostReady: 15,
   countdown: COUNTDOWN_SEC, opening: 1.2,
   results: 8.5, standings: 7,
+  /** Standings late in a long party when nobody changed places. */
+  standingsShort: 5,
+  /** A real pause in long parties, and what "one more minute" adds. */
+  breather: 90, breatherMore: 60,
   /** Extra time on the results for opening an envelope or reading who did their secret mission. */
   reveals: 3,
   /** Pirate broadcast: the hijacked picture instead of instructions. */
@@ -168,6 +177,8 @@ export class Room {
   get humans() { return this.seats.filter((s) => !s.bot); }
   get people() { let n = 0; for (const s of this.seats) if (!s.bot && s.connected) n++; return n; }
   private get t() { return this.deps.timings; }
+  /** The "more time" setting. */
+  private get patience() { return this.settings.moreTime ? 1.5 : 1; }
   /** Party time: stands still while paused, so every deadline set during a pause still has its full length afterwards. */
   private clock() { return this.paused ? this.pausedAt : Date.now(); }
 
@@ -401,7 +412,13 @@ export class Room {
         this.dirty = true;
         return;
       }
-      case 'settings': if (boss && this.phase === 'lobby') { this.settings = mergeSettings(this.settings, u.patch); this.dirty = true; } return;
+      case 'settings': {
+        if (!boss) return;
+        // The picture and the time to read can be made easier at any moment; everything else is settled in the lobby.
+        const { calm, moreTime } = u.patch ?? {};
+        this.settings = mergeSettings(this.settings, this.phase === 'lobby' ? u.patch : { calm, moreTime }); this.dirty = true;
+        return;
+      }
       case 'addBot': if (boss && this.phase === 'lobby' && this.seats.length < MAX_PLAYERS) this.addSeat(true); return;
       case 'removeBot': if (boss && this.phase === 'lobby') this.dropOneBot(); return;
       case 'kick': {
@@ -463,6 +480,7 @@ export class Room {
         return;
       }
       case 'skip': if (boss && !this.paused && this.endsAt !== null) { this.endsAt = Date.now(); this.dirty = true; } return;
+      case 'more': if (boss && !this.paused && this.phase === 'break' && this.endsAt !== null) { this.endsAt = Math.min(this.endsAt + this.t.breatherMore * 1000, this.clock() + 600_000); this.dirty = true; } return;
       case 'pause': if (boss && !this.paused && this.phase !== 'lobby' && this.phase !== 'finale') this.pause('vip', seat?.name || 'the TV'); return;
       case 'resume': if (boss) this.resume(); return;
       case 'quitGame': {
@@ -501,10 +519,13 @@ export class Room {
   private hurry() {
     const here = this.humans.filter((s) => s.connected && s.entered);
     if (!here.length) return;
-    const cut = (sec: number) => { this.endsAt = Math.min(this.endsAt ?? Infinity, this.clock() + sec * 1000); this.dirty = true; };
+    const cut = (sec: number) => { const at = this.clock() + sec * 1000; if (at < (this.endsAt ?? Infinity)) { this.endsAt = at; this.dirty = true; } };
+    const patient = (sec: number) => sec * this.patience;
     const g = this.guide;
     if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.every((s) => g.votes[s.id])) cut(this.t.allVoted);
+    else if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.length >= 3 && here.filter((s) => !g.votes[s.id]).length === 1) cut(patient(this.t.oneMissing));
     else if (this.phase === 'intro' && here.every((s) => s.ready)) cut(this.t.allReady);
+    else if (this.phase === 'intro' && here.filter((s) => s.ready).length > here.length / 2) cut(patient(this.t.mostReady));
     else if (this.phase === 'duel' && this.duel && !this.duel.outcome && this.duel.pids.every((id) => this.duel!.decided.includes(id) || !here.some((s) => s.id === id))) cut(this.t.duelHush);
   }
 
@@ -567,23 +588,10 @@ export class Room {
     return wishes.find((l) => l.length >= 3) ?? wishes.find((l) => l.length) ?? all;
   }
 
-  /** Three options that feel different from each other and from what was just played. */
+  /** Three options for the vote. What may follow what: shared/lineup.ts. */
   private lineup(): string[] {
-    const pool = this.rng.shuffle(this.pool());
-    const last = this.played.slice(-2).map((id) => this.metas.get(id));
-    const chosen: GameMeta[] = [];
-    while (chosen.length < 3 && pool.length) {
-      let best = 0, bestScore = -Infinity;
-      pool.forEach((g, i) => {
-        let s = this.rng.next();
-        if (this.history.has(g.id)) s -= 2;
-        for (const c of chosen) { if (c.category === g.category) s -= 3; if (c.mode === g.mode) s -= 1.2; if (c.view === g.view) s -= 0.4; }
-        for (const l of last) if (l) { if (l.category === g.category) s -= 1.5; if (l.mode === g.mode && g.mode !== 'ffa') s -= 1; }
-        if (s > bestScore) { bestScore = s; best = i; }
-      });
-      chosen.push(pool.splice(best, 1)[0]!);
-    }
-    return chosen.map((g) => g.id);
+    const played = this.played.map((id) => this.metas.get(id)).filter((g): g is GameMeta => !!g);
+    return offer(this.pool(), { round: this.round, rounds: this.rounds, played, seen: this.history }, this.rng).map((g) => g.id);
   }
 
   private toGuide() {
@@ -602,7 +610,7 @@ export class Room {
     // "vip" mode: the player in last place picks the channel – a small catch-up perk.
     const last = connected.slice().sort((a, b) => a.score - b.score || a.slot - b.slot)[0];
     this.guide = { options, votes: {}, picked: null, chooser: this.settings.pick === 'vip' ? last?.id ?? null : null };
-    this.go('guide', this.settings.pick === 'shuffle' || !connected.length ? this.t.guideShort : this.t.guide);
+    this.go('guide', this.settings.pick === 'shuffle' || !connected.length ? this.t.guideShort : this.t.guide * this.patience);
   }
 
   private settleGuide() {
@@ -627,7 +635,7 @@ export class Room {
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
     this.dealSecrets(meta);
-    this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? this.t.intro : this.t.introAlone);
+    this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? (this.history.has(id) ? this.t.introAgain : this.t.intro) * this.patience : this.t.introAlone);
     this.sendNotes();
     // Warm the code up while people read, so the first round of a game does not start with a hiccup.
     this.deps.loadLogic(id).catch(() => { /* reported when it is needed */ });
@@ -650,7 +658,7 @@ export class Room {
       let runner: GameRunner | null = null, faults = 0;
       runner = new GameRunner({
         meta, logic, players, teams: game.teams, solo: game.solo, seed: game.seed,
-        clean: (text) => cleanText(text, this.settings.family),
+        clean: (text) => cleanText(text, this.settings.family), patience: this.patience,
         hooks: {
           control: (pid, spec) => send(pid, { t: 'ctl', spec, time: runner?.time ?? 0 }),
           event: (ev) => this.toViews({ t: 'ev', g: game.run, time: runner?.time ?? 0, ev }),
@@ -695,7 +703,7 @@ export class Room {
     const twist = this.twist;
     if (twist?.k === 'envelope') twist.factor = this.rng.pick(WORTH.envelope);
     if (twist?.k === 'antenna' && !twist.by) twist.state = 'gone';
-    const multiplier = !this.freePlay && this.round === this.rounds && this.rounds > 1 ? 2 : twist?.k === 'pirate' ? WORTH.pirate : twist?.k === 'envelope' ? twist.factor! : 1;
+    const multiplier = !this.freePlay && this.round === this.rounds ? lastGameFactor(this.rounds) : twist?.k === 'pirate' ? WORTH.pirate : twist?.k === 'envelope' ? twist.factor! : 1;
     const points = awardPoints(meta, ids, game.teams, result, multiplier);
     for (const s of this.seats) { s.prevRank = s.rank; s.gained = 0; }
     for (const id of ids) {
@@ -717,6 +725,11 @@ export class Room {
     if (twist) { this.lastKind = twist.k; this.pending = null; this.twists.delete(this.round); }
     this.stopGame();
     this.go('results', this.t.results + (twist && (bonus.length || twist.k === 'envelope') ? this.t.reveals : 0));
+  }
+
+  private toStandings() {
+    const still = this.rounds >= 12 && this.seats.every((s) => s.rank === s.prevRank);
+    this.go('standings', still ? this.t.standingsShort : this.t.standings);
   }
 
   /** Equal scores share a place. */
@@ -742,16 +755,19 @@ export class Room {
     const canDuel = this.humans.some((s) => s.connected) && this.seats.length >= 2;
     if (this.deps.surprise) this.pending = this.deps.surprise(this.round);
     else if (this.force) this.pending = this.round > 1 ? this.force : null;
-    else if (this.twists.has(this.round)) this.pending = drawKind(this.kinds, (k) => k !== 'duel' || canDuel, this.rng, this.lastKind);
+    else if (this.twists.has(this.round)) this.pending = drawKind(this.kinds, (k) => (k === 'duel' ? canDuel : k !== 'pirate' || this.pirateTime), this.rng, this.lastKind);
     return this.pending;
   }
+
+  /** A game without rules is fun once people know the show, and not for those who asked for a calmer picture. */
+  private get pirateTime() { return this.round > this.rounds / 2 && !this.settings.calm; }
 
   /** Prepares this round's surprise for the game that was voted for. Pirates bring a game of their own. */
   private arrange(voted: string): string {
     this.twist = undefined;
     if (this.freePlay || !this.pending || this.pending === 'duel') return voted;
     const meta = this.metas.get(voted)!, pirates = this.pool().filter((g) => canPirate(g) && g.id !== voted);
-    const fits = (k: SurpriseKind) => (k === 'pirate' ? pirates.length > 0 : k !== 'duel' && (!!this.deps.surprise || !!this.force || fitsGame(k, meta)));
+    const fits = (k: SurpriseKind) => (k === 'pirate' ? pirates.length > 0 && (this.pirateTime || k === this.pending) : k !== 'duel' && (!!this.deps.surprise || !!this.force || fitsGame(k, meta)));
     if (!fits(this.pending)) {
       const other = drawKind(this.kinds, fits, this.rng, this.lastKind);
       this.kinds.unshift(this.pending); // its turn comes with a game it goes with
@@ -821,7 +837,7 @@ export class Room {
       const won = points.winners.includes(s.id);
       s.streak.win = won ? s.streak.win + 1 : 0;
       s.streak.last = !won && place === last && last > 1 ? s.streak.last + 1 : 0;
-      if (place === 2) s.streak.seconds++;
+      if (place === 2 && (meta.mode === 'ffa' || meta.mode === 'coop')) s.streak.seconds++; // a crew beaten by one player is "second" on paper only
       out[s.id] = roundTitle({
         place, total: ids.length, won, mode: meta.mode, category: meta.category, gameId: meta.id, solo: s.id === solo, stats: result.stats?.[s.id] ?? {},
         winStreak: s.streak.win, lastStreak: s.streak.last, seconds: s.streak.seconds, climbed: s.prevRank - s.rank,
@@ -869,7 +885,8 @@ export class Room {
 
   /** Photos live here only while the finale is on, so phones can fetch the ones they want to keep. */
   private takePhoto(conn: Conn, m: Extract<ClientMsg, { t: 'photo' }>) {
-    if (this.phase !== 'finale' || !this.finale || !conn.view || (this.albumFrom && this.albumFrom !== conn)) return;
+    // One screen's album, not a mix. If that screen is gone (a TV that reloads comes back as somebody new), the next one may finish it.
+    if (this.phase !== 'finale' || !this.finale || !conn.view || (this.albumFrom && this.albumFrom !== conn && this.conns.has(this.albumFrom))) return;
     // A laptop only hands in its pictures when there is no TV that could.
     if (!conn.isTv && [...this.conns].some((c) => c.isTv && c.view)) return;
     if (!Number.isInteger(m.i) || !Number.isInteger(m.n) || m.n < 1 || m.n > ALBUM_MAX || m.i < 0 || m.i >= m.n || this.album[m.i]) return;
@@ -970,8 +987,9 @@ export class Room {
       case 'guide': this.settleGuide(); break;
       case 'duel': this.settleDuel(); break;
       case 'intro': void this.toPlay(); break;
-      case 'results': if (this.freePlay) this.toLobby(); else this.go('standings', this.t.standings); break;
-      case 'standings': if (this.round >= this.rounds) this.toFinale(); else this.toGuide(); break;
+      case 'results': if (this.freePlay) this.toLobby(); else this.toStandings(); break;
+      case 'standings': if (this.round >= this.rounds) this.toFinale(); else if (breathers(this.rounds).includes(this.round)) this.go('break', this.t.breather); else this.toGuide(); break;
+      case 'break': this.toGuide(); break;
       default: this.endsAt = null;
     }
   }
@@ -1043,7 +1061,7 @@ export class Room {
         ready: s.ready, score: s.score, wins: s.wins, rank: s.rank, prevRank: s.prevRank, gained: s.gained,
       })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
-      finaleRound: this.rounds > 1 && this.round === this.rounds,
+      finaleRound: this.rounds > 1 && this.round === this.rounds, finaleFactor: lastGameFactor(this.rounds),
       paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...publicSides(this.metas.get(this.game.id)!, this.game.teams, this.game.solo) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
     };
   }
@@ -1061,6 +1079,9 @@ export class Room {
   }
 }
 
+/** After which games a long party takes a break. Splits it into parts of 15 to 20 minutes. */
+export const breathers = (rounds: number): number[] => (rounds >= 20 ? [7, 15] : rounds >= 12 ? [Math.round(rounds / 2)] : []);
+
 const newToken = () => randomBytes(12).toString('hex');
 const botName = (char: string) => (ROSTER.find((c) => c.id === char)?.name.split(' ').slice(-1)[0] ?? 'Bot').slice(0, NAME_MAX);
 
@@ -1072,6 +1093,8 @@ function mergeSettings(old: PartySettings, patch: Partial<PartySettings>): Party
   if (patch.pick === 'vote' || patch.pick === 'shuffle' || patch.pick === 'vip') s.pick = patch.pick;
   if (patch.bots === 'easy' || patch.bots === 'normal' || patch.bots === 'hard') s.bots = patch.bots;
   if (typeof patch.family === 'boolean') s.family = patch.family;
+  if (typeof patch.calm === 'boolean') s.calm = patch.calm;
+  if (typeof patch.moreTime === 'boolean') s.moreTime = patch.moreTime;
   if (patch.surprises === 'off' || patch.surprises === 'some' || patch.surprises === 'lots') s.surprises = patch.surprises;
   if (patch.packs && typeof patch.packs === 'object') for (const k of Object.keys(PACKS) as PackId[]) if (typeof patch.packs[k] === 'boolean') s.packs[k] = patch.packs[k];
   if (!Object.values(s.packs).some(Boolean)) s.packs = { ...old.packs };

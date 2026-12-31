@@ -37,7 +37,8 @@ const DEFAULTS: Levels = { master: 1, music: 0.6, sfx: 1, voice: 1 };
 const STORE = 'fp:levels';
 const SAME_MAX = 4;
 const RETRIGGER = 0.03;
-const VOICES_MAX = 30;
+/** More than this at once is only noise. The sounds that tell the story (everything in DUCK) are never the ones to go. */
+const VOICES_MAX = 12;
 /** A sound asked for before we are ready still plays if it is not older than this (ms): usually the very tap that unlocked us. */
 const LATE = 700;
 /** An announcer line that arrives later than this has missed its moment (ms). */
@@ -289,7 +290,10 @@ class Engine implements AudioEngine {
 
     const same = this.live.filter((l) => l.name === name);
     if (same.length >= SAME_MAX) this.fade(same[0]!);
-    if (this.live.length >= VOICES_MAX) this.fade(this.live[0]!);
+    if (this.live.length >= VOICES_MAX) {
+      const old = this.live.find((l) => !(l.name in DUCK));
+      if (old) this.fade(old); else if (!(name in DUCK)) return;
+    }
     this.lastAt.set(name, now);
     const take = takes.length > 1 ? ((this.lastTake.get(name) ?? Math.floor(Math.random() * takes.length)) + 1) % takes.length : 0;
     this.lastTake.set(name, take);

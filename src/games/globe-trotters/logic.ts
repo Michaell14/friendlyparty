@@ -8,6 +8,10 @@ const CRACK_AT = [11, 22, 33, 43];
 export const WARN = 2.6;
 export const GLOBE = 1.45;
 
+/** Whoever is out throws snowballs from the window sill: flight time, reload, how far the splash reaches and how hard it shoves. */
+export const FLIGHT = 0.75;
+const RELOAD = 2.4, SPLASH = 2.9, SHOVE = 6.2, AIM = 11;
+
 const ACCEL = 15, DRAG = 0.85, DASH = 9.5, DASH_CD = 1.6, GRAVITY = 30, RESPAWN = 1.5, SAFE = 1.6;
 
 export interface Globe {
@@ -22,14 +26,19 @@ export interface Globe {
   safe: boolean;
   tp: number;
 }
+/** Where an eliminated player is aiming. */
+export interface Aim { id: Pid; x: number; z: number; rdy: boolean }
 export interface State {
   globes: Globe[];
+  aims: Aim[];
   ice: { level: number; warn: boolean };
 }
 
 interface Body { vx: number; vy: number; vz: number; cd: number; safe: number; back: number; hitBy: Pid | null; hitAt: number; kos: number; falls: number; diedAt: number; charge: number; think: number; tx: number; tz: number; target: Pid | null }
 
 const PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DASH' }] };
+const THROW: ControllerSpec = { kind: 'pad', title: 'Out in the cold', note: 'Move the target, throw snowballs', stick: true, buttons: [{ id: 'a', label: 'THROW' }] };
+const THROW_WAIT: ControllerSpec = { kind: 'pad', title: 'Out in the cold', note: 'Move the target, throw snowballs', stick: true, buttons: [{ id: 'a', label: 'THROW', disabled: true }] };
 const PAD_WAIT: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DASH', disabled: true }] };
 
 export default defineLogic<State>({
@@ -38,6 +47,7 @@ export default defineLogic<State>({
     const start = RINGS[0]! * 0.66;
     const state: State = {
       globes: ctx.players.map((p, i) => { const a = (i / n) * Math.PI * 2 + Math.PI / 2; return { id: p.id, x: Math.cos(a) * start, y: 0, z: Math.sin(a) * start, st: 'on', lives: 2, rdy: true, safe: false, tp: 0 }; }),
+      aims: [],
       ice: { level: 0, warn: false },
     };
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vy: 0, vz: 0, cd: 0, safe: 0, back: 0, hitBy: null, hitAt: -9, kos: 0, falls: 0, diedAt: 0, charge: 0, think: 0, tx: 0, tz: 0, target: null }]));
@@ -62,9 +72,32 @@ export default defineLogic<State>({
       ctx.buzz(g.id, 'lose');
       if (g.lives <= 0) {
         g.st = 'out'; b.diedAt = ctx.time;
-        ctx.control(g.id, { kind: 'info', icon: '🧊', title: 'Out in the cold', body: 'Your globe is in a thousand pieces. Heckle freely.', tone: 'bad' });
+        b.cd = 1; b.target = null; b.think = 0;
+        state.aims.push({ id: g.id, x: 0, z: -3, rdy: false });
+        ctx.control(g.id, THROW_WAIT);
       } else { g.st = 'drop'; b.back = RESPAWN; }
       hud();
+    }
+
+    /** A snowball from the sill: a shove away from where it lands, and the credit if that was the last straw. */
+    function lob(m: Aim) {
+      const x = m.x, z = m.z;
+      ctx.sfx('whoosh', { vol: 0.5, rate: 1.2 }); ctx.emit('lob', { id: m.id, x, z });
+      ctx.after(FLIGHT, () => {
+        if (ctx.finished) return;
+        let hit = false;
+        for (const g of state.globes) {
+          if (g.st !== 'on' || g.safe) continue;
+          const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz), near = 1 - d / (SPLASH + 0.01), o = bodies.get(g.id)!;
+          if (near <= 0) continue;
+          // Dead centre has no direction: then it goes on the way it was rolling.
+          const v = Math.hypot(o.vx, o.vz) || 1, nx = d > 0.3 ? dx / d : o.vx / v, nz = d > 0.3 ? dz / d : o.vz / v, power = SHOVE * (0.45 + near * 0.55);
+          o.vx += nx * power; o.vz += nz * power; o.hitBy = m.id; o.hitAt = ctx.time; hit = true;
+          ctx.buzz(g.id, 'hit');
+        }
+        ctx.sfx('splat', { vol: hit ? 0.7 : 0.35 }); ctx.emit('snow', { x, z, hit });
+        if (hit) ctx.buzz(m.id, 'tick');
+      });
     }
 
     function end() {
@@ -125,6 +158,17 @@ export default defineLogic<State>({
             } else if (g.y < -16) lose(g, b);
           }
         }
+        // The sill
+        if (!ctx.finished) for (const m of state.aims) {
+          const b = bodies.get(m.id)!, pad = ctx.pad(m.id), s = stick(pad);
+          m.x += s.x * AIM * dt; m.z += s.y * AIM * dt;
+          const d = Math.hypot(m.x, m.z), far = R + 0.5;
+          if (d > far) { m.x *= far / d; m.z *= far / d; }
+          b.cd = Math.max(0, b.cd - dt);
+          if (pad.aDown && b.cd <= 0) { b.cd = RELOAD; lob(m); }
+          const rdy = b.cd <= 0;
+          if (rdy !== m.rdy) { m.rdy = rdy; ctx.control(m.id, rdy ? THROW : THROW_WAIT); }
+        }
         // Collisions
         const list = state.globes;
         for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -154,6 +198,24 @@ export default defineLogic<State>({
       },
       bot(pid, pad, dt) {
         const g = state.globes.find((x) => x.id === pid)!, b = bodies.get(pid)!, skill = ctx.skill(pid);
+        const m = g.st === 'out' ? state.aims.find((x) => x.id === pid) : undefined;
+        if (m) {
+          // Picks somebody near the edge, follows them roughly and throws a little inside of them, so that they go over.
+          b.think -= dt;
+          const near = state.globes.filter((o) => o.st === 'on' && !o.safe);
+          if (b.think <= 0 || !near.some((o) => o.id === b.target)) {
+            b.think = ctx.rng.range(1.2, 2.6);
+            near.sort((p, q) => Math.hypot(q.x, q.z) - Math.hypot(p.x, p.z));
+            b.target = near[ctx.rng.chance(0.4 + skill * 0.5) ? 0 : ctx.rng.int(0, Math.max(0, near.length - 1))]?.id ?? null;
+            b.tx = ctx.rng.range(-1, 1) * (1.9 - skill); b.tz = ctx.rng.range(-1, 1) * (1.9 - skill);
+          }
+          const o = near.find((x) => x.id === b.target);
+          if (!o) return;
+          const v = bodies.get(o.id)!, od = Math.hypot(o.x, o.z) || 1, dx = o.x + v.vx * 0.5 * skill - (o.x / od) * 0.9 + b.tx - m.x, dz = o.z + v.vz * 0.5 * skill - (o.z / od) * 0.9 + b.tz - m.z, d = Math.hypot(dx, dz);
+          if (d > 0.5) { const k = Math.min(1, d / 2.5); pad.x = (dx / d) * k; pad.y = (dz / d) * k; }
+          else if (b.cd <= 0 && ctx.rng.chance(0.05)) pad.tapA();
+          return;
+        }
         if (g.st !== 'on') { pad.x = -g.x * 0.2; pad.y = -g.z * 0.2; return; }
         const safeR = (state.ice.warn ? RINGS[state.ice.level + 1]! : radius());
         // Brake for where the globe will be shortly, not where it is; careless bots look less far ahead.

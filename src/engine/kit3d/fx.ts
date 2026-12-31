@@ -264,6 +264,8 @@ export class Fx implements Fx3D {
   private now = 0;
   private limit = 600;
   private rate = 1;
+  /** Fewer sparks when the screen is crowded. */
+  density = 1;
   private seed = 1234567;
   private colors = new Map<string, THREE.Color>();
   private trails = Array.from({ length: TRAILS }, () => new Trail());
@@ -412,7 +414,7 @@ export class Fx implements Fx3D {
     };
   }
 
-  setQuality(q: Quality) { this.limit = q === 'high' ? 600 : q === 'medium' ? 340 : 160; this.rate = q === 'high' ? 1 : q === 'medium' ? 0.65 : 0.4; }
+  setQuality(q: Quality) { this.limit = q === 'high' ? 600 : q === 'medium' ? 340 : 160; this.rate = (q === 'high' ? 1 : q === 'medium' ? 0.65 : 0.4) * this.density; }
 
   update(dt: number) {
     this.now += dt;

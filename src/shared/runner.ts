@@ -36,6 +36,8 @@ export interface RunnerOptions {
   onError?: (err: unknown, where: string) => void;
   /** Everything players type passes through this before a game sees it. An empty result counts as nothing sent. */
   clean?: (text: string) => string;
+  /** See GameCtx.patience. */
+  patience?: number;
 }
 
 class PadState implements Pad, BotPad {
@@ -151,6 +153,7 @@ export class GameRunner {
           : [...(teams[result.winner ?? -1] ?? [])];
         hooks.event({ e: 'fx', name: 'finish', data: { winners, winner: result.winner ?? null, success: result.success ?? null } });
       },
+      patience: opts.patience ?? 1,
       isBot: (pid) => self.autos.has(pid),
       skill: (pid) => self.skills.get(pid) ?? 0.5,
     };
@@ -258,7 +261,7 @@ export class GameRunner {
       this.outroLeft -= STEP;
       if (this.outroLeft <= 0) this.phase = 'done';
     } else {
-      const cap = this.opts.meta.maxTime ?? this.opts.meta.duration * 2 + 20;
+      const cap = (this.opts.meta.maxTime ?? this.opts.meta.duration * 2 + 20) * this.ctx.patience;
       if (this.time > cap && !this.result) {
         let res: GameResult = { scores: {} };
         this.guard('timeout', () => { if (this.run.timeout) res = this.run.timeout(); });

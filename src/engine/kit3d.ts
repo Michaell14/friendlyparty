@@ -99,7 +99,7 @@ export interface CamRig {
   frame(points: { x: number; y?: number; z: number }[], o?: { min?: number; max?: number; pad?: number; rate?: number }): void;
   /** Slow idle sway so static shots feel alive (0.5 subtle, 1 normal). */
   drift(amount: number): void;
-  /** 0.3 = thud, 1 = explosion. */
+  /** 0.3 = a hit, 0.7 = a big moment, 1 = once a game. At most one a second; weaker ones in between are skipped. */
   shake(power: number, sec?: number): void;
   /** Brief zoom punch. */
   punch(amount?: number): void;
@@ -166,7 +166,7 @@ export interface Kit3DInternal extends Kit3D { update(dt: number): void; dispose
 
 const INK_LINE = 0.03;
 
-export function createKit3D(env: { scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; calm: boolean; quality: () => 'high' | 'medium' | 'low' }): Kit3DInternal {
+export function createKit3D(env: { scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; calm: boolean; quality: () => 'high' | 'medium' | 'low'; density?: number }): Kit3DInternal {
   const { scene, camera } = env;
   let q = env.quality();
   const shared = createShared(), mats = new Materials(shared), batch = new Batcher(scene, mats), sky = new Sky(scene, shared), signs = new Signs(), fx = new Fx(scene, camera, shared), cam = new Cam(camera, env.calm);

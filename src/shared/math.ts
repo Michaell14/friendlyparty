@@ -14,6 +14,8 @@ export const lerpAngle = (a: number, b: number, t: number) => a + wrapAngle(b - 
 export const dampAngle = (a: number, b: number, rate: number, dt: number) => a + wrapAngle(b - a) * (1 - Math.exp(-rate * dt));
 export const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(bx - ax, by - ay);
 export const smoothstep = (t: number) => ((t = clamp01(t)), t * t * (3 - 2 * t));
+/** On or off for something that blinks (a protected character, a tile about to go): 2.5 times a second. Never blink faster: photosensitive viewers. */
+export const blink = (t: number, on = 0.6) => (((t * 2.5) % 1) + 1) % 1 < on;
 export const approach = (v: number, target: number, step: number) => (v < target ? Math.min(v + step, target) : Math.max(v - step, target));
 
 export const ease = {

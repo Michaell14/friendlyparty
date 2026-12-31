@@ -7,7 +7,7 @@ import { H, W, type Quality } from './view';
 // One WebGL context for the whole session: creating a new one per game leaks memory and stutters.
 let shared: { renderer: THREE.WebGLRenderer; canvas: HTMLCanvasElement } | null = null;
 
-export function createWorld(placeholder: HTMLCanvasElement, env: { calm: boolean; quality: () => Quality }) {
+export function createWorld(placeholder: HTMLCanvasElement, env: { calm: boolean; quality: () => Quality; density?: number }) {
   if (!shared) {
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
@@ -26,7 +26,7 @@ export function createWorld(placeholder: HTMLCanvasElement, env: { calm: boolean
   const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 400);
   camera.position.set(0, 9, 12);
   camera.lookAt(0, 0, 0);
-  const kit = createKit3D({ scene, camera, renderer, calm: env.calm, quality: env.quality });
+  const kit = createKit3D({ scene, camera, renderer, calm: env.calm, quality: env.quality, density: env.density });
   const rigs = new Set<CharRig>();
   const v = new THREE.Vector3();
   let lastQ: Quality | null = null;

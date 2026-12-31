@@ -78,7 +78,7 @@ The first version had pretty scenery and tiny players. Make characters **as big 
 
 ## Feel checklist (what separates finished from functional)
 Anticipation → action → reaction on everything. Acceleration instead of constant speed. Coyote time (~0.1 s) and jump buffering (~0.12 s) on jumps. Hit feedback in four places: sound, particles, character pose, phone buzz (`ctx.buzz`).
-Escalation: the last third is faster, smaller or worth more. Comeback chances. A twist or two (golden item, sudden death, reversed round). No dead time: eliminated players either come back or it is over within ~20 s; give knocked-out players something small to do when it is cheap (e.g. throwing snowballs from the side).
+Escalation: the last third is faster, smaller or worth more. Comeback chances. A twist or two (golden item, sudden death, reversed round). No dead time: whoever is knocked out has something to do within 10 s (a small mischief from the side, e.g. throwing snowballs) and is never out for more than 30 s in total, also with 8 players.
 Moments people will shout about.
 
 ### Fun check (ask this before calling a game finished)
@@ -87,12 +87,23 @@ A party game is good when the room laughs, not when the code is clean. For each 
 2. **Do players get in each other's way?** Stealing, blocking, shoving, distracting. In quiet games: reacting to each other's answers.
 3. **Is there a tempting mean choice?** At least once, helping yourself and spoiling it for someone else should be two different things to do.
 4. **Is losing funny?** Give every way to fail its own pose, sound and exit. The loudest laugh should be available to the player in last place.
-5. **Is nobody waiting?** Someone who is out longer than about 10 s gets a small mischief that matters to those still in, or comes back.
+5. **Is nobody waiting?** At most 10 s with nothing to do, at most 30 s out of the game in total, measured with 8 players.
 6. **Does the end change something?** In the last quarter a rule, the pace or the stakes shift, announced with a banner, so the leader is never safe.
 7. **Is it fun to watch?** A person on the sofa without a phone should be able to follow who is winning and why, and want to shout advice.
 8. **Does luck leave decisions alone?** Chance may surprise, but a good choice must still pay more often than a bad one.
 9. **Can people see how close it was?** Photo finishes, a slow last moment, `display` with real units ("12.4 s", "3 cm").
 Fill `stats` generously (falls, hits, coins, votes, correct): they become prizes and silly titles later.
+
+### Limits: fun without a headache
+The reasons are in `docs/PACING.md`. Reviewers check these.
+- **Blinking and flashing:** nothing blinks more than 2.5 times a second. Use `blink(t)` from `@/shared/math` for protected characters, warnings and tiles about to go; for warnings a steady colour that fills up is better still. No large areas of pure red, no strobes, no big moving stripes.
+- **Shake:** 0.3 for a hit, 0.7 for a big moment, 1 once a game (0.8 s at most). The engine skips more than one a second.
+- **One big thing at a time:** a banner, a slow-motion hit or a camera move, not all three. Small hits get small effects.
+- **Sound:** at most about 12 at once; frequent sounds quiet (`vol` 0.3 to 0.5), the ones that tell the story clear.
+- **Camera:** moves take 0.8 s or more, no spinning, no first person.
+- **Length:** fast games 45–75 s, 90 s in rounds or for chases; `duration` in `meta.ts` is what `npm run sim` really measures (median, 6 players), because the party promises its length with it.
+- **Reading, writing, drawing, choosing:** half as long again as people need, over as soon as everyone is done, and multiplied by `ctx.patience`.
+- **Loud and quiet:** the party alternates games by category. If yours is unusually calm or loud for its category, or needs a lot of reading, set `noise` or `words` (1 to 3) in `meta.ts`.
 
 ## Tools
 ```

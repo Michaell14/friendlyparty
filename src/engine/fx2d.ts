@@ -71,9 +71,9 @@ export interface Fx2D {
   text(x: number, y: number, text: string, o?: FxTextOpts): void;
   /** Expanding shock ring. `flat` 0..1 squashes it into a ground ellipse, `fill` adds a fading disc. */
   ring(x: number, y: number, o?: { color?: string; to?: number; from?: number; width?: number; life?: number; flat?: number; fill?: boolean }): void;
-  /** Screen shake, 0..1. Ignored in calm mode. (In 3D games it moves nothing: shake the camera through v.kit.) */
+  /** Screen shake, 0..1: 0.3 for a hit, 0.7 for a big moment, 1 once a game. At most one a second. Ignored in calm mode. (In 3D games it moves nothing: shake the camera through v.kit.) */
   shake(power: number, sec?: number): void;
-  /** Full-screen flash. Ignored in calm mode. */
+  /** Full-screen flash, never pure red. Skipped if the last one is less than 0.36 s ago, and in calm mode. */
   flash(color?: string, sec?: number, alpha?: number): void;
   /** Slow the view's dt for impact, e.g. hitstop(0.08). Visual only. */
   hitstop(sec: number): void;
@@ -260,7 +260,7 @@ const GLOW = 1, BACK = 2, HOMING = 4, IMAGE = 8, FLOOR = 16;
 interface TextItem { on: boolean; x: number; y: number; age: number; life: number; rise: number; tilt: number; sprite: TextSprite | null; k: number }
 interface RingItem { on: boolean; x: number; y: number; age: number; life: number; from: number; to: number; width: number; color: string; flat: number; fill: boolean; outline: string | null }
 
-export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; quality: () => 'high' | 'medium' | 'low' }): Fx2DInternal {
+export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; quality: () => 'high' | 'medium' | 'low'; /** a crowded screen needs fewer sparks: 1 = all of them */ density?: number }): Fx2DInternal {
   const f32 = () => new Float32Array(CAP);
   const px = f32(), py = f32(), vx = f32(), vy = f32(), rot = f32(), spin = f32(), size = f32(), age = f32(), life = f32(), grav = f32(), drag = f32(), phase = f32(), alpha = f32(), tx = f32(), ty = f32(), floor = f32();
   const kindFlags = new Uint16Array(CAP), bits = new Uint8Array(CAP), sprite = new Uint16Array(CAP), halo = new Uint16Array(CAP);
@@ -276,7 +276,7 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
   const ringList: RingItem[] = Array.from({ length: RINGS }, () => ({ on: false, x: 0, y: 0, age: 0, life: 1, from: 0, to: 0, width: 0, color: '', flat: 1, fill: false, outline: null }));
   let look: FxStyle = {};
   let shakePower = 0, shakeLeft = 0, shakeFor = 1, shakeClock = 0;
-  let flashColor = '#ffffff', flashLeft = 0, flashFor = 1, flashAlpha = 0, sinceFlash = 9;
+  let flashColor = '#ffffff', flashLeft = 0, flashFor = 1, flashAlpha = 0, sinceFlash = 9, sinceShake = 9, lastShake = 0;
   let stop = 0;
   let drawn = 0; // bit 1 front, bit 2 back
   let world: DOMMatrix | null = null;
@@ -323,7 +323,7 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
   }
 
   function burst(o: BurstOpts) {
-    const kind = o.kind ?? 'dot', def = KINDS[kind], q = env.quality(), want = (o.n ?? 12) * (look.amount ?? 1);
+    const kind = o.kind ?? 'dot', def = KINDS[kind], q = env.quality(), want = (o.n ?? 12) * (look.amount ?? 1) * (env.density ?? 1);
     // Small counts are meaningful (one heart, one note), so only real bursts are thinned out.
     let n = want <= 3 ? want : Math.max(3, want * THIN[q]);
     n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
@@ -514,18 +514,22 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
       if (!r) { r = ringList[0]!; for (const q of ringList) if (q.age / q.life > r.age / r.life) r = q; }
       r.on = true; r.x = x; r.y = y; r.age = 0; r.life = o.life ?? 0.45; r.from = o.from ?? 16; r.to = o.to ?? 160; r.width = o.width ?? 16; r.color = o.color ?? '#ffffff'; r.flat = o.flat ?? 1; r.fill = !!o.fill; r.outline = look.outline ?? null;
     },
-    shake(power, sec = 0.4) {
+    shake(power, sec = 0.28) {
       if (env.calm) return;
+      sec = Math.min(sec, 0.8);
+      // Eight people land hits all the time. After a shake the picture rests, unless something clearly bigger happens.
+      if (sinceShake < 1 && power < lastShake * 1.3) return;
       const now = shakeLeft > 0 ? shakePower * (shakeLeft / shakeFor) ** 2 : 0;
       power = clamp01(power);
       // A small bump never cuts a big quake short; it only tops it up.
       if (power < now) { shakeLeft = Math.min(shakeFor, shakeLeft + sec * 0.15); return; }
+      sinceShake = 0; lastShake = power;
       shakePower = power; shakeFor = shakeLeft = Math.max(0.05, sec);
     },
     flash(color = '#ffffff', sec = 0.22, a = 0.75) {
       if (env.calm) return;
-      // Never more than three strong flashes per second (photosensitive viewers).
-      if (sinceFlash < 0.34) a = Math.min(a, 0.18);
+      // Never more than three flashes in a second (photosensitive viewers); 0.36 s is safe on 50 Hz screens too.
+      if (sinceFlash < 0.36) return;
       sinceFlash = 0; flashColor = color; flashFor = flashLeft = Math.max(0.05, sec); flashAlpha = clamp01(a);
     },
     hitstop(sec) { stop = Math.max(stop, Math.min(sec, 0.4)); },
@@ -537,7 +541,7 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
     },
     clear() { live = 0; for (const t of texts) t.on = false; for (const r of ringList) r.on = false; shakeLeft = flashLeft = stop = 0; offset.x = offset.y = offset.rot = 0; fx.timeScale = 1; images.length = 0; },
     begin(dt) {
-      drawn = 0; world = null; sinceFlash += dt;
+      drawn = 0; world = null; sinceFlash += dt; sinceShake += dt;
       if (stop > 0) { stop -= dt; fx.timeScale = 0.04; } else fx.timeScale = 1;
       // Particles crawl through a hitstop instead of freezing, which is what makes the hit look heavy.
       step(stop > 0 ? dt * 0.15 : dt);

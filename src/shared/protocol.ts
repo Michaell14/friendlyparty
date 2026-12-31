@@ -41,10 +41,14 @@ export interface PartySettings {
   family: boolean;
   /** Mysteries and bonuses around the games, see shared/surprises.ts. */
   surprises: SurpriseLevel;
+  /** Calmer picture on every screen: no shaking, flashing or blinking. Rules and speed stay the same. */
+  calm: boolean;
+  /** Votes, instructions and writing take half as long again. */
+  moreTime: boolean;
 }
 
 export const DEFAULT_SETTINGS: PartySettings = {
-  mode: 'tour', rounds: 8, pick: 'vote', packs: { action: true, skill: true, brain: true, creative: true }, bots: 'normal', family: true, surprises: 'some',
+  mode: 'tour', rounds: 8, pick: 'vote', packs: { action: true, skill: true, brain: true, creative: true }, bots: 'normal', family: true, surprises: 'some', calm: false, moreTime: false,
 };
 
 export interface RoomPlayer {
@@ -68,7 +72,7 @@ export interface RoomPlayer {
   gained: number;
 }
 
-export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'duel' | 'board' | 'finale';
+export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'duel' | 'break' | 'board' | 'finale';
 
 export interface FinaleAward { id: string; title: string; blurb: string; pid: Pid; points: number }
 
@@ -88,8 +92,10 @@ export interface ShellState {
   /** 1-based round, 0 in the lobby. */
   round: number;
   rounds: number;
-  /** Points are doubled this round. */
+  /** The last game of the party. */
   finaleRound: boolean;
+  /** What the last game's points are multiplied by: 2, 3 or 4, depending on the length. 1 in a party of one. */
+  finaleFactor: number;
   paused: null | { by: string; reason: 'vip' | 'noscreen' };
   guide?: { options: string[]; votes: Record<Pid, string>; picked: string | null; chooser: Pid | null };
   game?: { id: string; teams: Pid[][]; solo: Pid | null; seed: number; run: number; /** server ms when the countdown ends */ goAt: number | null };
@@ -129,6 +135,8 @@ export type UiAction =
   | { a: 'photo'; i: number }
   | { a: 'duel'; v: DuelChoice }
   | { a: 'skip' }
+  /** One more minute of break. */
+  | { a: 'more' }
   | { a: 'pause' }
   | { a: 'resume' }
   | { a: 'quitGame' }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { clamp, damp, TAU } from '@/shared/math';
+import { blink, clamp, damp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { GLOBE, RINGS, type State } from './logic';
+import { FLIGHT, GLOBE, RINGS, type State } from './logic';
 
 const FLOOR = -16;       // the shop floor, where globes smash
 const WEDGES = 14;       // pieces per ring of ice
@@ -17,6 +17,8 @@ interface Actor {
   px: number; pz: number; vx: number; vz: number; tp: number;
   face: number; hurt: number; dash: number; out: boolean; outAt: number;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
+  /** For the time on the sill: the target on the ice, and a snowball in the air. */
+  aim: THREE.Group; ball: THREE.Mesh; lob: { x: number; z: number; at: number } | null;
 }
 
 /** A slice of a ring: inner and outer arc, as an outline for extrude(). */
@@ -103,7 +105,10 @@ export default defineView3D<State>((v) => {
     const rig = v.char(p.id, { castShadow: true });
     rig.group.scale.setScalar(Math.min(1.24, 2.35 / rig.height)); rig.group.position.y = -R + STAND + 0.12;
     root.add(rig.group);
-    return { id: p.id, root, shell, rig, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, dash: 0, out: false, outAt: 0, trail: kit.fx.trail({ color: p.color, width: 0.5, life: 0.3, opacity: 0.55 }) };
+    const aim = new THREE.Group(); aim.visible = false; scene.add(aim);
+    for (const [r, w] of [[0.78, 0.085], [0.24, 0.09]] as const) kit.ringMesh(r, w, p.color, { parent: aim, rx: Math.PI / 2, outline: true, segments: 24 });
+    const ball = kit.ball(0.55, '#ffffff', { segments: 12, outline: true }); ball.visible = false;
+    return { aim, ball, lob: null, id: p.id, root, shell, rig, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, dash: 0, out: false, outAt: 0, trail: kit.fx.trail({ color: p.color, width: 0.5, life: 0.3, opacity: 0.55 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const axis = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -159,7 +164,15 @@ export default defineView3D<State>((v) => {
         if (g.st === 'out') {
           if (!a.out) sill(a);
           const since = t - a.outAt;
-          if (since > 2.4) { a.rig.play(over ? 'cheer' : Math.floor(since / 3 + k) % 3 ? 'sit' : 'cheer'); a.rig.mood(over ? 'happy' : 'smug'); }
+          if (a.lob) {
+            // From the hand over the window sill onto the ice.
+            const u = (t - a.lob.at) / FLIGHT, from = a.rig.group.position;
+            a.ball.visible = u < 1;
+            a.ball.position.set(from.x + (a.lob.x - from.x) * u, 2.4 * (1 - u) + Math.sin(u * Math.PI) * 4.2 + 0.3, from.z + (a.lob.z - from.z) * u);
+            if (u >= 1) a.lob = null;
+          }
+          if (since > 1.2 && !over) { a.rig.mood('smug'); a.rig.play(a.lob ? 'throw' : 'idle'); }
+          else if (since > 2.4) { a.rig.play('cheer'); a.rig.mood('happy'); }
           for (let i = 0; i < FLAKES; i++) flakes.hide(base + i);
           continue;
         }
@@ -188,7 +201,7 @@ export default defineView3D<State>((v) => {
           if (edge && speed < 2.5) rig.play('balance');
           else if (speed > 0.9) rig.play('run', { speed: clamp(speed / 5.5, 0.6, 2.2) }); else rig.play('idle');
         }
-        rig.setAlpha(g.safe && Math.sin(t * 22) > 0 ? 0.45 : 1);
+        rig.setAlpha(g.safe && !blink(t) ? 0.45 : 1);
         a.shell.scale.setScalar(damp(a.shell.scale.x, g.rdy ? 1 : 0.94, 10, dt));
         if (a.dash > 0) a.trail.add(g.x, g.y + 0.35, g.z);
 
@@ -207,6 +220,12 @@ export default defineView3D<State>((v) => {
         if (g.y > -5 && !over) v.tag3(g.id, { x: g.x, y: g.y + R * 2 + 0.35, z: g.z }, { size: 30 });
       }
       flakes.commit();
+      for (const m of s.aims) {
+        const a = byId.get(m.id)!;
+        a.aim.visible = !over;
+        a.aim.position.set(m.x, 0.08, m.z);
+        a.aim.scale.setScalar(damp(a.aim.scale.x, m.rdy ? 1 : 0.55, 9, dt));
+      }
     },
 
     event(name, d, s) {
@@ -221,6 +240,12 @@ export default defineView3D<State>((v) => {
         const a = byId.get(d.id)!; a.dash = 0.35;
         kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 7, color: '#ffffff', size: 0.5 });
         a.rig.squash(1.25);
+      } else if (name === 'lob') {
+        const a = byId.get(d.id)!; a.lob = { x: d.x, z: d.z, at: v.clock }; a.rig.squash(1.15);
+      } else if (name === 'snow') {
+        kit.fx.burst({ x: d.x, y: 0.4, z: d.z }, { n: 16, kind: 'chunk', color: ['#ffffff', '#dff4ff'], speed: 6, size: 0.3, up: 1 });
+        kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#ffffff', to: 2.9, width: 0.25 });
+        if (d.hit) kit.cam.shake(0.25);
       } else if (name === 'land') {
         const a = byId.get(d.id)!;
         kit.fx.ring({ x: a.px, y: 0.05, z: a.pz }, { color: '#ffffff', to: 2.6 }); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 12, color: '#ffffff', size: 0.6 });

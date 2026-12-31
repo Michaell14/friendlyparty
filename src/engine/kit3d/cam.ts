@@ -31,7 +31,7 @@ export class Cam implements CamRig {
   private guestAt = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 42, outP: new THREE.Vector3(1e9), outQ: new THREE.Quaternion(), outF: -1 };
   private sway = 0; private swayNow = 0;
   private clock = 0;
-  private power = 0; private left = 0; private total = 1;
+  private power = 0; private left = 0; private total = 1; private shakenAt = -9; private lastShake = 0;
   private kick = 0; private kickV = 0;
   private fx = new Follow(); private fy = new Follow(); private fz = new Follow();
   private aim = { x: 0, y: 0, z: 0, rate: 3 };
@@ -102,12 +102,16 @@ export class Cam implements CamRig {
 
   drift(amount: number) { this.sway = amount; }
 
-  shake(power: number, sec = 0.4) {
+  /** 0.3 for a hit, 0.7 for a big moment, 1 once a game. At most one a second, unless the next is clearly bigger. */
+  shake(power: number, sec = 0.28) {
     if (this.calm) return;
+    power = Math.min(1, power); sec = Math.min(sec, 0.8);
+    if (this.clock - this.shakenAt < 1 && power < this.lastShake * 1.3) return;
     // A weak hit during a strong shake must not cut the strong one short.
     const now = this.left > 0 ? this.power * (this.left / this.total) ** 2 : 0;
     if (power < now) return;
-    this.power = Math.min(2.5, power); this.left = this.total = Math.max(0.05, sec);
+    this.shakenAt = this.clock; this.lastShake = power;
+    this.power = power; this.left = this.total = Math.max(0.05, sec);
   }
 
   punch(amount = 1) { if (!this.calm) this.kickV -= amount * 62; }

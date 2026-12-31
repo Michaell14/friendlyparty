@@ -9,15 +9,16 @@ const IDS = ['a', 'b', 'c', 'd', 'e'];
 const ffa = (scores: number[]) => awardPoints({ mode: 'ffa' }, IDS.slice(0, scores.length), [], { scores: Object.fromEntries(scores.map((v, i) => [IDS[i]!, v])) });
 
 describe('when surprises come', () => {
-  it('never in the first or last round, and with "some" never two in a row', () => {
+  it('never at the start or in the last round, and with "some" never two in a row', () => {
     for (let seed = 1; seed < 400; seed++) for (const rounds of [3, 5, 8, 14, 22]) {
       const some = [...schedule(rounds, 'some', createRng(seed))].sort((a, b) => a - b), lots = schedule(rounds, 'lots', createRng(seed));
       expect(some.length).toBeGreaterThan(0);
       expect(some.length).toBeLessThanOrEqual(Math.ceil(rounds / 2));
-      expect(some[0]).toBeGreaterThan(1); expect(some.at(-1)).toBeLessThan(rounds);
+      expect(some[0]).toBeGreaterThan(rounds >= 8 ? 2 : 1); expect(some.at(-1)).toBeLessThan(rounds);
       some.forEach((r, i) => { if (i) expect(r - some[i - 1]!).toBeGreaterThan(1); });
-      expect(lots.size).toBeGreaterThanOrEqual(some.length); expect(lots.has(1)).toBe(false); expect(lots.has(rounds)).toBe(false);
+      expect(lots.size).toBeGreaterThanOrEqual(some.length); expect(some.length).toBeLessThanOrEqual(6); expect(lots.has(1)).toBe(false); expect(lots.has(rounds)).toBe(false);
     }
+    expect([8, 14, 22].map((r) => Math.max(...Array.from({ length: 50 }, (_, i) => schedule(r, 'some', createRng(i + 1)).size)))).toEqual([3, 4, 6]);
     expect(schedule(8, 'off', createRng(1)).size).toBe(0);
   });
 
@@ -210,5 +211,22 @@ describe('in a real party', () => {
     await ps[1]!.until(() => ps[1]!.photos.length, 'photo');
     expect(ps[1]!.photos).toEqual([{ t: 'photo', i: 2, data: jpg }]);
     expect(TWISTS.length).toBe(5);
+  });
+
+  it.concurrent('the album goes on after the TV was reloaded in the middle of it', async ({ expect }) => {
+    const { h, tv, ps } = await party('envelope'); voteAll(ps);
+    const hand = (c: Client, i: number) => c.send({ t: 'photo', i, n: 2, caption: `Photo ${i}`, data: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' });
+    await tv.inPhase('finale', 9000);
+    hand(tv, 0);
+    await tv.until(() => tv.shell!.finale!.album[0], 'first photo');
+    const other = await Client.tv(h.port, tv.code);
+    hand(other, 1); // two TVs at once: one album, not a mix
+    await new Promise((r) => setTimeout(r, 120));
+    expect(other.shell!.finale!.album).toEqual(['Photo 0', null]);
+    tv.ws.close();
+    await new Promise((r) => setTimeout(r, 120));
+    hand(other, 1);
+    await ps[0]!.until(() => ps[0]!.shell!.finale!.album[1], 'second photo');
+    expect(ps[0]!.shell!.finale!.album).toEqual(['Photo 0', 'Photo 1']);
   });
 });

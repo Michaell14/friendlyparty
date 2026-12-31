@@ -8,7 +8,7 @@ import type { ClientMsg, RoomPhase, ServerMsg, ShellState, UiAction } from '@/sh
 import { defineLogic, defineMeta, type ControllerSpec, type GameLogic, type GameMeta, type GameMode } from '@/shared/types';
 
 export const FAST: RoomTimings = {
-  ...TIMINGS, guide: 1.2, guideShort: 0.1, reveal: 0.08, intro: 1.5, introAlone: 0.1, countdown: 0.15, opening: 0.05, results: 0.12, standings: 0.1,
+  ...TIMINGS, guide: 1.2, guideShort: 0.1, reveal: 0.08, intro: 1.5, introAlone: 0.1, countdown: 0.15, opening: 0.05, results: 0.12, standings: 0.1, standingsShort: 0.1, breather: 0.4, breatherMore: 0.4, oneMissing: 0.3, introAgain: 0.6, mostReady: 0.4,
   reveals: 0.05, pirate: 0.2, duel: 0.6, duelHush: 0.05, duelOutcome: 0.15, antenna: 0.5,
   allVoted: 0.05, allReady: 0.05, dropToBot: 0.12, vipGrace: 0.25, lobbyDrop: 0.35, abandoned: 0.4,
 };

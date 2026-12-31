@@ -85,7 +85,7 @@ describe('a party', () => {
   });
 
   it('decides votes by majority, lets people change their mind, and does not wait once all have voted', async () => {
-    await start({ timings: { guide: 30 } });
+    await start({ timings: { guide: 30, oneMissing: 5 } });
     const { screen, people } = await gather(3);
     screen.ui({ a: 'start' });
     await screen.inPhase('guide');
@@ -96,7 +96,8 @@ describe('a party', () => {
     people[1]!.ui({ a: 'vote', id: '__proto__' });
     people[1]!.ui({ a: 'vote', id: b });
     await screen.until(() => Object.keys(screen.shell!.guide!.votes).length === 2, 'two votes');
-    expect(screen.shell!.endsAt! - Date.now()).toBeGreaterThan(20_000);
+    // Only one is missing: a little patience, not the whole clock.
+    expect(screen.shell!.endsAt! - Date.now()).toBeGreaterThan(3000); expect(screen.shell!.endsAt! - Date.now()).toBeLessThan(5100);
     people[2]!.ui({ a: 'vote', id: b });
     await screen.until(() => screen.shell!.guide!.picked, 'a winner', 1000);
     expect(screen.shell!.guide!.picked).toBe(b);
@@ -237,7 +238,7 @@ describe('seats', () => {
     expect(new Set(screen.shell!.players.map((p) => p.char)).size).toBe(8);
     expect(new Set(screen.shell!.players.map((p) => p.color)).size).toBe(8);
     for (let i = 2; i < 8; i++) people.push(await player(screen.code, `Bob ${'ABCDEFGH'[i]}`));
-    expect(screen.shell!.players.filter((p) => p.bot)).toHaveLength(0);
+    await screen.until(() => !screen.shell!.players.some((p) => p.bot), 'people instead of bots');
     const ninth = await player(screen.code);
     await ninth.until(() => ninth.errors.length, 'told why');
     expect(ninth.you).toBeNull();
