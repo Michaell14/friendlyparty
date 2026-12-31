@@ -1,0 +1,51 @@
+{
+  "name": "friendlyparty",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Friendly Party — a TV-flavoured party game with 60 minigames. One shared screen, everyone's phone is the remote.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server/dev.mjs",
+    "build": "vite build && vite build --ssr server/main.ts --outDir dist/server --emptyOutDir",
+    "start": "NODE_ENV=production node dist/server/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "shot": "node scripts/shot.mjs",
+    "sim": "node scripts/sim.mjs",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@fontsource-variable/gabarito": "^6.0.1",
+    "@fontsource/bagel-fat-one": "^6.0.1",
+    "@fontsource/bangers": "^6.0.2",
+    "@fontsource/cabin-sketch": "^6.0.0",
+    "@fontsource/creepster": "^6.0.0",
+    "@fontsource/gochi-hand": "^6.0.0",
+    "@fontsource/monoton": "^6.0.0",
+    "@fontsource/press-start-2p": "^6.0.1",
+    "@fontsource/rye": "^6.0.0",
+    "@fontsource/share-tech-mono": "^6.0.0",
+    "@fontsource/special-elite": "^6.0.0",
+    "@preact/signals": "^2.12.0",
+    "an-array-of-english-words": "^2.0.0",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/topojson-client": "^3.1.5",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
