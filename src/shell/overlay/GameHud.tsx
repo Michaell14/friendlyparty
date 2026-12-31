@@ -186,14 +186,15 @@ function Timer({ hud, sounds }: { hud: Hud; sounds: boolean }) {
 }
 
 function TeamScore({ hud, i, color }: { hud: Hud; i: number; color: string }) {
-  const ref = useRef<HTMLSpanElement>(null), last = useRef<number | string | undefined>(undefined);
+  const ref = useRef<HTMLSpanElement>(null), last = useRef<number | string | undefined>(undefined), changed = useRef(0);
   useSignalEffect(() => {
     const v = hud.value.teamScores?.[i];
     if (v === undefined || v === last.current || !ref.current) return;
-    const first = last.current === undefined;
-    last.current = v;
+    // A goal deserves a jump. A percentage that ticks all the time would never sit still, so it only counts.
+    const now = performance.now(), news = last.current !== undefined && now - changed.current > 1500 && !(typeof v === 'string' && v.endsWith('%'));
+    last.current = v; changed.current = now;
     ref.current.textContent = show(v);
-    if (!first && !calmNow()) ref.current.animate([{ transform: 'scale(2) rotate(-8deg)' }, { transform: 'scale(.9)', offset: 0.55 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    if (news && !calmNow()) ref.current.animate([{ transform: 'scale(1.5) rotate(-6deg)' }, { transform: 'scale(.9)', offset: 0.55 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
   });
   return <div class="hud-team" style={{ '--team': color, '--on-team': luminance(color) > 0.2 ? 'var(--ink)' : 'var(--phosphor)' }}><span ref={ref} style={{ display: 'block' }} /></div>;
 }

@@ -38,6 +38,8 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 .lap-strip .rm-react button > span:first-child { font-size: 1.3rem; border-radius: 0.75rem; }
 .lap-tools { flex: none; display: flex; background: var(--ink); color: var(--phosphor); border-radius: 1.1rem; }
 .lap-strip :focus-visible, .lap-rail :focus-visible { outline: 0.25rem solid var(--ink); box-shadow: 0 0 0 0.15rem var(--phosphor); }
+/* Smaller laptops: the keys come first, half of the emoji give way so nothing wraps. */
+@media (max-width: 1439px) { .lap-strip .rm-react { grid-template-columns: repeat(4, 2.75rem); } .lap-strip .rm-react button:nth-child(n + 5) { display: none; } }
 @media (max-width: 1239px) { .lap-strip .rm-react { display: none; } }
 
 /* Sheets opened from the strip need a place of their own; it lets clicks through while empty. */
