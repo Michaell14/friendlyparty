@@ -91,9 +91,9 @@ export interface Fx3D {
 }
 
 export interface CamRig {
-  /** Jump to a fixed shot. */
+  /** Jump to a fixed shot. For chase cameras call it every frame with positions you smoothed yourself (damp). */
   set(pos: [number, number, number], look: [number, number, number], fov?: number): void;
-  /** Glide to a shot. */
+  /** Glide to a shot. Call it once per move: every call starts a new glide. */
   to(pos: [number, number, number], look: [number, number, number], sec?: number, fov?: number): void;
   /** Keep a set of world points framed; call every frame. Moves along the current view direction. `min`/`max` = camera distance, `pad` = world units around each point, `rate` = responsiveness (3). */
   frame(points: { x: number; y?: number; z: number }[], o?: { min?: number; max?: number; pad?: number; rate?: number }): void;

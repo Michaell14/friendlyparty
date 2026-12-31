@@ -4,6 +4,10 @@
  *   scripts/shot.mjs drives it step by step for fast, repeatable screenshots.
  */
 import '@/styles/fonts.css';
+import '@/styles/base.css';
+import { signal } from '@preact/signals';
+import { h, render } from 'preact';
+import { GameHud } from '@/shell/overlay';
 import { ROSTER } from '@/characters/roster';
 import { Stage } from '@/engine/stage';
 import { gameMeta, GAMES } from '@/games/registry';
@@ -14,7 +18,7 @@ import { PLAYER_COLORS } from '@/shared/protocol';
 import { createRng } from '@/shared/rng';
 import { GameRunner, STEP, type GameEvent } from '@/shared/runner';
 import { makeTeams } from '@/shared/scoring';
-import type { ControllerSpec, PlayerInfo } from '@/shared/types';
+import type { ControllerSpec, HudState, PlayerInfo } from '@/shared/types';
 
 const q = new URLSearchParams(location.search);
 const id = q.get('game') ?? GAMES[0]?.id ?? '';
@@ -33,7 +37,10 @@ async function main() {
   if (!meta) throw new Error(`Unknown game "${id}". Known: ${GAMES.map((g) => g.id).join(', ')}`);
   const [logic, factory] = await Promise.all([loadLogic(id), loadView(id)]);
   const { teams, solo } = makeTeams(meta.mode, players.map((p) => p.id), rng);
-  const hudEl = document.getElementById('hud')!;
+  // The real HUD, so views are judged with what players will see on top of them. Banners follow game time instead of the clock.
+  const hud = signal<HudState>({});
+  render(h(GameHud, { hud, players, teams, solo, meta, sounds: false }), document.getElementById('hud')!);
+  const bannerEl = document.getElementById('banner')!;
   const log: string[] = [];
   const specs: Record<string, ControllerSpec> = {};
   let banner: { text: string; until: number; color?: string } | null = null;
@@ -63,12 +70,10 @@ async function main() {
     stage.buffer.push(runner.time, JSON.parse(text), first);
   };
   const drawHud = () => {
-    const s = (runner.snapshot()._hud ?? {}) as any;
-    const plates = s.hidePlates ? '' : players.map((p) => `<span style="background:${p.color};opacity:${s.out?.includes(p.id) ? 0.35 : 1};border-radius:99px;padding:4px 12px;margin:0 4px">${p.name}${s.scores?.[p.id] !== undefined ? ` <b>${s.scores[p.id]}</b>` : ''}</span>`).join('');
-    const teamScore = s.teamScores ? `<span style="margin:0 14px">${s.teamScores.join(' – ')}</span>` : '';
-    const b = banner && banner.until > stage.buffer.time ? `<div style="position:absolute;left:0;right:0;top:42%;text-align:center;font:400 90px 'Bagel Fat One';color:${banner.color ?? '#fff'};-webkit-text-stroke:3px #17122b;paint-order:stroke fill">${banner.text}</div>` : '';
-    // Roughly the footprint of the real HUD, so views can check that nothing important hides under it.
-    hudEl.innerHTML = `<div style="position:absolute;top:14px;left:0;right:0;text-align:center;font:800 18px Gabarito;color:#17122b">${plates}${teamScore}${s.label ? `<span style="background:#fff;border-radius:99px;padding:4px 12px">${s.label}</span>` : ''}${typeof s.timer === 'number' ? `<span style="background:#17122b;color:#fff;border-radius:99px;padding:6px 14px;margin:0 8px">${Math.ceil(s.timer)}</span>` : ''}</div>${b}`;
+    hud.value = (runner.snapshot()._hud ?? {}) as HudState;
+    const b = banner && banner.until > stage.buffer.time ? banner : null;
+    bannerEl.textContent = b?.text ?? '';
+    bannerEl.style.color = b?.color ?? '#fff';
   };
 
   const keys = new Set<string>();
@@ -91,14 +96,16 @@ async function main() {
       left -= d;
       const steps = Math.max(1, Math.round(d / STEP));
       for (let i = 0; i < steps; i++) { runner.step(); snapAt += STEP; if (snapAt >= every - 1e-6) { snapAt = 0; snap(); } }
+      stage.blind = left > 1e-6 && runner.phase !== 'done';
       stage.tick(d);
       if (runner.phase === 'done') break;
     }
+    stage.blind = false;
     drawHud();
   };
   (window as any).harness = {
     meta, runner, stage, specs, errors, log, teams, solo, advance,
-    idle: (sec: number) => { for (let t = 0; t < sec; t += 1 / 30) stage.tick(1 / 30); drawHud(); },
+    idle: (sec: number) => { for (let t = 0; t < sec; t += 1 / 30) { stage.blind = t + 1 / 30 < sec; stage.tick(1 / 30); } stage.blind = false; drawHud(); },
     info: () => ({ phase: runner.phase, time: runner.time, result: runner.result, errors, specs, bytesAvg: Math.round(bytes.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, bytes.length - 1)), bytesMax: Math.max(0, ...bytes.slice(1)), bytesFull: bytes[0], stats: stage.stats }),
   };
   document.body.dataset.ready = '1';

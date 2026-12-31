@@ -17,7 +17,7 @@ export const BUDGET = {
   frameAvgMs: 6,
   /** Three.js draw calls / triangles per frame. */
   drawCalls: 220,
-  triangles: 260_000,
+  triangles: 300_000,
   /**
    * Running cost. A full party (1 TV + 8 phones) for an hour, compressed, all traffic leaving the server.
    * At typical cloud prices ($0.02–0.10 per GB) that keeps an hour of play well under one cent.

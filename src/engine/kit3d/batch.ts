@@ -109,9 +109,11 @@ class Batch {
   }
 }
 
-export function upload(a: THREE.BufferAttribute, start: number, count: number) {
-  a.clearUpdateRanges();
-  a.addUpdateRange(start, count);
+/** Marks a slice for the GPU. Slices that were not drawn yet (hidden mesh, two commits in one frame) are widened, never dropped. */
+export function upload(a: { updateRanges: { start: number; count: number }[]; addUpdateRange(start: number, count: number): void; needsUpdate: boolean }, start: number, count: number) {
+  const wait = a.updateRanges[0];
+  if (wait) { const end = Math.max(wait.start + wait.count, start + count); wait.start = Math.min(wait.start, start); wait.count = end - wait.start; }
+  else a.addUpdateRange(start, count);
   a.needsUpdate = true;
 }
 

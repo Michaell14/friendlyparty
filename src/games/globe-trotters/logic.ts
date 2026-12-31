@@ -2,11 +2,11 @@ import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, stick } from '@/shared/math';
 
 /** Radius of the shelf after each crack. Shared with the view, which builds one ring of ice per step. */
-export const RINGS = [11.5, 9.6, 7.8, 6.1, 4.4];
+export const RINGS = [12, 10.1, 8.3, 6.6, 5];
 /** Seconds at which each crack starts to show; the ring drops WARN seconds later. */
 const CRACK_AT = [11, 22, 33, 43];
 export const WARN = 2.6;
-export const GLOBE = 1.05;
+export const GLOBE = 1.45;
 
 const ACCEL = 15, DRAG = 0.85, DASH = 9.5, DASH_CD = 1.6, GRAVITY = 30, RESPAWN = 1.5, SAFE = 1.6;
 
@@ -113,7 +113,7 @@ export default defineLogic<State>({
             const rdy = b.cd <= 0;
             if (rdy !== g.rdy) { g.rdy = rdy; ctx.control(g.id, rdy ? PAD : PAD_WAIT); }
           }
-          const k = Math.exp(-DRAG * dt);
+          const k = Math.exp(-(ctx.finished ? 5 : DRAG) * dt); // the winner rolls to a stop for the close-up
           b.vx *= k; b.vz *= k;
           g.x += b.vx * dt; g.z += b.vz * dt;
           const d = Math.hypot(g.x, g.z);

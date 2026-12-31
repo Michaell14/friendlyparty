@@ -55,7 +55,7 @@ export function createWorld(placeholder: HTMLCanvasElement, env: { calm: boolean
       if (q !== lastQ) { lastQ = q; renderer.shadowMap.enabled = q !== 'low'; kit.setQuality(q); }
       for (const r of rigs) r.update(dt);
     },
-    render(dt: number) { kit.update(dt); renderer.render(scene, camera); },
+    render(dt: number, blind = false) { kit.update(dt); if (!blind) renderer.render(scene, camera); },
     dispose() {
       for (const r of [...rigs]) r.dispose();
       kit.dispose();

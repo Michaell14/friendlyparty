@@ -54,7 +54,27 @@ export default defineView3D<State>((v) => { v.kit.env('sunset'); … return { fr
 - Derive smooth motion locally (springs with `damp`, remembered previous values) rather than sending more data.
 - 60 fps on an integrated GPU: allocate nothing per frame in hot paths, no `getImageData`, no `shadowBlur`/`filter` in per-frame drawing. **Pre-render** static backgrounds and expensive textures to an offscreen canvas once (`OffscreenCanvas`/`document.createElement('canvas')`), then `drawImage`. In 3D: < 220 draw calls, < 260k triangles, use `kit.pool` for repeated things, share materials through `kit.mat`.
 - Honour `v.quality` (fewer particles when not `'high'`) and `v.calm`.
-- Hide nothing important under the HUD. Use the finish: a winner pose, a camera move, the right crowd sound.
+- Hide nothing important under the HUD. 
+
+### Toolbox (use it before writing your own)
+Study the reference game first: `src/games/globe-trotters/` (3D, complete, all three files are short).
+- **3D stage** – `src/engine/kit3d.ts`, interface at the top. Preview: `/dev/kit3d.html?scene=island|env|shapes|materials|props|fx|liquid|crowd|lights`.
+  - Kit shapes with the same size and surface share one draw call whatever their colour, so repeat sizes. `kit.bake(group)` freezes a finished static set; `kit.pool` for hundreds of things.
+  - Recolour by assigning `mesh.material = kit.mat('#hex', { kind })` (cached, free). Hide with `visible = false`; do not create or destroy meshes during play.
+  - `kit.cam.to()` once per move (every call starts a new glide). Chase cameras: call `kit.cam.set()` every frame with positions you smoothed with `damp`. Arenas: `kit.cam.frame(points)`.
+  - Shake 3D pictures with `kit.cam.shake` / `punch`, not `v.fx`. Danger zones: `kit.fx.marker()`. Lights down for reveals: `kit.dim()`. Audience: `kit.crowd()`, `kit.cheer()`.
+- **3D characters** – `src/characters/model3d.ts`: `play(anim, { speed, once, legs })`, `mood`, `hold`, `wear`, `squash`, `press`, `flash`, `look`, `tint`, `setAlpha`, `height`. Characters are 1.6–2 units tall and the crab is wide: scale by `rig.height` if they must fit something.
+  Create rigs in `create()`, never during play. Extra copies of a character are expensive: use `castShadow: false` for more than 8 rigs.
+- **2D characters** – `src/characters/paint.ts`: 28 poses, 10 moods, front/side/back, `legs` (run while carrying), `handOf()` to put props into hands, `warmChar()` in `create()` for the poses you will use.
+- **2D drawing** – `src/engine/draw2d.ts`: 22 `texture()`s, `displayText`, `textBox`, `speech` bubbles, `paper`/`tape`/`stamp`/`pushPin`, `panel`, `bar`, `ringGauge`, `pips`, `neon`, `glow`, `halftone`, `hatch`, `sunburst`, `parallax`, `ridgePath`, `pixelStage`/`pixelText`, `drawStrokes`/`bakeStrokes` for player drawings, `Spring`, `keyed`, `onSteps`. Preview: `/dev/fx.html?sheet=particles|impact|textures|draw|text`.
+- **2D effects** – `v.fx`; call `v.fx.style({ … })` once in `create()` so bursts and floating text match your art style.
+- **Content** – `src/content/` (shapes in `types.ts`): trivia (`a[0]` is the right answer: shuffle), statements, estimates, places + `worldMap.ts`, headlines, quips + finals, draw prompts/words (`doodleFor`, `sketchOf`, `roughen`, `judgeGuess`), undercover, superlatives, spectrums, `dictionary.ts` (**logic only**, it is 4 MB). Import the lists only in `logic.ts`; send the view just what it shows.
+- **Music in time** – `musicBeat()` and `syncMusic(songSeconds)` from `@/engine/audio`; tempi in `TRACK_BPM` (`@/shared/sounds`). Derive the beat from `ctx.time` in logic; judge presses with `pad.aAt`.
+- **The winner** – the framework sends every view a `finish` event `{ winners, winner, success }` when `ctx.finish()` runs, and keeps ticking during the outro. Stage it: winner big in frame and cheering, losers reacting, camera move, the right burst. Do not leave the arena frozen, and do not show a results table (the shell does that next).
+- The house HUD already shows names, portraits, scores and timer. Do not draw them again; names over heads with `v.tag`/`v.tag3` are fine (`compact: true` when crowded).
+
+### Composition, learned from the reference
+The first version had pretty scenery and tiny players. Make characters **as big as the rules allow** (aim for 130+ px of 1080, bigger for 4 players), keep everything playable between y = 100 and y = 1040, pull the camera in when players are eliminated or the arena shrinks, and give the background one idea, two or three planes and nothing brighter than the players.
 
 ## Feel checklist (what separates finished from functional)
 Anticipation → action → reaction on everything. Acceleration instead of constant speed. Coyote time (~0.1 s) and jump buffering (~0.12 s) on jumps. Hit feedback in four places: sound, particles, character pose, phone buzz (`ctx.buzz`).
@@ -69,4 +89,5 @@ npm run sim  -- <id> --n 30                            # balance: length, win ra
 GAME=<id> npx vitest run                               # the acceptance tests
 npx tsc --noEmit
 ```
+This machine has 4 cores shared by several builders and no graphics card. A shot costs a few seconds; ask for at most 4 times per command, run one command at a time, and prefix with `timeout 60`.
 The dev server on port 5199 is already running in this workspace and picks up edits; do not start or stop it. **Look at the screenshots** (Read the PNG) and iterate until you would put them on the store page.

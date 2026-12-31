@@ -26,7 +26,7 @@ export function createInterpolator(opts: InterpOptions) {
   const snap2 = opts.snapDist * opts.snapDist;
 
   function mixObject(a: any, b: any, k: number): any {
-    if (a === b) return a;
+    if (a === b || !a || !b || typeof b !== 'object') return a; // lists may have empty places
     let jump = a.tp !== b.tp;
     if (!jump && typeof a.x === 'number' && typeof b.x === 'number') {
       const dx = b.x - a.x, dy = (b.y ?? 0) - (a.y ?? 0), dz = (b.z ?? 0) - (a.z ?? 0);
@@ -54,8 +54,8 @@ export function createInterpolator(opts: InterpOptions) {
   }
 
   function mixArray(a: any[], b: any[], k: number): any[] {
-    const first = a[0];
-    if (first === null || typeof first !== 'object') return a;
+    const first = a.find((v) => v !== null);
+    if (typeof first !== 'object') return a;
     if (Array.isArray(first)) return a.length === b.length ? a.map((v, i) => mix(v, b[i], k)) : a;
     if ('id' in first) {
       // The common case is "same entities, same order"; only fall back to a map when that breaks.
@@ -64,8 +64,9 @@ export function createInterpolator(opts: InterpOptions) {
       for (let i = 0; i < a.length; i++) {
         const ea = a[i];
         let eb = b[i];
+        if (!ea) { out[i] = ea; continue; }
         if (!eb || eb.id !== ea.id) {
-          if (!map) { map = new Map(); for (const e of b) map.set(e.id, e); }
+          if (!map) { map = new Map(); for (const e of b) if (e) map.set(e.id, e); }
           eb = map.get(ea.id);
         }
         out[i] = eb ? mixObject(ea, eb, k) : ea;

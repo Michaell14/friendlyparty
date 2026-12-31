@@ -143,7 +143,7 @@ export class Stage {
         this.view!.frame(state, d);
         g.restore();
         fx.end();
-        world.render(d);
+        world.render(d, this.blind);
         this.stats.drawCalls = world.renderer.info.render.calls;
         this.stats.triangles = world.renderer.info.render.triangles;
       };
@@ -163,6 +163,9 @@ export class Stage {
       this.raf = requestAnimationFrame(loop);
     }
   }
+
+  /** Screenshots only: run everything but skip the GPU work of frames nobody will see. */
+  blind = false;
 
   /** Advance and draw one frame. */
   tick(dt: number) {

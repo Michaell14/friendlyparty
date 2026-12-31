@@ -229,7 +229,7 @@ class Pool {
 
   update(now: number) {
     if (this.hi >= 0) {
-      this.buf.clearUpdateRanges(); this.buf.addUpdateRange(this.lo * 16, (this.hi - this.lo + 1) * 16); this.buf.needsUpdate = true;
+      upload(this.buf, this.lo * 16, (this.hi - this.lo + 1) * 16);
       this.lo = Infinity; this.hi = -1;
     }
     const live = now < this.until;

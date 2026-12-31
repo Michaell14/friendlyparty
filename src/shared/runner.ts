@@ -135,11 +135,19 @@ export class GameRunner {
           if (typeof v !== 'number' || !Number.isFinite(v)) result.scores[pid] = 0;
         }
         self.result = result;
+        // Marked as well as dropped: finish() is often called from a timer, while others due on the same tick are still queued.
+        for (const t of self.timers) t.dead = true;
         self.timers.length = 0;
         self.outroLeft = o?.outro ?? 2.5;
         if (self.phase !== 'done') self.phase = 'outro';
         const banner = o?.banner ?? 'FINISH!';
         if (banner) hooks.event({ e: 'banner', text: banner, sec: 1.8 });
+        // Views get this without the game asking, so every game can stage its winner.
+        const best = Math.max(...this.ids.map((pid) => result.scores[pid]!));
+        const winners = meta.mode === 'coop' ? (result.success === false ? [] : [...this.ids])
+          : meta.mode === 'ffa' ? this.ids.filter((pid) => result.scores[pid] === best)
+          : [...(teams[result.winner ?? -1] ?? [])];
+        hooks.event({ e: 'fx', name: 'finish', data: { winners, winner: result.winner ?? null, success: result.success ?? null } });
       },
       isBot: (pid) => self.autos.has(pid),
       skill: (pid) => self.skills.get(pid) ?? 0.5,
@@ -164,7 +172,10 @@ export class GameRunner {
   }
 
   /** Leave the countdown and start ticking. */
-  begin() { if (this.phase === 'ready') this.phase = 'run'; }
+  begin() { if (this.phase === 'ready') { this.phase = 'run'; this.forgetTaps(); } }
+
+  /** Drop presses made while the game stood still (countdown, pause) but keep what is being held: no head start for mashing early. */
+  forgetTaps() { for (const p of this.pads.values()) { p.downs = 0; p.ups = 0; p.pending = 0; } }
 
   setAuto(pid: Pid, on: boolean) {
     if (on) { this.autos.add(pid); this.releasePad(pid); } else { this.autos.delete(pid); this.releasePad(pid); }

@@ -69,7 +69,11 @@ export type FontName = 'Bagel Fat One' | 'Gabarito' | 'Press Start 2P' | 'Specia
 export interface GameView<S> {
   /** Draw one frame. `s` is the interpolated state; do not modify or keep it. */
   frame(s: S, dt: number): void;
-  /** One-shot events from ctx.emit, delivered in time with the picture. */
+  /**
+   * One-shot events from ctx.emit, delivered in time with the picture.
+   * The framework itself sends `finish` with { winners: Pid[], winner: team index | null, success: boolean | null } when ctx.finish() runs:
+   * use it for the winner pose and the last camera move during the outro.
+   */
   event?(name: string, data: any, s: S): void;
   /** Free anything the framework does not know about (it disposes the scene, rigs and kit objects itself). */
   dispose?(): void;
