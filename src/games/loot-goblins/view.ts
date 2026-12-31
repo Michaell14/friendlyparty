@@ -2,11 +2,11 @@ import { defineView2D } from '@/engine/view';
 import { bake, keyed, makeCanvas, pixelStage, pixelText, pulse, silhouette, Spring, type G } from '@/engine/draw2d';
 import { INK as TAG_INK, shapePath } from '@/engine/tag';
 import { paintChar, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
-import { approach, clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
+import { approach, blink, clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { beasts, bubbles, chest, cocoon, coins, crown as crownSprite, flames, GOLD, heaps, INK, plinth, px, sacks, signs, slimeFrame } from './art';
+import { beasts, board as boardArt, bubbles, chest, cocoon, coins, crown as crownSprite, flames, GOLD, heaps, INK, plinth, px, sacks, signs, slimeFrame } from './art';
 import { campImage, dither, fireLogs, gateImage, lightDisc, roomImage, RW, SIGN, THEMES, torch, VH, VW, wallImage } from './rooms';
-import { CROWN, DRAGON, MONSTERS, RUNS, SEC, type Room, type State } from './logic';
+import { CROWN, DEPTH, DRAGON, MONSTERS, RUNS, SEC, type Room, type State } from './logic';
 
 const U = 1920 / VW, FLOOR_Y = 200, EVENT_X = 346;
 const TORCH = [[168, 278], [128, 306], [156, 284], [88, 344]] as const;
@@ -25,7 +25,7 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) warmChar(p.char, { h: H, style: 'pixel', color: p.color }, ['idle', 'run', 'cheer', 'think']);
 
   // ---- Pictures, made once ------------------------------------------------------------------------------------------
-  const B = beasts(), CH = chest(), FL = flames(), CO = coins(), HE = heaps(), SA = sacks(), CR = crownSprite(), SG = signs(), BU = bubbles(), CC = cocoon(), GATE = gateImage(), LOGS = fireLogs();
+  const B = beasts(), CH = chest(), FL = flames(), CO = coins(), HE = heaps(), SA = sacks(), CR = crownSprite(), SG = signs(), BU = bubbles(), CC = cocoon(), IRON = boardArt(), GATE = gateImage(), LOGS = fireLogs();
   const UNKNOWN = B.map((b) => silhouette(b.face, '#2b2248'));
   const FLOOD = px(338, 176, (q) => { q.scale(1.22, 1); q.translate(2, 4); slimeFrame(0.9, 1)(q); }, { k: 2.76 });
   const night = campImage(false), dawn = campImage(true);
@@ -47,9 +47,10 @@ export default defineView2D<State>((v) => {
   const snap = makeCanvas(VW, VH), sg = snap.getContext('2d')!;
 
   // ---- Memory ------------------------------------------------------------------------------------------------------
+  let roomy = n < 6;
   const actors = new Map<Pid, Actor>(v.players.map((p) => [p.id, { id: p.id, x: 0, y: 0, tx: 0, ty: 0, speed: 0, wait: 0, face: 1, run: 0, mode: 'camp', hop: new Spring(1, 3.4, 0.36), shown: 0, bank: 0, sign: 0, fate: -1, happy: 0, homeAt: 0, vx: 0, vy: 0, spin: 0, slot: p.slot, crown: false }]));
   const order = [...actors.values()];
-  const eventPop = new Spring(0, 3, 0.4), boardPop = keyed(() => new Spring(1, 4, 0.35));
+  const hang = new Spring(0, 2.2, 0.42), eventPop = new Spring(0, 3, 0.4), boardPop = keyed(() => new Spring(1, 4, 0.35));
   let scene: 'camp' | 'room' = 'camp', phase: State['phase'] | '' = '', run = -1, cam = -20, camFrom = -20, camTo = -20, wipe = 9, wipeAt = { x: 240, y: 130 }, beat = 0, hurt = 0, finish: { t: number; win: Pid[] } | null = null, lootText: { v: number; each: number; t: number } | null = null, cueT = 0;
   const cue = (t: number, at: number) => cueT < at && t >= at;
   const say = (text: string, x: number, y: number, color: string, size = 8) => pixelText(g, text, x, y, { size, color, outline: INK, align: 'center' });
@@ -62,7 +63,7 @@ export default defineView2D<State>((v) => {
     crew.forEach((c, i) => { const a = actors.get(c.id)!; a.tx = roomX(k) + 52 + (crew.length < 4 ? 40 : 0) + i * step; a.ty = i % 2 ? 188 : 211; a.speed = hurry; a.wait = hurry > 200 ? ((crew.length - 1 - i) / 8) * 0.16 : 0; });
   }
   function campSpots(sorted: Pid[]) { sorted.forEach((id, i) => { const a = actors.get(id)!, k = n > 1 ? i / (n - 1) : 0.5; a.x = a.tx = Math.round(30 + k * 268); a.y = a.ty = i % 2 ? 234 : 204; a.mode = 'camp'; a.face = k < 0.5 ? 1 : -1; a.spin = 0; }); }
-  function cut(x: number, y: number) { sg.clearRect(0, 0, VW, VH); sg.drawImage(ps.canvas, 0, 0); wipe = 0; wipeAt = { x, y }; }
+  function cut(x: number, y: number) { fx.clear(); hang.x = hang.v = 0; sg.clearRect(0, 0, VW, VH); sg.drawImage(ps.canvas, 0, 0); wipe = 0; wipeAt = { x, y }; }
 
   function enterPhase(s: State) {
     if (s.phase === 'camp' || s.phase === 'over') {
@@ -104,7 +105,13 @@ export default defineView2D<State>((v) => {
   const glyphs = new Map(v.players.map((p) => [p.id, px(11, 11, (q) => { q.fillStyle = p.color; q.beginPath(); shapePath(q, p.shape, 4.6, 5.5, 5.5); q.fill(); }, { outline: null })]));
   /** Colour, shape and coins carried, over the head. */
   function plate(a: Actor, x: number, y: number, value: number) {
-    const p = v.player(a.id), text = String(value), w = 17 + text.length * 8; x = Math.round(x - w / 2); y = Math.round(y);
+    const p = v.player(a.id), text = String(value);
+    if (roomy) { // fewer people, bigger numbers
+      const w = 21 + text.length * 16; x = Math.round(x - w / 2); y = Math.round(y) - 7;
+      g.fillStyle = p.color; g.fillRect(x, y + 1, w, 19); g.fillRect(x + 1, y, w - 2, 21); g.fillStyle = TAG_INK; g.fillRect(x + 2, y + 2, w - 4, 17);
+      g.drawImage(glyphs.get(a.id)!, x + 4, y + 5); pixelText(g, text, x + 18, y + 3, { size: 16, color: a.hop.x > 1.06 ? '#ffffff' : GOLD }); return;
+    }
+    const w = 17 + text.length * 8; x = Math.round(x - w / 2); y = Math.round(y);
     g.fillStyle = p.color; g.fillRect(x, y + 1, w, 11); g.fillRect(x + 1, y, w - 2, 13); g.fillStyle = TAG_INK; g.fillRect(x + 1, y + 2, w - 2, 9); g.fillRect(x + 2, y + 1, w - 4, 11);
     g.drawImage(glyphs.get(a.id)!, x + 2, y + 1); pixelText(g, text, x + 14, y + 3, { color: a.hop.x > 1.06 ? '#ffffff' : GOLD });
   }
@@ -144,16 +151,16 @@ export default defineView2D<State>((v) => {
       }
       if (now && open) for (let i = 0; i < 3; i++) { const q = (v.clock * 0.7 + i * 0.37) % 1; g.fillStyle = '#fff3a8'; const gx = Math.round(sx - 22 + ((i * 29 + Math.floor(v.clock * 0.7 + i * 0.37) * 17) % 46)), gy = Math.round(FLOOR_Y - 40 - q * 30); if (q < 0.7) { g.fillRect(gx - 1, gy, 3, 1); g.fillRect(gx, gy - 1, 1, 3); } }
       if (now && s.phase !== 'pick' && s.phase !== 'tell' && lootText && open) {
-        const ty = FLOOR_Y - 108 - up8(age), hw = big ? 74 : 34;
+        const ty = FLOOR_Y - 108 - up8(age), each = `+${lootText.each}`, hw = Math.max(40, each.length * 8 + 26);
         g.fillStyle = '#ffcf3f'; g.fillRect(sx - hw - 1, ty - 6, hw * 2 + 2, 40); g.fillStyle = '#170f22'; g.fillRect(sx - hw, ty - 5, hw * 2, 38);
-        say(big ? `${lootText.v} COINS` : `${lootText.v}`, sx, ty, GOLD, 16); say(`${lootText.each} EACH`, sx, ty + 18, '#ffffff');
+        say(`${lootText.v} COINS`, sx, ty, '#ffffff'); say(each, sx - 18, ty + 13, GOLD, 16); say('EACH', sx + each.length * 8 + 1, ty + 18, GOLD);
       }
       return;
     }
     if (now && s.phase === 'bust') return; // staged by bust()
     const b = B[r.v]!, age = now ? (s.phase === 'show' ? t : 9) : 9, rise = now && s.phase === 'show' ? ease.outBack(clamp01((age - 0.12) / 0.28)) : 1, img = b.lurk[Math.floor(v.clock * 2.2) % b.lurk.length]!;
     monster(r.v, sx, rise, img);
-    if (now && s.phase === 'show' && age > 0.3) { say(MONSTERS[r.v]!.toUpperCase(), sx - (r.v === DRAGON ? 30 : 0), r.v === DRAGON ? 48 : 62, '#ffffff', 8); say('THAT IS ONE', sx - (r.v === DRAGON ? 30 : 0), r.v === DRAGON ? 60 : 74, '#ff7a6a'); }
+    if (now && s.phase === 'show' && age > 0.3) { const q = ease.outBack(clamp01((age - 0.3) / 0.2)), y = Math.round(lerp(8, 34, q)); say(MONSTERS[r.v]!.toUpperCase(), sx, y, '#ffffff', 16); say('TWICE = BUST', sx, y + 19, '#ff8a78', 16); }
   }
   const up8 = (t: number) => Math.round(ease.outBack(clamp01((t - 0.3) / 0.25)) * 8);
   function monster(m: number, sx: number, rise: number, img: HTMLCanvasElement, dx = 0, dy = 0) {
@@ -170,6 +177,16 @@ export default defineView2D<State>((v) => {
     if (h > 0) g.drawImage(img, 0, 0, b.w, h, Math.round(sx - b.ax + dx), Math.round(FLOOR_Y - b.ay + hide - Math.max(0, rise - 1) * 30 + dy), b.w, h);
   }
   function eyes(sx: number, m: number) { const c = m === 1 ? '#a5f06a' : m === 3 ? '#5cf0ff' : '#ffe45c'; g.fillStyle = c; for (const k of [-8, 5]) g.fillRect(sx + k, 150, 4, Math.sin(v.clock * 5) > 0.9 ? 1 : 4); }
+
+  /** How likely the next door ends it: the number everybody in the room can shout about. */
+  function odds(s: State, dt: number) {
+    hang.step(s.phase === 'pick' || (s.phase === 'tell' && v.time - s.at < SEC.sign) ? 1 : 0, dt);
+    if (hang.x < 0.02) return;
+    const y = Math.round(lerp(-60, 0, hang.x)), c = s.risk < 20 ? '#7be08f' : s.risk < 35 ? GOLD : s.risk < 50 ? '#ff9a4a' : '#ff6a5a', text = `${s.risk}% BUST`;
+    g.drawImage(IRON, 142, y);
+    pixelText(g, 'NEXT DOOR', 188, y + 32, { color: '#c0a8e0' }); pixelText(g, text, 188, y + 42, { size: 16, color: c });
+    for (let i = 0; i < 20; i++) { g.fillStyle = i < s.risk / 5 ? c : '#3a2d5c'; g.fillRect(188 + i * 7, y + 61, 5, 4); }
+  }
 
   function roomFrame(s: State, k: number) {
     const c = Math.round(cam), x = roomX(k) - c;
@@ -242,7 +259,7 @@ export default defineView2D<State>((v) => {
         if (blow) fire(sx - 62 + dx, 150, clamp01((q - 0.3) / 0.22) * 1.08, clamp01((1.35 - q) / 0.15));
       }
     }
-    if (t > 0.1 && t < go + 0.35) { const z = t < 0.3 ? 24 : 16; say('AGAIN!', 170, 60 + (z === 24 ? -4 : 0), Math.floor(t * 9) % 2 ? '#ff5a4a' : '#ffffff', z); }
+    if (t > 0.1 && t < go + 0.35) { const z = t < 0.3 ? 24 : 16; say('AGAIN!', 170, 60 + (z === 24 ? -4 : 0), blink(t) ? '#ff5a4a' : '#ffffff', z); }
     hurt = t < go ? 0.5 : damp(hurt, 0, 3, dt);
   }
   /** Dragon breath: fat square puffs that cool from white to red on their way down the hall. */
@@ -265,7 +282,7 @@ export default defineView2D<State>((v) => {
     const met = s.seen.length > 0, again = s.phase === 'bust';
     pixelText(g, met ? 'MEET AGAIN = BUSTED' : 'WHO LIVES HERE', 243, y0 + 2, { color: again || (met && s.phase === 'pick' && pulse(v.clock, 0.9) > 0.5) ? '#ff8a78' : met ? '#ffd0c8' : '#8a7ab8', align: 'center' });
     s.kinds.forEach((m, i) => {
-      const x = 169 + i * 38, on = s.seen.includes(m), pop = boardPop(m); pop.step(1, dt); const y = 234 - Math.round((pop.x - 1) * 20), hot = again && s.rooms[s.rooms.length - 1]?.v === m && Math.floor(v.time * 7) % 2 === 0;
+      const x = 169 + i * 38, on = s.seen.includes(m), pop = boardPop(m); pop.step(1, dt); const y = 234 - Math.round((pop.x - 1) * 20), hot = again && s.rooms[s.rooms.length - 1]?.v === m && blink(v.time);
       if (on) { g.fillStyle = hot ? '#ffffff' : '#ff4a3a'; g.fillRect(x - 1, y - 1, 36, 33); g.fillStyle = hot ? '#ff4a3a' : '#4a1420'; g.fillRect(x, y, 34, 31); }
       g.drawImage(on ? B[m]!.face : UNKNOWN[m]!, 0, 0, 34, 31, x, y, 34, 31);
       if (!on) pixelText(g, '?', x + 13, y + 12, { color: '#6a5a98' });
@@ -283,8 +300,8 @@ export default defineView2D<State>((v) => {
     for (const q of [k - 1, k]) if (q > 0) roomFrame(s, q);
     const reveal = going ? 0 : s.phase === 'show' ? clamp01((t - 0.02) / 0.22) : 1;
     light(s, k, reveal); for (const q of [k - 1, k]) if (q > 0) halos(s, q);
-    if (going) { const x = roomX(k) + EVENT_X - Math.round(cam); if (x < VW + 40) { say('?', x, 130 + Math.round(Math.sin(v.clock * 5) * 4), '#ffffff', 24); } }
-    const list = s.crew, bustNow = s.phase === 'bust';
+    if (going) { const x = roomX(k) + EVENT_X - Math.round(cam); if (x < VW + 40) { const y = 130 + Math.round(Math.sin(v.clock * 5) * 4); if (k === DEPTH) { say('LAST', x, y - 6, GOLD, 16); say('DOOR', x, y + 12, GOLD, 16); } else say('?', x, y, '#ffffff', 24); } }
+    const list = s.crew, bustNow = s.phase === 'bust'; roomy = n < 6 || s.crew.filter((c) => c.at === 'in').length < 5;
     // Where everybody belongs.
     for (const c of list) {
       const a = actors.get(c.id)!;
@@ -321,7 +338,7 @@ export default defineView2D<State>((v) => {
       for (const a of order) if (a.mode === 'in' && a.sign > 0) { const c = list.find((x) => x.id === a.id)!, im = c.sign === 'home' ? SG.home : SG.go, q = ease.outBack(a.sign), h = Math.round(40 * Math.min(1, q)); g.drawImage(im, 0, 0, 34, h, Math.round(a.x - cam) - 17, Math.round(a.y - H - 34 - (q - 1) * 20) + 40 - h - 6, 34, h); }
     }
     for (const q of [k - 2, k - 1, k]) if (q >= 0) wallFrame(s, q, t);
-    board(s, dt);
+    odds(s, dt); board(s, dt);
   }
 
   function camp(s: State, t: number, dt: number) {
@@ -368,7 +385,7 @@ export default defineView2D<State>((v) => {
       if (finish) finish.t += dt;
       const z = finish ? smoothstep(clamp01((finish.t - 1.5) / 1)) : 0, k = 1 + z * 0.42;
       ps.present(v.g, { x: -168 * U * (k - 1), y: -186 * U * (k - 1), w: 1920 * k });
-      if (scene === 'camp' && wipe > 0.6 && !finish && !(t > SEC.camp - 0.75 && v.time > 0)) for (const a of order) v.tag(a.id, a.x * U, (a.y - H) * U - 14, { size: n > 6 ? 26 : 30 });
+      if (scene === 'camp' && wipe > 0.6 && !finish && !(t > SEC.camp - 0.75 && v.time > 0)) for (const a of order) v.tag(a.id, a.x * U, (a.y - H) * U - 14, { size: n > 6 ? 32 : 38 });
       if (finish && finish.t > 1.7) for (const id of finish.win) { const a = actors.get(id)!; v.tag(id, a.x * U * k - 168 * U * (k - 1), (a.y - 2) * U * k - 186 * U * (k - 1), { size: 40 }); }
     },
     event(name, d, s) {

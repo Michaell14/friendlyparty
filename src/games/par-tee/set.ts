@@ -6,6 +6,12 @@ import { CUP, ferryZ, height, onGreen, rails, type Hole, type P } from './course
 
 const CREAM = '#fff4e0', PINK = '#ff6fae', RED = '#ff4d6d', MINT = '#5ed6a8', LEMON = '#ffd23f', SKY = '#4fb8ff', GRAPE = '#a06bff', CHOC = '#8a4a30', WAFER = '#e0a050';
 const SWEETS = [PINK, LEMON, MINT, SKY, GRAPE, RED];
+/** Every hole of the round has its own flavour: strawberry morning, blueberry noon, birthday at dusk. */
+const FLAVOURS = [
+  { lawn: '#74dd6c', stripe: '#92ec7c', cake: PINK, rail: RED, cream: '#fff6f0', mat: '#ffb3d1', mat2: '#ffd0e2' },
+  { lawn: '#3fcf9c', stripe: '#6fe3b4', cake: SKY, rail: '#2f8cf0', cream: '#fffbe8', mat: '#ffe07a', mat2: '#fff0b4' },
+  { lawn: '#66d455', stripe: '#9cec62', cake: GRAPE, rail: '#7d4be0', cream: '#ffe27a', mat: '#d9b8ff', mat2: '#ecdcff' },
+];
 
 export interface Course {
   group: THREE.Group;
@@ -14,6 +20,8 @@ export interface Course {
   /** Bumper or jelly number i was hit. */
   poke(i: number): void;
   setCup(r: number): void;
+  /** Takes the posts around the cup away, so that nothing stands in front of the winner. */
+  clear(): void;
   flag: THREE.Object3D;
 }
 
@@ -58,6 +66,30 @@ export function treats(kit: Kit3D, parent: THREE.Object3D) {
       return g;
     },
     drop(x: number, y: number, z: number, c: string, s = 1) { const g = put(x, y, z, s); const b = kit.ball(0.7, c, { y: 0.42, parent: g, segments: 12, outline: true, kind: 'soft' }); b.scale.y = 0.86; },
+    shake(x: number, y: number, z: number, c: string, s = 1) {
+      const g = put(x, y, z, s);
+      kit.tube(0.78, 0.5, 2, c, { y: 1, parent: g, segments: 16, outline: true }); kit.tube(0.86, 0.8, 0.2, CREAM, { y: 2, parent: g, segments: 16, outline: true });
+      kit.ball(0.74, CREAM, { y: 2.25, parent: g, segments: 14, outline: true }); kit.ball(0.5, CREAM, { y: 2.85, parent: g, segments: 12, outline: true }); kit.ball(0.24, RED, { x: -0.12, y: 3.4, parent: g, segments: 9, outline: true });
+      kit.tube(0.1, 0.1, 2.2, RED, { x: 0.5, y: 3.05, rz: -0.32, parent: g, segments: 8, outline: true, pattern: 'stripes', pattern2: CREAM, repeat: [1, 6] });
+    },
+    cupcake(x: number, y: number, z: number, c: string, s = 1) {
+      const g = put(x, y, z, s);
+      kit.tube(0.92, 0.66, 0.95, WAFER, { y: 0.48, parent: g, segments: 18, outline: true, pattern: 'stripes', pattern2: '#c98338', repeat: [14, 1] });
+      for (const [r, h] of [[0.98, 1.12], [0.72, 1.56], [0.44, 1.95]] as const) { const b = kit.ball(r, c, { y: h, parent: g, segments: 16, outline: true }); b.scale.y = 0.56; }
+      kit.ball(0.22, RED, { y: 2.3, parent: g, segments: 9, outline: true });
+    },
+    candles(x: number, y: number, z: number, s = 1) {
+      const g = put(x, y, z, s);
+      kit.tube(1.25, 1.25, 1.2, CREAM, { y: 0.6, parent: g, segments: 24, outline: true }); kit.tube(1.3, 1.3, 0.3, PINK, { y: 1.22, parent: g, segments: 24, outline: true });
+      for (const [i, [cx, cz]] of ([[-0.66, 0.1], [0, 0.5], [0.66, 0.1], [0, -0.4]] as const).entries()) {
+        kit.tube(0.13, 0.13, 1.15, SWEETS[(i * 2 + 1) % 6]!, { x: cx, y: 1.9, z: cz, parent: g, segments: 8, outline: true });
+        const f = kit.ball(0.17, '#fff3a0', { x: cx, y: 2.68, z: cz, parent: g, segments: 8, kind: 'glow' }); f.scale.y = 1.6;
+      }
+    },
+    macarons(x: number, y: number, z: number, s = 1) {
+      const g = put(x, y, z, s);
+      [GRAPE, MINT, PINK, LEMON].forEach((c, i) => { const w = 0.95 - i * 0.07, h = i * 0.72, dx = Math.sin(i * 2.3) * 0.1; for (const k of [0.16, 0.5]) kit.tube(w, w, 0.26, c, { x: dx, y: h + k, parent: g, segments: 18, outline: true, round: 0.12 }); kit.tube(w * 0.92, w * 0.92, 0.14, CREAM, { x: dx, y: h + 0.33, parent: g, segments: 16 }); });
+    },
     /** A small cake to stand things on. */
     cake(x: number, z: number, r: number, c: string) {
       kit.tube(r, r * 0.94, 0.5, c, { x, y: -0.75, z, parent, segments: 22, outline: true });
@@ -70,32 +102,32 @@ export function buildHole(kit: Kit3D, h: Hole, at: number, no: number): Course {
   const group = new THREE.Group(), still = new THREE.Group();
   group.position.x = at; group.add(still);
   const poked = new Float32Array(12), live: ((t: number, clock: number, dt: number) => void)[] = [];
-  const cakeColor = [PINK, LEMON, MINT][no % 3]!;
+  const look = FLAVOURS[no % 3]!, posts: { g: THREE.Object3D; x: number; z: number }[] = [];
 
   // ---- Cake: grass, cream, sponge
   for (const f of h.floors) {
-    kit.extrude(f.p, 0.42, '#74dd6c', { flat: true, y: -0.42, parent: still, kind: 'grass', outline: true, bevel: 0.05 });
+    kit.extrude(f.p, 0.42, look.lawn, { flat: true, y: -0.42, parent: still, kind: 'grass', outline: true, bevel: 0.05 });
     kit.extrude(inset(f.p, 0.12), 0.55, CREAM, { flat: true, y: -0.95, parent: still, outline: true });
     kit.extrude(inset(f.p, 0.3), 1.9, WAFER, { flat: true, y: -2.8, parent: still, outline: true });
-    kit.extrude(inset(f.p, 0.22), 0.36, cakeColor, { flat: true, y: -1.7, parent: still, outline: true });
+    kit.extrude(inset(f.p, 0.22), 0.36, look.cake, { flat: true, y: -1.7, parent: still, outline: true });
   }
   // Mown stripes, only where there is lawn under all four corners.
   for (let x = -10.6; x < 11; x += 2.2) for (let z = -5; z < 5.2; z += 2) {
     if ((Math.round((x + 10.6) / 2.2) + Math.round((z + 5) / 2)) % 2) continue;
     if ([[0, 0], [2.2, 0], [2.2, 2], [0, 2]].some(([a, b]) => !h.floors.some((f) => onGreen({ ...h, ferry: undefined, floors: [f] }, x + a! * 0.98 + 0.02, z + b! * 0.98 + 0.02, 0)))) continue;
     if (h.hill && Math.hypot(x + 1.1 - h.hill.x, z + 1 - h.hill.z) < h.hill.r - 1) continue;
-    kit.floor(2.2, 2, '#92ec7c', { x: x + 1.1, y: 0.008, z: z + 1, parent: still, kind: 'grass' });
+    kit.floor(2.2, 2, look.stripe, { x: x + 1.1, y: 0.008, z: z + 1, parent: still, kind: 'grass' });
   }
   // Tee mat
-  kit.extrude([[-10.75, -5.15], [-6.9, -5.15], [-6.9, 5.15], [-10.75, 5.15]], 0.03, '#ffb3d1', { flat: true, y: 0, round: 0.5, bevel: 0, parent: still, kind: 'cloth' });
-  kit.extrude([[-10.5, -4.9], [-7.15, -4.9], [-7.15, 4.9], [-10.5, 4.9]], 0.04, '#ffd0e2', { flat: true, y: 0, round: 0.4, bevel: 0, parent: still, kind: 'cloth' });
+  kit.extrude([[-10.75, -5.15], [-6.9, -5.15], [-6.9, 5.15], [-10.75, 5.15]], 0.03, look.mat, { flat: true, y: 0, round: 0.5, bevel: 0, parent: still, kind: 'cloth' });
+  kit.extrude([[-10.5, -4.9], [-7.15, -4.9], [-7.15, 4.9], [-10.5, 4.9]], 0.04, look.mat2, { flat: true, y: 0, round: 0.4, bevel: 0, parent: still, kind: 'cloth' });
 
   // ---- Candy-cane rails with gumdrops on the corners
   const ends = new Map<string, P>();
   const segs = rails(h);
   for (const [a, b, c, d] of segs) {
     const len = Math.hypot(c - a, d - b);
-    kit.box(len, 0.46, 0.4, RED, { x: (a + c) / 2, y: 0.23, z: (b + d) / 2, ry: -Math.atan2(d - b, c - a), parent: still, round: 0.12, outline: true, pattern: 'stripes', pattern2: '#fff6f0', repeat: [Math.max(1, Math.round(len / 1.1)), 1] });
+    kit.box(len, 0.46, 0.4, look.rail, { x: (a + c) / 2, y: 0.23, z: (b + d) / 2, ry: -Math.atan2(d - b, c - a), parent: still, round: 0.12, outline: true, pattern: 'stripes', pattern2: look.cream, repeat: [Math.max(1, Math.round(len / 1.1)), 1] });
     for (const [x, z] of [[a, b], [c, d]] as P[]) ends.set(`${x.toFixed(1)},${z.toFixed(1)}`, [x, z]);
   }
   let q = 0;
@@ -114,8 +146,9 @@ export function buildHole(kit: Kit3D, h: Hole, at: number, no: number): Course {
     if (h.spinner && i === 0) return;
     if (!p.kick) {
       // Marshmallows: nothing round and coloured, that would look like a ball.
-      kit.tube(p.r, p.r, 0.86, '#fff6f0', { x: p.x, y: 0.43, z: p.z, parent: still, segments: 18, outline: true, round: 0.2 });
-      kit.ringMesh(p.r * 0.5, 0.07, PINK, { x: p.x, y: 0.86, z: p.z, rx: Math.PI / 2, parent: still, segments: 16 });
+      const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g); posts.push({ g, x: p.x, z: p.z });
+      kit.tube(p.r, p.r, 0.86, '#fff6f0', { y: 0.43, parent: g, segments: 18, outline: true, round: 0.2 });
+      kit.ringMesh(p.r * 0.5, 0.07, PINK, { y: 0.86, rx: Math.PI / 2, parent: g, segments: 16 });
       return;
     }
     const g = new THREE.Group(), c = SWEETS[i % SWEETS.length]!; g.position.set(p.x, 0, p.z); group.add(g);
@@ -210,10 +243,28 @@ export function buildHole(kit: Kit3D, h: Hole, at: number, no: number): Course {
 
   // ---- Neighbours: small cakes with sweets on them, behind and in front
   const sweet = treats(kit, still), back = -8.6;
-  sweet.cake(-8.5, back, 1.7, PINK); sweet.cone(-9, -0.5, back, MINT, 0.95); sweet.drop(-7.6, -0.5, back + 0.5, LEMON, 0.7);
-  sweet.cake(-2.6, back - 0.9, 1.5, LEMON); kit.prop('palm', { x: -2.8, y: -0.5, z: back - 0.9, scale: 1.05, color: MINT, parent: still });
-  sweet.cake(3.4, back - 0.3, 1.8, MINT); sweet.lolly(2.7, -0.5, back - 0.2, RED, 0.95); sweet.lolly(4.2, -0.5, back - 0.5, SKY, 0.75);
-  sweet.cake(9.4, back - 0.1, 1.7, SKY); sweet.cone(9.8, -0.5, back, PINK, 1); sweet.drop(8.6, -0.5, back + 0.6, GRAPE, 0.65);
+  const y = -0.5, stands = [[-8.5, back, 1.75], [-2.6, back - 0.9, 1.55], [3.4, back - 0.3, 1.8], [9.4, back - 0.1, 1.75]] as const;
+  stands.forEach(([x, z, r], i) => sweet.cake(x, z, r, [[PINK, LEMON, MINT, SKY], [LEMON, PINK, SKY, MINT], [GRAPE, SKY, PINK, LEMON]][no % 3]![i]!));
+  if (no % 3 === 0) {
+    sweet.cone(-9, y, back, MINT, 0.95); sweet.drop(-7.6, y, back + 0.5, LEMON, 0.7);
+    kit.prop('palm', { x: -2.8, y, z: back - 0.9, scale: 1.05, color: MINT, parent: still });
+    sweet.lolly(2.7, y, back - 0.2, RED, 0.95); sweet.lolly(4.2, y, back - 0.5, SKY, 0.75);
+    sweet.cone(9.8, y, back, PINK, 1); sweet.drop(8.6, y, back + 0.6, GRAPE, 0.65);
+  } else if (no % 3 === 1) {
+    sweet.shake(-8.7, y, back, PINK, 0.98); sweet.drop(-7.3, y, back + 0.5, SKY, 0.65);
+    sweet.cupcake(-2.6, y, back - 0.9, MINT, 1.12);
+    sweet.lolly(2.6, y, back - 0.4, LEMON, 0.85); sweet.cupcake(4, y, back - 0.1, PINK, 0.8);
+    sweet.shake(9.6, y, back, LEMON, 1);
+  } else {
+    sweet.macarons(-8.7, y, back, 1.12); sweet.drop(-7.3, y, back + 0.5, PINK, 0.6);
+    sweet.candles(-2.6, y, back - 0.9, 1.08);
+    sweet.lolly(2.6, y, back - 0.4, PINK, 0.95); sweet.lolly(4.3, y, back - 0.2, MINT, 0.72);
+    sweet.candles(9.4, y, back, 1.12);
+    // Fairy lights from cake to cake: the last round is a party.
+    const poles = [-11.6, -5.6, 0.4, 6.4, 12.4];
+    for (const x of poles) { kit.tube(0.09, 0.11, 5.6, CREAM, { x, y: 0.6, z: back + 1.3, parent: still, segments: 7, outline: true }); kit.ball(0.2, LEMON, { x, y: 3.5, z: back + 1.3, parent: still, segments: 9, outline: true }); }
+    for (let i = 0; i < poles.length - 1; i++) for (let j = 1; j < 8; j++) { const u = j / 8, x = poles[i]! + 6 * u, h = 3.4 - 4.4 * u * (1 - u) * 1.1; kit.ball(0.24, [LEMON, '#ff9ad0', '#9af0ff', '#c8ff9a'][(i * 7 + j) % 4]!, { x, y: h, z: back + 1.3, parent: still, segments: 8, kind: 'glow' }); }
+  }
   kit.bake(still);
   for (const [i, [x, z, c, s]] of ([[-13.6, -4.6, PINK, 1.2], [13.9, -3.6, LEMON, 1.05], [-13.2, 6.6, MINT, 1.1], [13.4, 6.4, GRAPE, 1.25]] as [number, number, string, number][]).entries()) {
     const g = kit.bake(treats(kit, group).ring(x, -2.25, z, c, s, i));
@@ -224,6 +275,7 @@ export function buildHole(kit: Kit3D, h: Hole, at: number, no: number): Course {
     group, flag,
     update(t, clock, dt) { for (let i = 0; i < poked.length; i++) poked[i] = Math.max(0, poked[i]! - dt * 3.2); for (const f of live) f(t, clock, dt); },
     poke(i) { poked[i] = 1; },
+    clear() { for (const p of posts) if (Math.hypot(p.x - h.cup[0], p.z - h.cup[1]) < 4.5) p.g.visible = false; },
     setCup(r) { cup.scale.set(r * 1.12, 1, r * 1.12); flag.position.z = h.cup[1] - r - 0.05; },
   };
 }

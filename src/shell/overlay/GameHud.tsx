@@ -38,6 +38,32 @@ const PIPS: Record<string, [shape: string, on: boolean]> = {
 const isPips = (s: string) => s.length > 0 && [...s].every((c) => c in PIPS);
 const pipSvg = (s: string) => [...s].map((c) => `<svg viewBox="0 0 100 100" class="${PIPS[c]![1] ? '' : 'off'}"><path d="${PIPS[c]![0]}" fill="#17122b"/></svg>`).join('');
 
+/** More pips than a narrow plate can show at a readable size: how many are lit, and one of them. */
+const pipCount = (s: string) => { const on = [...s].filter((c) => PIPS[c]![1]); return `${on.length}${pipSvg(on[0] ?? s[0]!)}`; };
+
+/** The name band of a plate: letters are 30u high, never smaller. A long name is set a little tighter first, then cut. */
+const NAME = 30, TIGHT = 0.8;
+function fitName(name: string, room: number): [text: string, squeeze: number] {
+  const w = (s: string) => textWidth(s, NAME, 'Gabarito', 700);
+  if (w(name) * TIGHT <= room) return [name, Math.min(1, room / w(name))];
+  let n = name.length - 1;
+  while (n > 1 && w(`${name.slice(0, n)}…`) * TIGHT > room) n--;
+  const text = `${name.slice(0, n).trimEnd()}…`;
+  return [text, Math.min(1, room / w(text))];
+}
+
+/** A label stands on one line where there is room, else on two of about the same length. Never on three: the box has no space for them. */
+function labelLines(text: string, tight: boolean): string[] {
+  const w = (s: string) => textWidth(s, 30, 'Gabarito', 800);
+  if (w(text) <= (tight ? 112 : 190)) return [text];
+  let best = [text], len = Infinity;
+  for (let i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) {
+    const two = [text.slice(0, i), text.slice(i + 1)], l = Math.max(w(two[0]!), w(two[1]!));
+    if (l < len) { len = l; best = two; }
+  }
+  return best;
+}
+
 const show = (v: number | string) => (typeof v === 'string' ? v : Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 /** Comparable value, higher = better. Strings only count when their order is unambiguous ("1st", "$1,200"); times and distances could go either way. */
@@ -76,6 +102,7 @@ function drawFace(c: HTMLCanvasElement, p: HudPlayer, out: boolean) {
 }
 
 const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number; hud: Hud; top: ReadonlySignal<string> }) {
+  const cut = useSignal('');
   const root = useRef<HTMLDivElement>(null), face = useRef<HTMLCanvasElement>(null), score = useRef<HTMLSpanElement>(null), name = useRef<HTMLSpanElement>(null);
   const mem = useRef({ v: undefined as number | string | undefined, out: false, popped: 0, changed: 0, room: 100 });
   const label = p.name || `Player ${p.slot + 1}`, away = p.connected === false && !p.bot;
@@ -83,8 +110,11 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
   const fitScore = () => {
     const v = mem.current.v;
     if (v === undefined || !score.current) return;
-    const s = show(v), w = isPips(s) ? s.length * 32 : textWidth(s, 44, 'Bagel Fat One');
-    score.current.parentElement!.style.transform = `scale(${Math.min(1, mem.current.room / w)})`;
+    const s = show(v), pips = isPips(s), few = pips && s.length > 4 && mem.current.room < 125, node = score.current;
+    if (!pips) node.textContent = s; else if (node.dataset.pips !== s + few) node.innerHTML = few ? pipCount(s) : pipSvg(s);
+    node.dataset.pips = pips ? s + few : '';
+    const w = few ? 62 : pips ? s.length * 32 : textWidth(s, 44, 'Bagel Fat One');
+    node.parentElement!.style.transform = `scale(${Math.min(1, mem.current.room / w)})`;
   };
 
   // Names and scores are fitted by arithmetic: one read of the plate's width per layout change, none while playing.
@@ -93,9 +123,10 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     const fit = () => {
       const stage = el.closest('.ov')!.clientWidth;
       if (!stage || !el.clientWidth) return;
-      const plate = (el.clientWidth / stage) * 1920, room = plate - 20 - 28 - 4, w = textWidth(label, 28, 'Gabarito', 700), k = Math.min(1, room / w);
+      const plate = (el.clientWidth / stage) * 1920, [text, k] = fitName(label, plate - 18 - 27 - 2);
+      cut.value = text;
       name.current!.style.setProperty('--k', k.toFixed(3));
-      name.current!.style.setProperty('--w', (w * k + 1).toFixed(1));
+      name.current!.style.setProperty('--w', (textWidth(text, NAME, 'Gabarito', 700) * k + 1).toFixed(1));
       mem.current.room = plate - 78 - 12;
       fitScore();
     };
@@ -119,18 +150,19 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
       if (!calmNow()) el.animate(out ? [{ transform: 'none' }, { transform: 'translateX(-6%) rotate(-3deg)' }, { transform: 'translateX(5%) rotate(2deg)' }, { transform: 'none' }] : [{ transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
     }
     if (v === m.v) return;
-    const before = m.v, text = v === undefined ? '' : show(v), node = score.current!;
+    const before = m.v, node = score.current!;
     m.v = v;
     el.classList.toggle('no-score', v === undefined);
-    if (isPips(text)) node.innerHTML = pipSvg(text); else node.textContent = text;
-    fitScore();
+    if (v === undefined) { node.textContent = ''; node.dataset.pips = ''; } else fitScore();
     const now = performance.now(), rapid = now - m.changed < 200;
     m.changed = now;
     // Scores that tick many times a second (distance, area) would twitch non-stop, so only real events pop.
     if (before === undefined || v === undefined || rapid || now - m.popped < 260 || calmNow()) return;
     m.popped = now;
+    // Long scores already fill their half of the plate: a big pop would land on the portrait.
+    const wide = show(v).length > 3;
     const a = worth(before), b = worth(v), down = a !== null && b !== null && b < a;
-    node.animate(down ? [{ transform: 'translateX(-14%)' }, { transform: 'translateX(12%)' }, { transform: 'translateX(-7%)' }, { transform: 'none' }] : [{ transform: 'scale(1.75) rotate(-7deg)' }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
+    node.animate(down ? [{ transform: 'translateX(-14%)' }, { transform: 'translateX(12%)' }, { transform: 'translateX(-7%)' }, { transform: 'none' }] : [{ transform: `scale(${wide ? 1.25 : 1.75}) rotate(${wide ? -3 : -7}deg)` }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
   });
 
   useSignalEffect(() => { root.current?.classList.toggle('is-top', top.value.split(' ').includes(p.id)); });
@@ -143,7 +175,7 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
         {away && <svg class="plate-plug" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500a12 12 0 0 1 16 0M7.500 13.500a7 7 0 0 1 9 0M12 18h.01M4 4l16 16" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" /></svg>}
         <svg class="plate-x" viewBox="0 0 60 52" aria-hidden="true"><path d="M12 9l36 34M48 9L12 43" fill="none" stroke="var(--ink)" stroke-width="17" stroke-linecap="round" /><path d="M12 9l36 34M48 9L12 43" fill="none" stroke="var(--red)" stroke-width="8.500" stroke-linecap="round" /></svg>
         <div class="plate-score"><span><span ref={score} /></span></div>
-        <div class="plate-name"><Shape shape={p.shape} color={p.color} /><span ref={name} style={{ '--k': 1, '--w': 100 }}><b>{label}</b></span></div>
+        <div class="plate-name"><Shape shape={p.shape} color={p.color} /><span ref={name} style={{ '--k': 1, '--w': 100 }}><b aria-hidden="true">{cut}</b></span><span class="sr">{label}</span></div>
         <svg class="plate-crown" viewBox="0 0 46 40" aria-hidden="true"><path d="M6 34L3 11l11 8L23 4l9 15 11-8-3 23z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round" /></svg>
       </div>
     </div>
@@ -205,7 +237,7 @@ function Middle({ hud, colors, sounds, tight }: { hud: Hud; colors: readonly str
   return (
     <div class={`hud-mid ${tight ? 'is-tight' : ''}`}>
       {teams.value > 0 && <TeamScore hud={hud} i={0} color={colors[0]!} />}
-      {label.value && <div class="hud-label"><span>{label.value}</span></div>}
+      {label.value && <div class="hud-label">{isPips(label.value) ? <span class="pips" dangerouslySetInnerHTML={{ __html: pipSvg(label.value) }} /> : labelLines(label.value, tight).map((l) => <span key={l}>{l}</span>)}</div>}
       {timed.value && <Timer hud={hud} sounds={sounds} />}
       {teams.value > 1 && <TeamScore hud={hud} i={1} color={colors[1]!} />}
     </div>

@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 60,
   does: 'Pop their balloons',
   howTo: ['Bump rivals from above to pop their balloons.', 'Out of balloons? Mash to pump one up.'],
-  tips: ['Eaten? Steer the shark and bite someone to get back in.'],
+  tips: ['Eaten? Steer the shark and bite someone to get back in.', 'At night the leader wears a crown. Pop them for triple points.'],
   controls: [{ icon: 'stick-x', label: 'Drift' }, { icon: 'tap', label: 'Flap' }],
 });

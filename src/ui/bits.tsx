@@ -1,7 +1,7 @@
 /** Small pieces shared by the TV and the phones. */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PlayerShape } from '@/shared/types';
-import { serverNow } from '@/engine/net';
+import { partyNow } from '@/engine/net';
 import './bits.css';
 
 const SHAPES: Record<PlayerShape, string> = {
@@ -25,14 +25,15 @@ export const Bars = ({ class: cls }: { class?: string }) => <div class={`bars ${
 
 /** Whole seconds until a server timestamp, re-rendering once a second. null when there is no deadline. */
 export function useCountdown(endsAt: number | null | undefined): number | null {
-  const calc = () => (endsAt ? Math.max(0, Math.ceil((endsAt - serverNow()) / 1000)) : null);
+  const calc = () => (endsAt ? Math.max(0, Math.ceil((endsAt - partyNow()) / 1000)) : null);
   const [left, setLeft] = useState(calc);
   useEffect(() => {
     setLeft(calc());
     if (!endsAt) return;
     let id = 0;
-    const tick = () => { setLeft(calc()); id = window.setTimeout(tick, ((endsAt - serverNow()) % 1000) + 20 || 1000); };
-    id = window.setTimeout(tick, ((endsAt - serverNow()) % 1000) + 20);
+    const tick = () => { setLeft(calc()); wait(); };
+    const wait = () => { const ms = endsAt - partyNow(); if (ms > 0) id = window.setTimeout(tick, (ms % 1000) + 20); };
+    wait();
     return () => clearTimeout(id);
   }, [endsAt]);
   return left;
@@ -40,7 +41,9 @@ export function useCountdown(endsAt: number | null | undefined): number | null {
 
 /** Linear countdown bar driven by a CSS animation: no per-frame script. */
 export function TimeBar({ startedAt, endsAt, paused, class: cls }: { startedAt: number; endsAt: number | null; paused?: boolean; class?: string }) {
+  // Fixed for as long as this bar lives: the animation counts on by itself, and a later value would be added on top.
+  const gone = useMemo(() => Math.max(0, partyNow() - startedAt), [startedAt, endsAt]);
   if (!endsAt) return null;
-  const total = Math.max(1, endsAt - startedAt), gone = Math.max(0, serverNow() - startedAt);
+  const total = Math.max(1, endsAt - startedAt);
   return <div class={`timebar ${cls ?? ''}`} key={endsAt} aria-hidden="true"><i style={{ '--time': `${total}ms`, animationDelay: `${-gone}ms`, animationPlayState: paused ? 'paused' : 'running' }} /></div>;
 }

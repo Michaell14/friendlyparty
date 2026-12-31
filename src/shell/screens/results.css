@@ -4,9 +4,13 @@
 .rs-tags { display: flex; align-items: center; gap: calc(var(--u) * 16); font-size: calc(var(--u) * 34); }
 .rs-tags b { padding: 0.24em 0.8em 0.3em; border-radius: 9em; background: var(--phosphor); color: var(--ink); }
 .rs-double { background: var(--red) !important; color: var(--ink) !important; border: calc(var(--u) * 4) solid var(--ink); }
-.rs-title { --wait: 1250ms; width: 100%; max-height: calc(var(--u) * 270); font-size: calc(var(--u) * 156); font-weight: 400; line-height: 0.92; transform-origin: 0 50%; }
+.rs-title { --wait: var(--named); width: 100%; max-height: calc(var(--u) * 270); font-size: calc(var(--u) * 156); font-weight: 400; line-height: 0.92; transform-origin: 0 50%; }
 .rs-middle .rs-title { justify-content: center; max-height: calc(var(--u) * 190); transform-origin: 50% 50%; }
-.rs-say { justify-self: start; display: flex; align-items: center; gap: 0.5em; padding: calc(var(--u) * 6) calc(var(--u) * 28) calc(var(--u) * 8) calc(var(--u) * 10); border-radius: 9em; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); font-size: calc(var(--u) * 36); font-weight: 700; }
-.rs-middle .rs-say { justify-self: center; }
+/* As high as the tallest thing in it, so the headline does not move when a surprise is told. */
+.rs-slot { margin-top: calc(var(--u) * 16); display: flex; align-items: flex-start; min-height: calc(var(--u) * 122); }
+.rs-middle .rs-slot { justify-content: center; }
+.rs-say { display: flex; align-items: center; gap: 0.5em; padding: calc(var(--u) * 6) calc(var(--u) * 28) calc(var(--u) * 8) calc(var(--u) * 10); border-radius: 9em; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); font-size: calc(var(--u) * 36); font-weight: 700; }
 .rs-mark { width: calc(var(--u) * 64); height: calc(var(--u) * 64); }
+.rs-foot { position: absolute; top: calc(var(--u) * 1158); height: calc(var(--u) * 1200); border: solid var(--ink); border-width: 0 calc(var(--u) * 9); animation: rs-foot 1ms var(--at) both; }
+@keyframes rs-foot { from { visibility: hidden; } }
 .rs-mark-at { position: absolute; width: 0; height: 0; }

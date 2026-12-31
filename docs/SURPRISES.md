@@ -57,7 +57,7 @@ may know. `results.bonus` lists points on top; they are already part of `gained`
 | Envelope | an envelope lands on the desk, sealed | nothing | opened after the winner is named: ×1, ×2 or ×3, then the points come out |
 | Mission | TV: "Everybody has a secret mission". Phone: the mission, only there | nothing | who did theirs, one after the other, +4 |
 | All In | TV: who has decided, not how. Phone: two big keys, safe or all in; choosing counts as ready | nothing | who went all in, and what it did to their points |
-| Antenna | nothing: it is a surprise | TV: a golden antenna flies across once for 6 s. Phone: one gold key above the controls. First tap gets it | +2 |
+| Antenna | nothing: it is a surprise. Never in a quiz, word, puzzle, drawing or social game: it would fly over the question | TV: a golden antenna flies across once for 6 s. Phone: one gold key above the controls. First tap gets it | +2 |
 | Duel | own phase before the vote: two chairs, one pot of 6, the room gives advice; then both cards turn over | | |
 
 Rules for the look: one thing at a time gets the attention. The surprise replaces something on the screen, it never piles on top. No flashing: static is

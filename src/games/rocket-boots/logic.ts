@@ -2,11 +2,13 @@ import { defineLogic, type BotPad, type ControllerSpec, type GameResult, type Pi
 import { approach, clamp, damp, dampAngle, stick } from '@/shared/math';
 
 /** Measurements shared with the picture. */
-export const BALL = 1.5, BODY = 0.72, CORNER = 3, MOUTH = 3.95, GOAL_D = 2.8, GOAL_H = 4.5;
+export const BALL = 1.72, BODY = 0.8, CORNER = 2.5, MOUTH = 4.7, GOAL_D = 2.5, GOAL_H = 4.8;
 /** Seconds of play on the clock, and how many of them the golden ball is around for. */
-export const PLAY = 68, RUSH = 20;
+export const PLAY = 66, RUSH = 24;
+/** So many seconds without a goal and a second ball joins in. */
+const DRY = 15;
 /** Half length and half width of the pitch by party size. */
-export const PITCH: Record<number, [number, number]> = { 4: [12.4, 7.2], 5: [13.2, 7.6], 6: [14, 8], 7: [14.8, 8.4], 8: [15.4, 8.7] };
+export const PITCH: Record<number, [number, number]> = { 4: [10.6, 7.3], 5: [11.2, 7.6], 6: [11.8, 7.9], 7: [12.4, 8.2], 8: [12.8, 8.4] };
 const SPEED = 7.2, ACCEL = 48, GRAV = 21, CHARGE = 0.75, REACH = BALL + BODY + 0.75, LOADED = 0.28;
 const DASH = 19, DASH_SEC = 0.34, DASH_CD = 2.5, KO = 0.8;
 const SLOW = 0.2, SLOW_SEC = 1.15, SHOW = 1.9, HOME = 0.75;
@@ -40,11 +42,11 @@ interface Body {
 }
 interface Roll { vx: number; vz: number; vy: number; hot: number; last: Pid | null; /** latest touch of each team */ by: { id: Pid; at: number; /** the team mate before that */ pre: Pid | null; preAt: number }[]; wall: number }
 
-const pad = (rdy: boolean): ControllerSpec => ({
-  kind: 'pad', stick: true, note: 'Hold KICK for power',
-  buttons: [{ id: 'a', label: 'KICK', icon: 'kick' }, { id: 'b', label: 'ROCKET', icon: 'rocket', disabled: !rdy }],
+const pad = (team: number, rdy: boolean): ControllerSpec => ({
+  kind: 'pad', stick: true, title: team ? 'Score on the left' : 'Score on the right', note: 'Hold KICK for power',
+  buttons: [{ id: 'a', label: 'KICK', icon: 'kick', press: 'hold' }, { id: 'b', label: 'ROCKET', icon: 'rocket', disabled: !rdy }],
 });
-const READY = pad(true), EMPTY = pad(false);
+const READY = [pad(0, true), pad(1, true)], EMPTY = [pad(0, false), pad(1, false)];
 
 export default defineLogic<State>({
   create(ctx) {
@@ -52,7 +54,7 @@ export default defineLogic<State>({
     /** Team 0 attacks to the right. */
     const way = (team: number) => (team ? -1 : 1);
     // A short-handed side quietly gets quicker legs, faster rockets and a harder kick.
-    const edge = ctx.teams.map((t, i) => (t.length < ctx.teams[1 - i]!.length ? (n > 5 ? 1.14 : 1.25) : 1));
+    const edge = ctx.teams.map((t, i) => (t.length < ctx.teams[1 - i]!.length ? (n > 5 ? 1.13 : 1.34) : 1));
     const spot = (pid: Pid) => {
       const team = ctx.teamOf(pid), mates = ctx.teams[team]!, i = mates.indexOf(pid), k = mates.length;
       const [fx, fz] = ([[[0.4, 0]], [[0.3, 0.3], [0.72, -0.12]], [[0.28, 0], [0.5, 0.5], [0.8, -0.1]], [[0.28, -0.32], [0.28, 0.32], [0.55, 0], [0.84, 0]]][k - 1] ?? [])[i] ?? [0.5, 0];
@@ -70,10 +72,10 @@ export default defineLogic<State>({
     /** Balls that have done their job and only roll on in the net. */
     const dead = new Set<number>();
     const body = (m: Man) => bodies.get(m.id)!, man = (pid: Pid) => state.p.find((m) => m.id === pid)!;
-    let serial = 0, clock = PLAY, shown = PLAY, phaseAt = 0, rushed = false, more = 0, scored = 0;
+    let serial = 0, clock = PLAY, shown = PLAY, phaseAt = 0, dry = 0, rushed = false, more = 0, scored = 0;
 
-    ctx.control('all', READY);
-    const hud = () => ctx.hud({ timer: state.golden ? null : shown, label: state.golden ? 'Golden' : null, teamScores: [state.score[0], state.score[1]] });
+    for (const m of state.p) ctx.control(m.id, READY[m.team]!);
+    const hud = () => ctx.hud({ timer: state.golden ? null : shown, label: state.golden ? 'Next goal wins' : null, teamScores: [state.score[0], state.score[1]] });
 
     hud();
 
@@ -83,7 +85,8 @@ export default defineLogic<State>({
       rolls.set(b.id, { vx: 0, vz: rng.range(-0.6, 0.6), vy: -4, hot: 0, last: null, by: [], wall: 0 });
       return b;
     }
-    drop(0, 0, false, 9);
+    // The first one falls from the clouds: two seconds to find yourself and your goal.
+    drop(0, 0, false, 50);
     ctx.after(0.05, () => ctx.sfx('whistle'));
 
     function touch(b: Ball, m: Man) {
@@ -101,11 +104,18 @@ export default defineLogic<State>({
     }
     function save(b: Ball, m: Man) { body(m).saves++; ctx.sfx('ooh'); ctx.emit('save', { id: m.id, x: b.x, z: b.z }); }
 
-    /** In front of the own goal a shot is turned toward the sideline, so a wild clearance is not a disaster. */
+    /** In front of the own goal a shot is turned toward the sideline, so a wild clearance is not a disaster. From further out it is bent just past the post. */
     const aim = { x: 0, z: 0 };
     function homeSafe(m: Man, b: Ball) {
       const w = way(m.team);
-      if (b.x * w > -hx * 0.35 || aim.x * w > -0.15) return;
+      if (b.x * w > hx * 0.2 || aim.x * w > -0.15) return;
+      if (b.x * w > -hx * 0.35) {
+        const far = hx + b.x * w, at = b.z + aim.z * (far / (-aim.x * w));
+        if (Math.abs(at) > MOUTH + BALL * 0.5) return;
+        const dz = Math.sign(at || b.z || 1) * (MOUTH + BALL + 0.4) - b.z, m2 = Math.hypot(far, dz);
+        aim.x = (-w * far) / m2; aim.z = dz / m2;
+        return;
+      }
       aim.x *= 0.12; aim.z = Math.sign(aim.z || b.z || 1) * Math.max(0.6, Math.abs(aim.z));
       const k = Math.hypot(aim.x, aim.z); aim.x /= k; aim.z /= k;
     }
@@ -116,9 +126,12 @@ export default defineLogic<State>({
       let dx = nx, dz = nz;
       if (q.dx * nx + q.dz * nz > -0.25) { dx = q.dx * 0.72 + nx * 0.28; dz = q.dz * 0.72 + nz * 0.28; }
       let dm = Math.hypot(dx, dz) || 1; dx /= dm; dz /= dm;
-      // Roughly at the goal means at the goal.
-      const gx = way(m.team) * (hx + 1) - b.x, gz = clamp(b.z, -MOUTH + BALL, MOUTH - BALL) - b.z, gm = Math.hypot(gx, gz) || 1;
-      if ((dx * gx + dz * gz) / gm > 0.88) { dx += (gx / gm) * 0.9; dz += (gz / gm) * 0.9; dm = Math.hypot(dx, dz); dx /= dm; dz /= dm; }
+      // Roughly at the goal means at the goal: a near miss is bent just inside the post. Whoever aims for a corner gets the corner.
+      const w = way(m.team), gx = hx + 1 - b.x * w, inside = MOUTH - BALL * 0.85;
+      if (dx * w > 0.2) {
+        const at = b.z + dz * (gx / (dx * w)), gz = clamp(at, -inside, inside) - b.z, gm = Math.hypot(gx, gz) || 1;
+        if ((dx * w * gx + dz * gz) / gm > 0.88) { dx = (w * gx) / gm; dz = gz / gm; }
+      }
       aim.x = dx; aim.z = dz; homeSafe(m, b); dx = aim.x; dz = aim.z;
       const volley = b.alt > 0.8, power = (12 + 14.5 * pow) * (volley ? 1.14 : 1) * edge[m.team]!;
       r.vx = dx * power + q.vx * 0.2; r.vz = dz * power + q.vz * 0.2; r.vy = 2.6 + 4.2 * pow;
@@ -196,7 +209,7 @@ export default defineLogic<State>({
       if (fence(m, BODY, true, 1)) { const into = q.vx * wall.x + q.vz * wall.z; if (into < 0) { const k = q.ko > 0 ? 1.6 : 1; q.vx -= wall.x * into * k; q.vz -= wall.z * into * k; } }
       const st = q.ko > 0 ? 'ko' : q.dash > 0 ? 'dash' : 'run', ch = Math.round((q.charging ? q.pow : 0) * 10) / 10, rdy = q.cd <= 0;
       m.st = st; m.ch = ch;
-      if (rdy !== m.rdy) { m.rdy = rdy; ctx.control(m.id, rdy ? READY : EMPTY); }
+      if (rdy !== m.rdy) { m.rdy = rdy; ctx.control(m.id, (rdy ? READY : EMPTY)[m.team]!); }
     }
     function crowding() {
       for (let i = 0; i < state.p.length; i++) for (let j = i + 1; j < state.p.length; j++) {
@@ -218,7 +231,7 @@ export default defineLogic<State>({
       r.vy -= GRAV * dt; b.alt += r.vy * dt;
       if (b.alt <= 0) {
         b.alt = 0;
-        if (r.vy < -3) { const v = -r.vy; ctx.sfx('bounce', { vol: Math.min(0.8, v / 16), rate: 0.75 }); ctx.emit('land', { x: b.x, z: b.z, v }); r.vy = v * 0.52; } else r.vy = 0;
+        if (r.vy < -3) { const v = -r.vy; ctx.sfx('bounce', { vol: Math.min(0.8, v / 16), rate: 0.75 }); ctx.emit('land', { x: b.x, z: b.z, v }); r.vy = Math.min(11, v * 0.52); } else r.vy = 0;
       }
       const f = Math.exp(-(b.alt > 0.05 ? 0.12 : inGoal ? 3 : 0.62) * dt);
       r.vx *= f; r.vz *= f;
@@ -291,7 +304,7 @@ export default defineLogic<State>({
       const scorer = shot && (last?.team === team || ctx.time - shot.at < 2.6) ? man(shot.id) : null, own = !scorer, who = scorer ?? last;
       const assist = scorer && shot!.pre && shot!.at - shot!.preAt < 4 ? man(shot!.pre) : null;
       const worth = b.gold && !state.golden ? 2 : 1;
-      state.score[team]! += worth; scored = team; dead.add(b.id);
+      state.score[team]! += worth; scored = team; dry = 0; dead.add(b.id);
       if (scorer) body(scorer).goals++;
       if (assist) body(assist).assists++;
       hud();
@@ -323,6 +336,7 @@ export default defineLogic<State>({
     function end(goal = false) {
       state.phase = 'done'; phaseAt = ctx.time;
       ctx.sfx('whistle');
+      ctx.hud({ timer: null, label: null });
       const res = result();
       ctx.finish(res, { outro: goal ? 5.2 : 4.4, banner: goal ? 'Golden goal!' : 'Full time' });
     }
@@ -340,6 +354,11 @@ export default defineLogic<State>({
       if (!rushed && clock <= RUSH) {
         rushed = true; drop(0, 0, true); ctx.sfx('powerup'); ctx.emit('rush');
         ctx.banner('Golden ball!', { sub: 'Counts double', color: '#ffd23f', sec: 1.4 });
+      }
+      dry += dt;
+      if (!rushed && dry > DRY && state.balls.length < 2 && clock > RUSH + 5) {
+        drop(rng.range(-2, 2), rng.range(-2, 2)); ctx.sfx('powerup'); ctx.emit('extra');
+        ctx.banner('Second ball!', { sub: 'Nobody was scoring', color: '#ffffff', sec: 1.3 });
       }
       if (clock <= 0) {
         if (state.score[0] !== state.score[1]) { end(); return; }
@@ -366,25 +385,29 @@ export default defineLogic<State>({
       }
     }
     function bot(pid: Pid, out: BotPad, dt: number) {
-      const m = man(pid), q = body(m), skill = ctx.skill(pid), w = way(m.team);
+      const m = man(pid), q = body(m), skill = ctx.skill(pid), w = way(m.team), pace = clamp(0.5 + skill * 0.65, 0, 1);
       if (state.phase !== 'play') { out.x = out.y = 0; out.a = false; return; }
       if (ctx.time > planAt) { planAt = ctx.time + 0.3; plan(); }
       q.think -= dt; q.lag -= dt;
-      if (q.think <= 0) { q.think = rng.range(0.4, 1.1); q.ox = rng.gauss() * (1.1 - skill); q.oz = rng.gauss() * (1.1 - skill); q.want = clamp(rng.range(0.1, 1.15), 0, 1); q.side = rng.chance(0.5) ? 1 : -1; }
-      const go = (x: number, z: number, slow = 0.6) => { const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz), k = Math.min(1, d / slow); out.x = d > 0.15 ? (dx / d) * k : 0; out.y = d > 0.15 ? (dz / d) * k : 0; };
+      if (q.think <= 0) { q.think = rng.range(0.4, 1.1); q.ox = rng.gauss() * (1.1 - skill); q.oz = rng.gauss() * (1.1 - skill) * 1.6; q.want = clamp(rng.range(0.1, 1.15), 0, 1); q.side = rng.chance(0.5) ? 1 : -1; }
+      const go = (x: number, z: number, slow = 0.6) => { const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz), k = Math.min(1, d / slow) * pace; out.x = d > 0.15 ? (dx / d) * k : 0; out.y = d > 0.15 ? (dz / d) * k : 0; };
       const live = state.balls.filter((b) => !dead.has(b.id));
       if (!live.length) { go(q.hx, q.hz); out.a = false; return; }
       let b = live.find((o) => o.id === q.ball) ?? live[0]!;
       if (q.role !== 'ball') for (const o of live) if (Math.hypot(o.x - m.x, o.z - m.z) < Math.hypot(b.x - m.x, b.z - m.z)) b = o;
-      const r = rolls.get(b.id)!, d0 = Math.hypot(b.x - m.x, b.z - m.z), lead = clamp(d0 / 11, 0, 0.8) * (0.4 + skill * 0.6);
+      const r = rolls.get(b.id)!, d0 = Math.hypot(b.x - m.x, b.z - m.z), lead = clamp(d0 / 11, 0, 0.8) * clamp(1.15 - skill, 0.2, 1); // the nervous ones run too far ahead of it
       const bx = clamp(b.x + r.vx * lead, -hx + BALL, hx - BALL), bz = clamp(b.z + r.vz * lead, -hz + BALL, hz - BALL);
       const foes = state.p.filter((o) => o.team !== m.team && body(o).ko <= 0);
       // Shoulder-barge with rockets whoever is about to reach the ball.
       const barge = () => { if (!m.rdy) return; for (const o of foes) { const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz); if (d < 4.2 && d > 1.2 && body(o).safe <= 0 && Math.hypot(o.x - b.x, o.z - b.z) < 3.4 && (q.dx * dx + q.dz * dz) / d > 0.94 && rng.chance(0.012 + skill * 0.03)) { out.tapB(); return; } } };
 
+      const gapTo = (o: Ball) => hx - o.x * w;
       const attack = () => {
         const deep = b.x * w < -hx * 0.45;
-        const gx = w * (hx + 1) - bx, gz = clamp(q.oz * 1.6, -MOUTH + 1, MOUTH - 1) - bz * (deep ? 0.2 : 1), gm = Math.hypot(gx, gz) || 1, ux = gx / gm, uz = gz / gm;
+        // Good ones pick the corner the keeper has left open, the others just aim at the goal.
+        let guard: Man | null = null; for (const o of foes) if (!guard || o.x * w > guard.x * w) guard = o;
+        const corner = guard && Math.abs(gapTo(b)) < 11 ? (guard.z > 0 ? -1 : 1) * 2.4 * clamp(skill * 1.8 - 0.5, 0, 1) : 0;
+        const gx = w * (hx + 1) - bx, gz = clamp(corner + q.oz * 1.6, -MOUTH + 1, MOUTH - 1) - bz * (deep ? 0.2 : 1), gm = Math.hypot(gx, gz) || 1, ux = gx / gm, uz = gz / gm;
         const ex = bx - m.x, ez = bz - m.z, em = Math.hypot(ex, ez) || 1, line = (ex * ux + ez * uz) / em;
         const tight = 0.86 - (1 - skill) * 0.25;
         if (line > tight) go(bx + ux * 2, bz + uz * 2);
@@ -397,9 +420,9 @@ export default defineLogic<State>({
         const want = pressed || deep ? Math.min(q.want, 0.45) : Math.max(q.want, Math.abs(gx) > hx ? 0.5 : 0.25);
         if (near < REACH + 3.4 && good && b.alt < 3) {
           if (!q.charging && q.lag <= 0) out.a = true;
-          else if (q.charging && q.pow >= want && near < REACH - 0.1) { out.a = false; q.lag = 0.25 + (1 - skill) * 0.5; }
+          else if (q.charging && q.pow >= want && near < REACH - 0.1) { out.a = false; q.lag = 0.15 + (1 - skill) * 1.1; }
         } else if (q.charging && near > REACH + 5) out.a = false;
-        if (m.rdy && line > 0.93 && near > REACH + 1 && near < 7.5 && b.alt < 2.5 && rng.chance(0.006 + skill * 0.018)) { out.tapB(); return; }
+        if (m.rdy && line > 0.93 && near > REACH + 1 && near < 7.5 && b.alt < 2.5 && rng.chance(0.014)) { out.tapB(); return; }
         barge();
       };
 
@@ -407,10 +430,11 @@ export default defineLogic<State>({
       if (q.role === 'keep') {
         const gap = hx + b.x * w, coming = -r.vx * w;
         if (d0 < 4.6 && gap < 8.5 && (b.x - m.x) * w > -0.5) { attack(); return; }
-        const t = coming > 5 ? (gap - 1.5) / coming : 9, late = t < 1.2 ? clamp(b.z + r.vz * t * (0.5 + skill * 0.5), -MOUTH, MOUTH) : clamp(b.z * 0.42, -MOUTH + 1, MOUTH - 1);
+        const t = coming > 5 ? (gap - 1.5) / coming : 9, late = t < 0.4 + skill ? clamp(b.z + r.vz * t * clamp(skill * 1.5, 0, 1), -MOUTH, MOUTH) : clamp(b.z * 0.42, -MOUTH + 1, MOUTH - 1);
         out.a = false;
         go(-w * (hx - (gap > hx ? 3.2 : 1.7)), late + q.oz * 0.5, 0.4);
-        if (m.rdy && t < 0.7 && Math.abs(late - m.z) > 1.6 && rng.chance(skill * 0.08)) out.tapB();
+        const far = Math.abs(late - m.z);
+        if (m.rdy && t < 0.7 && far > 1.6 && far > t * SPEED + 1 && rng.chance(skill * 0.12)) out.tapB(); // only when legs will not do
         return;
       }
       if (d0 < 3.4 && (b.x - m.x) * w > 0) { attack(); return; }
@@ -431,7 +455,7 @@ export default defineLogic<State>({
           if (k >= 1) {
             for (const m of state.p) { const q = body(m); q.vx = q.vz = q.vy = 0; q.dx = way(m.team); q.dz = 0; q.pow = 0; q.charging = false; m.st = 'run'; m.alt = 0; }
             // The side that conceded gets the better bounce.
-            state.phase = 'play'; drop(0, 0); rolls.get(state.balls[0]!.id)!.vx = scored ? -1.6 : 1.6;
+            state.phase = 'play'; dry = 0; drop(0, 0); rolls.get(state.balls[0]!.id)!.vx = scored ? -1.6 : 1.6;
             ctx.sfx('whistle');
           }
           return;

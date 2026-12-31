@@ -213,6 +213,18 @@ export const ANIMS: Record<Anim, AnimDef> = {
       p[FZ]! += 0.18 * k; p[FY]! += 0.05 * hump(t, 0.05, 0.1, 0.16); p[GZ]! += -0.14 * k; p[GP]! += -0.6 * k; p[GY]! += 0.03 * k; p[HY]! += -0.03 * guard; p[SQ]! += -0.05 * wind + 0.03 * k; p[CLAW]! += wind * 1.4;
     },
   },
+  kick: {
+    // The foot meets the ball at 0.09 s, so it can start on the kick itself.
+    dur: 0.46, loop: false, fade: 0.03, face: 'focus',
+    f(t, p) {
+      const wind = hump(t, 0, 0.035, 0.08), k = sm((t - 0.035) / 0.055) * (1 - sm((t - 0.22) / 0.2)), up = sm((t - 0.09) / 0.1) * (1 - sm((t - 0.22) / 0.2));
+      p[GZ]! += -0.26 * wind + 0.46 * k + 0.05 * up; p[GY]! += 0.10 * wind + 0.10 * k + 0.24 * up; p[GP]! += -0.9 * wind + 0.35 * k + 0.45 * up; p[GX]! += -0.05 * k;
+      p[FP]! += -0.35 * up; p[FY]! += 0.02 * up; p[FW]! += 0.25 * k; p[HY]! += 0.03 * up;
+      p[RP]! += 0.14 * wind - 0.26 * k; p[HW]! += -0.25 * wind + 0.32 * k; p[CW]! += 0.30 * wind - 0.42 * k; p[CP]! += 0.10 * wind + 0.10 * k; p[NP]! += 0.16 * k; p[NW]! += 0.08 * k; p[RR]! += 0.08 * k;
+      p[LS]! += -0.5 * wind + 1.05 * k; p[LO]! += 0.35 * wind + 0.55 * k; p[LE]! += 0.35 * k; p[RS]! += 0.6 * wind - 1.0 * k; p[RO]! += 0.3 * wind + 0.95 * k; p[RE]! += 0.25 * k;
+      p[SQ]! += -0.10 * wind + 0.06 * k; p[FLARE]! += 0.7 * k; p[POP]! += k; p[CLAW]! += k;
+    },
+  },
   hit: {
     dur: 0.5, loop: false, fade: 0.02, face: 'pain', force: true,
     f(t, p) {

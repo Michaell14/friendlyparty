@@ -15,8 +15,8 @@ export default defineMeta({
   music: 'sneaky',
   duration: 75,
   does: 'Blast the other tanks',
-  howTo: ['Hit the other tanks for points.', 'Shells bounce twice. Yours can hit you too.'],
-  tips: ['Grab sticky notes. The last sheet counts double.'],
+  howTo: ['Hit the other tanks for points.', 'Off a wall counts double. Mind your own.'],
+  tips: ['Shells bounce twice, and yours can hit you too.', 'Grab sticky notes. The last sheet counts double.'],
   controls: [{ icon: 'stick', label: 'Drive and aim' }, { icon: 'a', label: 'Fire' }, { icon: 'b', label: 'Drop a mine' }],
   snapDist: 200,
 });

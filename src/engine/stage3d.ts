@@ -40,9 +40,11 @@ export function createWorld(placeholder: HTMLCanvasElement, env: { calm: boolean
       rigs.add(rig);
       return rig;
     },
-    project(p: { x: number; y: number; z: number }) {
+    /** `out` is filled and returned when given, for callers that ask every frame. */
+    project(p: { x: number; y: number; z: number }, out = { x: 0, y: 0, visible: false }) {
       v.set(p.x, p.y, p.z).project(camera);
-      return { x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, visible: v.z < 1 };
+      out.x = (v.x * 0.5 + 0.5) * W; out.y = (0.5 - v.y * 0.5) * H; out.visible = v.z < 1;
+      return out;
     },
     resize(w: number, h: number, ratio: number) {
       renderer.setPixelRatio(ratio);

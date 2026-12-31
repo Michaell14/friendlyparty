@@ -1,5 +1,5 @@
 /** The village square. Team 0 lives on the left (x < 0), team 1 on the right; the street in the middle belongs to nobody. */
-export const HX = 12.9, HZ = 6.1, STREET = 2.5, BODY = 0.55;
+export const HX = 11.3, HZ = 6.1, STREET = 2.5, BODY = 0.55;
 /** Height of a snow wall per state: gone, stump, dented, whole. */
 export const WALL_H = [0, 0.6, 1.05, 1.45];
 export const BLOCK = { w: 1.0, d: 1.36 };

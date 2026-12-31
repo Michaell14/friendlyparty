@@ -1,6 +1,7 @@
 /** Wire protocol between server, screens and phones. JSON text frames. */
 import type { Action, ControllerSpec, GameResult, Pid, PlayerShape } from './types';
 import type { GameEvent } from './runner';
+import type { GameKeys } from './pads';
 import type { RoundPoints } from './scoring';
 import type { Duel, DuelChoice, PrivateNote, RoundBonus, SurpriseLevel, Twist } from './surprises';
 
@@ -11,14 +12,14 @@ export const NAME_MAX = 12;
 export const ALBUM_MAX = 8, PHOTO_CHARS = 150_000;
 
 export const PLAYER_COLORS: { color: string; dark: string; name: string; shape: PlayerShape; glyph: string }[] = [
-  { color: '#ff4d4d', dark: '#b81f2d', name: 'Red', shape: 'circle', glyph: '●' },
-  { color: '#3b8bff', dark: '#1750b8', name: 'Blue', shape: 'triangle', glyph: '▲' },
-  { color: '#ffcc1f', dark: '#b88500', name: 'Yellow', shape: 'square', glyph: '■' },
-  { color: '#2fcf73', dark: '#128347', name: 'Green', shape: 'star', glyph: '★' },
-  { color: '#a566ff', dark: '#6a2fc0', name: 'Purple', shape: 'diamond', glyph: '◆' },
-  { color: '#ff8b2b', dark: '#b85500', name: 'Orange', shape: 'cross', glyph: '✚' },
-  { color: '#19d3e0', dark: '#0a8792', name: 'Cyan', shape: 'heart', glyph: '♥' },
-  { color: '#ff74c5', dark: '#b8307f', name: 'Pink', shape: 'hex', glyph: '⬢' },
+  { color: '#f92b41', dark: '#ad1730', name: 'Red', shape: 'circle', glyph: '●' },
+  { color: '#5ba8fc', dark: '#1c60bd', name: 'Blue', shape: 'triangle', glyph: '▲' },
+  { color: '#ffce0a', dark: '#b88500', name: 'Yellow', shape: 'square', glyph: '■' },
+  { color: '#16ce7c', dark: '#0b8250', name: 'Green', shape: 'star', glyph: '★' },
+  { color: '#9363fa', dark: '#5a2dc0', name: 'Purple', shape: 'diamond', glyph: '◆' },
+  { color: '#ff820a', dark: '#b34d00', name: 'Orange', shape: 'cross', glyph: '✚' },
+  { color: '#14ebf4', dark: '#0a8792', name: 'Cyan', shape: 'heart', glyph: '♥' },
+  { color: '#fa8ec4', dark: '#b33a7d', name: 'Pink', shape: 'hex', glyph: '⬢' },
 ];
 
 /** Which games may come up. Every GameCategory belongs to exactly one pack. */
@@ -96,9 +97,10 @@ export interface ShellState {
   finaleRound: boolean;
   /** What the last game's points are multiplied by: 2, 3 or 4, depending on the length. 1 in a party of one. */
   finaleFactor: number;
-  paused: null | { by: string; reason: 'vip' | 'noscreen' };
+  paused: null | { by: string; reason: 'vip' | 'noscreen'; /** server ms: where every clock of the party stands until it goes on */ at: number };
   guide?: { options: string[]; votes: Record<Pid, string>; picked: string | null; chooser: Pid | null };
-  game?: { id: string; teams: Pid[][]; solo: Pid | null; seed: number; run: number; /** server ms when the countdown ends */ goAt: number | null };
+  game?: { id: string; teams: Pid[][]; solo: Pid | null; seed: number; run: number; /** server ms when the countdown ends */ goAt: number | null;
+    /** The keys people are about to get, to draw them in the instructions. Arrives a moment after the phase does; missing for games without keys. */ keys?: GameKeys };
   results?: { gameId: string; result: GameResult; points: RoundPoints; teams: Pid[][]; solo: Pid | null;
     /** What `points` were multiplied by: last game, pirate broadcast, sealed envelope. */
     multiplier: number;
@@ -154,8 +156,10 @@ export type ClientMsg =
   | { t: 'create'; view: true }
   /** Turn the big picture on or off on this device. */
   | { t: 'view'; on: boolean }
-  /** A TV that also wants a seat. */
+  /** A TV that also wants a seat, or somebody new in a full party who wants the one that has been empty for a while. */
   | { t: 'sit' }
+  /** "That's me": back on another phone or in another browser. The seat has to be empty right now, and the sender still at the door. */
+  | { t: 'claim'; pid: Pid }
   | { t: 'ui'; u: UiAction }
   /** Gamepad: stick, button bitmask (a=1 b=2 c=4 d=8), server time of the event. */
   | { t: 'p'; x: number; y: number; b: number; at: number }
@@ -180,6 +184,7 @@ export type ServerMsg =
   | { t: 'react'; pid: Pid; emoji: string }
   | { t: 'photo'; i: number; data: string }
   | { t: 'pong'; c: number; s: number }
-  | { t: 'error'; code: 'no-room' | 'full' | 'kicked' | 'bad' | 'closed'; text: string };
+  /** tab: another window of this browser has the seat, the key still fits. moved: another device took it back, the key is void. taken: too late for this seat. */
+  | { t: 'error'; code: 'no-room' | 'full' | 'kicked' | 'bad' | 'closed' | 'tab' | 'moved' | 'taken'; text: string };
 
 export const REACTIONS = ['😂', '🔥', '👏', '😱', '💀', '😭', '🫵', '👑'] as const;

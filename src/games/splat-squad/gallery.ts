@@ -1,7 +1,9 @@
 /** Set building for Splat Squad: the white room, its statues, and what happens to them. */
 import * as THREE from 'three';
 import type { Kit3D } from '@/engine/kit3d';
+import { clamp01, ease, lerp } from '@/shared/math';
 import type { Level, Statue } from './level';
+import { WetPaint } from './wetpaint';
 
 export const PLASTER = '#f4f1fb', SHADE = '#d3cee4', INK = '#2a2440';
 
@@ -64,7 +66,11 @@ export class StatueModel {
 
   /** Follows the owner in the state; a change starts a flood of colour. */
   update(owner: number, dt: number) {
-    if (owner !== this.owner) { this.owner = owner; this.since = 0; this.jolt = 1; }
+    if (owner !== this.owner) {
+      this.owner = owner; this.since = 0; this.jolt = 1;
+      // A new shift starts with fresh plaster.
+      if (owner < 0) for (const p of this.parts) if (!p.mesh.userData.keep) p.mesh.material = this.kit.mat(p.color);
+    }
     if (this.since < 0.6) {
       this.since += dt;
       for (const p of this.parts) if (!p.mesh.userData.keep && this.owner >= 0 && this.since > (this.height - p.y) * 0.1) {
@@ -101,3 +107,47 @@ export function buildRoom(kit: Kit3D, scene: THREE.Scene, level: Level) {
   }
   kit.bake(set);
 }
+
+/** A frame on the back wall. Empty but for a number until the floor has been photographed; then the picture comes flying. */
+export class Picture {
+  readonly group = new THREE.Group();
+  readonly canvas: WetPaint;
+  private number: THREE.Object3D;
+  private t = -1;
+  private thump = 0;
+  private caption = new THREE.Group();
+  private home = new THREE.Vector3();
+  private size = 1;
+  constructor(private kit: Kit3D, scene: THREE.Scene, level: Level, n: number, x: number, y: number, z: number, readonly w: number, colors: [string, string], private light: [string, string]) {
+    const h = this.h = (w * level.d) / level.w;
+    this.place(x, y, z, 1); scene.add(this.group);
+    kit.box(w + 0.42, h + 0.42, 0.2, INK, { parent: this.group, outline: true, round: 0.08 });
+    this.canvas = new WetPaint(level.cols, level.rows, w, h, { a: colors[0], b: colors[1], bare: '#f7f4fd', gloss: 0.5 });
+    this.canvas.mesh.position.z = 0.14; this.group.add(this.canvas.mesh);
+    this.number = kit.sign(String(n), { size: h * 0.62, color: '#cfc9e2', z: 0.2, parent: this.group, billboard: false, outline: false });
+  }
+  readonly h: number;
+  place(x: number, y: number, z: number, size: number) { this.home.set(x, y, z); this.size = size; this.group.position.copy(this.home); this.group.scale.setScalar(size); this.group.rotation.x = 0; }
+  /** Shows the painted canvas. With `fly` it leaps up from the floor first. */
+  hang(pct: [number, number], fly: boolean) {
+    this.number.visible = false; this.canvas.touch(); this.canvas.update(1, 99); this.t = fly ? 0 : -1;
+    this.caption.visible = !fly; this.group.add(this.caption);
+    for (const s of [0, 1] as const) this.kit.sign(`+${Math.round(pct[s])}`, { size: this.h * 0.42, color: this.light[s], x: (s ? 1 : -1) * this.w * 0.25, y: -this.h / 2 - this.h * 0.24, z: 0.25, parent: this.caption, billboard: false, outline: INK });
+  }
+  /** True in the moment it hits the wall. */
+  update(dt: number, floorW: number): boolean {
+    this.thump *= Math.exp(-7 * dt);
+    if (this.t < 0) { if (this.thump > 0.01) this.group.scale.setScalar(this.size * (1 + Math.sin(this.thump * 9) * this.thump * 0.12)); return false; }
+    this.t += dt / FLIGHT;
+    const k = ease.inOutQuad(clamp01(this.t)), big = (floorW * 0.5) / this.w;
+    this.group.position.set(lerp(0, this.home.x, k), lerp(3.4, this.home.y, k) + Math.sin(k * Math.PI) * 0.8, lerp(3, this.home.z + 0.1, k));
+    this.group.rotation.x = lerp(-0.75, 0, k); this.group.rotation.z = Math.sin(k * Math.PI) * (this.home.x < 0 ? 0.12 : -0.12);
+    this.group.scale.setScalar(lerp(big, this.size, k));
+    if (this.t < 1) return false;
+    this.t = -1; this.thump = 1; this.caption.visible = true; this.group.position.copy(this.home); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(this.size);
+    return true;
+  }
+  dispose() { this.canvas.dispose(); }
+}
+/** Seconds from the flash to the wall. */
+export const FLIGHT = 0.95;

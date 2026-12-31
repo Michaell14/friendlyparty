@@ -24,7 +24,8 @@ export interface Ball {
 }
 export interface State {
   course: string[];
-  now: { hole: number; ph: 'play' | 'sum' | 'fly'; big: boolean };
+  /** fly = on the way to the next hole, aiming is open; late = time is up, but a ball that rolls may still drop. */
+  now: { hole: number; ph: 'play' | 'late' | 'sum' | 'fly'; big: boolean };
   balls: Ball[];
   /** What everyone earned on this hole, shown while adding up. */
   got: Record<Pid, number>;
@@ -39,6 +40,7 @@ interface Man {
 const AIM: ControllerSpec = { kind: 'sling', label: 'Pull back, let go' };
 const LINE_UP: ControllerSpec = { kind: 'sling', label: 'Rolling. Line up the next one' };
 const HEAVY_AIM: ControllerSpec = { kind: 'sling', label: 'Heavy ball! Bump somebody', color: '#8f86a8' };
+const WET: ControllerSpec = { kind: 'sling', disabled: true, wait: 'Splash! Fishing it out' };
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -52,13 +54,13 @@ export default defineLogic<State>({
     const holes = course.map((id) => HOLES.find((h) => h.id === id)!);
     const state: State = { course, now: { hole: 0, ph: 'play', big: false }, balls: ctx.ids.map((id) => ({ id, x: 0, y: 0, z: 0, st: 'rest', ax: 0, az: 0, ready: false, heavy: false, tp: 0 })), got: {} };
     const men = new Map<Pid, Man>(ctx.ids.map((id) => [id, { b: body(0, 0), shots: 0, wet: 0, since: 0, back: 0, sx: 0, sz: 0, shot: null, total: 0, bumped: 0, lip: -9, time: 0, hitBy: null, hitAt: -9, mind: { wait: rng.range(0.3, 1.1), tries: 0, best: null, goal: null, pull: 0, beat: 0 } }]));
-    let from = 0, inCup = 0;
-    const hole = () => holes[state.now.hole]!, clock = () => ctx.time - from, cup = () => (state.now.big ? BIG_CUP : CUP);
+    let from = 0, inCup = 0, goAt = 0, lateFor = 0;
+    const hole = () => holes[state.now.hole]!, clock = () => ctx.time - from, times = () => (state.now.hole === 2 ? 2 : 1), cup = () => (state.now.big ? BIG_CUP : CUP);
     const ballOf = (id: Pid) => state.balls.find((b) => b.id === id)!;
 
     function hud() {
-      const left = state.now.ph === 'play' ? Math.max(0, Math.ceil(HOLE_SEC - clock())) : null;
-      ctx.hud({ timer: left, label: `Hole ${state.now.hole + 1}/3` });
+      const ph = state.now.ph, left = ph === 'play' ? Math.max(0, Math.ceil(HOLE_SEC - clock())) : ph === 'late' ? 0 : null;
+      ctx.hud({ timer: left, label: state.now.hole === 2 ? 'Double points' : `Hole ${state.now.hole + 1}/3` });
     }
     const showScores = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, men.get(id)!.total])) });
 
@@ -76,7 +78,6 @@ export default defineLogic<State>({
       inCup = 0; state.got = {}; state.now.big = false;
     }
     setUp(); showScores(); hud();
-    ctx.after(0.9, () => ctx.banner(hole().name, { sub: hole().hint, color: '#ffd0e4', sec: 1.3 }));
 
     function shoot(ball: Ball, m: Man, v: { x: number; y: number }) {
       const p = Math.hypot(v.x, v.y), s = launch(p) * (ball.heavy ? 0.92 : 1);
@@ -88,22 +89,45 @@ export default defineLogic<State>({
       ctx.emit('hit', { id: ball.id, x: r2(m.b.x), z: r2(m.b.z), p: r2(p), dx: r2(v.x / p), dz: r2(v.y / p) });
     }
 
+    /** Whoever shoved this ball a moment ago gets a small tip: into the cup or into the sea, both make a good story. */
+    function tip(m: Man, within: number): Pid | null {
+      const by = m.hitBy && ctx.time - m.hitAt < within ? m.hitBy : null;
+      if (by) { men.get(by)!.total += times(); m.hitBy = null; ctx.sfx('bonus', { vol: 0.6 }); ctx.buzz(by, 'win'); showScores(); }
+      return by;
+    }
+
     function sink(ball: Ball, m: Man) {
-      const place = inCup++, double = state.now.hole === 2 ? 2 : 1, ace = m.shots === 1, pts = (PRIZE[place]! + (ace ? 3 : 0)) * double;
-      const helper = ctx.time - m.hitAt < 2.5 && m.hitBy ? m.hitBy : null;
+      const place = inCup++, double = times(), ace = m.shots === 1, late = state.now.ph === 'late', pts = (PRIZE[place]! + (ace ? 3 : 0)) * double;
+      const helper = tip(m, 2.5);
       m.total += pts; m.time = clock(); state.got[ball.id] = pts; state.got = { ...state.got };
       ball.st = 'in'; ball.ax = ball.az = 0; ball.ready = false; m.back = 2; m.shot = null;
       ctx.sfx('ball_net'); ctx.sfx(place === 0 ? 'fanfare_small' : 'correct', { vol: 0.8 }); if (place < 3 || ace) ctx.sfx('cheer', { vol: 0.7 });
       ctx.buzz(ball.id, 'win');
-      ctx.emit('sunk', { id: ball.id, pts, place, ace, by: helper });
-      if (ace) ctx.banner('Hole in one!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color });
+      ctx.emit('sunk', { id: ball.id, pts, place, ace, by: helper, tip: double });
+      if (late) { ctx.banner('In at the buzzer!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color }); ctx.sfx('cheer_big'); }
+      else if (ace) ctx.banner('Hole in one!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color });
       ctx.control(ball.id, { kind: 'info', icon: '⛳', title: ace ? 'Hole in one!' : `${ORD[place]} in the cup`, body: `+${pts} points${place === n - 1 ? '' : '. A heavy ball is on its way. Bump somebody.'}`, tone: 'good' });
       showScores();
     }
 
+    /** Time is up. No more shots, but whatever still rolls may finish its journey. */
+    function lastRoll() {
+      state.now.ph = 'late'; lateFor = 0;
+      for (const ball of state.balls) {
+        const m = men.get(ball.id)!;
+        ball.ax = ball.az = 0; ball.ready = false; m.shot = null;
+        if (ball.st !== 'in' && !ball.heavy) ctx.control(ball.id, moving(ball) ? { kind: 'info', icon: '🤞', title: 'Still rolling', body: 'It counts if it drops.', tone: 'calm' } : { kind: 'info', icon: '⏱', title: 'Time!', body: 'Every inch counts.', tone: 'calm' });
+      }
+      ctx.sfx('whistle');
+      if (state.balls.some(moving)) { ctx.sfx('drumroll', { vol: 0.7 }); ctx.emit('late', {}); }
+      hud();
+    }
+    const moving = (ball: Ball) => { const m = men.get(ball.id)!; return !ball.heavy && ball.st === 'roll' && (m.b.m !== 'ground' || Math.hypot(m.b.vx, m.b.vz) > 0.5); };
+
     function endHole() {
+      const late = state.now.ph === 'late';
       state.now.ph = 'sum';
-      const h = hole(), double = state.now.hole === 2 ? 2 : 1;
+      const h = hole(), double = times();
       for (const ball of state.balls) {
         const m = men.get(ball.id)!;
         ball.ax = ball.az = 0; ball.ready = false; m.shot = null;
@@ -113,14 +137,14 @@ export default defineLogic<State>({
         ctx.control(ball.id, { kind: 'info', icon: '📏', title: pts ? `+${pts}` : 'So far away', body: pts ? 'For being close. The cup sends its regards.' : 'The next hole is a new hole.', tone: 'calm' });
       }
       state.got = { ...state.got };
-      ctx.sfx('whistle'); ctx.sfx('score_tick'); ctx.emit('sum', {});
+      if (!late) ctx.sfx('whistle');
+      ctx.sfx('score_tick'); ctx.emit('sum', {});
       showScores(); hud();
       if (state.now.hole === 2) { ctx.after(1.7, finish); return; }
       ctx.after(SUM_SEC, () => {
         state.now = { hole: state.now.hole + 1, ph: 'fly', big: false };
-        setUp(); hud(); ctx.sfx('whoosh_big');
-        const next = hole();
-        ctx.banner(next.name, { sub: state.now.hole === 2 ? `Double points. ${next.hint}.` : next.hint, color: '#ffd0e4', sec: 2 });
+        setUp(); hud(); ctx.sfx('whoosh_big'); goAt = ctx.time + FLY_SEC;
+        if (state.now.hole === 2) ctx.banner('Double points!', { sub: 'Last hole', color: '#ffd23f', sec: 1.8 });
         ctx.after(FLY_SEC, () => { state.now.ph = 'play'; from = ctx.time; hud(); ctx.sfx('count_go'); });
       });
     }
@@ -134,7 +158,7 @@ export default defineLogic<State>({
         display[id] = `${m.total} pts`;
         stats[id] = { hits: m.bumped, falls: m.wet };
       }
-      ctx.sfx('cheer_big'); ctx.sfx('fanfare_big');
+      ctx.hud({ label: null, timer: null }); ctx.sfx('cheer_big'); ctx.sfx('fanfare_big');
       ctx.finish({ scores, display, stats, unit: 'pts' }, { outro: 3.6 });
     }
 
@@ -165,7 +189,7 @@ export default defineLogic<State>({
     return {
       state,
       tick(dt) {
-        const h = hole(), playing = state.now.ph === 'play';
+        const h = hole(), playing = state.now.ph === 'play' || state.now.ph === 'late';
         for (const ball of state.balls) {
           const m = men.get(ball.id)!, b = m.b;
           if (ball.st === 'off' || state.now.ph === 'fly') continue;
@@ -191,6 +215,7 @@ export default defineLogic<State>({
               m.b = body(sx, sz); m.b.r = r; m.b.sinks = sinks;
               Object.assign(ball, { st: 'rest', x: r2(sx), y: 0, z: r2(sz), tp: ball.tp + 1 });
               ctx.sfx('respawn', { vol: 0.5 });
+              if (state.now.ph === 'play') ctx.control(ball.id, ball.heavy ? HEAVY_AIM : AIM);
             }
             continue;
           }
@@ -204,27 +229,32 @@ export default defineLogic<State>({
           else if (what === 'land') { ctx.sfx('bounce', { vol: 0.6 }); ctx.emit('land', { x: r2(b.x), z: r2(b.z) }); }
           else if (what === 'loop') { ctx.sfx('dash'); ctx.emit('loop', { id: ball.id }); }
           else if (what === 'lip') { if (ctx.time - m.lip > 1) { ctx.sfx('ooh', { vol: 0.7 }); ctx.emit('lip', { id: ball.id }); } m.lip = ctx.time; }
-          else if (what === 'fall') { ball.st = 'wet'; ball.ax = ball.az = 0; m.back = 1.5; m.wet++; ctx.sfx('fall_scream', { vol: 0.5, rate: 1.4 }); ctx.after(0.35, () => ctx.sfx('splash')); ctx.buzz(ball.id, 'lose'); ctx.emit('wet', { id: ball.id, x: r2(b.x), z: r2(b.z) }); }
+          else if (what === 'fall') { ball.st = 'wet'; ball.ax = ball.az = 0; m.back = 1.5; m.wet++; ctx.sfx('fall_scream', { vol: 0.5, rate: 1.4 }); ctx.after(0.35, () => ctx.sfx('splash')); ctx.buzz(ball.id, 'lose');
+            m.shot = null; ball.ready = false; if (state.now.ph === 'play') ctx.control(ball.id, WET);
+            const by = playing && !ball.heavy ? tip(m, 1.8) : null; if (by) ctx.sfx('laugh', { vol: 0.6 });
+            ctx.emit('wet', { id: ball.id, x: r2(b.x), z: r2(b.z), by, tip: times() }); }
           else if (what === 'cup') { if (playing) sink(ball, m); else { b.m = 'ground'; b.vx = b.vz = 0; } }
           ball.x = r2(b.x); ball.y = r2(b.y); ball.z = r2(b.z);
           if (ball.st === 'roll' || ball.st === 'rest') {
             const v = Math.hypot(b.vx, b.vz), calm = b.m === 'ground' && (v < 0.9 || m.since > 4.5);
-            if (ball.st === 'roll' && calm) { ball.st = 'rest'; ctx.control(ball.id, ball.heavy ? HEAVY_AIM : AIM); ctx.buzz(ball.id); } else if (ball.st === 'rest' && v > 1.6) { ball.st = 'roll'; m.since = 0; }
-            if (ball.st === 'rest' && m.shot && playing && !ctx.finished) shoot(ball, m, m.shot);
+            if (ball.st === 'roll' && calm) { ball.st = 'rest'; if (state.now.ph === 'play') { ctx.control(ball.id, ball.heavy ? HEAVY_AIM : AIM); ctx.buzz(ball.id); } } else if (ball.st === 'rest' && v > 1.6) { ball.st = 'roll'; m.since = 0; }
+            if (ball.st === 'rest' && m.shot && state.now.ph === 'play' && !ctx.finished) shoot(ball, m, m.shot);
           }
         }
         collide();
         if (!playing || ctx.finished) return;
+        if (state.now.ph === 'late') { if (inCup >= n || (lateFor += dt) > 3.4 || (lateFor > 0.3 && !state.balls.some(moving))) endHole(); return; }
         const left = HOLE_SEC - clock();
         if (!state.now.big && left <= BIG_AT) { state.now = { ...state.now, big: true }; ctx.sfx('powerup'); ctx.banner('Big cup!', { color: '#ffd23f', sec: 1 }); }
         if (left <= 3 && Math.ceil(left) !== Math.ceil(left + dt)) ctx.sfx('time_low');
         hud();
-        if (left <= 0 || inCup >= n) endHole();
+        if (inCup >= n) endHole(); else if (left <= 0) lastRoll();
       },
 
       onAction(pid, a) {
         const ball = ballOf(pid), m = men.get(pid)!;
-        if (state.now.ph !== 'play' || ctx.finished || (a.k !== 'aim' && a.k !== 'sling')) return;
+        const fly = state.now.ph === 'fly';
+        if ((state.now.ph !== 'play' && !fly) || ctx.finished || (a.k !== 'aim' && a.k !== 'sling')) return;
         if (ball.st !== 'rest' && ball.st !== 'roll') { ball.ax = ball.az = 0; return; }
         const p = Math.hypot(a.v.x, a.v.y);
         if (a.k === 'aim') {
@@ -234,14 +264,16 @@ export default defineLogic<State>({
           return;
         }
         if (p < 0.17) return;
-        if (ball.st === 'rest') { shoot(ball, m, a.v); return; }
-        // Let go while still rolling: keep the shot and fire it the moment the ball stops.
+        if (ball.st === 'rest' && !fly) { shoot(ball, m, a.v); return; }
+        // Let go while still rolling, or on the way to the next hole: keep the shot and fire it the moment it may go.
         m.shot = { ...a.v }; ball.ready = true; ball.ax = r2(a.v.x); ball.az = r2(a.v.y);
       },
 
       bot(pid, pad, dt) {
         const ball = ballOf(pid), m = men.get(pid)!, k = m.mind, skill = ctx.skill(pid);
-        if (state.now.ph !== 'play' || ball.st !== 'rest') { k.goal = k.best = null; k.tries = 0; k.wait = Math.max(k.wait, 0.12 + (1 - skill) * 0.35); return; }
+        const early = state.now.ph === 'fly' && goAt - ctx.time < 1.4;
+        if (ball.ready) return;
+        if ((state.now.ph !== 'play' && !early) || ball.st !== 'rest') { k.goal = k.best = null; k.tries = 0; k.wait = state.now.ph === 'fly' ? k.wait : Math.max(k.wait, 0.12 + (1 - skill) * 0.35); return; }
         if ((k.wait -= dt) > 0) return;
         if (!k.goal) {
           // Think in small bites: one imagined shot per tick, better players imagine more of them.

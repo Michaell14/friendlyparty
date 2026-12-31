@@ -6,12 +6,12 @@ import { buildCabinet, buildClaw, TRAY } from './cabinet';
 import type { State, Toy } from './logic';
 import { BUTTONS, D, needFor, PILES, W } from './pit';
 
-const SIZE = 1.42, GIANT = 5.6;
+const GIANT = 5.6;
 
 interface Actor {
   id: Pid; rig: ReturnType<View3D['char']>; x: number; y: number; z: number; px: number; pz: number; yaw: number; st: Toy['st']; kick: number; knock: number; tray: number; glee: number;
   /** Arc to a new place, 0..1. */
-  leap: number; fx: number; fy: number; fz: number; tx: number; ty: number; tz: number;
+  leap: number; high: number; fx: number; fy: number; fz: number; tx: number; ty: number; tz: number;
 }
 
 export default defineView3D<State>((v) => {
@@ -25,28 +25,35 @@ export default defineView3D<State>((v) => {
   const gs = GIANT * (1.9 / Math.max(1.6, giant.height)); giant.group.scale.setScalar(gs);
   // Necks and hats differ a lot: hang the figure by the top of its head, so that every face fills the window.
   const crown = new THREE.Object3D(), top = new THREE.Vector3(); giant.wear(crown); let headH = 0;
-  const crew = v.players.filter((p) => p.id !== solo);
+  const crew = v.players.filter((p) => p.id !== solo), SIZE = crew.length <= 3 ? 1.62 : crew.length <= 5 ? 1.52 : 1.42;
   const actors: Actor[] = crew.map((p) => {
     const rig = v.char(p.id, { castShadow: true }); rig.group.scale.setScalar(Math.min(SIZE, 2.75 / rig.height)); scene.add(rig.group);
-    return { id: p.id, rig, x: 0, y: 0, z: 0, px: 0, pz: 0, yaw: 0, st: 'run', kick: 0, knock: 0, tray: -1, glee: 0, leap: 1, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
+    return { id: p.id, rig, x: 0, y: 0, z: 0, px: 0, pz: 0, yaw: 0, st: 'run', kick: 0, knock: 0, tray: -1, glee: 0, leap: 1, high: 1.8, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
-  let trays = 0, over = false, won = -1, stage = 0, grip = 0, sway = 0, swayV = 0, lastX = 0, lastV = 0, look = 0, mood: 'focus' | 'happy' | 'angry' | 'shock' = 'focus', moodT = 0, jolt = 0, rain = 0, shout = -9, side = 1;
+  let aside = 0, over = false, won = -1, stage = 0, grip = 0, sway = 0, swayV = 0, lastX = 0, lastV = 0, look = 0, mood: 'focus' | 'happy' | 'angry' | 'shock' = 'focus', moodT = 0, jolt = 0, rain = 0, shout = -9, side = 1;
   const feel = (m: typeof mood, sec: number) => { mood = m; moodT = sec; };
-  kit.cam.set([0, 9.2, 19.4], [0, 1.45, 0], 38.5);
+  kit.cam.set([0, 9.8, 18.5], [0, 1.48, 0], 38.9);
   kit.cam.drift(0.18);
 
-  const hop = (a: Actor, x: number, y: number, z: number) => { a.fx = a.rig.group.position.x; a.fy = a.rig.group.position.y; a.fz = a.rig.group.position.z; a.tx = x; a.ty = y; a.tz = z; a.leap = 0; };
+  const hop = (a: Actor, x: number, y: number, z: number, high = 1.8) => { a.high = high; a.fx = a.rig.group.position.x; a.fy = a.rig.group.position.y; a.fz = a.rig.group.position.z; a.tx = x; a.ty = y; a.tz = z; a.leap = 0; };
+
+  /** First ring in the tray that nobody sits on. */
+  const freeSeat = (me: Actor) => { let i = 0; while (actors.some((q) => q !== me && q.tray === i)) i++; return i; };
 
   function drawClaw(s: State, dt: number) {
-    const c = s.claw, vx = dt > 0 ? (c.x - lastX) / Math.max(dt, 0.008) : 0; lastX = c.x;
+    const c = s.claw;
+    // At the end the hand moves out of the winner's face.
+    aside = damp(aside, over && won === 0 ? 5.2 - c.x : 0, 3, dt);
+    const px = c.x + aside, vx = dt > 0 ? (px - lastX) / Math.max(dt, 0.008) : 0; lastX = px;
     // The hand swings behind the trolley.
     swayV += (-(vx - lastV) * 0.09 - sway * 60 * dt - swayV * 3.2 * dt); lastV = damp(lastV, vx, 14, dt); sway = clamp(sway + swayV * dt, -0.4, 0.4);
     const dx = Math.sin(sway) * (7.4 - c.y) * 0.25, y = over && won === 1 ? 5.2 - Math.min(1.4, stage) : c.y;
-    claw.beam.position.x = c.x; claw.cart.position.set(c.x, 7.45, c.z);
-    claw.hand.position.set(c.x + dx, y, c.z); claw.hand.rotation.z = -sway + (over && won === 1 ? Math.sin(v.clock * 9) * 0.25 : 0);
-    const len = Math.max(0.1, 7.2 - y - 0.8); claw.cable.scale.y = len; claw.cable.position.set(c.x + dx * 0.5, y + 0.8 + len / 2, c.z);
-    if (!over && !s.toys.some((t) => t.st === 'held')) v.tag3(solo, { x: c.x + dx, y: y + 1.05, z: c.z + 0.6 }, { size: 22, compact: crew.length > 4 });
+    claw.beam.position.x = px; claw.cart.position.set(px, 7.45, c.z);
+    claw.hand.position.set(px + dx, y, c.z); claw.hand.rotation.z = -sway + (over && won === 1 ? Math.sin(v.clock * 9) * 0.25 : 0);
+    const len = Math.max(0.1, 7.2 - y - 0.8); claw.cable.scale.y = len; claw.cable.position.set(px + dx * 0.5, y + 0.8 + len / 2, c.z);
+    // The name hangs at the hand, clear of the score plates; once everybody knows, only the emblem stays.
+    if (!over && !s.toys.some((t) => t.st === 'held')) v.tag3(solo, { x: c.x + dx, y: y - 0.15, z: c.z + 0.75 }, { size: 24, compact: v.clock > 5 });
     const held = s.toys.some((t) => t.st === 'held'), want = c.st === 'open' || c.st === 'down' ? 0.62 : c.st === 'shut' || held || c.dud ? -0.1 : c.st === 'let' ? 0.7 : 0.18;
     grip = damp(grip, want + (held && c.grip < 0.35 ? Math.sin(v.clock * 50) * 0.08 : 0), 22, dt);
     claw.fingers.forEach((f) => { f.rotation.x = -grip; });
@@ -68,13 +75,14 @@ export default defineView3D<State>((v) => {
   function drawToy(a: Actor, c: Toy, s: State, dt: number) {
     const { rig } = a, g = rig.group; let y = c.alt, yaw = a.yaw;
     a.kick = Math.max(0, a.kick - dt * 4); a.knock = Math.max(0, a.knock - dt); a.glee -= dt;
-    if (c.st === 'out' && a.st !== 'out') { a.tray = trays++; g.position.set(-6.3, TRAY.y + 2.2, TRAY.z); hop(a, TRAY.x + a.tray * TRAY.gap, TRAY.y, TRAY.z); }
+    if (c.st === 'out' && a.st !== 'out') { a.tray = freeSeat(a); g.position.set(-6.3, TRAY.y + 2.2, TRAY.z); hop(a, TRAY.x + a.tray * TRAY.gap, TRAY.y, TRAY.z); }
+    if (c.st !== 'fall') a.tray = c.st === 'out' ? a.tray : -1;
     a.st = c.st;
     const vx = dt ? (c.x - a.px) / Math.max(dt, 0.008) : 0, vz = dt ? (c.z - a.pz) / Math.max(dt, 0.008) : 0, fast = Math.hypot(vx, vz); a.px = c.x; a.pz = c.z;
     g.visible = c.st !== 'hide' || over;
     if (a.leap < 1) {
-      a.leap = Math.min(1, a.leap + dt / 0.6); const k = a.leap;
-      g.position.set(a.fx + (a.tx - a.fx) * k, a.fy + (a.ty - a.fy) * k + Math.sin(k * Math.PI) * 1.8, a.fz + (a.tz - a.fz) * k); rig.play('jump'); rig.setAlpha(1);
+      a.leap = Math.min(1, a.leap + dt / (a.high > 2 ? 0.8 : 0.6)); const k = a.leap;
+      g.position.set(a.fx + (a.tx - a.fx) * k, a.fy + (a.ty - a.fy) * k + Math.sin(k * Math.PI) * a.high, a.fz + (a.tz - a.fz) * k); rig.play('jump'); rig.setAlpha(1);
       if (a.leap >= 1) { rig.squash(0.7); kit.fx.dust(g.position, { n: 4 }); }
       return;
     }
@@ -82,7 +90,7 @@ export default defineView3D<State>((v) => {
     if (c.st === 'out') {
       g.position.set(a.tx, a.ty, a.tz); g.rotation.set(0, dampAngle(g.rotation.y, a.knock > 0 ? Math.PI : 0, 14, dt), 0);
       if (a.knock > 0) { rig.play('punch', { speed: 1.6 }); rig.mood('angry'); } else { rig.play('sit'); rig.mood(s.claw.st === 'carry' ? 'shock' : 'sad'); }
-      v.tag3(c.id, { x: a.tx, y: a.ty + 0.2, z: a.tz + 1.4 }, { size: 22, compact: true });
+      v.tag3(c.id, { x: a.tx, y: a.ty + rig.height * g.scale.x + 0.1, z: a.tz }, { size: 22, compact: true });
       return;
     }
     let anim: Parameters<typeof rig.play>[0] = 'idle', speed = 1, face: Parameters<typeof rig.mood>[0] = 'normal', tilt = 0;
@@ -97,7 +105,7 @@ export default defineView3D<State>((v) => {
     a.yaw = dampAngle(a.yaw, yaw, 13, dt);
     rig.play(anim, { speed }); rig.mood(face);
     g.position.set(c.x, y, c.z); g.rotation.set(0, a.yaw, tilt);
-    rig.setAlpha(c.safe && Math.sin(v.clock * 26) > 0.2 ? 0.55 : 1);
+    rig.setAlpha(c.safe ? 0.62 + Math.sin(v.clock * 13) * 0.16 : 1);
     if (c.st !== 'hide') v.tag3(c.id, { x: c.x, y: y + rig.height * g.scale.x + 0.3, z: c.z }, { size: crew.length > 3 ? 22 : 26, compact: crew.length > 3 || c.st === 'hang' });
   }
 
@@ -115,14 +123,14 @@ export default defineView3D<State>((v) => {
       cab.update(clock, dt, s, busy, over && won === 1 ? 1 : 0, v.calm);
       drawClaw(s, dt);
       s.toys.forEach((t) => drawToy(byId.get(t.id)!, t, s, dt));
-      if (s.btn.lit && !over) {
-        // Hits left, in a balloon above the crowd that is standing on it.
-        const i = s.btn.order[s.btn.done]!, b = cab.buttons[i]!, q = v.project({ x: BUTTONS[i]!.x, y: 3.5, z: BUTTONS[i]!.z }), g = v.g;
-        g.save(); g.translate(q.x, q.y + Math.sin(clock * 5) * 6); g.scale(1 + b.push * 0.35, 1 + b.push * 0.35);
-        g.beginPath(); g.moveTo(-18, 34); g.lineTo(18, 34); g.lineTo(0, 66); g.closePath(); g.fillStyle = '#1b1236'; g.fill();
-        g.beginPath(); g.arc(0, 0, 44, 0, Math.PI * 2); g.fill();
-        g.beginPath(); g.arc(0, 0, 37, 0, Math.PI * 2); g.fillStyle = b.color; g.fill();
-        g.fillStyle = '#ffffff'; g.font = "52px 'Bagel Fat One', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(s.btn.left), 0, 3);
+      if (!over) for (let i = 0; i < 5; i++) {
+        // Hits left, on a counter at the foot of the button: under the crowd that is jumping on it, never over it.
+        const n = s.btn.left[i]!; if (n <= 0) continue;
+        const b = cab.buttons[i]!, q = v.project({ x: BUTTONS[i]!.x, y: 0, z: BUTTONS[i]!.z + 1.25 }), g = v.g, k = 1 + b.push * 0.35;
+        g.save(); g.translate(q.x, q.y); g.scale(k, k);
+        g.beginPath(); g.arc(0, 0, 41, 0, Math.PI * 2); g.fillStyle = '#1b1236'; g.fill();
+        g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fillStyle = b.color; g.fill();
+        g.fillStyle = '#ffffff'; g.font = "50px 'Bagel Fat One', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 0, 3);
         g.restore();
       }
 
@@ -165,9 +173,13 @@ export default defineView3D<State>((v) => {
         const q = at(d.x, 4.2, d.z); v.fx.text(q.x, q.y, d.ids.length > 1 ? 'RESCUED!' : 'SLIPPED!', { color: '#7dffb0', size: 80 });
         kit.fx.burst({ x: d.x, y: 3.4, z: d.z }, { n: 20, kind: 'star', color: ['#7dffb0', '#ffffff', '#ffd23f'], speed: 7, size: 0.28 });
         for (const id of d.ids) byId.get(id)!.glee = 1.6;
-      } else if (name === 'chute') { feel('happy', 1.4); const q = at(d.x, 3.2, d.z); v.fx.text(q.x + 60, q.y, d.ids.length > 1 ? `${d.ids.length} FOR ONE!` : 'WON!', { color: '#ffd23f', size: 88 }); kit.cam.punch(0.4); }
+      } else if (name === 'chute') { feel('happy', 1.4); const q = at(d.x, 3.2, d.z); v.fx.text(q.x + 60, q.y, d.lucky.length ? 'TOO MANY!' : d.ids.length > 1 ? 'TWO FOR ONE!' : 'WON!', { color: '#ffd23f', size: 88 }); kit.cam.punch(0.4); }
       else if (name === 'won') kit.fx.burst({ x: -6.3, y: TRAY.y + 1.4, z: TRAY.z + 0.5 }, { n: 22, kind: 'confetti', speed: 7, size: 0.26, up: 1 });
-      else if (name === 'dive' || name === 'pop') { const i = name === 'dive' ? d.i : PILES.findIndex((p) => Math.hypot(p.x - a!.px, p.z - a!.pz) < 1.7), p = PILES[Math.max(0, i)]!; cab.puff[Math.max(0, i)] = 0.7; kit.fx.burst({ x: p.x, y: 1.1, z: p.z }, { n: 8, kind: 'smoke', color: ['#ffffff', '#ffd3ea'], speed: 3, size: 0.32 }); if (name === 'pop') a!.rig.squash(1.35); }
+      else if (name === 'free') {
+        a!.tray = -1; a!.st = 'fall'; a!.glee = 1.8; hop(a!, d.x, 0, d.z, 5.4); feel('shock', 1.2);
+        const q = at(a!.fx, TRAY.y + 3.4, TRAY.z); v.fx.text(Math.max(330, q.x + 60), q.y, 'FREED!', { color: '#7dffb0', size: 84 });
+        kit.fx.burst({ x: a!.fx, y: TRAY.y + 1, z: TRAY.z + 0.4 }, { n: 22, kind: 'star', color: ['#7dffb0', '#ffffff', '#ffd23f'], speed: 8, size: 0.3, up: 1 });
+      } else if (name === 'dive' || name === 'pop') { const i = name === 'dive' ? d.i : PILES.findIndex((p) => Math.hypot(p.x - a!.px, p.z - a!.pz) < 1.7), p = PILES[Math.max(0, i)]!; cab.puff[Math.max(0, i)] = 0.7; kit.fx.burst({ x: p.x, y: 1.1, z: p.z }, { n: 8, kind: 'smoke', color: ['#ffffff', '#ffd3ea'], speed: 3, size: 0.32 }); if (name === 'pop') a!.rig.squash(1.35); }
       else if (name === 'press') {
         const b = BUTTONS[d.i]!, q = cab.buttons[d.i]!; q.push = 1; a!.rig.squash(1.3); a!.glee = 0.5;
         kit.fx.ring({ x: b.x, y: 0.3, z: b.z }, { to: 2.4, color: q.color }); kit.fx.burst({ x: b.x, y: 0.8, z: b.z }, { n: 8, kind: 'spark', color: [q.color, '#ffffff'], speed: 5, size: 0.2 });
@@ -186,7 +198,10 @@ export default defineView3D<State>((v) => {
           actors.forEach((q, i) => { const row = i < back ? 0 : 1, m = row ? n - back : back, k = row ? i - back : i; q.rig.group.visible = true; hop(q, (k - (m - 1) / 2) * 2 + 0.6, 0, row ? 2.6 : 0.6); });
           kit.cam.to([0.6, 5.6, 14], [0.6, 2.1, 0], 1.2, 36);
           for (const x of [-4, 4]) kit.fx.burst({ x, y: 0.5, z: 0 }, { n: 34, kind: 'confetti', speed: 11, up: 1.5, size: 0.3 });
-        } else { kit.cam.to([-1.1, 8.4, 18.6], [-1.1, 1.35, 0], 1.3, 38); for (const x of [-5, 0, 5]) kit.fx.burst({ x, y: 2, z: -3.4 }, { n: 30, kind: 'confetti', speed: 10, up: 1.4, size: 0.32 }); }
+        } else {
+          // Whoever is still in the pit lines up in front of the face, nobody hidden behind anybody.
+          const left = actors.filter((q) => q.tray < 0); left.forEach((q, i) => { q.rig.group.visible = true; hop(q, (i - (left.length - 1) / 2) * 1.9 + 0.8, 0, i % 2 ? 1.5 : 0.6); });
+          kit.cam.to([-1.1, 8.4, 18.6], [-1.1, 1.35, 0], 1.3, 38); for (const x of [-5, 0, 5]) kit.fx.burst({ x, y: 2, z: -3.4 }, { n: 30, kind: 'confetti', speed: 10, up: 1.4, size: 0.32 }); }
       }
     },
   };

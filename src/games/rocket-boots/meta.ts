@@ -13,10 +13,10 @@ export default defineMeta({
   color: '#ffb01f',
   color2: '#7a4dff',
   music: 'sport',
-  duration: 80,
+  duration: 74,
   maxTime: 130,
   does: 'Kick a giant ball',
   howTo: ['Get the giant ball into the other goal.', 'Hold KICK for power, let go to shoot.'],
-  tips: ['ROCKET launches the ball. And anybody in the way.'],
+  tips: ['ROCKET launches the ball. And anybody in the way.', 'Behind? Your rockets recharge faster.'],
   controls: [{ icon: 'stick', label: 'Run' }, { icon: 'a', label: 'Kick (hold for power)' }, { icon: 'b', label: 'Rocket' }],
 });

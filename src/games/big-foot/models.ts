@@ -19,7 +19,7 @@ function lock(parts: Part[], g: THREE.BufferGeometry, a: number, rad: number, y:
 
 /** Sole at y = 0, toes toward +z, ankle rising out of the picture. Toes are separate so they can wiggle. */
 export function footGeo() {
-  const b = ballGeo(1, 22), strand = coneGeo(0.34, 1.5, 0.08, 7);
+  const b = ballGeo(1, 22), strand = coneGeo(0.34, 1.5, 0.08, 5);
   const parts: Part[] = [
     { g: b, c: SKIN_DARK, top: SKIN, y: 0.42, z: -1.5, s: [1.4, 0.42, 1.36] }, { g: b, c: SKIN_DARK, top: SKIN, y: 0.44, z: 1.0, s: [1.62, 0.44, 1.5] }, { g: b, c: SKIN_DARK, y: 0.42, z: -0.25, s: [1.22, 0.4, 1.5] },
     { g: b, c: FUR, y: 0.95, z: -1.45, s: [1.34, 1.0, 1.3] }, { g: b, c: FUR, top: FUR_LIGHT, y: 0.92, z: -0.2, s: [1.26, 0.96, 1.7] }, { g: b, c: SKIN, y: 0.7, z: 1.0, s: [1.5, 0.56, 1.3] },
@@ -92,8 +92,8 @@ export function hillGeo() {
   return fuse(parts);
 }
 export function antGeo() {
-  const c = '#3b1d2c', parts: Part[] = [{ g: ballGeo(0.15, 7), c, y: 0.15, z: -0.2, s: [1, 0.9, 1.25] }, { g: ballGeo(0.1, 6), c, y: 0.15 }, { g: ballGeo(0.13, 7), c, y: 0.18, z: 0.18 }];
-  for (const s of [-1, 1]) { parts.push({ g: ballGeo(0.045, 6), c: '#ffffff', x: s * 0.06, y: 0.23, z: 0.27 }); for (let i = -1; i <= 1; i++) parts.push({ g: pillGeo(0.022, 0.2, 5), c, x: s * 0.14, y: 0.08, z: i * 0.1, rz: s * 0.9 }); }
+  const c = '#3b1d2c', parts: Part[] = [{ g: ballGeo(0.15, 6), c, y: 0.15, z: -0.2, s: [1, 0.9, 1.25] }, { g: ballGeo(0.1, 4), c, y: 0.15 }, { g: ballGeo(0.13, 6), c, y: 0.18, z: 0.18 }];
+  for (const s of [-1, 1]) { parts.push({ g: ballGeo(0.045, 3), c: '#ffffff', x: s * 0.06, y: 0.23, z: 0.27 }); for (let i = -1; i <= 1; i++) parts.push({ g: tubeGeo(0.024, 0.018, 0.26, 0, 3), c, x: s * 0.14, y: 0.08, z: i * 0.1, rz: s * 0.9 }); }
   return fuse(parts);
 }
 export function daisyGeo() {
@@ -109,4 +109,4 @@ export function appleGeo() {
   ]);
 }
 /** Clump of thick grass blades. */
-export const grassGeo = () => fuse(Array.from({ length: 7 }, (_, i): Part => ({ g: coneGeo(0.24, 1.7, 0.06, 7), c: '#4f9a3c', top: '#9bd85a', x: (h(i) - 0.5) * 1.1, y: 0.6 + h(i, 4) * 0.25, z: (h(i, 2) - 0.5) * 0.8, rz: (h(i, 3) - 0.5) * 0.7, rx: (h(i, 6) - 0.5) * 0.4, s: 0.75 + h(i, 5) * 0.6 })));
+export const grassGeo = () => fuse(Array.from({ length: 7 }, (_, i): Part => ({ g: coneGeo(0.24, 1.7, 0.06, 5), c: '#4f9a3c', top: '#9bd85a', x: (h(i) - 0.5) * 1.1, y: 0.6 + h(i, 4) * 0.25, z: (h(i, 2) - 0.5) * 0.8, rz: (h(i, 3) - 0.5) * 0.7, rx: (h(i, 6) - 0.5) * 0.4, s: 0.75 + h(i, 5) * 0.6 })));

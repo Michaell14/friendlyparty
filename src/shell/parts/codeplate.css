@@ -1,0 +1,8 @@
+/* Top right on every screen that has it. The screens keep 480 × 110 free there. */
+.cp { position: absolute; right: calc(var(--u) * 70); top: calc(var(--u) * 34); z-index: 1; display: grid; justify-items: center; padding: calc(var(--u) * 8) calc(var(--u) * 28) calc(var(--u) * 15); border-radius: calc(var(--u) * 28); background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 42); font-weight: 700; line-height: 1; white-space: nowrap; animation: cp-in 200ms 400ms both; }
+.cp b { color: var(--yellow); font-size: calc(var(--u) * 54); letter-spacing: 0.08em; margin-right: -0.08em; }
+@keyframes cp-in { from { opacity: 0; } }
+/* The winner's name needs the whole width there: one flat line above it, and the hint about the sound makes room. */
+.tv[data-phase='results'] .cp { top: calc(var(--u) * 22); display: flex; align-items: center; gap: calc(var(--u) * 14); padding: calc(var(--u) * 6) calc(var(--u) * 22) calc(var(--u) * 9); font-size: calc(var(--u) * 33); }
+.tv[data-phase='results'] .cp b { font-size: calc(var(--u) * 42); }
+.tv[data-phase='results'] .cp ~ .tv-tap { right: calc(var(--u) * 70); top: calc(var(--u) * 316); }

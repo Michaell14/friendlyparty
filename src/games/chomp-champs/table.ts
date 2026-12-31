@@ -56,7 +56,7 @@ export function buildTable(kit: Kit3D, scene: THREE.Scene) {
   kit.ball(0.88, '#e8fbff', { y: 0.95, parent: hub, segments: 18, kind: 'glass', opacity: 0.3 });
 
   // ---- Around it: the box it came in, dice, and claims nobody checked
-  const box = new THREE.Group(); box.position.set(-13.2, FLOOR, -5.6); box.rotation.y = 0.42; scene.add(box);
+  const box = new THREE.Group(); box.position.set(-12.9, FLOOR, -5.6); box.rotation.y = 0.42; scene.add(box);
   kit.box(6.4, 5, 1.5, '#19b7c9', { y: 2.5, parent: box, outline: 0.05, round: 0.08 });
   kit.extrude(jagged(14, 2.75, 2.2, 0.05), 0.08, SUN, { y: 2.55, z: 0.78, parent: box, kind: 'flat', bevel: 0 }).scale.set(1.08, 0.82, 1);
   kit.box(6.4, 0.55, 1.52, RED, { y: 0.3, parent: box, round: 0.05 });
@@ -67,9 +67,9 @@ export function buildTable(kit: Kit3D, scene: THREE.Scene) {
     kit.extrude(jagged(15, r * 1.07, r * 0.91), 0.05, INK, { flat: true, parent: g, kind: 'flat', bevel: 0, cast: false });
     kit.extrude(jagged(15, r, r * 0.84), 0.05, c, { flat: true, y: 0.07, parent: g, kind: 'flat', bevel: 0, cast: false });
     const s = kit.sign(text, { size, color: WHITE, outline: INK, y: 0.24, parent: g, billboard: false }); s.rotation.x = -Math.PI / 2;
-    return g;
+    return { g, s, text };
   };
-  const badges = [badge(12.6, -3.4, 'NEW!', '#ff2f8e', 2.35, -0.16, 1.5), badge(-11, 4.8, 'AGES\n4 TO 104', '#17b26a', 2.35, 0.2, 0.86), badge(10.9, 5.2, 'BATTERIES\nNOT INCLUDED', '#ff4438', 2.45, -0.16, 0.6)];
+  const badges = [badge(12.6, -3.4, 'NEW!', '#ff2f8e', 2.35, -0.16, 1.5), badge(-10.4, 5.4, 'AGES\n4 TO 104', '#17b26a', 2.1, 0.2, 0.78), badge(10.3, 5.5, 'BATTERIES\nNOT INCLUDED', '#ff4438', 2.2, -0.16, 0.54)];
   const die = (x: number, z: number, s: number, ry: number, c: string) => {
     const g = new THREE.Group(); g.position.set(x, FLOOR, z); g.rotation.y = ry; g.scale.setScalar(s); still.add(g);
     kit.box(2, 2, 2, c, { y: 1, parent: g, round: 0.3, outline: 0.04 });
@@ -81,7 +81,9 @@ export function buildTable(kit: Kit3D, scene: THREE.Scene) {
 
   // ---- Bulbs around the board
   const N = 36, bulbs = kit.pool(kit.geo.ball(0.17, 8), '#fff', N, { kind: 'glow', cast: false });
-  let hot = 0, turn = 0;
+  // The packaging shouts along: during a frenzy the claims change, so the table itself stays free of words.
+  const SHOUT = ['GOLD!', 'YUM\nYUM', 'CHOMP\nFASTER'];
+  let hot = 0, turn = 0, loud = false;
   return {
     dish, hub,
     update(clock: number, dt: number, rot: number, frenzy: boolean) {
@@ -91,7 +93,8 @@ export function buildTable(kit: Kit3D, scene: THREE.Scene) {
       const beat = 1 + 0.018 * Math.sin(clock * (5 + hot * 10)) * (0.5 + hot); bang.scale.set(beat, 1, beat);
       dish.rotation.y = -rot;
       hub.rotation.y = clock * (0.5 + hot * 4); hub.scale.y = 1 + Math.sin(clock * 24) * 0.05 * hot;
-      badges.forEach((b, i) => { b.scale.setScalar(1 + 0.03 * Math.sin(clock * 2.4 + i * 2)); });
+      if (loud !== frenzy) { loud = frenzy; badges.forEach((b, i) => b.s.setText(frenzy ? SHOUT[i]! : b.text)); }
+      badges.forEach((b, i) => { b.g.scale.setScalar(1 + 0.07 * hot + (0.03 + 0.05 * hot) * Math.sin(clock * (2.4 + hot * 6) + i * 2)); });
       const step = Math.floor(clock * (3 + hot * 11));
       for (let i = 0; i < N; i++) { const a = (i / N) * TAU, on = hot > 0.5 ? (i + step) % 3 === 0 : (i + step) % 2 === 0; bulbs.set(i, Math.cos(a) * 7.72, 0.06, Math.sin(a) * 7.72, { s: on ? 1.2 : 0.85, color: on ? (hot > 0.5 ? '#ffffff' : '#fff3a8') : '#c22a2a' }); }
       bulbs.commit();

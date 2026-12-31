@@ -1,0 +1,15 @@
+/* The envelope: layers of 400×290 on top of each other. Its size is its width. */
+.env { position: relative; aspect-ratio: 400 / 290; }
+.env > svg { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; }
+.env > .env-seal { left: 39%; top: 38%; width: 23%; }
+
+/* The note under the title. Big picture, short words: it has to be read from the sofa next to the rules. */
+.tw { position: relative; display: flex; align-items: center; }
+.tw-card { flex: 1; min-height: calc(var(--u) * 170); display: grid; align-content: center; padding: calc(var(--u) * 14) calc(var(--u) * 30) calc(var(--u) * 20) calc(var(--u) * 190); background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 36); color: var(--ink); }
+.tw-art { position: absolute; z-index: 1; left: calc(var(--u) * 6); width: calc(var(--u) * 176); height: calc(var(--u) * 176); overflow: visible; animation: tw-drop 460ms 820ms var(--in) both, tw-land 380ms 1280ms var(--out) both; }
+.tw .env { left: calc(var(--u) * -36); width: calc(var(--u) * 204); height: auto; --lean: -7deg; }
+.tw h2 { font-size: calc(var(--u) * 58); }
+.tw p { margin-top: calc(var(--u) * 6); font-size: calc(var(--u) * 40); font-weight: 700; line-height: 1.15; text-wrap: pretty; }
+@keyframes tw-drop { from { translate: 0 calc(var(--u) * -900); rotate: -50deg; } to { translate: 0 0; rotate: var(--lean, 0deg); } }
+@keyframes tw-land { 0% { scale: 1 1; rotate: var(--lean, 0deg); } 25% { scale: 1.14 0.82; } 60% { scale: 0.96 1.06; } 100% { scale: 1 1; rotate: var(--lean, 0deg); } }
+:root[data-calm] :is(.tw-art, .tw > div) { animation: none !important; }

@@ -11,7 +11,9 @@ const WARN = 2.8, LONELY = 1.4;
 /** In the last act: tiles stop coming back, then the deck closes ring by ring. */
 const LAST_RERUN = 5, CLOSING = 13;
 /** Until then the stunt net throws everybody back up. */
-const NET_UNTIL = 22;
+const netUntil = (players: number) => (players <= 5 ? 28 : 22);
+/** Seconds of running about before the tiles start to give way. */
+const LIVE_AT = 2;
 
 export interface Runner {
   id: Pid;
@@ -29,7 +31,8 @@ export interface State {
   rings: number;
   runners: Runner[];
   d0: string; d1: string; d2: string;
-  act: { deck: number; warn: boolean; rerun: boolean; net: boolean };
+  /** `live`: the show has started, touched tiles drop. */
+  act: { deck: number; warn: boolean; rerun: boolean; net: boolean; live: boolean };
   lane: Lane | null;
   ball: Ball | null;
   spots: Spot[];
@@ -62,7 +65,7 @@ export default defineLogic<State>({
         return { id: p.id, x: c.x, y: DECK_Y[0], z: c.z, st: 'on', deck: 0, up: false };
       }),
       d0: '1'.repeat(count), d1: '1'.repeat(count), d2: '1'.repeat(count),
-      act: { deck: 0, warn: false, rerun: true, net: true },
+      act: { deck: 0, warn: false, rerun: true, net: true, live: false },
       lane: null, ball: null, spots: [],
     };
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, {
@@ -80,7 +83,7 @@ export default defineLogic<State>({
     const dirty = [false, false, false];
     const set = (d: number, i: number, c: Code, t = 0) => { tiles[d]![i] = c; left[d]![i] = t; dirty[d] = true; };
     const solid = (d: number, i: number) => i >= 0 && isSolid(tiles[d]![i]);
-    const touch = (d: number, i: number) => { const c = tiles[d]![i]; if (c === '1' || c === '3') set(d, i, '2', ctx.time < 0.3 ? 1.1 : DELAY[d]!); };
+    const touch = (d: number, i: number) => { const c = tiles[d]![i]; if (state.act.live && (c === '1' || c === '3')) set(d, i, '2', DELAY[d]!); };
     const drop = (d: number, i: number, sec: number) => { gone[d]![i] = 1; const c = tiles[d]![i]!; if (isSolid(c)) set(d, i, '2', sec); else if (c === '4') set(d, i, '0'); };
 
     /** The tile holding someone up at x,z: the one underneath, or one whose edge is within reach of a foot. */
@@ -117,7 +120,7 @@ export default defineLogic<State>({
       if (dropped) {
         if (now < dropped + rings * 0.16 + 0.6) return;
         state.act = { ...state.act, deck: d + 1, warn: false };
-        if (d === 0) ctx.after(Math.max(0.5, NET_UNTIL - now), () => { state.act = { ...state.act, net: false }; ctx.sfx('crumble'); ctx.banner('The stunt net is gone', { sub: 'Next fall counts', color: '#ff7a6e' }); });
+        if (d === 0) ctx.after(Math.max(0.5, netUntil(n) - now), () => { state.act = { ...state.act, net: false }; ctx.sfx('crumble'); ctx.banner('The stunt net is gone', { sub: 'Next fall counts', color: '#ff7a6e' }); });
         dropped = lonely = 0; openAct(d + 1);
       } else if (state.act.warn) {
         if (now < due) return;
@@ -216,6 +219,7 @@ export default defineLogic<State>({
     }
     hud();
     openAct(0);
+    ctx.after(LIVE_AT, () => { state.act = { ...state.act, live: true }; ctx.sfx('bell'); ctx.sfx('crumble', { vol: 0.5 }); });
     ctx.control('all', PAD);
 
     function lose(r: Runner, b: Body) {
@@ -241,15 +245,15 @@ export default defineLogic<State>({
     function end() {
       const res = result();
       const best = state.runners.reduce((a, b) => (res.scores[b.id]! > res.scores[a.id]! ? b : a));
-      // Nobody wins while falling: the crew puts a stage under the last one standing.
+      // Nobody wins while falling: the crew puts the last one standing centre stage and lets the rest of the deck go.
       if (best.st !== 'out') {
-        const d = clamp(best.y < DECK_Y[2] - 0.4 ? 2 : best.st === 'on' ? best.deck : DECK_Y.findIndex((y) => y <= best.y + 0.4), 0, 2), under = support(d, best.x, best.z), at = G.cells[Math.max(0, under >= 0 ? under : G.at(best.x, best.z))]!;
-        for (let i = 0; i < count; i++) { const c = G.cells[i]!; if (Math.hypot(c.x - at.x, c.z - at.z) < 2.4) { gone[d]![i] = 1; set(d, i, '1'); } }
-        best.x = clamp(best.x, at.x - 0.9, at.x + 0.9); best.z = clamp(best.z, at.z - 0.9, at.z + 0.9);
-        if (best.y < DECK_Y[d]! + 0.05) { best.y = DECK_Y[d]!; best.st = 'on'; best.deck = d; }
-        body(best.id).vx = body(best.id).vz = 0; body(best.id).stun = 0;
+        const d = clamp(best.y < DECK_Y[2] - 0.4 ? 2 : best.st === 'on' ? best.deck : DECK_Y.findIndex((y) => y <= best.y + 0.4), state.act.deck, 2), q = body(best.id);
+        for (let i = 0; i < count; i++) { const c = G.cells[i]!, stage = Math.hypot(c.x, c.z) < 2.4; gone[d]![i] = 1; if (stage) set(d, i, '1'); else if (tiles[d]![i] !== '0') set(d, i, '0'); }
+        best.x = best.z = 0; best.y = DECK_Y[d]!; best.st = 'on'; best.up = false; best.deck = d;
+        q.vx = q.vz = q.vy = q.stun = 0;
       }
       state.lane = null; state.ball = null;
+      ctx.hud({ timer: null, label: null });
       ctx.sfx('cheer_big');
       ctx.finish(res, { outro: 3.6 });
     }
@@ -306,8 +310,16 @@ export default defineLogic<State>({
         if (state.act.net) {
           r.y = NET_Y; b.vy = SUPER; r.deck = 2; b.falls++;
           ctx.sfx('boing'); ctx.sfx('laugh', { vol: 0.5 }); ctx.emit('net', { id: r.id, x: r.x, z: r.z });
-        } else if (r.y < NET_Y - 2.5 && !over) lose(r, b);
+        } else if (r.y < NET_Y - 2.5 && !over) fallen.push(r);
       }
+    }
+
+    /** Everybody who went past the net in this tick: whoever fell furthest went first. */
+    const fallen: Runner[] = [];
+    function settle() {
+      if (!fallen.length) return;
+      for (const r of fallen.sort((a, b) => a.y - b.y)) if (!ctx.finished) lose(r, body(r.id));
+      fallen.length = 0;
     }
 
     /** Bodies push each other; coming down on a head is a trampoline for one and a problem for the other. */
@@ -387,6 +399,7 @@ export default defineLogic<State>({
         tickTiles(dt);
         if (!ctx.finished) tickBall(dt);
         for (const r of state.runners) if (r.st !== 'out') tickRunner(r, body(r.id), dt);
+        settle();
         tickContacts();
         if (ctx.finished) return;
         tickSpots(dt);

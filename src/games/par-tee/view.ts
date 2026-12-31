@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake, displayText } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -8,8 +9,14 @@ import { buildHole, type Course } from './set';
 
 const APART = 60;       // distance between the holes
 const DOTS = 11;        // aiming dots per player
-const SIZE = 1.34;      // how big the golfers are
+const BACK = -2.4;        // where golfers wait: up and to the left of their ball
 const STEP_UP = 0.95;   // height of the winner's podium
+/** The sea changes flavour from hole to hole, and the light with it: deep, base, pale, foam, tint, brightness. */
+const SEAS = [
+  ['#ff9fcd', '#ffc3df', '#ffe4f1', '#ffffff', '#ffffff', 1],
+  ['#5cc3ec', '#8edbf4', '#c9f2ff', '#ffffff', '#ffffff', 1],
+  ['#7d58e0', '#a27cf6', '#e0a4f6', '#fff0da', '#ffeadd', 0.97],
+] as const;
 /** Where the others stand around the last cup. There is a rail close by on the right. */
 const LOSERS = [[-2.1, -0.5], [1.75, -0.7], [-3.6, 0.3], [-3.3, -1.9], [-0.9, -2.3], [-5.1, -0.8], [1, -2.6]] as const;
 
@@ -29,10 +36,16 @@ interface Actor {
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length;
-  kit.env('candy', { low: '#ff9cc8', bottom: '#ffe3ef', horizon: 'none', below: 'none', fogNear: 60, fogFar: 170, shadowArea: 14, ground: -0.4, sun: [-0.5, 1, 0.55], ambient: 1.08 });
+  const SIZE = n <= 4 ? 1.62 : n <= 6 ? 1.48 : 1.36; // how big the golfers are
+  // The sky is only seen at the very end, so it is painted for that: dusk behind the last cup.
+  kit.env('candy', { top: '#5a3fc8', low: '#ff9cc8', bottom: '#ffb09a', horizon: 'none', below: 'none', fogNear: 60, fogFar: 170, shadowArea: 14, ground: -0.4, sun: [-0.5, 1, 0.55], ambient: 1.08 });
   const shore: { x: number; z: number; w?: number; d?: number; r?: number }[] = [];
-  kit.floor(260, 120, '#ffe3f0', { x: APART, y: SEA - 0.25, kind: 'flat', receive: false });
-  kit.liquid(260, 120, { color: '#ffb4d8', foam: '#fff0f7', y: SEA, wave: 0.16, speed: 0.7, scale: 0.62, opacity: 0.55, shore }).position.x = APART;
+  const sea = kit.liquid(300, 130, { color: SEAS[0][1], foam: SEAS[0][3], y: SEA, wave: 0.16, speed: 0.7, scale: 0.62, shore }); sea.position.x = APART;
+  const water = (sea.material as THREE.ShaderMaterial).uniforms, milk = SEAS.map((q) => q.slice(0, 4).map((c) => new THREE.Color(c as string)));
+  /** 0..2, slides from one flavour to the next during the flight. */
+  let flavour = 0;
+  function pour() { const i = Math.min(1, Math.floor(flavour)), k = flavour - i; ['uDeep', 'uBase', 'uPale', 'uFoam'].forEach((u, j) => { (water[u]?.value as THREE.Color | undefined)?.lerpColors(milk[i]![j]!, milk[i + 1]![j]!, k); }); }
+  pour();
 
   const courses: Course[] = [], holes: Hole[] = [];
   const dots = kit.pool(kit.geo.ball(0.15, 8), '#ffffff', n * DOTS, { cast: false, outline: 0.035 });
@@ -40,7 +53,7 @@ export default defineView3D<State>((v) => {
 
   const actors: Actor[] = v.players.map((p) => {
     const rig = v.char(p.id, { castShadow: true }); scene.add(rig.group);
-    rig.group.scale.setScalar(Math.min(SIZE, 2.5 / rig.height));
+    rig.group.scale.setScalar(Math.min(SIZE, (1.87 * SIZE) / rig.height));
     const club = new THREE.Group();
     kit.tube(0.035, 0.03, 0.95, '#f4f1ff', { y: -0.35, parent: club, segments: 6, kind: 'metal' });
     kit.tube(0.055, 0.05, 0.34, p.color, { y: 0.02, parent: club, segments: 7, outline: 0.02 });
@@ -52,32 +65,61 @@ export default defineView3D<State>((v) => {
     kit.ball(HEAVY, '#5b5670', { parent: iron, segments: 18, outline: true, kind: 'metal' });
     kit.ringMesh(HEAVY * 0.98, 0.085, p.color, { parent: iron, segments: 22, rx: Math.PI / 2, outline: 0.02 });
     const ring = kit.ringMesh(0.72, 0.055, p.color, { rx: Math.PI / 2, segments: 24, cast: false, kind: 'glow' });
-    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: -Math.PI / 2, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
+    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: BACK, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
   });
   // The winner rises out of the last cup.
   const podium = new THREE.Group(); scene.add(podium); podium.visible = false;
   kit.tube(0.95, 1.05, STEP_UP, '#ffc61a', { y: STEP_UP / 2, parent: podium, segments: 26, outline: true, kind: 'metal' }); kit.ringMesh(1, 0.1, '#ff6fae', { y: STEP_UP - 0.06, rx: Math.PI / 2, parent: podium, segments: 26, outline: 0.02 }); kit.prop('star', { y: STEP_UP * 0.5 - 0.3, z: 1, scale: 0.55, parent: podium });
   const splashes: { due: number; x: number; z: number }[] = [];
   const byId = new Map(actors.map((a) => [a.id, a]));
+  /** Fireworks over the last cup. */
+  let rocket = 0;
   let cur = -1, over = false, champ: Pid | null = null, big = CUP, stage = 0;
 
   const SHOT: [number, number, number] = [0, 16.9, 16.6], LOOK: [number, number, number] = [0, 0, -1.2], FOV = 38;
   function goTo(i: number, sec: number) {
     cur = i;
     const x = i * APART, pos: [number, number, number] = [x + SHOT[0], SHOT[1], SHOT[2]], look: [number, number, number] = [x + LOOK[0], LOOK[1], LOOK[2]];
-    if (sec) kit.cam.to(pos, look, sec, FOV); else kit.cam.set(pos, look, FOV);
+    if (sec) { kit.cam.to(pos, look, sec, FOV); kit.dim(SEAS[i]![5], sec, SEAS[i]![4]); } else kit.cam.set(pos, look, FOV);
     kit.shadowAt(x, 0);
     shore.length = 0;
     for (const f of holes[i]!.floors) { const xs = f.p.map((p) => p[0]), zs = f.p.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); shore.push({ x: x + (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2 - 0.3, d: (z1 - z0) / 2 - 0.3 }); }
     for (const [cx, cz, r] of [[-8.5, -8.6, 1.6], [-2.6, -9.5, 1.4], [3.4, -8.9, 1.7], [9.4, -8.7, 1.6], [-13.6, -4.6, 1.5], [13.9, -3.6, 1.4], [-13.2, 6.6, 1.4], [13.4, 6.4, 1.6]] as const) shore.push({ x: x + cx, z: cz, r });
   }
   kit.cam.drift(0.25);
+  /** The board at the bottom of the picture: which hole, and the one thing to know about it. */
+  let board: HTMLCanvasElement | null = null, boardOf = -1, boardT = 0;
+  function sign(i: number, title = holes[i]!.name, hint = holes[i]!.hint) {
+    const c = ['#ff4d6d', '#2f8cf0', '#7d4be0'][i]!;
+    board = bake(760, 132, (g) => {
+      g.fillStyle = 'rgba(23,18,43,.28)'; g.beginPath(); g.roundRect(14, 18, 732, 112, 34); g.fill();
+      g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(10, 6, 740, 116, 36); g.fill();
+      g.save(); g.beginPath(); g.roundRect(17, 13, 726, 102, 30); g.clip(); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 760, 132);
+      g.fillStyle = c; for (let x = -120; x < 800; x += 44) { g.beginPath(); g.moveTo(x, 132); g.lineTo(x + 22, 132); g.lineTo(x + 142, 0); g.lineTo(x + 120, 0); g.fill(); }
+      g.restore();
+      g.fillStyle = '#fffaf3'; g.beginPath(); g.roundRect(30, 24, 700, 80, 22); g.fill();
+      g.fillStyle = c; g.beginPath(); g.arc(76, 64, 32, 0, 7); g.fill();
+      displayText(g, `${i + 1}`, 76, 65, { size: 46, fill: '#ffffff', outline: null, depth: 0 });
+      displayText(g, title, 420, 46, { size: 42, fill: c, outline: null, depth: 0, maxW: 590 });
+      g.fillStyle = '#17122b'; g.font = '700 31px Gabarito'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(hint, 420, 86);
+    }, 1);
+    boardOf = i; boardT = 0;
+  }
+  /** Floating words that arrive together take the next free line instead of piling up. */
+  const lines: { x: number; y: number; t: number }[] = [];
+  function say(x: number, y: number, text: string, color: string, size: number) {
+    x = clamp(x, 220, 1700); y = clamp(y, 170, 1000);
+    const up = y > 420 ? -1 : 1, near = (yy: number) => lines.some((l) => v.clock - l.t < 1.1 && Math.abs(l.x - x) < 330 && Math.abs(l.y - yy) < 62);
+    for (let i = 0; i < 6 && near(y); i++) y += up * 66;
+    if (lines.length > 11) lines.shift();
+    lines.push({ x, y, t: v.clock }); v.fx.text(x, y, text, { color, size });
+  }
 
-  /** A free place to stand next to the ball: beside the line of the shot, on the far side so the ball stays visible, and not on somebody's toes. */
+  /** A free place to stand next to the ball: behind the shot and on the far side, so that nobody hides a ball, and not on somebody's toes. */
   function place(h: Hole, b: Ball, a: Actor, t: number, at: number, dt: number) {
     const d = (b.heavy ? HEAVY : BALL) + 0.66, aiming = Math.hypot(b.ax, b.az) > 0.1;
     let want = a.side;
-    if (aiming) { want = Math.atan2(b.az, b.ax) - Math.PI / 2; if (Math.sin(want) > 0.35) want += Math.PI; }
+    if (aiming) { const shot = Math.atan2(b.az, b.ax), p = shot - 2.26, q = shot + 2.26; want = Math.sin(p) < Math.sin(q) ? p : q; }
     if ((a.look -= dt) <= 0 || aiming !== a.wasAiming) {
       a.look = 0.35; a.wasAiming = aiming;
       let best = 1e9, side = a.side;
@@ -128,16 +170,23 @@ export default defineView3D<State>((v) => {
       courses.forEach((c, i) => { c.group.visible = i === cur || (s.now.ph === 'fly' && i === cur - 1); });
       const h = holes[cur]!, course = courses[cur]!, at = cur * APART;
       course.update(t, clock, dt);
+      if (flavour !== cur) { flavour = cur < flavour ? cur : Math.min(cur, flavour + dt / 1.8); pour(); }
       big = damp(big, s.now.big ? BIG_CUP : CUP, 7, dt);
       course.setCup(big * (s.now.big ? 1 + Math.sin(clock * 7) * 0.04 : 1));
       if (over) { stage += dt; const k = clamp(stage / 0.6, 0, 1); podium.scale.y = Math.max(0.01, k < 1 ? k * (1.25 - 0.25 * k) : 1); }
+      if (over && stage > 0.9 && (rocket -= dt) <= 0) {
+        rocket = v.quality === 'high' ? 0.42 : 0.7;
+        const x = at + h.cup[0] - 0.9 + v.rng.range(-9, 9), c = v.rng.pick(['#ffe27a', '#ff8fd0', '#9af0ff', '#c8ff9a', '#ffffff']);
+        kit.fx.burst({ x, y: height(h, h.cup[0], h.cup[1]) + v.rng.range(4.6, 6.4), z: h.cup[1] - 9 }, { n: 40, kind: 'spark', color: [c, c, '#ffffff'], speed: 9, size: 0.3, gravity: 5, spread: 1, life: 1.1 });
+        v.sfx('explosion_small', { vol: 0.22, rate: v.rng.range(1.2, 1.7) });
+      }
       while (splashes.length && clock >= splashes[0]!.due) { const p = splashes.shift()!; kit.fx.splash({ x: p.x, y: SEA, z: p.z }, { size: 1.5, color: '#ffb3d6' }); }
 
       for (const b of s.balls) {
         const a = byId.get(b.id)!, rig = a.rig, r = b.heavy ? HEAVY : BALL;
         const fresh = a.tp !== b.tp;
         if (fresh) {
-          a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = 0; a.side = -Math.PI / 2; a.look = 0;
+          a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = 0; a.side = BACK; a.look = 0;
           place(h, b, a, t, at, dt);
           if (Math.abs(a.x - at - a.tx) > 14 || a.x === 0) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
         }
@@ -149,7 +198,7 @@ export default defineView3D<State>((v) => {
         a.ball.position.set(at + b.x, b.y + r - (b.st === 'in' ? a.sink * 0.8 : 0), b.z);
         if (moved > 1e-4) { axis.set((b.z - a.bz) / moved, 0, -(b.x - a.bx) / moved); quat.setFromAxisAngle(axis, moved / r); a.skin.quaternion.premultiply(quat); a.iron.quaternion.premultiply(quat); }
         a.bx = b.x; a.bz = b.z;
-        const ringOn = b.st === 'rest' && s.now.ph === 'play' && !over;
+        const ringOn = b.st === 'rest' && (s.now.ph === 'play' || s.now.ph === 'fly') && !over;
         a.ring.visible = ringOn;
         if (ringOn) { a.ring.position.set(at + b.x, b.y + 0.05, b.z); a.ring.scale.setScalar((b.heavy ? 1.25 : 1) * (1 + 0.1 * Math.sin(clock * 6))); }
         aimDots(a, b, h, t, at);
@@ -197,9 +246,15 @@ export default defineView3D<State>((v) => {
           }
         }
         rig.group.position.set(a.x, a.y, a.z); rig.group.rotation.y = a.face;
-        if (s.now.ph !== 'fly') v.tag3(a.id, { x: a.x, y: a.y + rig.height * rig.group.scale.x + 0.18, z: a.z }, { size: n > 5 ? 24 : 28, compact: n > 5 });
+        if (s.now.ph !== 'fly') v.tag3(a.id, { x: a.x, y: a.y + rig.height * rig.group.scale.x + 0.18, z: a.z }, { size: 30 });
       }
       dots.commit();
+      if (boardOf !== cur) sign(cur);
+      if (v.time > 0 && (s.now.ph !== 'fly' || boardT > 0.5)) boardT += dt; else if (s.now.ph === 'fly' || !v.time) boardT = Math.min(0.5, boardT + dt);
+      if (board && boardT < 4.4 && !over) {
+        const k = Math.min(1, boardT * 2.6), out = clamp((boardT - 3.9) * 2.4, 0, 1), y = 1068 - 132 * (1 - (1 - k) ** 3) + 160 * out * out;
+        v.g.drawImage(board, 960 - 380, y);
+      }
     },
 
     event(name, d, s) {
@@ -220,10 +275,11 @@ export default defineView3D<State>((v) => {
       else if (name === 'kick') { courses[cur]!.poke(d.i); const p = h.posts![d.i]!; kit.fx.ring({ x: at + p.x, y: 0.5, z: p.z }, { color: '#fffbe0', to: p.r * 2.4, width: 0.3 }); kit.fx.burst({ x: at + d.x, y: 0.5, z: d.z }, { n: 9, kind: 'star', speed: 5, size: 0.22 }); }
       else if (name === 'jelly') { courses[cur]!.poke(d.i); const p = h.jelly![d.i]!; kit.fx.burst({ x: at + p.x, y: 0.5, z: p.z }, { n: 10, kind: 'drop', color: ['#ffffff', '#ffd0e4'], speed: 5, size: 0.14, up: 0.9 }); }
       else if (name === 'land') kit.fx.dust({ x: at + d.x, y: 0.05, z: d.z }, { n: 7, color: '#fff4fa' });
-      else if (name === 'lip') { const q = v.project({ x: at + h.cup[0], y: 1.4, z: h.cup[1] }); v.fx.text(q.x, q.y, 'TOO FAST', { color: '#ffffff', size: 40 }); }
+      else if (name === 'lip') { const q = v.project({ x: at + h.cup[0], y: 1.4, z: h.cup[1] }); say(q.x, q.y, 'TOO FAST', '#ffffff', 44); }
       else if (name === 'wet') {
         const a = byId.get(d.id)!; a.mood = 0.8; a.happy = 0;
         splashes.push({ due: v.clock + 0.34, x: at + d.x, z: d.z });
+        if (d.by) { const b = byId.get(d.by)!, q = v.project({ x: at + d.x, y: 1.2, z: d.z }); b.happy = 1.3; say(q.x, q.y, `Splash! ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 52); kit.cam.shake(0.3, 0.3); }
       } else if (name === 'sunk') {
         const a = byId.get(d.id)!, p = { x: at + h.cup[0], y: height(h, h.cup[0], h.cup[1]) + 0.3, z: h.cup[1] };
         a.happy = 2.2; a.rig.flash(0.12);
@@ -232,15 +288,19 @@ export default defineView3D<State>((v) => {
         kit.fx.burst(p, { n: d.place ? 26 : 46, kind: 'confetti', color: [a.color, '#ffffff', a.color, '#ffd23f'], speed: 8, up: 1.5, size: 0.3 });
         kit.fx.ring({ ...p, y: p.y - 0.25 }, { color: a.color, to: 3, width: 0.4 });
         const q = v.project({ x: p.x, y: p.y + 2.6, z: p.z });
-        q.x = clamp(q.x, 200, 1720); q.y = Math.max(190, q.y);
-        v.fx.text(q.x, q.y, `+${d.pts}`, { color: a.color, size: d.place ? 70 : 100 });
-        if (d.by) v.fx.text(q.x, q.y + 74, `Thanks, ${v.player(d.by).name}`, { color: v.player(d.by).color, size: 40 });
+        say(q.x, q.y, `+${d.pts}`, a.color, d.place ? 72 : 100);
+        if (d.by) { say(q.x, q.y + 74, `Shoved in by ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 44); byId.get(d.by)!.mood = 0.9; }
         if (!d.place || d.ace) { kit.cam.punch(0.5); kit.cam.shake(0.25, 0.3); }
       } else if (name === 'heavy') { const a = byId.get(d.id)!, b = s.balls.find((q) => q.id === d.id)!; kit.fx.ring({ x: at + b.x, y: 0.05, z: b.z }, { color: '#5b5670', to: 2.2 }); kit.fx.dust({ x: at + b.x, y: 0.05, z: b.z }, { n: 8 }); a.happy = 0; }
       else if (name === 'sum') {
-        for (const b of s.balls) { const a = byId.get(b.id)!, got = s.got[b.id] ?? 0; if (b.st === 'rest' || b.st === 'roll') { if (b.heavy) continue; const q = v.project({ x: a.x, y: a.y + 2.9, z: a.z }); v.fx.text(q.x, q.y, got ? `+${got}` : 'So close', { color: got ? a.color : '#ffffff', size: got ? 60 : 38 }); } }
+        boardT = Math.max(boardT, 3.9);
+        for (const b of s.balls) { const a = byId.get(b.id)!, got = s.got[b.id] ?? 0; if (b.st === 'rest' || b.st === 'roll') { if (b.heavy) continue; const q = v.project({ x: a.x, y: a.y + 2.9, z: a.z }); say(q.x, q.y, got ? `+${got}` : 'Far out', got ? a.color : '#ffffff', got ? 60 : 44); } }
+      } else if (name === 'late') {
+        // Everybody holds their breath: lean in toward the cup, and say so at the foot of the picture, clear of the ball.
+        sign(cur, 'Still rolling ...', 'It counts if it drops.');
+        if (s.balls.some((b) => b.st === 'roll' && !b.heavy && Math.hypot(b.x - h.cup[0], b.z - h.cup[1]) < 6)) kit.cam.to([at + h.cup[0] * 0.42, 14.2, 13.4], [at + h.cup[0] * 0.5, 0, -0.8], 0.9, FOV);
       } else if (name === 'finish') {
-        over = true; champ = d.winners[0] ?? null;
+        over = true; champ = d.winners[0] ?? null; courses[cur]!.clear();
         const c = h.cup, cy = height(h, c[0], c[1]), order = [...actors].sort((p, q) => Number(q.id === champ) - Number(p.id === champ));
         order.forEach((a, i) => {
           a.happy = 0;
@@ -249,7 +309,7 @@ export default defineView3D<State>((v) => {
           jumpTo(a, at + c[0] + x, clamp(c[1] + z, -4.9, 4.9), 0.65 + (i % 3) * 0.12);
         });
         podium.position.set(at + c[0], cy, c[1]); podium.visible = true;
-        kit.cam.to([at + c[0] - 0.9, cy + 4.6, c[1] + 11.4], [at + c[0] - 0.9, cy + 1.75, c[1]], 1.3, 36);
+        kit.cam.to([at + c[0] - 0.9, cy + 4.6, c[1] + 11.4], [at + c[0] - 0.9, cy + 2.5, c[1]], 1.3, 36);
       }
     },
   };
@@ -257,6 +317,7 @@ export default defineView3D<State>((v) => {
   /** Winner on the last cup, everybody else around, clapping or not. */
   function staged(a: Actor, at: number, h: Hole, dt: number) {
     const won = a.id === champ;
+    if (won) a.rig.group.scale.setScalar(damp(a.rig.group.scale.x, Math.min(SIZE, (1.87 * SIZE) / a.rig.height) * 1.22, 3, dt));
     if (a.leap < 1) {
       a.leap = Math.min(1, a.leap + dt / a.time);
       const k = a.leap, gy = height(h, a.tx - at, a.tz) + (won ? STEP_UP : 0);

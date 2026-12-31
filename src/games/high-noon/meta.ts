@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#ff5a2b',
   color2: '#ffc94a',
   music: 'western',
-  duration: 60,
+  duration: 63,
   does: 'Draw first',
   howTo: ['Wait for the sign, then shoot first.', 'Too early? You are out for the round.'],
-  tips: ['Everything else is bait.'],
+  tips: ['Everything else is bait.', 'Your own false shot is bait too: one point for everyone who follows it.'],
   controls: [{ icon: 'tap', label: 'Shoot' }],
 });

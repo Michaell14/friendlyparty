@@ -12,7 +12,7 @@ import { fallGeometry, poolGeometry, riverGeometry, waterMaterial } from './wate
 const DARK = ['#c4600f', '#4a2aa8'];
 const FOAM = ['#fbfff4', '#c9fff0'];
 
-interface Paddler { seat: Seat; rig: ReturnType<View3D['char']>; root: THREE.Group; paddle: THREE.Mesh; /** seconds since the last stroke and the last swing */ st: number; power: number; sw: number; swSide: number; wet: boolean; face: number; dizzy: boolean }
+interface Paddler { seat: Seat; rig: ReturnType<View3D['char']>; root: THREE.Group; paddle: THREE.Mesh; /** seconds since the last stroke and the last swing */ st: number; power: number; sw: number; swSide: number; wet: boolean; face: number; /** 0 on the raft, 1 on the rope behind it */ out: number; off: boolean; rope: THREE.Mesh }
 interface RaftView { root: THREE.Group; tilt: THREE.Group; flags: THREE.Group[]; wake: THREE.Mesh; px: number; pz: number; speed: number; pitch: number; roll: number; bob: number; bobV: number; glow: number; pushed: number; foam: number }
 
 /** Same swell as the water shader, for things that float. */
@@ -28,6 +28,7 @@ export default defineView3D<State>((v) => {
   const chunks: { mesh: THREE.Object3D; s: number }[] = [];
   let endSet: THREE.Object3D | null = null, collars: THREE.InstancedMesh, pools: { m: THREE.Mesh; s: number }[] = [], len = 0, base = 0, half = 9;
   const POND = { r: 25, z: 0 };
+  const ropeGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5).rotateX(Math.PI / 2), ropeMat = new THREE.MeshBasicMaterial({ color: '#ffe9b8' });
 
   /** The course is known with the first state. */
   function build(s: State) {
@@ -64,8 +65,9 @@ export default defineView3D<State>((v) => {
       const k = Math.min(1.22, 2.3 / rig.height);
       rig.group.scale.setScalar(k); root.position.set(seat.x, 0.55, seat.z); root.add(rig.group);
       paddle.rotation.order = 'YXZ';
-      rafts[seat.raft]!.tilt.add(root, paddle);
-      crew.push({ seat, rig, root, paddle, st: 9, power: 1, sw: 9, swSide: seat.side, wet: true, face: 0, dizzy: false });
+      const rope = new THREE.Mesh(ropeGeo, ropeMat); rope.visible = false;
+      rafts[seat.raft]!.tilt.add(root, paddle, rope);
+      crew.push({ seat, rig, root, paddle, st: 9, power: 1, sw: 9, swSide: seat.side, wet: true, face: 0, out: 0, off: false, rope });
     }
     for (const _ of s.crocs) { const m = makeCroc(rng, mat); scene.add(m.root); crocs.push(m); }
   }
@@ -74,9 +76,11 @@ export default defineView3D<State>((v) => {
   const byId = (id: Pid) => crew.find((c) => c.seat.id === id)!;
   const M = new THREE.Matrix4(), tip = new THREE.Vector3(), tmp = new THREE.Vector3();
 
+  const HOOK = new THREE.Vector3(0, 0.62, 1.95), HANDS = new THREE.Vector3(), LOOK = new THREE.Vector3(); // where the rope is tied, where it is held
+
   // Camera: greets the crews from the front, swings round behind them at the start, dives over the edge at the end.
-  const cam = { x: 0, y: 0, s: 0, gap: 0, swing: 0, look: 0 };
-  let over = -1, overAt = 0, landed = 0;
+  const cam = { x: 0, y: 0, s: 0, gap: 0, swing: 0, look: 0, back: 0 };
+  let over = -1, overAt = 0, landed = 0, by = 0;
 
   function drawCrew(s: State, p: Paddler, dt: number) {
     const { rig, seat, paddle, root } = p, raft = s.rafts[seat.raft]!, rv = rafts[seat.raft]!, now = s.crew.find((c) => c.id === seat.id)!;
@@ -86,8 +90,10 @@ export default defineView3D<State>((v) => {
     const u = p.st / 0.5, reach = u < 0.16 ? ease.outQuad(u / 0.16) : u < 0.62 ? 1 - 2 * smoothstep((u - 0.16) / 0.46) : u < 1 ? -1 + 1.35 * smoothstep((u - 0.62) / 0.38) : 0.35;
     const dip = u < 0.12 ? u / 0.12 : u < 0.6 ? 1 : u < 1 ? 1 - smoothstep((u - 0.6) / 0.25) : 0;
     const swing = p.sw < 0.42;
-    if (now.dizzy && !p.dizzy) rig.squash(0.8);
-    p.dizzy = now.dizzy;
+    // Knocked off: a somersault over the stern, then along behind the raft on a rope, then a hop back.
+    const was = p.out; p.off = now.off; p.out = now.off ? Math.min(1, p.out + dt / 0.5) : Math.max(0, p.out - dt / 0.3);
+    const out = p.out, wet = out >= 1, flip = now.off && !wet;
+    if (wet && was < 1) { rig.squash(0.6); root.getWorldPosition(tip); tip.y = raft.y + 0.1; kit.fx.splash(tip, { size: 1.5 }); }
 
     let face = side * -0.42 + Math.PI, lean = 0;
     if (swing) {
@@ -102,20 +108,28 @@ export default defineView3D<State>((v) => {
       paddle.rotation.set(reach * 0.95, 0, side * (0.98 - 0.62 * dip));
       lean = p.st < 0.5 ? reach * 0.2 : 0.05;
     }
-    paddle.visible = !now.dizzy && !(done && (won || raft.st === 'pool'));
+    paddle.visible = out <= 0 && !(done && (won || raft.st === 'pool'));
     if (dip > 0.9 && !p.wet && raft.st !== 'air') {
       p.wet = true; tip.set(side * 0.2, -1.8, 0).applyEuler(paddle.rotation).add(paddle.position); rv.tilt.localToWorld(tip); tip.y = raft.y + 0.1;
       kit.fx.burst(tip, { n: v.quality === 'high' ? 7 : 4, kind: 'drop', color: FOAM, speed: 3.4, size: 0.17, up: 1.1, life: 0.55 });
       kit.fx.ring(tip, { color: '#fbfff4', to: 1.3, life: 0.5, width: 0.2 });
     }
-    if (now.dizzy) { rig.play('dizzy'); rig.mood('dead'); } else if (air || (raft.st === 'pool' && !won && v.time < 0)) { rig.play('armsup'); rig.mood(done ? 'shock' : 'happy'); face = done ? Math.PI : Math.PI - side * 0.5; } else if (raft.st === 'pool') { rig.play(won ? 'cheer' : 'sit'); rig.mood(won ? 'happy' : 'dead'); face = Math.PI; } else if (done && !won) { rig.play('sit'); rig.mood('shock'); } else if (raft.st === 'spin') { rig.play('drive', { speed: 3 }); rig.mood('shock'); } else if (!swing) {
+    if (out > 0) { rig.play(wet ? 'armsup' : 'fall'); rig.mood(now.off ? 'shock' : 'happy'); face = now.off ? 0 : Math.PI; } else if (air || (raft.st === 'pool' && !won && v.time < 0)) { rig.play('armsup'); rig.mood(done ? 'shock' : 'happy'); face = done ? Math.PI : Math.PI - side * 0.5; } else if (raft.st === 'pool') { rig.play(won ? 'cheer' : 'sit'); rig.mood(won ? 'happy' : 'dead'); face = Math.PI; } else if (done && !won) { rig.play('sit'); rig.mood('shock'); } else if (raft.st === 'spin') { rig.play('drive', { speed: 3 }); rig.mood('shock'); } else if (!swing) {
       if (cam.swing < 0.2 && v.time <= 0) { rig.play(Math.sin(v.clock * 0.9 + seat.x * 3 + seat.z) > 0.55 ? 'cheer' : 'drive'); rig.mood('happy'); } else { rig.play('drive', { speed: 0.6 }); rig.mood(rv.glow > 0.3 ? 'happy' : 'focus'); }
     }
     p.face = dampAngle(p.face || face, face, 14, dt);
-    rig.group.rotation.set(-lean, p.face, 0, 'YXZ');
+    rig.group.rotation.set(out > 0 ? (flip ? smoothstep(out) * Math.PI * 2 : wet ? -0.3 : 0) : -lean, p.face, wet ? Math.sin(v.clock * 5 + seat.x) * 0.16 : 0, 'YXZ');
     // The winners line up along the raft for their picture.
     const e = won && raft.st === 'pool' ? smoothstep(landed / 0.7) : 0, mates = e ? crew.filter((c) => c.seat.raft === over).sort((a, b) => a.seat.x - b.seat.x || a.seat.z - b.seat.z) : [], i = mates.indexOf(p), n = mates.length;
     root.position.set(lerp(seat.x, (i - (n - 1) / 2) * (n > 3 ? 1.2 : 1.45), e), 0.55 + 0.5 * Math.sin(e * Math.PI), lerp(seat.z, i % 2 ? -0.35 : -0.95, e));
+    p.rope.visible = out > 0.3;
+    if (out <= 0) return;
+    const deep = raft.y - rv.root.position.y - rig.height * rig.group.scale.y * 0.42 + Math.sin(v.clock * 6 + seat.x) * 0.09;
+    root.position.x = lerp(seat.x, side * 1.25 + Math.sin(v.clock * 2.3 + seat.z) * 0.22, out); root.position.z = lerp(seat.z, 3.75 - seat.z * 0.5, out);
+    root.position.y = lerp(0.55, deep, out * out) + Math.sin(out * Math.PI) * (now.off ? 2.3 : 1.3);
+    HANDS.copy(root.position); HANDS.y += rig.height * rig.group.scale.y * 0.62;
+    p.rope.position.copy(HOOK).add(HANDS).multiplyScalar(0.5); p.rope.scale.set(1, 1, HOOK.distanceTo(HANDS)); p.rope.lookAt(rv.tilt.localToWorld(LOOK.copy(HANDS)));
+    if (wet && v.rng.chance(dt * 14)) { root.getWorldPosition(tip); tip.y = raft.y + 0.15; kit.fx.burst(tip, { n: 2, kind: 'drop', color: FOAM, speed: 3.2, size: 0.2, up: 1.2, life: 0.5 }); }
   }
 
   function drawRaft(s: State, r: Raft, dt: number) {
@@ -157,13 +171,14 @@ export default defineView3D<State>((v) => {
     }
     const k = 1 - Math.exp(-5 * dt), mid = (a.x + b.x) / 2;
     if (!cam.s && !cam.swing) { cam.x = mid; cam.y = 0; cam.s = back; }
+    cam.back = damp(cam.back, s.crew.some((q) => q.off && -s.rafts[q.raft]!.z < back + 4) ? 1 : 0, 5, dt);
     cam.gap = damp(cam.gap, front - back, 2.4, dt); cam.s += (back - cam.s) * Math.min(1, k * 1.7);
     cam.x += (mid * 0.62 + middle(c, back + 5) * 0.38 - cam.x) * k * 0.8; cam.y += (level(c, back + 1.5) - cam.y) * k * 0.9;
     cam.look = damp(cam.look, middle(c, back + 13 + cam.gap * 0.5) - middle(c, back + 1), 2.6, dt);
     cam.swing = v.time > 0 ? Math.min(1, cam.swing + dt / 2) : 0;
     const e = smoothstep(cam.swing), th = Math.PI * (1 - e), g = cam.gap;
     // th = pi: in front of the rafts looking at faces; 0: behind them looking downstream.
-    const dist = lerp(10.6, 9.8 + g * 0.3, e), up = lerp(2.5, 8.1 + g * 0.27, e) + Math.sin(e * Math.PI) * 2.6;
+    const dist = lerp(10.6, 9.8 + g * 0.3 + cam.back * 2.8, e), up = lerp(2.5, 8.1 + g * 0.27 + cam.back * 1.2, e) + Math.sin(e * Math.PI) * 2.6;
     const drift = v.time <= 0 ? Math.sin(v.clock * 0.4) * 1.6 : 0;
     kit.cam.set([cam.x + Math.sin(th) * 8 + drift - cam.look * 0.22 * e, cam.y + up, -cam.s + Math.cos(th) * dist], [cam.x + cam.look * 0.5 * e, cam.y + lerp(2.05, 0.6, e), -cam.s - lerp(0, 4.2 + g * 0.45, e)], lerp(40, 46, e));
     kit.shadowAt(cam.x, -(cam.s + 5 + cam.gap * 0.4));
@@ -225,14 +240,21 @@ export default defineView3D<State>((v) => {
           const at = d.x === undefined ? null : { x: d.x, z: d.z };
           if (at) { const r = s.rafts[p.seat.raft]!; p.swSide = Math.sign((at.x - r.x) * Math.cos(r.ang) + (at.z - r.z) * Math.sin(r.ang) - p.seat.x) || 1; } else p.swSide = p.seat.side;
           if (!at) break;
+          if (d.block) {
+            const o = byId(d.block); o.sw = 0; o.swSide = -p.swSide || 1;
+            const y = s.rafts[p.seat.raft]!.y + 2.4, x = (at.x + s.rafts[p.seat.raft]!.x) / 2, q = v.project({ x, y: y + 1, z: at.z });
+            kit.fx.burst({ x, y, z: at.z }, { n: 7, kind: 'star', color: '#ffffff', speed: 5, size: 0.3 }); v.fx.text(q.x, q.y, 'Parried!', { color: '#fff1cf', size: 44, life: 0.7 });
+            break;
+          }
           const y = s.rafts[p.seat.raft]!.y + (d.croc ? 0.8 : 2.2);
           kit.fx.burst({ x: at.x, y, z: at.z }, { n: 12, kind: 'star', color: ['#ffd34d', '#ffffff'], speed: 6, size: 0.42 }); kit.fx.ring({ x: at.x, y: y - 0.4, z: at.z }, { color: '#ffffff', to: 2.4, width: 0.3 });
           kit.cam.shake(0.35); v.fx.hitstop(0.05);
           const q = v.project({ x: at.x, y: y + 1.6, z: at.z });
-          v.fx.text(q.x, q.y, 'BONK!', { color: v.player(d.id).color, size: 66 });
+          v.fx.text(clamp(q.x, 260, 1660), q.y, d.hit ? 'Overboard!' : 'BONK!', { color: v.player(d.id).color, size: 62, life: 0.8 });
           if (d.hit) { const o = byId(d.hit); o.rig.flash(0.15); rafts[o.seat.raft]!.pushed = -p.swSide; } else rv.glow = 1;
           break;
         }
+        case 'board': { const r = rafts[byId(d.id).seat.raft]!; r.bobV -= 2; break; }
         case 'bump': {
           const rv = rafts[d.raft]!, r = s.rafts[d.raft]!;
           rv.pushed = clamp((r.x - d.x) / 2, -1, 1) * -d.p; rv.bobV += 3 * d.p;
@@ -249,11 +271,12 @@ export default defineView3D<State>((v) => {
           rafts[d.raft]!.bobV -= d.big ? 7 : 4.5;
           kit.fx.splash({ x: r.x, y: r.y, z: r.z }, { size: k }); kit.fx.ring({ x: r.x, y: r.y + 0.15, z: r.z }, { color: '#fbfff4', to: 4 * k, width: 0.6, life: 0.8 });
           kit.cam.shake(d.big ? 1 : 0.4); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.45);
+          if (d.big && d.raft === over) v.fx.text(960, 250, by < 1 ? 'By a whisker!' : `First by ${by} m!`, { color: d.raft ? '#c9b2ff' : '#ffd34d', size: 96, life: 2.4 });
           if (d.big && d.raft === over) for (const q of [-1, 1]) kit.fx.burst({ x: r.x + q * 3.4, y: r.y + 0.5, z: r.z - 1 }, { n: 46, kind: 'confetti', color: d.raft ? ['#7c52f0', '#c9b2ff', '#ffffff', '#ffd34d'] : ['#ffa41f', '#ffd34d', '#ffffff', '#ff5f8f'], speed: 12, up: 1.7, size: 0.3 });
           break;
         }
         case 'lead': { const q = above(d.raft, 5); v.fx.text(clamp(q.x, 260, 1660), clamp(q.y, 180, 900), 'In the lead!', { color: d.raft ? '#c9b2ff' : '#ffd34d', size: 48, life: 1.1 }); break; }
-        case 'over': over = d.raft; overAt = 0; for (const p of crew) if (p.seat.raft === over) p.rig.mood('happy'); break;
+        case 'over': over = d.raft; overAt = 0; by = d.by; for (const p of crew) if (p.seat.raft === over) p.rig.mood('happy'); break;
       }
     },
   };

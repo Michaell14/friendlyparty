@@ -5,7 +5,7 @@ import { angleOf, DROP_R, HEAD_H, KING_Z, laneOf, LANES, laneX, perch, RAIN, ran
 const SPEED = 7.4, JUMP = 10.6, FALL = 31, BODY = 0.55;
 const CLEAR = 0.5;                          // feet this high are over the cable
 const HIT = 10, GOLD = 25, CAN = 3;         // damage
-const HEALTH: Record<number, number> = { 4: 495, 5: 605, 6: 620, 7: 805, 8: 900 }; // by number of players
+const HEALTH: Record<number, number> = { 4: 505, 5: 600, 6: 635, 7: 805, 8: 890 }; // by number of players
 const FLIGHT = 0.5, CAN_CD = 1.4;
 const VOLLEY = 0.65;                        // hits this close together count as one volley
 const DOWN = 1.7, SAFE = 1.6;
@@ -20,7 +20,7 @@ export interface State { king: King; pool: number; people: Person[]; sets: Telly
 
 interface Body { vy: number; t: number; safe: number; cd: number; dmg: number; hits: number; falls: number; ground: boolean }
 interface Loose { vx: number; vy: number; vz: number; age: number; still: boolean }
-interface Shot { pid: Pid; at: number; gold: boolean; eye: number; can: boolean }
+interface Shot { pid: Pid; at: number; gold: boolean; eye: number; can: boolean; /** thrown while that screen was open: it counts, even if he shuts it meanwhile */ good: boolean }
 interface Mind { think: number; gx: number; gz: number; go: boolean; fuse: number; /** jump this long before the cable arrives */ lead: number; /** will it see this attack coming? */ awake: number; seen: number }
 
 /** Every phase brings a new trick; the lists are played in turn. */
@@ -41,7 +41,7 @@ export default defineLogic<State>({
     const mind = new Map<Pid, Mind>(people.map((p) => [p.id, { think: 0, gx: p.x, gz: p.z, go: false, fuse: 0, lead: 0.3, awake: 1, seen: -1 }]));
     const loose = new Map<number, Loose>();
     const shots: Shot[] = [];
-    let nextId = 1, turn = 0, step = -1, script: Act[] = [], swipes = 0, beats = 0, window = 0, volley: number[] = [], dazed = false, fast = 1, outs = 0, over = 0, fresh = true;
+    let nextId = 1, turn = 0, step = -1, script: Act[] = [], swipes = 0, beats = 0, window = 0, volley: number[] = [], dazed = false, fast = 1, over = 0, fresh = true;
 
     const scores = () => Object.fromEntries(people.map((p) => [p.id, body.get(p.id)!.dmg]));
     const spec = (p: Person): ControllerSpec => p.st === 'out'
@@ -107,6 +107,8 @@ export default defineLogic<State>({
       begin('open', king.phase === 3 ? 4.9 : 4.4); king.eye = king.phase === 3 ? ctx.rng.int(0, 2) : 1;
       window = 0; volley = []; dazed = false;
       ctx.emit('open', { eye: king.eye }); ctx.sfx('tv_on', { rate: 0.7 }); ctx.sfx('sting_reveal', { vol: 0.5 });
+      // Everyone with a tube feels it at once, so they throw at once.
+      ctx.buzz(people.filter((p) => p.st === 'ok' && p.carry).map((p) => p.id), 'tick');
       if (fresh) { fresh = false; ctx.banner('Throw!', { sub: 'His screen is open', color: '#ff5a3c', sec: 1.3 }); }
     }
 
@@ -122,6 +124,8 @@ export default defineLogic<State>({
       state.tubes.push(t); loose.set(t.id, { vx: Math.cos(a) * v, vz: Math.sin(a) * v + 0.6, vy: ctx.rng.range(5, 7.5), age: 0, still: false });
     }
 
+    /** Nobody left who could stand up again. */
+    const silent = () => people.every((q) => q.st === 'out' || q.st === 'down' && body.get(q.id)!.t < 0);
     /** Someone got hit. */
     function zap(p: Person, why: 'cable' | 'laser' | 'set' | 'floor') {
       const b = body.get(p.id)!;
@@ -131,17 +135,18 @@ export default defineLogic<State>({
       const paid = state.pool > 0;
       if (paid) state.pool--; else b.t = 1;
       ctx.emit('zapped', { id: p.id, why, last: !paid }); ctx.sfx(why === 'set' ? 'squash' : 'zap', { pan: p.x / 14 }); ctx.sfx('gasp', { vol: 0.5 }); ctx.buzz(p.id, 'hit');
-      if (!paid) { b.t = -1; outs++; ctx.after(1.1, () => { const q = perch(outs - 1); p.st = 'out'; Object.assign(p, q); p.dir = p.x > 0 ? -2.3 : 2.3; p.tp++; ctx.control(p.id, spec(p)); }); ctx.sfx('powerdown'); if (people.every((q) => q.st !== 'ok' && (q === p || body.get(q.id)!.t < 0 || q.st === 'out'))) ctx.after(1, () => end(false)); } else if (state.pool === 0) ctx.banner('No revives left', { color: '#ff5a3c', sec: 1.5 });
+      if (!paid) { b.t = -1; ctx.after(1.1, () => { if (p.st !== 'down' || b.t >= 0 || over) return; const q = perch(people.filter((o) => o.st === 'out').length); p.st = 'out'; Object.assign(p, q); p.dir = p.x > 0 ? -2.3 : 2.3; p.tp++; ctx.control(p.id, spec(p)); }); ctx.sfx('powerdown'); if (silent()) ctx.after(1, () => { if (silent()) end(false); }); } else if (state.pool === 0) ctx.banner('No revives left', { color: '#ff5a3c', sec: 1.5 });
       ctx.control(p.id, spec(p));
     }
 
     function land(s: Shot) {
-      const b = body.get(s.pid)!, open = king.act === 'open' && king.eye === s.eye;
+      const b = body.get(s.pid)!, open = s.good && king.act !== 'roar' || king.act === 'open' && king.eye === s.eye;
       if (over) return;
       if (s.can) { harm(s, b, CAN); return; }
       if (!open) {
         // It bounces off the glass and comes back into the yard.
-        ctx.emit('clank', { id: s.pid, eye: s.eye }); ctx.sfx('clank'); drop(clamp(s.eye * 5 - 5, -X, X), 4, Z0 + 1.4, s.gold); return;
+        if (king.act !== 'roar') { ctx.emit('clank', { id: s.pid, eye: s.eye }); ctx.sfx('clank'); }
+        drop(clamp(s.eye * 5 - 5, -X, X), 4, Z0 + 1.4, s.gold); return;
       }
       b.hits++; window++; volley = [...volley.filter((t) => t > ctx.time - VOLLEY), ctx.time];
       harm(s, b, s.gold ? GOLD : HIT);
@@ -165,7 +170,15 @@ export default defineLogic<State>({
       begin('roar', 2.9); state.pool = Math.min(9, state.pool + (n > 5 ? 2 : 1));
       for (const q of [...state.sets]) if (q.at <= ctx.time) pop(q);
       state.sets = [];
-      ctx.emit('phase', { phase: king.phase }); ctx.sfx('monster_big'); ctx.sfx('static_burst'); ctx.sfx('heal', { vol: 0.7 });
+      // A new channel puts everyone back on the air.
+      let back = 0;
+      for (const p of people) {
+        const q = body.get(p.id)!;
+        if (p.st === 'down' && q.t < 0) q.t = 0.4;
+        if (p.st !== 'out') continue;
+        back++; p.st = 'down'; p.x = Math.sign(p.x) * (X - 1.5); p.y = 5; p.z = clamp(p.z, Z0 + 1, Z1 - 1); p.tp++; q.t = 0.7;
+      }
+      ctx.emit('phase', { phase: king.phase, back }); ctx.sfx('monster_big'); ctx.sfx('static_burst'); ctx.sfx('heal', { vol: 0.7 });
       ctx.banner(`Channel ${king.phase}`, { sub: HINT[king.phase], color: '#2fd9cc', sec: 2.1 });
     }
 
@@ -173,12 +186,12 @@ export default defineLogic<State>({
       if (over) return;
       over = 0.001; shots.length = 0;
       const best = [...people].sort((a, b) => body.get(b.id)!.dmg - body.get(a.id)!.dmg);
-      begin(won ? 'dead' : 'laugh', 6); state.tubes = [];
+      begin(won ? 'dead' : 'laugh', 6); state.tubes = []; for (const p of people) { p.carry = 0; p.hide = false; }
       if (won) { ctx.sfx('monster_big', { rate: 0.7 }); ctx.sfx('explosion'); ctx.sfx('tv_off', { rate: 0.6 }); } else { ctx.sfx('laugh', { rate: 0.55 }); ctx.sfx('monster_big'); }
       ctx.hud({ timer: null });
       ctx.finish({
         success: won, scores: scores(), display: Object.fromEntries(people.map((p) => [p.id, `${body.get(p.id)!.dmg} damage`])),
-        stats: { hits: Object.fromEntries(people.map((p) => [p.id, body.get(p.id)!.hits])), falls: Object.fromEntries(people.map((p) => [p.id, body.get(p.id)!.falls])) },
+        stats: Object.fromEntries(people.map((p) => [p.id, { hits: body.get(p.id)!.hits, falls: body.get(p.id)!.falls }])),
       }, { outro: won ? 7 : 4.6, banner: won ? 'The King is off the air!' : 'He stays on the air' });
       order = best;
     }
@@ -191,7 +204,7 @@ export default defineLogic<State>({
       order.forEach((p, i) => {
         const k = i - 1, side = k % 2 ? 1 : -1, row = Math.floor(k / 2);
         p.st = 'ok'; p.carry = 0; p.hide = false; p.tp++; p.dir = 0;
-        if (!i) { p.x = 0.42; p.y = HEAD_H; p.z = STAGE_Z; } else { p.x = 0.2 + side * (3.1 + row * 1.32); p.y = 0; p.z = row % 2 ? 0.5 : 1.7; }
+        if (!i) { p.x = 0.42; p.y = HEAD_H; p.z = STAGE_Z; } else { p.x = 0.2 + side * (3.15 + row * 1.5); p.y = 0; p.z = row % 2 ? 0.1 : 1.9; }
       });
       ctx.emit('stage', { best: order[0]!.id }); ctx.sfx('fanfare_big'); ctx.sfx('cheer_big');
     }
@@ -246,7 +259,7 @@ export default defineLogic<State>({
       const b = body.get(p.id)!, pad = ctx.pad(p.id);
       b.cd -= dt; b.safe -= dt; p.safe = b.safe > 0;
       if (p.st === 'out') {
-        if (pad.aDown && b.cd <= 0) { b.cd = CAN_CD; shots.push({ pid: p.id, at: ctx.time + FLIGHT, gold: false, eye: 1, can: true }); ctx.emit('can', { id: p.id }); ctx.sfx('throw', { vol: 0.6, pan: p.x / 14 }); }
+        if (pad.aDown && b.cd <= 0) { b.cd = CAN_CD; shots.push({ pid: p.id, at: ctx.time + FLIGHT, gold: false, eye: 1, can: true, good: true }); ctx.emit('can', { id: p.id }); ctx.sfx('throw', { vol: 0.6, pan: p.x / 14 }); }
         return;
       }
       if (p.st === 'down') {
@@ -270,7 +283,7 @@ export default defineLogic<State>({
       } else if (p.carry && pad.bDown) {
         // Thrown at the open screen, or at his face when everything is shut.
         const eye = king.act === 'open' ? king.eye : 1;
-        shots.push({ pid: p.id, at: ctx.time + FLIGHT, gold: p.carry === 2, eye, can: false });
+        shots.push({ pid: p.id, at: ctx.time + FLIGHT, gold: p.carry === 2, eye, can: false, good: king.act === 'open' });
         ctx.emit('throw', { id: p.id, gold: p.carry === 2, eye }); ctx.sfx('throw', { pan: p.x / 14 });
         p.carry = 0; ctx.control(p.id, spec(p));
       }

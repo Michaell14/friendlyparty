@@ -33,16 +33,16 @@ export interface State {
   top: Pid | null;
 }
 
-interface Body { v: number; reload: number; mineCd: number; safe: number; back: number; score: number; hits: number; own: number; lost: number; shots: number; triple: number; padKey: string }
+interface Body { v: number; reload: number; mineCd: number; safe: number; back: number; score: number; hits: number; own: number; lost: number; shots: number; banks: number; triple: number; padKey: string }
 interface Brain { think: number; goal: number; mine: boolean; shoot: number | null; shootAt: number; dodge: number; dx: number; dy: number; foe: Pid | null; nerve: number; stuck: number; lx: number; ly: number }
-interface Flight { vx: number; vy: number; left: number; age: number; bounced: boolean }
+interface Flight { vx: number; vy: number; left: number; /** Walls it has come off so far. */ bounces: number; /** Clear of the tank that fired it, and from then on a danger to it. */ away: boolean }
 
 export default defineLogic<State>({
   create(ctx) {
     const order = ctx.rng.shuffle([0, 1, 2]);
     let shape: Shape = shapeOf(order[0]!), walls: Rect[] = shape.walls, reach = reachable(shape);
     const state: State = { sheet: { n: 0, plan: order[0]! }, gone: [], tanks: ctx.players.map((p) => ({ id: p.id, x: 0, y: 0, ang: 0, st: 'on', safe: false, ammo: MAX_SHELLS, item: '', armour: false, tp: 0 })), shells: [], mines: [], notes: [], top: null };
-    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { v: 0, reload: 0, mineCd: 0, safe: 0, back: 0, score: 0, hits: 0, own: 0, lost: 0, shots: 0, triple: 0, padKey: '' }]));
+    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { v: 0, reload: 0, mineCd: 0, safe: 0, back: 0, score: 0, hits: 0, own: 0, lost: 0, shots: 0, banks: 0, triple: 0, padKey: '' }]));
     const brains = new Map<Pid, Brain>(ctx.ids.map((id) => [id, { think: ctx.rng.range(0, 0.5), goal: -1, mine: false, shoot: null, shootAt: 0, dodge: 0, dx: 0, dy: 0, foe: null, nerve: ctx.rng.next(), stuck: 0, lx: 0, ly: 0 }]));
     const flights = new Map<number, Flight>(), fuses = new Map<number, number>();
     const tankOf = (id: Pid) => state.tanks.find((t) => t.id === id)!;
@@ -92,18 +92,19 @@ export default defineLogic<State>({
     const tied = () => { const all = [...bodies.values()].map((b) => b.score), best = Math.max(...all); return all.filter((s) => s === best).length > 1; };
     function points(id: Pid, n: number) { const b = bodies.get(id)!; b.score += n; hud(); crown(); }
 
-    function destroy(t: Tank, by: Pid, how: 'shell' | 'mine') {
+    /** `bounces`: how many walls the shell came off first. Off a wall is worth one more. */
+    function destroy(t: Tank, by: Pid, how: 'shell' | 'mine', bounces = 0, shell = 0) {
       const b = bodies.get(t.id)!;
       if (t.armour) {
         t.armour = false; t.safe = true; b.safe = 0.6;
         ctx.emit('armour', { id: t.id, x: t.x, y: t.y }); ctx.sfx('clank', { rate: 0.8 }); ctx.sfx('shield'); ctx.buzz(t.id, 'hit');
         return;
       }
-      const own = by === t.id, wasTop = state.top === t.id, n = own ? -1 : (state.sheet.n === 2 ? 2 : 1) + (wasTop ? 1 : 0);
+      const own = by === t.id, wasTop = state.top === t.id, bank = !own && bounces > 0, n = own ? -1 : (state.sheet.n === 2 ? 2 : 1) * (bank ? 2 : 1) + (wasTop ? 1 : 0);
       t.st = 'dead'; t.item = ''; t.ammo = 0; b.back = RESPAWN; b.lost++; b.v = 0;
-      if (own) b.own++; else { bodies.get(by)!.hits++; ctx.buzz(by, 'win'); }
+      if (own) b.own++; else { bodies.get(by)!.hits++; if (bank) { bodies.get(by)!.banks++; ctx.sfx(bounces > 1 ? 'combo4' : 'combo2', { vol: 0.6 }); } ctx.buzz(by, 'win'); }
       points(by, n);
-      ctx.emit('boom', { id: t.id, by, n, x: Math.round(t.x), y: Math.round(t.y), how, top: wasTop && !own });
+      ctx.emit('boom', { id: t.id, by, n, x: Math.round(t.x), y: Math.round(t.y), how, top: wasTop && !own, ...(bank ? { b: bounces, s: shell } : {}) });
       ctx.sfx('explosion', { vol: 0.8, rate: ctx.rng.range(0.9, 1.15) }); ctx.sfx('clank', { vol: 0.5, rate: 0.7 });
       ctx.sfx(own ? 'laugh' : wasTop ? 'cheer' : 'ooh', { vol: 0.5 });
       ctx.buzz(t.id, 'lose');
@@ -128,6 +129,8 @@ export default defineLogic<State>({
     function fire(t: Tank, b: Body) {
       if (t.ammo <= 0 || b.reload > 0) { if (t.ammo <= 0) ctx.sfx('ui_error', { vol: 0.25 }); return; }
       b.reload = RELOAD; b.shots++;
+      // Nobody shoots from behind the new-tank protection.
+      if (t.safe) { t.safe = false; b.safe = 0; }
       const big = t.item === 'big', fan = t.item === 'triple' ? [-0.2, 0, 0.2] : [0];
       let ang = t.ang;
       // A few degrees of help when somebody is plainly in the line of fire; thumbs on glass are not that exact.
@@ -139,7 +142,7 @@ export default defineLogic<State>({
       }
       for (const f of fan) {
         const a = ang + f, r = big ? BIG : SHELL, sp = big ? SHELL_SPEED * 0.8 : SHELL_SPEED;
-        const s: Shell = { id: nextId++, o: t.id, x: t.x, y: t.y, ang: 0, big }, fl: Flight = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, left: big ? 5 : 2, age: 0, bounced: false };
+        const s: Shell = { id: nextId++, o: t.id, x: t.x, y: t.y, ang: 0, big }, fl: Flight = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, left: big ? 5 : 2, bounces: 0, away: false };
         // Leaves from the end of the barrel, unless a wall is in the way: then it starts by bouncing off that.
         const n = trace(walls, t.x, t.y, a, MUZZLE, 0, r, legs);
         if (n === 1 && dist(legs[0]!.x2, legs[0]!.y2, t.x, t.y) > MUZZLE - 2) { s.x = legs[0]!.x2; s.y = legs[0]!.y2; }
@@ -156,7 +159,6 @@ export default defineLogic<State>({
       for (const s of state.shells.slice()) {
         const f = flights.get(s.id);
         if (!f) continue;
-        f.age += dt;
         const r = s.big ? BIG : SHELL;
         let done = false, bounce = false;
         for (const axis of [0, 1]) {
@@ -170,11 +172,13 @@ export default defineLogic<State>({
           bounce = true;
         }
         if (bounce && !done) {
-          f.bounced = true;
+          f.bounces++;
           if (--f.left < 0) done = true;
-          else { ctx.emit('ping', { x: Math.round(s.x), y: Math.round(s.y), a: Math.round((Math.atan(Math.abs(f.vy) / (Math.abs(f.vx) || 1)) * 180) / Math.PI), o: s.o }); ctx.sfx('ball_wall', { vol: 0.35, rate: 1.5 + (2 - f.left) * 0.2 }); }
+          else { ctx.emit('ping', { s: s.id, x: Math.round(s.x), y: Math.round(s.y), a: Math.round((Math.atan(Math.abs(f.vy) / (Math.abs(f.vx) || 1)) * 180) / Math.PI), o: s.o }); ctx.sfx('ball_wall', { vol: 0.35, rate: 1.5 + (2 - f.left) * 0.2 }); }
         }
         s.ang = Math.round(Math.atan2(f.vy, f.vx) * 100) / 100;
+        // Fired straight at a wall it comes back through the barrel without harm; only after leaving is it anybody's shell.
+        if (!f.away) { const t = tankOf(s.o); f.away = t.st !== 'on' || dist(t.x, t.y, s.x, s.y) > TANK + r + 34; }
         if (done) { ctx.emit('fizz', { x: Math.round(s.x), y: Math.round(s.y) }); endShell(s); continue; }
         // Shells swat each other out of the air.
         const other = state.shells.find((o) => o !== s && flights.has(o.id) && o.o !== s.o && dist(o.x, o.y, s.x, s.y) < r + (o.big ? BIG : SHELL) + 3);
@@ -186,8 +190,8 @@ export default defineLogic<State>({
         const m = state.mines.find((o) => o.st !== 'lit' && dist(o.x, o.y, s.x, s.y) < 26 + r);
         if (m) { m.st = 'lit'; fuses.set(m.id, 0.05); endShell(s); continue; }
         for (const t of state.tanks) {
-          if (t.st !== 'on' || t.safe || dist(t.x, t.y, s.x, s.y) > TANK + r - 4 || (t.id === s.o && !(f.bounced && f.age > 0.2))) continue;
-          destroy(t, s.o, 'shell');
+          if (t.st !== 'on' || t.safe || dist(t.x, t.y, s.x, s.y) > TANK + r - 4 || (t.id === s.o && !(f.away && f.bounces))) continue;
+          destroy(t, s.o, 'shell', f.bounces, s.id);
           if (!s.big) { endShell(s); break; }
         }
       }
@@ -251,9 +255,9 @@ export default defineLogic<State>({
         // Equal points: fewer wrecks first, then the better shot.
         scores[id] = b.score + clamp(0.5 - b.lost * 0.02, 0, 0.5) + clamp((b.hits / Math.max(1, b.shots)) * 0.1, 0, 0.1);
         display[id] = `${b.score} ${Math.abs(b.score) === 1 ? 'point' : 'points'}`;
-        stats[id] = { hits: b.hits, falls: b.lost, owngoals: b.own };
+        stats[id] = { hits: b.hits, falls: b.lost, owngoals: b.own, bankshots: b.banks };
       }
-      ctx.sfx('stamp'); ctx.sfx('cheer_big');
+      ctx.sfx('stamp'); ctx.sfx('cheer_big'); ctx.hud({ timer: null });
       ctx.finish({ scores, display, stats }, { outro: 3.6, banner: 'PENCILS DOWN!' });
     }
 
@@ -356,7 +360,7 @@ export default defineLogic<State>({
           if (!ctx.finished) {
             if ((noteIn -= dt) <= 0 && state.notes.length < 3) {
               noteIn = ctx.rng.range(4.5, 6.5) * (state.tanks.length > 5 ? 0.75 : 1);
-              const free = Array.from({ length: COLS * ROWS }, (_, c) => c).filter((c) => !state.notes.some((n) => cellOf(n.x, n.y) === c) && state.tanks.every((t) => dist(t.x, t.y, cellX(c), cellY(c)) > 230));
+              const free = Array.from({ length: COLS * ROWS }, (_, c) => c).filter((c) => !state.notes.some((n) => cellOf(n.x, n.y) === c) && state.mines.every((m) => cellOf(m.x, m.y) !== c) && state.tanks.every((t) => dist(t.x, t.y, cellX(c), cellY(c)) > 230));
               if (free.length) { const c = ctx.rng.pick(free), n: Note = { id: nextId++, k: ctx.rng.pick(ITEMS), x: cellX(c), y: cellY(c) }; state.notes = [...state.notes, n]; ctx.emit('note', { x: n.x, y: n.y }); ctx.sfx('peel', { vol: 0.6 }); }
             }
             sheetLeft -= dt;
@@ -372,7 +376,7 @@ export default defineLogic<State>({
         if (ctx.finished) return;
         pads();
         const left = (2 - state.sheet.n) * (SHEET + FLIP) + sheetLeft + Math.max(0, flipping);
-        ctx.hud({ timer: Math.max(0, Math.ceil(left)), label: over ? 'Tie-break' : `Sheet ${state.sheet.n + 1}/3` });
+        ctx.hud({ timer: over ? null : Math.max(0, Math.ceil(left)), label: over ? 'Tie-break' : `Sheet ${state.sheet.n + 1}/3` });
       },
       bot(pid, pad, dt) {
         const t = tankOf(pid), m = brains.get(pid)!, skill = ctx.skill(pid);
@@ -383,7 +387,7 @@ export default defineLogic<State>({
         if (m.mine) { m.mine = false; pad.tapB(); }
         for (const s of state.shells) {
           const f = flights.get(s.id);
-          if (!f || (s.o === pid && !f.bounced)) continue;
+          if (!f || (s.o === pid && !(f.away && f.bounces))) continue;
           const dx = t.x - s.x, dy = t.y - s.y, sp = Math.hypot(f.vx, f.vy), along = (dx * f.vx + dy * f.vy) / sp, side = (dx * f.vy - dy * f.vx) / sp;
           if (along > 40 && along < 330 && Math.abs(side) < TANK + 12 && ctx.rng.chance((0.02 + skill * 0.12))) { const q = side > 0 ? 1 : -1; m.dx = (f.vy / sp) * q; m.dy = (-f.vx / sp) * q; m.dodge = 0.3; return; }
         }

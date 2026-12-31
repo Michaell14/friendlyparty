@@ -114,6 +114,14 @@ export function gift(): Sticker {
   }, 7);
 }
 
+/** Paper crown for whoever is ahead at night. */
+export function crown(): Sticker {
+  return cut(120, 84, (g) => {
+    g.lineJoin = 'round'; g.beginPath(); g.moveTo(-44, 32); g.lineTo(-52, -18); g.lineTo(-24, 4); g.lineTo(0, -32); g.lineTo(24, 4); g.lineTo(52, -18); g.lineTo(44, 32); g.closePath(); g.fillStyle = '#ffd23f'; g.fill(); ink(g);
+    g.fillStyle = '#ff6f91'; g.beginPath(); for (const [x, y] of [[-24, 18], [0, 16], [24, 18]] as const) { g.moveTo(x + 7, y); g.arc(x, y, 7, 0, TAU); } g.fill(); ink(g, 3);
+  }, 7);
+}
+
 /** Jagged bolt from 0,0 down to 0,h. */
 export function bolt(h: number): Sticker {
   return cut(190, h, (g) => {

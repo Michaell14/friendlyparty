@@ -30,7 +30,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-main > * > *:nth-child(4) { animation-delay: 100ms; }
 .rm-main > * > *:nth-child(n + 5) { animation-delay: 150ms; }
 .rm-main > .rm-play, .rm-main > .rm-play > * { animation: none; }
-@keyframes rm-rise { from { transform: translateY(1.4rem); opacity: 0; } }
+@keyframes rm-rise { from { transform: translateY(calc(1.4rem * var(--move, 1))); opacity: 0; } }
 
 .rm .btn-l { font-size: 1.75rem; } .rm .btn-m { font-size: 1.35rem; } .rm .btn-s { font-size: 1.1rem; }
 .rm .btn { touch-action: manipulation; }
@@ -52,6 +52,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-top-score small { font-size: 1rem; }
 .rm-top-score b { font-family: var(--display); font-weight: 400; font-size: 1.25rem; }
 .rm-top-score i { font-style: normal; margin-left: 0.5rem; padding: 0.1rem 0.45rem; border-radius: 0.5rem; background: var(--phosphor); color: var(--ink); font-weight: 750; }
+.rm-top-score i.is-gold { background: var(--yellow); display: inline-flex; align-items: center; gap: 0.2rem; } .is-gold .rm-ic { width: 1.05rem; height: 1.05rem; stroke-width: 3.6; }
 .rm-top-menu { width: 3rem; height: 3rem; display: grid; place-items: center; flex: none; border-radius: 1rem; }
 .rm-top-menu:active { transform: scale(0.88); }
 .rm-top :focus-visible { outline-color: var(--phosphor); outline-offset: -0.35rem; box-shadow: none; }
@@ -118,7 +119,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 @keyframes rm-fade { from { opacity: 0; } }
 .rm-sheet { position: relative; width: 100%; max-width: 32rem; max-height: calc(100% - 1.2rem - env(safe-area-inset-top)); display: flex; flex-direction: column; background: var(--phosphor); border: var(--line) solid var(--ink); border-bottom: 0; border-radius: 1.6rem 1.6rem 0 0; animation: rm-sheet 280ms var(--out); outline: none; }
 .rm-sheet:focus-visible { outline: none; box-shadow: none; }
-@keyframes rm-sheet { from { transform: translateY(100%); } }
+@keyframes rm-sheet { from { transform: translateY(calc(100% * var(--move, 1))); opacity: var(--move, 1); } }
 .rm-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.75rem 0.75rem 0.5rem 1rem; }
 .rm-sheet-head h2 { font-size: 1.65rem; }
 .rm-sheet-head .rm-key { width: 2.75rem; height: 2.75rem; background: var(--phosphor-2); }
@@ -148,7 +149,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-pick button b { display: block; font-weight: 750; font-size: 1rem; }
 .rm-pick button small { display: block; font-size: 0.95rem; font-weight: 600; margin-top: 0.1rem; }
 .rm-pick button[aria-checked='true'] { background: var(--yellow); box-shadow: inset 0 -0.25rem 0 var(--ink); }
-@container rm (max-width: 22.39rem) { .rm-pick > div { gap: 0.3rem; } .rm-pick button { padding-inline: 0.05rem; letter-spacing: -0.03em; } .rm-packs button { padding-inline: 0.5rem 0.35rem; letter-spacing: 0; } }
+@container rm (max-width: 22.39rem) { .rm-pick > div { gap: 0.3rem; } .rm-pick button { padding-inline: 0.05rem; letter-spacing: -0.03em; } .rm-pick button small { font-size: 0.86rem; } .rm-packs button { padding-inline: 0.5rem 0.35rem; letter-spacing: 0; } .rm-packs button small { font-size: 0.95rem; } }
 .rm-packs > div { display: grid; grid-template-columns: 1fr 1fr; }
 .rm-packs button { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; text-align: left; padding: 0.45rem 0.6rem; min-height: 3.6rem; }
 .rm-packs button:disabled { cursor: default; }
@@ -164,7 +165,9 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 @keyframes rm-blink { to { opacity: 0.15; } }
 
 /* Six bars fall through the picture when the channel changes; touches pass through them. */
-.rm-flip { position: absolute; inset: 0; z-index: 10; height: 100%; pointer-events: none; }
+/* Two classes: the shared strip of bars is one line high. */
+.bars.rm-flip { position: absolute; inset: 0; z-index: 10; height: 100%; pointer-events: none; }
+:root[data-calm] .rm-flip { display: none; }
 .rm-flip i { transform: translateY(-101%); animation: rm-flip 420ms cubic-bezier(0.6, 0, 0.35, 1); }
 .rm-flip i:nth-child(2) { animation-delay: 22ms; } .rm-flip i:nth-child(3) { animation-delay: 44ms; } .rm-flip i:nth-child(4) { animation-delay: 66ms; } .rm-flip i:nth-child(5) { animation-delay: 88ms; } .rm-flip i:nth-child(6) { animation-delay: 110ms; }
 @keyframes rm-flip { 0% { transform: translateY(-101%); } 45%, 55% { transform: none; } 100% { transform: translateY(101%); } }

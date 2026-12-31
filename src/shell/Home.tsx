@@ -6,6 +6,8 @@ import { GAMES } from '@/games/registry';
 import { lastParty, navigate } from '@/route';
 import { Bars } from '@/ui/bits';
 import { Button } from '@/ui/Button';
+import { CodeField } from '@/ui/CodeField';
+import { ADVICE, useWaited } from '@/ui/waited';
 import { channelNo, MODE_NAMES } from './lib';
 import { Cover } from './parts/Cover';
 import { Logo, LogoMark } from './parts/Logo';
@@ -14,7 +16,7 @@ import { Host } from './parts/Host';
 import { HomeStage, useWide } from './sets/HomeStage';
 import './home.css';
 
-const HELLO = { id: 'home', text: 'Four to eight players. One big screen. Your phones are the remotes.' };
+const HELLO = { id: 'home', text: 'Hello, hello! Your phones are the remotes.' };
 
 export default function Home() {
   const wide = useWide();
@@ -32,7 +34,7 @@ export default function Home() {
           <i class="hs-glass" />
         </div>
         <div class="hs-panel">
-          {!wide && <p class="hs-say">Four to eight players, one big screen, phones for remotes. No app, no account.</p>}
+          <p class="hs-say"><b>Party games for 4 to 8 friends and one screen.</b> <span>{GAMES.length} games. Works on phones and laptops.</span></p>
           <div class="hs-start">
             <Button size="l" color="green" wide sound="ui_confirm" onPress={() => navigate('/tv')}><Power />Start a party</Button>
             <p>This screen becomes the TV.</p>
@@ -42,8 +44,6 @@ export default function Home() {
           <div class="hs-knobs" aria-hidden="true"><i /><i /><u /></div>
         </div>
       </section>
-
-      <p class="hf"><b>4 to 8 players.</b> <span>One shared screen.</span> <span>Your phones are the remotes.</span> <span>No app, no account.</span></p>
 
       <Tonight />
 
@@ -75,41 +75,42 @@ const Power = () => <svg class="hs-power" viewBox="0 0 24 24" aria-hidden="true"
 
 /* ------------------------------------------------------------------- join */
 
-/** Four big letters that submit themselves. The code is checked here, so a typo never leaves the page. */
+/** Four big letters that submit themselves. The code is checked here, so a typo never leaves the page, and only the wrong letter goes. */
 function JoinForm() {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), timer = useRef(0);
   const [code, setCode] = useState('');
   const [state, setState] = useState<'idle' | 'checking' | 'wrong' | 'offline'>('idle');
+  const [misses, setMisses] = useState(0);
   const [back] = useState(lastParty);
+  const slow = useWaited(2) > 0;
 
-  const check = (c: string) => { audio.unlock(); setState('checking'); watchParty(c); };
-  const read = (raw: string) => {
-    const link = /\/([a-z]{4})\/?(?:[?#].*)?$/i.exec(raw.trim());
-    const next = (link ? link[1]! : raw.replace(/[^a-z]/gi, '')).toUpperCase().slice(0, 4);
-    if (input.current) input.current.value = next;
-    if (next === code) return;
+  const check = (c: string) => { clearTimeout(timer.current); audio.unlock(); setState('checking'); watchParty(c); };
+  const read = (next: string, fixed: boolean) => {
+    clearTimeout(timer.current);
     audio.sfx('ui_type');
     setCode(next);
-    if (next.length === 4) check(next); else if (state !== 'idle') { if (state === 'checking') stop(); setState('idle'); }
+    if (state === 'checking') stop();
+    setState('idle');
+    // One letter was changed; there may be another. Enter does not wait.
+    if (next.length === 4) { if (fixed) timer.current = window.setTimeout(check, 900, next); else check(next); }
   };
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   // The connection is only a question here; the join page asks for the seat.
   const st = status.value, err = netError.value;
   useEffect(() => {
     if (state !== 'checking') return;
-    if (st === 'online') { audio.sfx('ui_confirm'); navigate(`/${code}`); } else if (st === 'failed' && err) { audio.sfx('ui_error'); setState('wrong'); input.current?.focus(); input.current?.select(); } else if (st === 'retrying') { stop(); setState('offline'); }
+    if (st === 'online') { audio.sfx('ui_confirm'); navigate(`/${code}`); } else if (st === 'failed' && err) { audio.sfx('ui_error'); setState('wrong'); setMisses((n) => n + 1); } else if (st === 'retrying') { stop(); setState('offline'); }
   }, [st, err, state]);
 
-  const message = state === 'checking' ? `Looking for ${code}` : state === 'wrong' ? `No party called ${code}. Check the letters on the TV.` : state === 'offline' ? 'No connection. Check your internet, then' : 'Four letters, shown on the TV.';
+  const message = state === 'checking' ? `${slow ? 'Still looking' : 'Looking'} for ${code}` : state === 'wrong' ? `No party called ${code}. Tap the wrong letter to change it.` : state === 'offline' ? `No answer. ${ADVICE}` : 'Four letters, shown on the TV.';
   return (
     <form class={`hj is-${state}`} onSubmit={(e) => { e.preventDefault(); if (code.length === 4) check(code); else input.current?.focus(); }}>
       <label for="home-code"><b>Join with a code</b></label>
-      <span class="hj-box">
-        {[0, 1, 2, 3].map((i) => <i key={i} class={`display${i === Math.min(code.length, 3) ? ' is-next' : ''}${code[i] === 'Q' ? ' is-q' : ''}`} aria-hidden="true">{code[i] ?? ''}</i>)}
-        <input id="home-code" ref={input} value={code} onInput={(e) => read(e.currentTarget.value)} onFocus={(e) => e.currentTarget.select()} autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck={false} inputMode="text" enterkeyhint="go" aria-describedby="home-code-help" aria-invalid={state === 'wrong'} />
-      </span>
-      <p id="home-code-help" role="status">{message}{state === 'offline' && <button type="submit">try again</button>}</p>
-      {back && state !== 'wrong' && <button type="button" class="hj-back" onClick={() => navigate(`/${back}`)}>Back to party {back}</button>}
+      <CodeField class="hj-box" id="home-code" help="home-code-help" field={input} code={code} onCode={read} again={misses} wrong={state === 'wrong'} />
+      <p id="home-code-help" role="status">{message}</p>
+      {state === 'offline' && <button type="submit" class="hj-back">Try again</button>}
+      {back && state === 'idle' && !code && <button type="button" class="hj-back" onClick={() => navigate(`/${back}`)}>Back to party {back}</button>}
     </form>
   );
 }

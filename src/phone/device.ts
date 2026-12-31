@@ -41,6 +41,10 @@ export function autoFull() {
 
 /* ------------------------------------------------------------- the page itself */
 
+/** This phone will not let a page keep its screen on: no secure address, an old browser or a low battery. */
+export const sleepy = signal(false);
+const handheld = matchMedia('(pointer: coarse)').matches;
+
 /** Set when the player pressed or swiped "back"; the menu turns it into a question. */
 export const backPressed = signal(0);
 
@@ -71,8 +75,9 @@ export function useDevice() {
 
     let lock: { released: boolean; release(): Promise<void> } | null = null;
     const awake = () => {
-      if (document.hidden || (lock && !lock.released) || !('wakeLock' in navigator)) return;
-      navigator.wakeLock.request('screen').then((l) => { lock = l; }, () => { /* needs https or battery is low */ });
+      if (document.hidden || (lock && !lock.released)) return;
+      if (!('wakeLock' in navigator)) { sleepy.value = handheld; return; }
+      navigator.wakeLock.request('screen').then((l) => { lock = l; sleepy.value = false; }, () => { sleepy.value = handheld; });
     };
     on(document, 'visibilitychange', awake);
     awake();

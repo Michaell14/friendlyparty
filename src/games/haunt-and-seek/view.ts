@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
+import { blink, clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { Floor } from './floor';
 import { D, EXITS, RELICS, W } from './house';
 import type { Ghost, State } from './logic';
 import { candle, cap, dome, furnish, HEIRLOOMS, moonDisc, pedestal, portraits, stone, torch, walls } from './models';
 
-const SIZE = 1.34, SOUL = '#a9f3ff', GILT = '#ffd98f';
+const SIZE = 1.5, GLIMMER = 0.9, WISP = 2.1, SOUL = '#a9f3ff', GILT = '#ffd98f';
 const HOME_Y = 1.5, GOLDEN = new THREE.Color('#ffcf7a'), MOONLIT = new THREE.Color('#8fb8ff');
 const CANDLES: [number, number][] = [[-6.5, -1.2], [-2.1, 1.2], [2.1, -1.2], [6.5, 1.2], [-12.4, -5.9], [-4.95, -6.8], [2, -6.9], [-2, -6.9], [12.4, -2.1], [5, -2.1], [-5, 6.9], [-12.4, 1.95], [5, 6.8], [12.4, 2.1], [2.9, 2.1]];
 
-interface Spook { id: Pid; rig: ReturnType<View3D['char']>; x: number; z: number; speed: number; alpha: number; boo: number; gone: number; hop: number }
+interface Spook { id: Pid; rig: ReturnType<View3D['char']>; x: number; z: number; speed: number; alpha: number; boo: number; gone: number; hop: number; /** soft light in its own colour that shows its player where it is */ wisp: THREE.Mesh; /** seconds since the last glimmer, seconds of moving and of standing still */ glim: number; run: number; rest: number }
 interface Thing { mesh: THREE.Mesh; glass: THREE.Mesh; lift: number; tp: number; x: number; y: number; z: number; tilt: number; away: number; fromX: number; fromZ: number; open: number; ring: number; /** place in the row at the end */ show: number }
 
 export default defineView3D<State>((v) => {
@@ -36,7 +36,7 @@ export default defineView3D<State>((v) => {
   const watch = v.char(v.solo!, { style: 'toon3d', castShadow: true }); watch.group.add(lamp); watch.wear(hat); watch.group.scale.setScalar(SIZE); scene.add(watch.group);
   const man = { x: 0, z: 0, yaw: 0, speed: 0, power: 1, step: 0, low: 0 };
   const spooks = new Map<Pid, Spook>();
-  for (const p of v.players) if (p.id !== v.solo) { const rig = v.char(p.id, { castShadow: false }); rig.group.scale.setScalar(SIZE); scene.add(rig.group); spooks.set(p.id, { id: p.id, rig, x: 0, z: 0, speed: 0, alpha: 1, boo: 0, gone: 0, hop: rng.range(0, 6) }); }
+  for (const p of v.players) if (p.id !== v.solo) { const rig = v.char(p.id, { castShadow: false }); rig.group.scale.setScalar(SIZE); scene.add(rig.group); const wisp = kit.halo(WISP, p.color); wisp.visible = false; spooks.set(p.id, { id: p.id, rig, x: 0, z: 0, speed: 0, alpha: 1, boo: 0, gone: 0, hop: rng.range(0, 6), wisp, glim: 9, run: 0, rest: 9 }); }
   const moon = moonDisc(); moon.position.set(8, 15.5, -62); scene.add(moon);
   let witching = 0, over = -1, won: number | null = null;
   const seats = new Map<Pid, [number, number]>();
@@ -135,7 +135,7 @@ export default defineView3D<State>((v) => {
       man.step -= man.speed * dt; if (man.step < 0 && man.speed > 2) { man.step = 1.5; kit.fx.dust({ x: m.x, y: 0.05, z: m.z }, { n: 2, color: '#8f84c4', size: 0.24 }); }
     }
     r.group.rotation.y = man.yaw; r.update(dt);
-    const want = done ? 0 : m.flat ? 0.16 + 0.1 * Math.sin(v.clock * 31) : m.dazed ? 0.5 + 0.4 * Math.sin(v.clock * 26) : !m.beam && m.battery < 25 ? 0.8 + 0.2 * Math.sin(v.clock * 20) : 1; man.power = damp(man.power, want, 16, dt);
+    const want = done ? 0 : m.flat ? 0.16 + 0.08 * Math.sin(v.clock * 14) : m.dazed ? (blink(v.clock, 0.5) ? 0.9 : 0.25) : !m.beam && m.battery < 25 ? 0.85 + 0.15 * Math.sin(v.clock * 14) : 1; man.power = damp(man.power, want, 16, dt);
     floor.update(r.group.position.x, r.group.position.z, man.yaw, m.beam && over < 0, man.power, s.witching, v.clock, dt);
     if (over >= 0) return;
     // Battery
@@ -152,19 +152,21 @@ export default defineView3D<State>((v) => {
     for (const g of s.ghosts) {
       const p = spooks.get(g.id)!, r = p.rig, seat = seats.get(g.id);
       const vx = g.x - p.x, vz = g.z - p.z, far = Math.hypot(vx, vz); p.speed = damp(p.speed, far > 2 ? 0 : Math.min(9, far / Math.max(dt, 0.001)), 10, dt); p.x = g.x; p.z = g.z; p.boo = Math.max(0, p.boo - dt); p.gone = Math.max(0, p.gone - dt);
-      const bob = 0.32 + Math.sin(t * 2.6 + p.hop) * 0.12;
+      const bob = 0.32 + Math.sin(t * 2.6 + p.hop) * 0.12, spark = glimmer(g, p, dt);
       if (over > 1 && seat) {
         p.alpha = damp(p.alpha, won === 0 ? 0.8 : 0.95, 5, dt); r.group.position.set(seat[0], bob - 0.2, seat[1]); r.group.rotation.set(0, turn(r.group.rotation.y, 0, 7, dt), 0);
         r.play(won === 1 ? (['cheer', 'dance2', 'armsup', 'dance'] as const)[Math.floor(p.hop) % 4]! : 'sad'); r.mood(won === 1 ? 'happy' : 'sad'); r.group.visible = true;
       } else {
-        const show = v.time <= 0 ? 1 : g.out ? (p.gone > 0 ? p.gone / 1.1 : 0) : p.boo > 0 ? 1 : 0.055 + 0.93 * g.lit; p.alpha = damp(p.alpha, show, show > p.alpha ? 18 : 7, dt);
+        const show = v.time <= 0 ? 1 : g.out ? (p.gone > 0 ? p.gone / 1.1 : 0) : p.boo > 0 ? 1 : Math.max(0.06 + 0.93 * g.lit, spark * 0.34); p.alpha = damp(p.alpha, show, show > p.alpha ? 18 : 7, dt);
         r.group.visible = p.alpha > 0.02; if (!r.group.visible) continue;
         const up = g.out ? (1.1 - p.gone) * 3 : 0, jit = g.burn ? 0.09 : 0; r.group.position.set(g.x + Math.sin(t * 61 + p.hop) * jit, bob + up, g.z + Math.cos(t * 53 + p.hop) * jit);
         r.group.rotation.set(clamp(p.speed * 0.045, 0, 0.3), turn(r.group.rotation.y, g.burn ? g.dir + Math.sin(t * 12) * 0.5 : g.dir, 14, dt), 0);
         if (g.out) { r.play('ko'); r.mood('dead'); } else if (p.boo > 0) { r.play('armsup'); r.mood('angry'); } else if (g.burn) { r.play('hit', { speed: 1.4 }); r.mood('shock'); } else if (g.has >= 0) { r.play('carry'); r.mood('smug'); } else if (g.haunt >= 0) { r.play('tug'); r.mood('focus'); } else if (v.time <= 0) { r.play('cheer'); r.mood('happy'); } else { r.play(p.speed > 1 ? 'fly' : 'idle'); r.mood(p.speed > 4 ? 'happy' : 'smug'); }
         r.group.scale.setScalar(SIZE * (1 + ease.outBack(clamp01(p.boo / 0.55)) * 0.55 * (p.boo > 0 ? 1 : 0)));
-        r.tint('#ff8a3c', g.burn ? 0.55 + 0.25 * Math.sin(t * 30) : 0);
+        r.tint('#ff8a3c', g.burn ? 0.6 + 0.2 * Math.sin(t * 14) : 0);
         if (g.burn && rng.next() < dt * 26) kit.fx.burst({ x: g.x, y: 1.4, z: g.z }, { n: 2, kind: 'spark', color: ['#ffd98f', '#ff8a3c', '#ffffff'], speed: 3.4, size: 0.24, up: 2.4, life: 0.5 });
+        const faint = g.has >= 0 ? 0.95 : Math.min(1, spark * 1.4); // a floating heirloom gives its thief away anyway
+        if (over < 0 && !g.out && faint > 0.02 && p.alpha <= 0.4) v.tag3(g.id, { x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }, { compact: true, alpha: faint });
         if (over < 0 && !g.out && p.alpha > 0.4) {
           v.tag3(g.id, { x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }, { compact: v.players.length > 5, alpha: clamp01((p.alpha - 0.4) * 2.5) });
           const q = g.lit > 0.5 && v.time > 1.6 ? v.project({ x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }) : null;
@@ -173,6 +175,15 @@ export default defineView3D<State>((v) => {
       }
       r.update(dt); r.setAlpha(p.alpha);
     }
+  }
+
+  /** Whoever floats about glimmers now and then in the colour of its player: enough to find yourself, too short to be aimed at. Holding still is dark. */
+  function glimmer(g: Ghost, p: Spook, dt: number): number {
+    p.glim += dt;
+    if (p.speed > 1) { if (p.rest > 0.7 && p.glim > 1.3) p.glim = 0; p.rest = 0; p.run += dt; if (p.run > 2.3) { p.run = 0; p.glim = 0; } } else p.rest += dt;
+    const off = g.out || over >= 0 || v.time < 2.2 || g.lit > 0.45, k = off || p.glim > GLIMMER ? 0 : Math.sin((p.glim / GLIMMER) * Math.PI) ** 1.4;
+    p.wisp.visible = k > 0.01; if (p.wisp.visible) { p.wisp.position.set(g.x, 1.1, g.z); p.wisp.scale.setScalar(WISP * k); }
+    return k;
   }
 
   function camera() {
@@ -200,7 +211,7 @@ export default defineView3D<State>((v) => {
         if (d.hit) { watch.squash(-0.35); kit.cam.shake(0.32, 0.3); kit.fx.burst({ x: s.man.x, y: 2.4, z: s.man.z }, { n: 9, kind: 'star', color: ['#ffe07a', '#ffffff'], speed: 4, size: 0.34 }); }
       } else if (name === 'flat') { kit.fx.burst({ x: s.man.x, y: 1.4, z: s.man.z }, { n: 6, kind: 'smoke', color: '#8f84c4', speed: 1.2, size: 0.5 }); say('Battery empty!', s.man.x, 3.7, s.man.z, 46, '#ff8a7a'); }
       else if (name === 'gone') { const p = spooks.get(d.id!)!; p.gone = 1.1; v.fx.hitstop(0.1); kit.cam.shake(0.45, 0.35); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: '#ffd98f', to: 3.8, life: 0.6, width: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.4, z: d.z! }, { n: 22, kind: 'spark', color: ['#ffffff', '#ffd98f', SOUL], speed: 6.5, size: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.2, z: d.z! }, { n: 10, kind: 'smoke', color: SOUL, speed: 2, size: 0.8, gravity: -1.4, life: 1.2 }); say('Poof!', d.x!, 3.6, d.z!, 72, GILT); }
-      else if (name === 'return') { const p = spooks.get(d.id!)!; p.gone = 0; p.alpha = 1; kit.fx.burst({ x: d.x!, y: 1, z: d.z! }, { n: 14, kind: 'smoke', color: SOUL, speed: 2.6, size: 0.8, gravity: -1.2, life: 1.1 }); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: SOUL, to: 3, life: 0.7, width: 0.35 }); }
+      else if (name === 'return') { const p = spooks.get(d.id!)!; p.gone = 0; p.alpha = 1; kit.fx.burst({ x: d.x!, y: 1, z: d.z! }, { n: 8, kind: 'smoke', color: SOUL, speed: 2.4, size: 0.6, gravity: -1.2, life: 1.1 }); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: SOUL, to: 3, life: 0.7, width: 0.35 }); }
       else if (name === 'slam') { const e = EXITS[Number((data as { way: number }).way)]!; kit.cam.shake(0.3, 0.25); kit.fx.dust({ x: e.x, y: 0.1, z: e.z }, { n: 8, color: '#b9b0e0' }); }
       else if (name === 'witching') { v.fx.flash('#b9a8ff', 0.22); kit.cam.shake(0.4, 0.5); }
       else if (name === 'finish') { over = 0; won = d.winner ?? 0; stage(s); }

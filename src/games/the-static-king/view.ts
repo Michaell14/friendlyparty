@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { fuse, pillGeo, tubeGeo } from '@/engine/kit3d/geo';
 import { defineView3D, type View3D } from '@/engine/view';
-import { clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
+import { blink, clamp01, damp, dampAngle, ease, lerp, smoothstep } from '@/shared/math';
 import { createRng } from '@/shared/rng';
 import type { Pid } from '@/shared/types';
 import { KingBody } from './king';
 import type { Person, State } from './logic';
 import { BARS, EYE, GRIN, OFF, SNOW, Sets, TUBES, WAVE } from './screens';
-import { KING_Z, LANES, laneX, perch, RAIN, STAGE_Z, ZAP } from './yard';
+import { HEAD_H, KING_Z, LANES, laneX, perch, RAIN, STAGE_Z, ZAP } from './yard';
 import { COVERS, makeRain, NightSky, WetGround } from './wet';
 
 const DIM = ['#6b4f3c', '#33535f', '#4a4260', '#55403f', '#67604f', '#3b4668'];
@@ -104,19 +104,19 @@ export default defineView3D<State>((v) => {
       const a = who(p.id), g = a.rig.group, vx = (p.x - a.x) / Math.max(dt, 1e-3), vz = (p.z - a.z) / Math.max(dt, 1e-3);
       if (a.tp !== p.tp) { a.tp = p.tp; a.speed = 0; } else a.speed = damp(a.speed, Math.min(12, Math.hypot(vx, vz)), 14, dt);
       a.x = p.x; a.z = p.z; a.throwT += dt; a.hurt = Math.max(0, a.hurt - dt);
-      g.position.set(p.x, p.y, p.z); g.rotation.y = p.dir;
+      g.position.set(p.x, p.y, p.z); g.rotation.y = lose && ended > 0.7 && p.st !== 'down' ? dampAngle(g.rotation.y, p.x * -0.05, 5, dt) : p.dir;
       const { rig } = a, moving = a.speed > 0.9, carry = p.carry > 0;
       let alpha = 1;
-      if (staged >= 0) { const top = p.id === best; rig.play(top ? 'dance2' : n % 3 === 0 ? 'cheer' : n % 3 === 1 ? 'dance' : 'armsup'); rig.mood('happy'); rig.tint('#ffffff', 0); } else if (lose) { rig.play(p.st === 'out' ? 'sit' : p.st === 'down' ? 'ko' : 'sad'); rig.mood(p.st === 'down' ? 'dead' : 'sad'); } else if (p.st === 'down') { rig.play('ko', { once: true }); rig.mood('dead'); rig.tint(Math.sin(v.clock * 50) > 0 ? '#bff6ff' : '#2a3f63', a.hurt > 0 ? 0.75 : 0.25); } else if (p.st === 'out') { rig.play(a.throwT < 0.5 ? 'throw' : 'sit', a.throwT < 0.5 ? { once: true } : {}); rig.mood('smug'); rig.tint('#7fa6c9', 0.45); } else {
+      if (staged >= 0) { const top = p.id === best; rig.play(top ? 'dance2' : n % 3 === 0 ? 'cheer' : n % 3 === 1 ? 'dance' : 'armsup'); rig.mood('happy'); rig.tint('#ffffff', 0); } else if (lose) { rig.play(p.st === 'out' ? 'sit' : p.st === 'down' ? 'ko' : ended < 0.7 ? 'idle' : n % 3 === 1 ? 'shrug' : 'sad'); rig.mood(p.st === 'down' ? 'dead' : 'sad'); } else if (p.st === 'down') { rig.play('ko', { once: true }); rig.mood('dead'); rig.tint(a.hurt > 0.5 ? '#bff6ff' : '#2a3f63', a.hurt > 0 ? 0.75 : 0.25); } else if (p.st === 'out') { rig.play(a.throwT < 0.5 ? 'throw' : 'sit', a.throwT < 0.5 ? { once: true } : {}); rig.mood('smug'); rig.tint('#7fa6c9', 0.45); } else {
         rig.tint('#ffffff', 0);
         if (a.throwT < 0.42) rig.play('throw', { once: true, legs: moving ? 'run' : null }); else if (p.y > 0.05) rig.play(carry ? 'carry' : 'jump', { legs: 'jump' }); else if (p.hide) { rig.play('duck'); rig.mood('shock'); } else if (moving) rig.play(carry ? 'carry' : 'run', { speed: 0.6 + a.speed / 11, legs: carry ? 'run' : null }); else rig.play(carry ? 'carry' : v.time <= 0 ? 'idle' : 'idle');
         rig.mood(p.hide ? 'shock' : k.act === 'open' ? (carry ? 'angry' : 'focus') : k.act === 'roar' || k.act === 'laser' || v.time < 1.4 ? 'shock' : carry ? 'smug' : 'focus');
-        if (p.safe) alpha = Math.sin(v.clock * 26) > 0 ? 1 : 0.45;
+        if (p.safe) alpha = blink(v.clock) ? 1 : 0.45;
       }
       rig.setAlpha(alpha);
       rings[n]!.position.set(p.x, 0.04, p.z); rings[n]!.visible = p.st === 'ok' && staged < 0; (rings[n]!.material as THREE.MeshBasicMaterial).opacity = p.y > 0.2 ? 0.4 : 0.9;
-      tmp.set(p.x, p.y + rig.height * SIZE + (carry ? 0.95 : 0.28), p.z);
-      if (staged < 0 || p.id === best) v.tag3(p.id, tmp, { size: 25, compact: v.players.length > 6 && staged < 0, alpha: p.st === 'out' ? 0.75 : 1 });
+      if (staged >= 0 && p.id === best) tmp.set(0.42, HEAD_H - 0.55, STAGE_Z + 2.1); else tmp.set(p.x, p.y + rig.height * SIZE + (carry ? 0.95 : 0.28), p.z);
+      if (staged < 0 || p.id === best || staged > 1.6) v.tag3(p.id, tmp, { size: 25, compact: v.players.length > 6 && staged < 0, alpha: p.st === 'out' ? 0.75 : 1 });
     });
   }
 
@@ -180,10 +180,10 @@ export default defineView3D<State>((v) => {
     const k = s.king, t = v.time;
     if (staged >= 0) { staged += dt; const e = ease.outCubic(clamp01(staged / 2.6)); kit.cam.set([lerp(5.5, 1, e), lerp(3.4, 3.3, e), lerp(9.5, 11.8, e)], [0.3, lerp(4.4, 3.5, e), STAGE_Z], lerp(42, 44, e)); return; }
     if (k.act === 'dead') { const f = v.time - k.at, e = smoothstep(f / 1.4); kit.cam.set([lerp(camX, 3.5, e), lerp(10.5, 4.4, e), lerp(20.9, 14.5, e)], [0, lerp(3.5, 4.6, e), lerp(-4, -4, e)], 42); return; }
-    if (lose) { ended += dt; const e = smoothstep(ended / 2.2); kit.cam.set([lerp(camX, 2.2, e), lerp(10.5, 2.4, e), lerp(20.9, 12.6, e)], [0, lerp(3.5, 6.1, e), lerp(-4, -8, e)], 42); return; }
+    if (lose) { ended += dt; const e = smoothstep(ended / 2.2); kit.cam.set([lerp(camX, 1.8, e), lerp(10.5, 3.9, e), lerp(20.9, 16.4, e)], [0, lerp(3.5, 5, e), lerp(-4, -7, e)], 42); return; }
     const mean = s.people.reduce((q, p) => q + p.x, 0) / s.people.length; camX = damp(camX, mean * 0.22 + (k.act === 'whip' && k.on ? k.ang * 0.7 : 0), 2, dt);
     const e = smoothstep(t / 1.5), low = 1 - e;
-    kit.cam.set([camX + low * 5, 10.5 - low * 6.4, 20.9 - low * 5.6], [camX * 0.6, 3.5 + low * 1, -3.6], 42);
+    kit.cam.set([camX + low * 5, 10.5 - low * 6.4, 20.9 - low * 5.6], [camX * 0.6, 3.6 + low * 0.9, -3.6], 42);
   }
 
   return {
@@ -228,13 +228,13 @@ export default defineView3D<State>((v) => {
         case 'open': king.eyeAt(d.eye, tmp2); kit.fx.burst(tmp2, { n: 16, kind: 'spark', color: ['#ff5a3c', '#ffd23c'], speed: 7, size: 0.32 }); kit.cam.punch(0.25); break;
         case 'dazed': kit.cam.shake(0.6); kit.cam.punch(0.8); king.eyeAt(s.king.eye < 0 ? 1 : s.king.eye, tmp2); kit.fx.burst(tmp2, { n: 26, kind: 'star', color: ['#ffd23c', '#ffffff'], speed: 9, size: 0.42 }); break;
         case 'bite': kit.cam.shake(0.55); for (const i of s.king.lanes) for (let q = 0; q < 6; q++) kit.fx.burst({ x: laneX(i) + v.rng.range(-1.6, 1.6), y: 0.2, z: lerp(-5, 7, (q + 0.5) / 6) }, { n: v.quality === 'high' ? 5 : 2, kind: 'spark', color: ['#ffffff', '#ff8fcb'], speed: 6, up: 2.2, size: 0.34, life: 0.5 }); break;
-        case 'phase': kit.cam.shake(1.2, 0.9); if (!v.calm) v.fx.flash('#ffffff', 0.35); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 1.6, color: '#ff5a3c' }); for (const a of cast) a.rig.squash(0.5); { const q = mid(0, 1.6, 3); v.fx.text(q.x, q.y, v.players.length > 5 ? '+2 revives' : '+1 revive', { color: '#ff9ab2', size: 60, life: 1.4 }); } break;
+        case 'phase': kit.cam.shake(1, 0.8); v.fx.flash('#d8fff9', 0.3, 0.45); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 1.6, color: '#ff5a3c' }); for (const a of cast) a.rig.squash(0.5); { const q = mid(0, 1.6, 3); v.fx.text(q.x, q.y + 60, d.back ? 'Everyone is back!' : v.players.length > 5 ? '+2 revives' : '+1 revive', { color: '#ff9ab2', size: 60, life: 1.4 }); } break;
         case 'stage':
           staged = 0; best = d.best; for (const a of cast) a.rig.squash(0.6); kit.cam.shake(0.4);
           for (const q of [-1, 1]) for (let i = 0; i < 2; i++) kit.fx.burst({ x: q * (4 + i * 2.4), y: 0.6, z: 1 }, { n: 34, kind: 'confetti', color: ['#ff5a3c', '#2fd9cc', '#ffc63d', '#ffffff', '#ff74dc'], speed: 13, up: 2, size: 0.32 });
           { const c = king.crown; c.visible = true; c.position.set(0, 0, 0); c.rotation.set(0, 0, 0.12); c.scale.setScalar(0.42); who(d.best).rig.wear(c); } { const p = kit.sign('The end', { size: 0.92, color: '#ffffff', outline: '#17122b', billboard: false, x: -0.42, y: 0.28, z: 1.95, parent: king.head }); p.renderOrder = 3; }
           break;
-        case 'finish': if (d.success) { kit.cam.shake(1.4, 1.2); if (!v.calm) v.fx.flash('#ffffff', 0.5); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 3, color: '#ff5a3c' }); ended = 1; v.fx.hitstop(0.16); } else { lose = true; ended = 0.01; kit.cam.shake(0.8); } break;
+        case 'finish': if (d.success) { kit.cam.shake(1, 0.8); v.fx.flash('#ffffff', 0.4, 0.55); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 3, color: '#ff5a3c' }); ended = 1; v.fx.hitstop(0.16); } else { lose = true; ended = 0.01; kit.cam.shake(0.8); } break;
       }
     },
   };

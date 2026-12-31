@@ -1,7 +1,7 @@
 /** The King: a heap of sets that holds together out of spite. Poses, moods, the cable, the laser and the collapse. */
 import * as THREE from 'three';
 import type { View3D } from '@/engine/view';
-import { clamp01, damp, dampAngle, ease, lerp, smoothstep } from '@/shared/math';
+import { blink, clamp01, damp, dampAngle, ease, lerp, smoothstep } from '@/shared/math';
 import type { State } from './logic';
 import { BARS, BEAM, CARD, DEAD, EYE, FACE, Face, GRIN, OFF, OPEN, SNOW, WAVE, type Sets } from './screens';
 import { angleOf, HEAD_H, KING_Z, rangeOf, REACH, SET_R, STAGE_Z } from './yard';
@@ -98,10 +98,10 @@ export class KingBody {
     /* Head */
     const breathe = Math.sin(clock * 1.7) * 0.14, H = this.headTo, wait = k.act === 'whip' ? 1.05 : 1.75;
     let yaw = Math.sin(clock * 0.6) * 0.14, pitch = 0.1, rate = 5;
-    H.set(Math.sin(clock * 0.7) * 0.35, 8.5 + breathe, KING_Z + 1.5);
-    if (!awake) { H.set(0, 7.4, KING_Z + 1.9); pitch = 0.5; yaw = 0; } else if (k.act === 'wake') { rate = 4; H.y = 8.6; pitch = -0.1; } else if (k.act === 'rain') { H.y += 0.3 * smoothstep(t / 0.4) - 1.1 * smoothstep((t - 0.6) / 0.25); pitch = t < 0.6 ? -0.28 : 0.2; rate = 9; } else if (k.act === 'whip') { yaw = k.ang * 0.4; H.x = Math.sin(k.ang) * 0.9; H.y -= 0.6; pitch = 0.2; } else if (k.act === 'laser') {
-      const low = smoothstep(t / (wait * 0.45)); H.set(Math.sin(k.ang) * 0.6, lerp(8.5, 2.55, low), KING_Z + 1.5 + low * 1.8); yaw = k.ang; pitch = 0.02; rate = 9;
-    } else if (k.act === 'floor') { const h = v.time - k.hot; H.y += h < 0 ? 0 : -1.4; pitch = h < 0 ? -0.1 : 0.32; rate = 12; } else if (k.act === 'open') { H.set(Math.sin(clock * 1.1) * 0.5, 6.7 + Math.sin(clock * 5) * 0.07, KING_Z + 3.4); pitch = 0.02; yaw *= 0.5; if (k.eye !== 1) { H.y += 1.7; H.z -= 1.6; } } else if (k.act === 'roar') { H.y = 8.7 + Math.sin(clock * 40) * 0.09; H.z += 0.6; pitch = -0.22; yaw = Math.sin(clock * 5) * 0.12; rate = 8; } else if (k.act === 'laugh') { H.set(0, 7.4 + Math.abs(Math.sin(clock * 6)) * 0.5, KING_Z + 4); pitch = 0.05; yaw = Math.sin(clock * 1.3) * 0.12; }
+    H.set(Math.sin(clock * 0.7) * 0.35, 8.05 + breathe, KING_Z + 1.5);
+    if (!awake) { H.set(0, 7.4, KING_Z + 1.9); pitch = 0.5; yaw = 0; } else if (k.act === 'wake') { rate = 4; H.y = 8.1; pitch = -0.1; } else if (k.act === 'rain') { H.y += 0.15 * smoothstep(t / 0.4) - 0.9 * smoothstep((t - 0.6) / 0.25); pitch = t < 0.6 ? -0.28 : 0.2; rate = 9; } else if (k.act === 'whip') { yaw = k.ang * 0.4; H.x = Math.sin(k.ang) * 0.9; H.y -= 0.6; pitch = 0.2; } else if (k.act === 'laser') {
+      const low = smoothstep(t / (wait * 0.45)); H.set(Math.sin(k.ang) * 0.6, lerp(8.05, 2.55, low), KING_Z + 1.5 + low * 1.8); yaw = k.ang; pitch = 0.02; rate = 9;
+    } else if (k.act === 'floor') { const h = v.time - k.hot; H.y += h < 0 ? 0 : -1.4; pitch = h < 0 ? -0.1 : 0.32; rate = 12; } else if (k.act === 'open') { H.set(Math.sin(clock * 1.1) * 0.5, 6.7 + Math.sin(clock * 5) * 0.07, KING_Z + 3.4); pitch = 0.02; yaw *= 0.5; if (k.eye !== 1) { H.y += 1.3; H.z -= 1.6; } } else if (k.act === 'roar') { H.y = 7.9 + Math.sin(clock * 40) * 0.09; H.z += 0.6; pitch = -0.22; yaw = Math.sin(clock * 5) * 0.12; rate = 8; } else if (k.act === 'laugh') { H.set(0, 7.4 + Math.abs(Math.sin(clock * 6)) * 0.5, KING_Z + 4); pitch = 0.05; yaw = Math.sin(clock * 1.3) * 0.12; }
     this.headAt.x = damp(this.headAt.x, H.x, rate, dt); this.headAt.y = damp(this.headAt.y, H.y, rate, dt); this.headAt.z = damp(this.headAt.z, H.z, rate, dt);
     this.kickV.addScaledVector(this.kick, -120 * dt).multiplyScalar(Math.exp(-9 * dt)); this.kick.addScaledVector(this.kickV, dt);
     this.yaw = dampAngle(this.yaw, yaw, k.act === 'laser' ? 20 : 6, dt); this.pitch = damp(this.pitch, pitch, 8, dt); this.roll = damp(this.roll, k.act === 'open' ? Math.sin(clock * 2.3) * 0.07 : 0, 5, dt);
@@ -119,9 +119,9 @@ export class KingBody {
     for (const [i, l] of this.limbs.entries()) {
       const q = l.side, A = l.aim, eye = i ? 2 : 0; let r = 6;
       A.set(q * (6.7 + Math.sin(clock * 1.3 + i) * 0.25), 3.7 + Math.sin(clock * 1.9 + i * 2) * 0.35, KING_Z + 3.6);
-      if (!awake) A.set(q * 5.6, 1.25, KING_Z + 3); else if (k.act === 'rain') { A.set(q * 5.6, t < 0.6 ? 11.2 : 4.4, KING_Z + (t < 0.6 ? 2 : 4.6)); if (t < 0.6) A.x += Math.sin(clock * 34) * 0.12; r = 10; } else if (k.act === 'whip') {
-        if (q === -k.dir) { if (k.on) { A.set(Math.sin(k.ang) * 4.6, 1.5, KING_Z + Math.cos(k.ang) * 4.6); r = 30; } else { A.set(q * 7.2, 9.2, KING_Z + 2.4); r = 7; } } else A.set(q * 5.6, 1.3, KING_Z + 3.4);
-      } else if (k.act === 'laser') A.set(q * 5.4, 1.25, KING_Z + 3.8); else if (k.act === 'floor') { const h = v.time - k.hot; A.set(q * 5.2, h < -0.12 ? 8.8 : 1.25, KING_Z + 4.4); r = h < -0.12 ? 7 : 28; } else if (k.act === 'open') { if (k.eye === eye) { A.set(q * 6.3, 5.4 + Math.sin(clock * 5) * 0.12, KING_Z + 5); r = 9; } else A.set(q * 6, 1.6, KING_Z + 3.2); } else if (k.act === 'roar') { A.set(q * 8.4, 9.6, KING_Z + 1.6); A.x += Math.sin(clock * 38 + i) * 0.14; r = 7; } else if (k.act === 'laugh') A.set(q * 6.2, 4 + Math.abs(Math.sin(clock * 6 + i)) * 1.2, KING_Z + 4.6);
+      if (!awake) A.set(q * 5.6, 1.25, KING_Z + 3); else if (k.act === 'rain') { A.set(q * 6.4, t < 0.6 ? 8.9 : 4.4, KING_Z + (t < 0.6 ? 2 : 4.6)); if (t < 0.6) A.x += Math.sin(clock * 34) * 0.12; r = 10; } else if (k.act === 'whip') {
+        if (q === -k.dir) { if (k.on) { A.set(Math.sin(k.ang) * 4.6, 1.5, KING_Z + Math.cos(k.ang) * 4.6); r = 30; } else { A.set(q * 7.2, 8.3, KING_Z + 2.4); r = 7; } } else A.set(q * 5.6, 1.3, KING_Z + 3.4);
+      } else if (k.act === 'laser') A.set(q * 5.4, 1.25, KING_Z + 3.8); else if (k.act === 'floor') { const h = v.time - k.hot; A.set(q * 5.2, h < -0.12 ? 8.2 : 1.25, KING_Z + 4.4); r = h < -0.12 ? 7 : 28; } else if (k.act === 'open') { if (k.eye === eye) { A.set(q * 6.3, 5.4 + Math.sin(clock * 5) * 0.12, KING_Z + 5); r = 9; } else A.set(q * 6, 1.6, KING_Z + 3.2); } else if (k.act === 'roar') { A.set(q * 7.6, 8.3, KING_Z + 1.6); A.x += Math.sin(clock * 38 + i) * 0.14; r = 7; } else if (k.act === 'laugh') A.set(q * 6.2, 4 + Math.abs(Math.sin(clock * 6 + i)) * 1.2, KING_Z + 4.6);
       l.hand.x = damp(l.hand.x, A.x, r, dt); l.hand.y = damp(l.hand.y, A.y, r, dt); l.hand.z = damp(l.hand.z, A.z, r, dt);
       const S = { x: q * 4.4, y: 6.6 + breathe, z: KING_Z + 0.3 }, C = { x: (S.x + l.hand.x) / 2 + q * 1.7, y: Math.max(S.y, l.hand.y) * 0.55 + 2.4, z: (S.z + l.hand.z) / 2 };
       l.links.forEach((id, n) => { const u = (n + 0.75) / (LINKS + 0.7), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; this.sets.put(id, S.x * a + C.x * b + l.hand.x * c, S.y * a + C.y * b + l.hand.y * c, S.z * a + C.z * b + l.hand.z * c, 0.1, q * 0.25, q * (0.5 - u * 0.9) + Math.sin(clock * 2 + n) * 0.05, 1.42 - n * 0.09); this.sets.show(id, k.act === 'laugh' ? GRIN : n % 2 ? OFF : SNOW, this.power); });
@@ -131,7 +131,7 @@ export class KingBody {
       const mine = k.act === 'open' && k.eye === eye; fs.since = mine ? fs.since + dt : 0; fs.mode = mine ? OPEN : FACE; fs.eye = f.eye * 0.95; fs.anger = f.anger; fs.jaw = f.jaw * 0.6; fs.smile = f.smile; fs.glitch = f.glitch; fs.lx = f.lx; fs.ly = f.ly;
     }
     for (const q of this.faces) { q.at.hit = Math.max(0, q.at.hit - dt * 4); q.at.shut = Math.max(0, q.at.shut - dt * 3); q.update(clock, this.tint); }
-    if (!awake || k.act === 'wake' && t < 0.25) for (const q of this.faces) q.mesh.material && ((q.mesh.material as THREE.ShaderMaterial).uniforms.uTint!.value.multiplyScalar(k.act === 'wake' ? (Math.sin(t * 90) > 0 ? 1 : 0.15) : 0.1 + 0.05 * Math.sin(clock * 9)));
+    if (!awake || k.act === 'wake' && t < 0.25) for (const q of this.faces) q.mesh.material && ((q.mesh.material as THREE.ShaderMaterial).uniforms.uTint!.value.multiplyScalar(k.act === 'wake' ? (blink(t + 0.1) ? 1 : 0.15) : 0.1 + 0.05 * Math.sin(clock * 9)));
 
     /* Trunk */
     BODY.forEach((b, i) => {
@@ -149,7 +149,7 @@ export class KingBody {
       let far = REACH; if (k.on) for (const q of s.sets) if (q.at <= v.time && Math.abs(angleOf(q.x, q.z) - a) * rangeOf(q.x, q.z) < SET_R) far = Math.min(far, rangeOf(q.x, q.z) - 0.5);
       this.tip.set(Math.sin(a) * far, k.on ? 1.0 : 1.2, KING_Z + Math.cos(a) * far);
       const w = k.on ? 0.62 + 0.09 * Math.sin(clock * 60) : 0.05 + 0.05 * clamp01(t / 1.6); this.beam.position.copy(p); this.beam.lookAt(this.tip); this.beam.scale.set(w, w, p.distanceTo(this.tip));
-      const u = (this.beam.material as THREE.ShaderMaterial).uniforms; u.uTime!.value = clock; u.uP!.value = k.on ? 1 : 0.5 + 0.3 * Math.sin(clock * 30);
+      const u = (this.beam.material as THREE.ShaderMaterial).uniforms; u.uTime!.value = clock; u.uP!.value = k.on ? 1 : 0.55 + 0.25 * Math.sin(clock * 14);
     }
   }
 
@@ -160,7 +160,7 @@ export class KingBody {
     const all = [...this.body, ...this.limbs.flatMap((l) => [...l.links, l.palm])];
     this.wreck.forEach((w, i) => {
       if (t > w.at) { w.vy -= 26 * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt; const floor = 0.58 * w.s; if (w.y < floor) { w.y = floor; if (w.vy < -4) { v.kit.fx.dust({ x: w.x, y: 0.2, z: w.z }, { n: 4, color: '#5a7a96', size: 0.7 }); v.kit.cam.shake(0.25); } w.vy *= -0.24; w.vx *= 0.5; w.vz *= 0.5; w.w *= 0.4; } w.rz += w.w * dt; w.rx += w.w * 0.5 * dt; }
-      this.sets.put(all[i]!, w.x, w.y, Math.min(w.z, -6.5), w.rx, 0, w.rz, w.s); this.sets.show(all[i]!, t < w.at * 1.2 ? SNOW : t > 2.7 ? BARS : OFF, t < w.at ? 0.5 + 0.5 * Math.sin(t * 60 + i) : 1);
+      this.sets.put(all[i]!, w.x, w.y, Math.min(w.z, -6.5), w.rx, 0, w.rz, w.s); this.sets.show(all[i]!, t < w.at * 1.2 ? SNOW : t > 2.7 ? BARS : OFF, t < w.at ? 0.6 + 0.4 * Math.sin(t * 14 + i) : 1);
     });
     for (const l of this.limbs) l.face.mesh.visible = false;
     const f = this.faces[1]!, a = clamp01((t - 0.9) / 0.62), h = this.head, y0 = this.headAt.y;

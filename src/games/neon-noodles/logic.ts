@@ -3,8 +3,8 @@ import { approach, clamp, stick, TAU, wrapAngle } from '@/shared/math';
 
 /** The sign's frame at full size. */
 export const BOARD = { x: 60, y: 128, w: 1800, h: 892 };
-/** How far the frame has moved in on each side when a round is at its tightest. */
-export const SQUEEZE = { x: 430, y: 205 };
+/** How far the frame has moved in on each side at the very end of a round. Nobody fits in there for long. */
+export const SQUEEZE = { x: 620, y: 292 };
 export const ROUNDS = 3;
 /** Half the thickness of a noodle. */
 export const radiusFor = (n: number) => (n <= 4 ? 12 : n <= 6 ? 11 : 10);
@@ -13,7 +13,9 @@ export type Kind = (typeof KINDS)[number];
 
 const CELL = 5, COLS = Math.ceil(1920 / CELL), ROWS = Math.ceil(1080 / CELL);
 const TURN = 3, SAMPLE = 5, KEY_SEC = 3;
-const READY = 1.8, LAP = 2.2, ROUND_MAX = 20, SQUEEZE_AT = 10, SQUEEZE_SEC = 9;
+const READY = 1.8, LAP = 2.4, ROUND_MAX = 25, SQUEEZE_AT = 10, SQUEEZE_SEC = 14;
+/** Chopsticks keep this much room between each other. */
+const ELBOW = 92;
 const ITEM_R = 40, LASTS = { thin: 6, fast: 3.4, wrap: 6, mirror: 2.8, spicy: 1.7 };
 
 export interface Head {
@@ -57,8 +59,10 @@ export function unpack(s: string, each: (pen: Pen, x: number, y: number) => void
   for (let i = 0; i < s.length; i += 5) each(+s[i]! as Pen, parseInt(s.slice(i + 1, i + 3), 36) * 2, parseInt(s.slice(i + 3, i + 5), 36) * 2);
 }
 
+type Crash = [head: Head, how: 'wall' | 'noodle', by: Pid | null];
+
 interface Body {
-  pts: number; alive: number; outlived: number; threads: number; crashes: number;
+  pts: number; alive: number; caught: number; threads: number; crashes: number;
   steer: number; thin: number; fast: number; spicy: number; mirror: number;
   gapIn: number; gapFor: number; gx: number; gy: number; graze: number; pen: boolean;
   log: string; cool: number;
@@ -75,7 +79,7 @@ export default defineLogic<State>({
     const owner = new Uint8Array(COLS * ROWS), stamp = new Uint32Array(COLS * ROWS);
     const slotOf = new Map(ctx.ids.map((id, i) => [id, i]));
     const state: State = { round: 1, phase: 'ready', heads: ctx.players.map((p) => ({ id: p.id, x: 0, y: 0, rot: 0, st: 'on', thin: false, fast: false, mirror: false, gap: false, tp: 0 })), inset: { prog: 0 }, wrap: false, items: [], sticks: [], chilis: [], trail: { v: 0, p: {} } };
-    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { pts: 0, alive: 0, outlived: 0, threads: 0, crashes: 0, steer: 0, thin: 0, fast: 0, spicy: 0, mirror: 0, gapIn: 0, gapFor: 0, gx: 0, gy: 0, graze: 0, pen: false, log: '', cool: 0, think: 0, want: 0, bias: 0, lazy: 0 }]));
+    const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { pts: 0, alive: 0, caught: 0, threads: 0, crashes: 0, steer: 0, thin: 0, fast: 0, spicy: 0, mirror: 0, gapIn: 0, gapFor: 0, gx: 0, gy: 0, graze: 0, pen: false, log: '', cool: 0, think: 0, want: 0, bias: 0, lazy: 0 }]));
     let gaps: { by: Pid; x0: number; y0: number; x1: number; y1: number; used: Pid[] }[] = [];
     let clock = 0, ticks = 0, itemIn = 0, ids = 1, wrapFor = 0, keyIn = KEY_SEC, lastKind: Kind | null = null;
     const body = (id: Pid) => bodies.get(id)!;
@@ -124,13 +128,28 @@ export default defineLogic<State>({
 
     function score(id: Pid, pts: number) { body(id).pts += pts; }
 
-    function crash(h: Head, how: 'wall' | 'noodle') {
-      const b = body(h.id); h.st = 'off'; b.crashes++; h.thin = h.fast = h.mirror = false;
-      if (b.pen) point(h, 1);
-      ctx.emit('crash', { id: h.id, x: h.x, y: h.y, how }); ctx.sfx('zap'); ctx.sfx('glass_break', { vol: 0.6 }); ctx.buzz(h.id, 'lose');
+    /** Only lit noodles are solid: as soon as somebody is out, theirs goes dark and comes off the wall. */
+    function unplug(id: Pid) {
+      const me = slotOf.get(id)! + 1;
+      for (let k = 0; k < owner.length; k++) if (owner[k] === me) owner[k] = 0;
+      gaps = gaps.filter((q) => q.by !== id); body(id).log = ''; body(id).pen = false;
+    }
+
+    /** Everybody who crashed in this tick goes out together, so nobody wins by being checked second. */
+    function crash(dead: Crash[]) {
+      for (const [h] of dead) { h.st = 'off'; h.thin = h.fast = h.mirror = false; if (body(h.id).pen) point(h, 1); }
+      flush();
       const rest = living();
-      for (const q of rest) { score(q.id, worth()); body(q.id).outlived++; ctx.emit('pts', { id: q.id, n: worth() }); }
-      state.sticks.push({ id: h.id, x: clamp(h.x, 200, 1720) }); b.cool = 1.2; ctx.control(h.id, CHILI);
+      for (const [h, how, by] of dead) {
+        const b = body(h.id); b.crashes++;
+        // Whoever owns the noodle in question gets a bit extra for it.
+        const cook = by && by !== h.id ? rest.find((q) => q.id === by) : undefined;
+        ctx.emit('crash', { id: h.id, x: h.x, y: h.y, how: by === h.id ? 'self' : how, by: cook?.id ?? null, n: worth() }); ctx.sfx('zap'); ctx.sfx('glass_break', { vol: 0.6 }); ctx.buzz(h.id, 'lose');
+        if (cook) { score(cook.id, worth()); body(cook.id).caught++; ctx.buzz(cook.id, 'win'); }
+        for (const q of rest) { score(q.id, worth()); ctx.emit('pts', { id: q.id, n: worth() }); }
+        unplug(h.id);
+        state.sticks.push({ id: h.id, x: clamp(h.x, 200, 1720) }); b.cool = 1.2; ctx.control(h.id, CHILI);
+      }
       hud();
       if (rest.length <= 1) lap(rest[0] ?? null);
     }
@@ -144,7 +163,7 @@ export default defineLogic<State>({
     const result = (): GameResult => ({
       scores: Object.fromEntries(ctx.ids.map((id) => [id, body(id).pts + body(id).alive * 1e-3])),
       display: Object.fromEntries(ctx.ids.map((id) => [id, body(id).pts === 1 ? '1 point' : `${body(id).pts} points`])),
-      stats: Object.fromEntries(ctx.ids.map((id) => { const b = body(id); return [id, { hits: b.outlived, correct: b.threads, falls: b.crashes }]; })),
+      stats: Object.fromEntries(ctx.ids.map((id) => { const b = body(id); return [id, { hits: b.caught, correct: b.threads, falls: b.crashes }]; })),
     });
 
     function use(h: Head, kind: Kind) {
@@ -203,12 +222,13 @@ export default defineLogic<State>({
       if ((itemIn -= dt) <= 0) { itemIn = ctx.rng.range(1.3, 2.2); if (state.items.length < 5) offer(); }
       const f0 = frameOf(state.inset.prog); state.items = state.items.some((q) => q.x < f0.x0 + 30 || q.x > f0.x1 - 30 || q.y < f0.y0 + 30 || q.y > f0.y1 - 30) ? state.items.filter((q) => q.x >= f0.x0 + 30 && q.x <= f0.x1 - 30 && q.y >= f0.y0 + 30 && q.y <= f0.y1 - 30) : state.items;
 
-      const moved = living().map((h) => steer(h, dt)), dead: [Head, 'wall' | 'noodle'][] = [];
+      const moved = living().map((h) => steer(h, dt)), dead: Crash[] = [];
       for (const { h, b, was, f, r } of moved) {
         const me = slotOf.get(h.id)! + 1, neck = Math.ceil(((R * 2.6 + 10) / pace()) * 60);
-        if (!state.wrap && (h.x < f.x0 + r || h.x > f.x1 - r || h.y < f.y0 + r || h.y > f.y1 - r)) { dead.push([h, 'wall']); continue; }
+        if (!state.wrap && (h.x < f.x0 + r || h.x > f.x1 - r || h.y < f.y0 + r || h.y > f.y1 - r)) { dead.push([h, 'wall', null]); continue; }
         const hit = (a: number, d: number) => blocked(h.x + Math.cos(h.rot + a) * d, h.y + Math.sin(h.rot + a) * d, me, neck);
-        if (hit(0, r - 1) || hit(0.85, r - 2) || hit(-0.85, r - 2)) { dead.push([h, 'noodle']); continue; }
+        const at = hit(0, r - 1) ? [0, r - 1] as const : hit(0.85, r - 2) ? [0.85, r - 2] as const : hit(-0.85, r - 2) ? [-0.85, r - 2] as const : null;
+        if (at) { dead.push([h, 'noodle', ctx.ids[owner[cellAt(h.x + Math.cos(h.rot + at[0]) * at[1], h.y + Math.sin(h.rot + at[0]) * at[1])]! - 1] ?? null]); continue; }
         b.alive += dt; b.graze -= dt;
         if (b.graze <= 0 && (hit(1.57, r + 9) || hit(-1.57, r + 9))) { b.graze = 0.22; ctx.emit('graze', { id: h.id, x: h.x, y: h.y }); ctx.sfx('sparkle', { vol: 0.18 }); }
         // Slipping through somebody's gap is worth a point.
@@ -223,12 +243,15 @@ export default defineLogic<State>({
         if (!b.pen) { point(h, 0); b.pen = true; } else if (ticks % SAMPLE === 0) point(h, h.thin ? 2 : 1);
       }
       if (ticks % SAMPLE === 0) flush();
-      for (const [h, how] of dead) if (state.phase === 'run') crash(h, how);
+      if (dead.length) crash(dead);
       if (state.phase !== 'run') return;
 
       for (const s of state.sticks) {
         const b = body(s.id), pad = ctx.pad(s.id); b.cool -= dt;
-        s.x = clamp(s.x + stick(pad).x * 900 * dt, 90, 1830);
+        s.x += stick(pad).x * 900 * dt;
+        // No crossing chopsticks: they push each other aside.
+        for (const q of state.sticks) { const d = s.x - q.x, by = ELBOW - Math.abs(d); if (q !== s && by > 0) { const push = Math.min(by, 700 * dt) * (d > 0 || (d === 0 && s.id > q.id) ? 0.5 : -0.5); s.x += push; q.x -= push; } }
+        s.x = clamp(s.x, 90, 1830);
         if (pad.aDown && b.cool <= 0) { b.cool = 2.6; state.chilis.push({ id: ids++, x: s.x, y: 150, by: s.id }); ctx.sfx('drop', { vol: 0.6 }); }
       }
       for (let i = state.chilis.length - 1; i >= 0; i--) {
@@ -267,8 +290,8 @@ export default defineLogic<State>({
         }
         b.think -= dt; b.lazy -= dt;
         if (b.think <= 0 && b.lazy <= 0) {
-          b.think = 0.1 + (1 - skill) * 0.07;
-          if (ctx.rng.chance(0.002 + (1 - skill) * 0.007)) b.lazy = ctx.rng.range(0.12, 0.4);
+          b.think = 0.08 + (1 - skill) * 0.1;
+          if (ctx.rng.chance((1 - skill) ** 2 * 0.03)) b.lazy = ctx.rng.range(0.12, 0.4);
           b.want = plan(h, b, skill) * (b.mirror > 0 && ctx.rng.chance(0.75 + skill * 0.25) ? -1 : 1);
         }
         pad.x = approach(pad.x, b.want, 9 * dt);
@@ -298,7 +321,7 @@ export default defineLogic<State>({
           if (met) break;
           free = d;
         }
-        let s = Math.min(free, reach) * 1.0 + ctx.rng.range(0, 34 + (1 - skill) * 60) - Math.abs(turn) * 12 + turn * b.bias * 10;
+        let s = Math.min(free, reach) * 1.0 + ctx.rng.range(0, 12 + (1 - skill) * 110) - Math.abs(turn) * 12 + turn * b.bias * 10;
         // From the far end, is there still a way on?
         if (free > reach - step) { let open = 0; for (const o of [-1.2, -0.6, 0, 0.6, 1.2]) { let k = 1; while (k < 7 && !blocked(x + Math.cos(a + o) * k * 30, y + Math.sin(a + o) * k * 30, me, 16) && inside(f, x + Math.cos(a + o) * k * 30, y + Math.sin(a + o) * k * 30)) k++; open = Math.max(open, k); } s += open * 18; }
         if (free > 170) {

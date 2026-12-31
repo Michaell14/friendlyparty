@@ -3,21 +3,43 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ROSTER, charById } from '@/characters/roster';
 import { audio } from '@/engine/audio';
 import { me, serverNow, shell, ui, vibrate } from '@/engine/net';
+import { isLaptop } from '@/route';
 import { NAME_MAX, type RoomPlayer } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
 import { autoFull, recall, remember } from './device';
 import { IconKey, Motif, press, Star, Strap } from './parts';
+import { useLost, WereYou } from './WereYou';
 
-/** "Sheriff Prickles" → "Prickles", for people who cannot be bothered to type. */
-const shortName = (char: string) => charById(char).name.split(' ').at(-1)!;
+/** "Sheriff Prickles" → "Prickles", for people who cannot be bothered to type. The server does the same. */
+const shortName = (char: string) => charById(char).name.split(' ').at(-1)!.slice(0, NAME_MAX);
 /** Seats that already got this device's remembered name and character. */
 const greeted = new Set<string>();
+/** Places at the door whose newcomer has said that they are new. */
+const strangers = new Set<string>();
 
+/** At the door: first the one question that saves somebody's evening, if there is a reason to ask it. Then name and character. */
 export function Profile({ done }: { done?: () => void }) {
+  const id = me.value!.id, lost = useLost();
+  const [asking, ask] = useState(!done && lost.length > 0 && !strangers.has(id));
+  if (asking && lost.length) return <WereYou lost={lost} fresh={() => { strangers.add(id); ask(false); }} />;
+  return <Face done={done} back={!done && lost.length ? () => ask(true) : undefined} />;
+}
+
+function Face({ done, back }: { done?: () => void; back?: () => void }) {
   const m = me.value!, players = shell.value!.players;
-  const [name, setName] = useState(() => m.name || recall('name') || '');
+  const holder = (id: string): RoomPlayer | undefined => players.find((p) => p.char === id && p.id !== m.id && !p.bot);
+  // What this device remembers, unless it was lent to somebody and its owner is in the party already.
+  const [first] = useState(() => {
+    if (m.entered) return { char: m.char, name: m.name, own: m.name !== shortName(m.char) };
+    const saved = recall('char'), char = saved && ROSTER.some((c) => c.id === saved) && !holder(saved) ? saved : m.char, known = recall('name')?.trim() ?? '';
+    const own = !!known && !players.some((p) => p.id !== m.id && p.name.toLowerCase() === known.toLowerCase());
+    return { char, name: own ? known : shortName(char), own };
+  });
+  const [name, setName] = useState(first.name);
+  /** Typed by a person. Until then the name goes with the character. */
+  const [own, setOwn] = useState(first.own);
   // Shown before the server confirms, so flicking through the cast feels instant.
   const [want, setWant] = useState<{ char: string; at: number } | null>(null);
   const [dir, setDir] = useState(1);
@@ -28,15 +50,14 @@ export function Profile({ done }: { done?: () => void }) {
 
   const char = want && serverNow() - want.at < 1500 ? want.char : m.char;
   const def = charById(char);
-  const holder = (id: string): RoomPlayer | undefined => players.find((p) => p.char === id && p.id !== m.id && !p.bot);
 
   useEffect(() => {
     if (greeted.has(m.id)) return;
     greeted.add(m.id);
-    if (m.entered) return;
-    const saved = recall('char');
-    ui({ a: 'profile', name: name || undefined, char: saved && !holder(saved) ? saved : undefined });
+    if (!m.entered) ui({ a: 'profile', name: first.name, char: first.char === m.char ? undefined : first.char });
   }, [m.id]);
+  // A keyboard that slides up unasked hides half the phone. On a laptop there is one already: type or press Enter.
+  useEffect(() => { if (!done && isLaptop()) { input.current?.focus({ preventScroll: true }); input.current?.select(); } }, []);
   useEffect(() => { if (want && m.char === want.char) setWant(null); }, [m.char]);
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 3200); return () => clearTimeout(id); }, [note]);
 
@@ -46,7 +67,7 @@ export function Profile({ done }: { done?: () => void }) {
     if (id === char) return;
     setNote(''); setDir(d); setWant({ char: id, at: serverNow() }); setPicked((n) => n + 1);
     remember('char', id);
-    ui({ a: 'profile', char: id });
+    if (own) ui({ a: 'profile', char: id }); else { setName(shortName(id)); ui({ a: 'profile', char: id, name: shortName(id) }); }
     const v = charById(id).voice;
     for (let i = 0; i < 3; i++) setTimeout(() => audio.babble(v.hz * (1 + (i % 2) * 0.12), v.tone), 60 + i * 110);
   };
@@ -55,14 +76,9 @@ export function Profile({ done }: { done?: () => void }) {
     for (let i = 1; i < ROSTER.length; i++) { const c = ROSTER[(at + d * i + ROSTER.length * i) % ROSTER.length]!; if (!holder(c.id)) { choose(c.id, d); return; } }
   };
   const random = () => { const free = ROSTER.filter((c) => c.id !== char && !holder(c.id)); if (free.length) choose(free[Math.floor(Math.random() * free.length)]!.id); };
-  const type = (v: string) => { setName(v); remember('name', v); ui({ a: 'profile', name: v }); };
+  const type = (v: string) => { setName(v); setOwn(!!v.trim()); remember('name', v.trim()); ui({ a: 'profile', name: v }); };
   const enter = () => {
-    let final = name.trim();
-    if (!final) {
-      if (!note.startsWith('No name')) { setNote(`No name yet. Press again to go by ${shortName(char)}.`); input.current?.focus(); audio.sfx('ui_error'); return; }
-      final = shortName(char).slice(0, NAME_MAX);
-    }
-    ui({ a: 'profile', name: final, done: true });
+    ui({ a: 'profile', name: name.trim() || shortName(char), done: true });
     remember('char', char);
     audio.sfx('join'); vibrate('win');
     input.current?.blur();
@@ -73,6 +89,7 @@ export function Profile({ done }: { done?: () => void }) {
   return (
     <form class="rm-profile" onSubmit={(e) => { e.preventDefault(); enter(); }}>
       <Motif kind="rings" />
+      {back && <button type="button" class="rm-wereyou" onClick={press(back)}>Were you here before?</button>}
       <section class="rm-stage" aria-label="Your character"
         onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.4) step(dx < 0 ? 1 : -1); }}
@@ -101,8 +118,8 @@ export function Profile({ done }: { done?: () => void }) {
       <div class="rm-enter">
         <label class="rm-name">
           <Shape shape={m.shape} color={m.color} /><span class="sr">Your name</span>
-          <input ref={input} value={name} maxLength={NAME_MAX} placeholder="Your name" onInput={(e) => type(e.currentTarget.value)} autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck={false} enterkeyhint="done" />
-          {name.length > NAME_MAX - 5 && <span class="rm-name-n" aria-hidden="true">{NAME_MAX - name.length}</span>}
+          <input ref={input} value={name} maxLength={NAME_MAX} placeholder={shortName(char)} onFocus={(e) => { const el = e.currentTarget; el.select(); setTimeout(() => { if (document.activeElement === el && el.selectionStart === el.selectionEnd) el.setSelectionRange(0, el.value.length); }, 60); }} onInput={(e) => type(e.currentTarget.value)} autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck={false} enterkeyhint="done" />
+          {own && name.length > NAME_MAX - 5 && <span class="rm-name-n" aria-hidden="true">{NAME_MAX - name.length}</span>}
         </label>
         <Button size="l" color="yellow" sound="ui_confirm" onPress={enter}>{done ? 'Done' : 'I’m in'}</Button>
         <p class="rm-note" role="status">{note}</p>

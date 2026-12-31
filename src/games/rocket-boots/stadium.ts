@@ -5,7 +5,7 @@ import { TAU } from '@/shared/math';
 import { BALL, CORNER, GOAL_D, GOAL_H, MOUTH } from './logic';
 
 export const TEAM = ['#ffb01f', '#7a4dff'], LIGHT = ['#ffe08a', '#c3abff'], DARK = ['#b8620a', '#3f1fb0'];
-const INK = '#17122b';
+const INK = '#17122b', /** half the width the scoreboard takes from the stand */ BOARD = 3.9;
 
 export function buildStadium(v: View3D, hx: number, hz: number) {
   const { kit, scene } = v, set = new THREE.Group();
@@ -55,31 +55,30 @@ export function buildStadium(v: View3D, hx: number, hz: number) {
     for (const t of [0, 1]) kit.extrude(rim(z, -0.06, 0.72, t ? 1 : -1), 0.26, TEAM[t]!, { flat: true, y: h, parent: set, outline: 0.05 });
   }
   const ad = (t: string, x: number, z: number, y: number, size: number, color: string) => kit.sign(t, { x, y, z, size, color, outline: false, billboard: false, parent: scene });
-  const wide = hx - CORNER - 0.6, fs = 0.78 * (hx / 15.4) ** 1.4;
-  ad('KNEE & SONS', -wide * 0.72, -hz + 0.04, 0.62, fs, '#2a3a9c'); ad('HALF-TIME ORANGES', 0, -hz + 0.04, 0.62, fs, '#e0662a'); ad('SOCKS BY WEIGHT', wide * 0.72, -hz + 0.04, 0.62, fs, '#2a7d5f');
+  const wide = hx - CORNER, fs = 0.092 * wide;
+  ad('KNEE & SONS', -wide * 0.52, -hz + 0.04, 0.62, fs, '#2a3a9c'); ad('SOCKS BY WEIGHT', wide * 0.52, -hz + 0.04, 0.62, fs, '#2a7d5f');
 
   // Stands. Everybody sits with their own colours.
   const crowds = [0, 1].map((t) => {
     const s = t ? 1 : -1, colors = [TEAM[t]!, TEAM[t]!, LIGHT[t]!, '#ffffff'], K = 1.55;
     return [
-      kit.crowd({ width: (hx + 0.6) / K, rows: 4, gap: 1.02, rise: 0.75, depth: 1, colors, shade: 0.82, stand: DARK[t]!, x: s * (hx + 1) / 2, y: 0.9, z: -hz - 2.4, scale: K }),
+      kit.crowd({ width: (hx + 1.4 - BOARD) / K, rows: 3, gap: 1.02, rise: 0.75, depth: 1, colors, shade: 0.82, stand: DARK[t]!, x: s * (hx + 1.4 + BOARD) / 2, y: 0.9, z: -hz - 2.2, scale: K }),
       kit.crowd({ width: (hz * 1.9) / K, rows: 2, gap: 1.02, rise: 0.75, depth: 1, colors, shade: 0.82, stand: DARK[t]!, x: s * (hx + GOAL_D + 2.4), y: 0.5, z: 0.2, ry: -s * Math.PI / 2, scale: K }),
     ];
   });
-  for (const t of [0, 1]) for (let i = 0; i < 3; i++) kit.prop('flag', { color: TEAM[t]!, x: (t ? 1 : -1) * (hx - 1 - i * (hx / 3.2)), y: 5.4, z: -hz - 8.4, scale: 1.7, parent: set });
+  for (const t of [0, 1]) for (let i = 0; i < 3; i++) kit.prop('flag', { color: TEAM[t]!, x: (t ? 1 : -1) * (hx - 0.4 - i * 3), y: 4.4, z: -hz - 6.6, scale: 1.7, parent: set });
 
-  // Scoreboard on legs over the middle of the stand.
+  // The scoreboard stands between the two camps, low enough to stay in the picture.
   const board = new THREE.Group();
-  scene.add(board); board.position.set(0, 4.5, -hz - 4.4); board.rotation.x = -0.32;
+  scene.add(board); board.position.set(0, 1.15, -hz - 1.9); board.rotation.x = -0.42; board.scale.setScalar(BOARD / 6.2);
   kit.box(11.4, 3.9, 0.7, INK, { y: 1.95, round: 0.3, parent: board, outline: 0.06 });
   kit.box(12, 0.4, 1, '#ff5a6b', { y: 4, round: 0.18, parent: board, outline: 0.05 });
   for (const t of [0, 1]) kit.box(3.7, 3, 0.2, TEAM[t]!, { x: (t ? 1 : -1) * 3.55, y: 1.95, z: 0.36, round: 0.1, parent: board });
   kit.box(2.9, 1.5, 0.2, '#2b2550', { y: 1.5, z: 0.36, round: 0.1, parent: board });
-  for (const x of [-4.6, 4.6]) kit.tube(0.3, 0.36, 9, '#4a4f8f', { x, y: -4.4, z: -0.4, parent: board, outline: true });
   const bulbs = kit.pool(kit.geo.ball(0.13, 8), '#ffffff', 26, { kind: 'glow', parent: board });
   const digits = [0, 1].map((t) => kit.sign('0', { size: 2.9, x: (t ? 1 : -1) * 3.55, y: 1.95, z: 0.52, billboard: false, color: '#ffffff', parent: board }));
   const clock = kit.sign('', { size: 1.25, y: 1.5, z: 0.52, billboard: false, color: '#ffe08a', outline: false, parent: board });
-  kit.sign('ROCKET BOOTS FC', { size: 0.42, y: 2.75, z: 0.42, billboard: false, color: '#c9c4ee', outline: false, parent: board });
+  kit.sign('SCORE', { size: 0.5, y: 2.75, z: 0.42, billboard: false, color: '#c9c4ee', outline: false, parent: board });
 
   // Floodlights in the back corners.
   for (const s of [-1, 1]) {

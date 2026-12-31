@@ -3,7 +3,8 @@
 import { createServer } from 'vite';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const runs = Number(opt('n', '20')), sizes = String(opt('players', '4,6,8')).split(',').map(Number);
-const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
+// A folder of its own: the prepared libraries of a running dev server must stay as they are.
+const vite = await createServer({ cacheDir: 'node_modules/.vite/sim', server: { middlewareMode: true, hmr: false, watch: null, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 const { simulate } = await vite.ssrLoadModule('/src/dev/simulate.ts');
 const { GAMES } = await vite.ssrLoadModule('/src/games/registry.ts');
 const list = !args[0] || args[0] === 'all' ? GAMES : GAMES.filter((g) => args[0].split(',').includes(g.id));

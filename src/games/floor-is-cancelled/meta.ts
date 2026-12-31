@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#e8407f',
   color2: '#ffd23c',
   music: 'action_a',
-  duration: 70,
+  duration: 60,
   does: 'Outrun the falling floor',
   howTo: ['Be the last one on the decks.', 'Tiles drop when touched. Keep moving, keep jumping.'],
   tips: ['Star tiles throw you up a deck.'],

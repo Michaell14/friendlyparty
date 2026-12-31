@@ -5,7 +5,7 @@ import { BTN_R, BUTTONS, CARRY, CHUTE, D, HANG, HIGH, HOLD, inChute, LOW, needFo
 export const LEN = 60;
 const TURBO = 20, RUN = 4.7, JUMP = 9.2, GRAVITY = 25, BODY = 0.6;
 /** Claw timing: opening, going down, closing. The way up and the wait fill the rest of the cycle. */
-const OPEN = 0.22, DOWN = 0.42, SHUT = 0.16, CYCLE = 2.6;
+const OPEN = 0.22, DOWN = 0.38, SHUT = 0.16, CYCLE = 1.3;
 /** Seconds a toy can hold its breath in a pile, and before it may dive in again. */
 const BREATH = 3, AIRING = 8;
 
@@ -21,13 +21,14 @@ export interface State {
   need: number;
   claw: { x: number; y: number; z: number; st: 'move' | 'open' | 'down' | 'shut' | 'up' | 'carry' | 'let'; grip: number; dud: boolean };
   toys: Toy[];
-  /** Order in which the buttons light up, how many are done, and hits left on the current one. */
-  btn: { order: number[]; done: number; left: number; lit: boolean };
+  /** Hits left on every button: -1 = still dark, 0 = done. */
+  btn: { left: number[]; done: number };
   /** Plushies left on every pile, 0..3. */
   piles: number[];
+  /** Toys in the prize tray right now. */
   got: number;
 }
-interface Body { vx: number; vz: number; vy: number; t: number; safe: number; buffer: number; coyote: number; hits: number; saves: number; caught: number; outAt: number; cd: number; pad: string; pile: number; think: number; gx: number; gz: number; scared: number; tap: number; nerve: number; sprung: number }
+interface Body { vx: number; vz: number; vy: number; t: number; safe: number; buffer: number; coyote: number; hits: number; saves: number; caught: number; outAt: number; cd: number; pad: string; pile: number; think: number; gx: number; gz: number; scared: number; tap: number; nerve: number; sprung: number; /** wriggles in the tank, so that five honest taps a second are as good as twelve */ juice: number; aim: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const RUN_PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'JUMP' }] };
@@ -38,47 +39,54 @@ const knockPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'You
 export default defineLogic<State>({
   create(ctx) {
     const solo = ctx.solo!, crew = ctx.ids.filter((id) => id !== solo), n = crew.length, size = clamp((n - 3) / 4, 0, 1), rng = ctx.rng;
-    const need = needFor(n), HITS = [6, 8, 9, 12, 14][clamp(n - 3, 0, 4)]!;
+    const need = needFor(n), HITS = [5, 10, 14, 16, 19][clamp(n - 3, 0, 4)]!, LIT = n > 3 ? 2 : 1;
     const order = rng.shuffle([0, 1, 2, 3, 4]);
     const state: State = {
       need, got: 0,
       claw: { x: 0, y: HIGH, z: 0.4, st: 'move', grip: 1, dud: false },
       toys: crew.map((id, i) => ({ id, x: r2((i - (n - 1) / 2) * Math.min(2, 11.4 / n) + 0.6), z: r2(i % 2 ? 1.2 : 0.3), alt: 0, st: 'run', safe: false, tp: 0 })),
-      btn: { order, done: 0, left: HITS, lit: false },
+      btn: { left: [-1, -1, -1, -1, -1], done: 0 },
       piles: PILES.map(() => 2),
     };
     const claw = state.claw, btn = state.btn;
-    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, vy: 0, t: 0, safe: 0, buffer: 0, coyote: 0, hits: 0, saves: 0, caught: 0, outAt: 0, cd: 0, pad: '', pile: -1, think: rng.range(0, 0.4), gx: 0, gz: 0, scared: 0, tap: 0, nerve: rng.range(0.7, 1.3), sprung: 0 }]));
+    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, vy: 0, t: 0, safe: 0, buffer: 0, coyote: 0, hits: 0, saves: 0, caught: 0, outAt: 0, cd: 0, pad: '', pile: -1, think: rng.range(0, 0.4), gx: 0, gz: 0, scared: 0, tap: 0, nerve: rng.range(0.7, 1.3), sprung: 0, juice: 2, aim: -1 }]));
     const v = { x: 0, z: 0 }, chain: Toy[] = [], brain = { think: 0, target: null as Pid | null, ex: 0, ez: 0, press: 0 };
     let t = 0, cool = 1.6, soloPad = '', drops = 0, hudAt = 0;
     const turbo = () => ctx.time > LEN - TURBO;
 
     const soloSpec = (ready: boolean, load: boolean): ControllerSpec => ({ kind: 'pad', stick: true, ...(load ? { note: 'To the chute, front left!' } : {}), buttons: [{ id: 'a', label: 'DROP', disabled: !ready }] });
     ctx.control(crew, RUN_PAD); ctx.control(solo, soloSpec(true, false));
-    const light = () => { btn.lit = true; btn.left = Math.max(2, HITS - (turbo() ? 1 : 0)); ctx.sfx('ding'); ctx.emit('lit', { i: btn.order[btn.done] }); };
-    ctx.after(1.2, light);
+    const light = () => {
+      const i = order.find((q) => btn.left[q]! < 0);
+      if (i === undefined || btn.left.filter((q) => q > 0).length >= LIT) return;
+      btn.left = btn.left.map((q, k) => (k === i ? HITS : q)); ctx.sfx('ding'); ctx.emit('lit', { i });
+    };
+    // With a bigger crew two buttons burn at once, so the crowd splits and the claw has to choose.
+    for (let i = 0; i < LIT; i++) ctx.after(1.2 + i * 0.9, light);
     ctx.after(LEN - TURBO, () => {
-      ctx.banner('Turbo claw!', { sub: 'Fresh plushies for everybody', color: '#ff5fb8', sec: 1.6 }); ctx.sfx('siren', { vol: 0.5 }); ctx.sfx('powerup');
+      ctx.banner('Turbo claw!', { sub: 'Fresh plushies for everybody', color: '#ff5fb8', sec: 1.1 }); ctx.sfx('siren', { vol: 0.5 }); ctx.sfx('powerup');
       state.piles = PILES.map(() => 3); ctx.emit('restock', {});
     });
 
     /* ------------------------------------------------------------ claw */
     const step = (st: State['claw']['st']) => { claw.st = st; t = 0; };
-    const link = () => { chain.forEach((c, i) => { c.x = r2(claw.x + (i ? (i % 2 ? 0.3 : -0.3) : 0)); c.z = r2(claw.z + (i ? 0.12 : 0)); c.alt = r2(claw.y - HOLD - (i ? HANG + Math.floor((i - 1) / 2) * 0.95 : 0)); }); };
+    const link = () => { chain.forEach((c, i) => { c.x = r2(claw.x + (i === 1 ? -0.62 : i === 2 ? 0.62 : 0)); c.z = r2(claw.z + (i ? 0.12 * i : 0)); c.alt = r2(claw.y - HOLD - (i ? HANG + (i === 3 ? 0.7 : 0) : 0)); }); };
     function letGo(why: 'grip' | 'chute') {
-      const down = why === 'chute', all = chain.splice(0);
+      // The chute is a tight fit: two go down, whoever else hung on pops back out.
+      const down = why === 'chute', all = chain.splice(0), lucky = down ? all.splice(2) : [];
+      lucky.forEach((c, i) => { const b = bodies.get(c.id)!; c.st = 'fall'; b.t = 0; b.vy = 7; b.vx = 5 + i * 1.5; b.vz = -4 + i * 2; b.saves++; ctx.sfx('pop'); });
       for (const c of all) {
         const b = bodies.get(c.id)!;
         c.st = 'fall'; b.vy = 0; b.vx = down ? 0 : v.x * 0.5; b.vz = down ? 0 : v.z * 0.5; b.t = down ? 1 : 0;
         // Everybody who hung on when the grip gave out has saved a friend.
         if (!down && c !== all[0]) b.saves++;
       }
-      claw.dud = false; step('let'); cool = down ? 0.35 : 0.8;
-      ctx.sfx(down ? 'arrow' : 'boing'); ctx.emit(down ? 'chute' : 'slip', { ids: all.map((c) => c.id), x: claw.x, z: claw.z });
+      claw.dud = false; step('let'); cool = down ? 1.5 : 0.8;
+      ctx.sfx(down ? 'arrow' : 'boing'); ctx.emit(down ? 'chute' : 'slip', { lucky: lucky.map((c) => c.id), ids: all.map((c) => c.id), x: claw.x, z: claw.z });
       if (!down && all.length) { ctx.sfx('cheer', { vol: 0.6 }); ctx.buzz(solo, 'lose'); }
     }
     function snatch() {
-      const near = state.toys.filter((c) => (c.st === 'run' || c.st === 'flop') && !c.safe && Math.hypot(c.x - claw.x, c.z - claw.z) < (c.alt > 0.45 ? 0.95 : 1.45) && c.alt < 1.7);
+      const near = state.toys.filter((c) => (c.st === 'run' || c.st === 'flop') && !c.safe && Math.hypot(c.x - claw.x, c.z - claw.z) < (c.alt > 0.45 ? 1.1 : 1.65) && c.alt < 1.7);
       const pile = PILES.findIndex((p, i) => state.piles[i]! > 0 && Math.hypot(p.x - claw.x, p.z - claw.z) < PILE_R + 0.25);
       if (near.length) {
         near.sort((a, b) => Math.hypot(a.x - claw.x, a.z - claw.z) - Math.hypot(b.x - claw.x, b.z - claw.z));
@@ -96,8 +104,8 @@ export default defineLogic<State>({
     function runClaw(dt: number) {
       const pad = ctx.pad(solo), s = stick(pad), fast = (turbo() ? 1.22 : 1) * (1 + size * 0.18), carry = claw.st === 'carry' || claw.st === 'up';
       t += dt; cool -= dt;
-      const free = claw.st === 'move' || carry || claw.st === 'let', slow = claw.st === 'carry' ? Math.max(0.42, 0.66 - 0.08 * (chain.length - 1)) : claw.st === 'up' ? 0.35 : 1;
-      const top = 7.2 * fast * slow, acc = (free ? 19 : 26) * dt;
+      const free = claw.st === 'move' || carry || claw.st === 'let', slow = claw.st === 'carry' ? Math.max(0.34, 0.54 - 0.08 * (chain.length - 1)) : claw.st === 'up' ? 0.35 : 1;
+      const top = 7.9 * fast * slow, acc = (free ? 19 : 26) * dt;
       v.x = approach(v.x, free ? s.x * top : 0, acc); v.z = approach(v.z, free ? s.y * top : 0, acc);
       claw.x += v.x * dt; claw.z += v.z * dt;
       if (Math.abs(claw.x) > W - 0.7) { claw.x = clamp(claw.x, -W + 0.7, W - 0.7); v.x = 0; }
@@ -116,9 +124,15 @@ export default defineLogic<State>({
 
       if (chain.length) {
         // Cheap spring, tired motor: it lets go by itself after a while, and sooner if somebody helps.
-        const weak = ctx.time < 22 ? 1.5 : turbo() ? 0.9 : 1.15;
-        if (claw.st === 'carry') claw.grip -= dt * weak * (0.14 + 0.2 * (chain.length - 1) * (1 - size * 0.35));
-        chain.forEach((c, i) => { claw.grip -= Math.min(2, ctx.pad(c.id).taps) * (i ? 0.026 : 0.056) * weak * (1 - size * 0.12); if (ctx.pad(c.id).taps) ctx.emit('wriggle', { id: c.id }); });
+        const weak = ctx.time < 16 ? 2 : turbo() ? 0.62 : 0.8;
+        if (claw.st === 'carry') claw.grip -= dt * weak * (0.1 + 0.34 * (chain.length - 1) * (1 - size * 0.35));
+        chain.forEach((c, i) => {
+          const b = bodies.get(c.id)!, taps = ctx.pad(c.id).taps;
+          b.juice = Math.min(2, b.juice + 6 * dt);
+          if (!taps) return;
+          const use = Math.min(taps, b.juice); b.juice -= use;
+          claw.grip -= use * (i ? 0.024 : 0.03) * weak * (1 - size * 0.12); ctx.emit('wriggle', { id: c.id });
+        });
         for (let i = chain.length - 1; i > 0; i--) if (ctx.pad(chain[i]!.id).bDown) { const c = chain.splice(i, 1)[0]!; c.st = 'fall'; bodies.get(c.id)!.vy = 0; bodies.get(c.id)!.t = 0; ctx.sfx('drop', { vol: 0.5 }); }
         link();
         if (claw.grip <= 0) letGo('grip');
@@ -179,25 +193,37 @@ export default defineLogic<State>({
         b.vy -= GRAVITY * dt; c.alt += b.vy * dt;
         // Somebody's feet within reach: hold on.
         const h = chain[0];
-        if (h && h !== c && claw.st === 'carry' && chain.length < 4 && Math.hypot(h.x - c.x, h.z - c.z) < 1 && c.alt > 0.7) {
+        if (h && h !== c && claw.st === 'carry' && chain.length < 4 && Math.hypot(h.x - c.x, h.z - c.z) < 1.25 && c.alt > 0.6) {
           c.st = 'hang'; b.vx = b.vz = b.vy = 0; chain.push(c); link(); ctx.sfx('pickup'); ctx.buzz([c.id, h.id], 'tick'); ctx.emit('hang', { id: c.id, on: h.id }); return;
         }
         if (c.alt <= 0) land(c, b);
       }
       c.x = r2(c.x); c.z = r2(c.z); c.alt = r2(c.alt);
     }
+    /** Every dead button jams the prize door: whoever sat in the tray longest is back in the game. */
+    function escape() {
+      const c = state.toys.filter((q) => q.st === 'out').sort((a, b) => bodies.get(a.id)!.outAt - bodies.get(b.id)!.outAt)[0];
+      if (!c) return;
+      const b = bodies.get(c.id)!;
+      state.got--; c.st = 'fall'; c.tp++; c.x = r2(rng.range(-2.5, 3.5)); c.z = r2(rng.range(0.6, 1.8)); c.alt = 7; b.vx = b.vz = 0; b.vy = 1; b.t = 0; b.outAt = 0; b.cd = 0;
+      ctx.sfx('cheer', { vol: 0.7 }); ctx.sfx('whoosh'); ctx.buzz(c.id, 'win'); ctx.emit('free', { id: c.id, x: c.x, z: c.z });
+    }
     function land(c: Toy, b: Body) {
       c.alt = 0; b.vy = 0;
-      const i = btn.order[btn.done]!, q = BUTTONS[i];
-      if (btn.lit && q && Math.hypot(q.x - c.x, q.z - c.z) < BTN_R && ctx.time - b.sprung > 0.4 && !ctx.finished) {
-        b.sprung = ctx.time; b.hits++; btn.left--;
+      const i = BUTTONS.findIndex((w, k) => btn.left[k]! > 0 && Math.hypot(w.x - c.x, w.z - c.z) < BTN_R), q = BUTTONS[i];
+      if (q && ctx.time - b.sprung > 0.4 && !ctx.finished) {
+        const left = btn.left[i]! - 1;
+        b.sprung = ctx.time; b.hits++; btn.left = btn.left.map((w, k) => (k === i ? left : w));
         // The button throws you off again, so everybody gets a turn.
         const a = Math.atan2(c.z - q.z, c.x - q.x) + rng.range(-0.6, 0.6); b.vy = 7.4; c.alt = 0.05; b.vx = Math.cos(a) * 5.2 - Math.sign(q.x) * 1; b.vz = Math.sin(a) * 4 - Math.sign(q.z) * 2;
-        ctx.sfx('retro_hit', { rate: 1 + (HITS - btn.left) * 0.1 }); ctx.sfx('spring', { vol: 0.4 }); ctx.buzz(c.id); ctx.emit('press', { id: c.id, i, left: btn.left });
-        if (btn.left <= 0) {
-          btn.done++; btn.lit = false;
+        ctx.sfx('retro_hit', { rate: 1 + (HITS - left) * 0.1 }); ctx.sfx('spring', { vol: 0.4 }); ctx.buzz(c.id); ctx.emit('press', { id: c.id, i, left });
+        if (left <= 0) {
+          btn.done++;
           ctx.sfx('correct'); ctx.sfx('powerdown', { vol: 0.5 }); ctx.emit('done', { i, n: btn.done, id: c.id });
-          if (btn.done >= 5) end(1); else ctx.after(1.8, light);
+          if (btn.done >= 5) end(1); else {
+            ctx.after(1.6, light); escape();
+            if (btn.done === 4 && Math.abs(ctx.time - (LEN - TURBO)) > 2.2) ctx.banner('Last button!', { color: '#7dffb0', sec: 1.2 });
+          }
         }
         return;
       }
@@ -236,8 +262,8 @@ export default defineLogic<State>({
     }
     function end(winner: number) {
       if (ctx.finished) return;
-      hud(); ctx.sfx('cheer_big'); if (winner) ctx.sfx('static_burst');
-      ctx.finish(result(winner), { outro: 3.8, banner: winner ? (btn.done >= 5 ? 'OUT OF ORDER!' : 'PRIZES KEPT!') : 'WE HAVE WINNERS!' });
+      hud(); ctx.hud({ timer: null, ...(winner ? { out: [], scores: { ...Object.fromEntries(state.toys.map((c) => [c.id, bodies.get(c.id)!.hits])), [solo]: `${state.got}/${need} toys` } } : {}) }); ctx.sfx('cheer_big'); if (winner) ctx.sfx('static_burst');
+      ctx.finish(result(winner), { outro: 3.8, banner: winner ? 'OUT OF ORDER!' : state.got >= need ? 'JACKPOT!' : 'CLOSING TIME!' });
     }
 
     /* ------------------------------------------------------------ bots */
@@ -247,11 +273,11 @@ export default defineLogic<State>({
       if (claw.st !== 'move') { pad.x = pad.y = 0; brain.press = 0; return; }
       if ((brain.think -= dt) <= 0) {
         brain.think = rng.range(0.5, 1) * (1.4 - skill * 0.6);
-        let best = -99, id: Pid | null = null; const lit = btn.lit ? BUTTONS[btn.order[btn.done]!]! : null;
+        let best = -99, id: Pid | null = null;
         for (const c of state.toys) {
           if ((c.st !== 'run' && c.st !== 'flop') || (c.safe && bodies.get(c.id)!.safe > 0.7)) continue;
           const way = Math.hypot(c.x - claw.x, c.z - claw.z), home = Math.hypot(c.x - CHUTE.x, c.z - CHUTE.z);
-          const score = -way * 0.7 - home * 0.35 * skill + (lit && Math.hypot(lit.x - c.x, lit.z - c.z) < 1.6 ? 1.6 : 0) + (c.id === brain.target ? 1.2 : 0) + rng.range(0, 2);
+          const score = -way * 0.7 - home * 0.35 * skill + (BUTTONS.some((q, k) => btn.left[k]! > 0 && Math.hypot(q.x - c.x, q.z - c.z) < 1.6) ? 1.6 : 0) + (c.id === brain.target ? 1.2 : 0) + rng.range(0, 2);
           if (score > best) { best = score; id = c.id; }
         }
         brain.target = id; brain.ex = rng.gauss() * (1.1 - skill) * 0.6; brain.ez = rng.gauss() * (1.1 - skill) * 0.5;
@@ -281,9 +307,12 @@ export default defineLogic<State>({
       b.scared -= dt;
       if ((b.think -= dt) <= 0) {
         b.think = rng.range(0.25, 0.6) * (1.5 - skill * 0.7);
-        const lit = btn.lit ? BUTTONS[btn.order[btn.done]!]! : BUTTONS[btn.order[Math.min(4, btn.done)]!]!, h = chain[0];
+        const h = chain[0];
+        // Sticks with one button until it is done or the claw comes too close, then takes the better of the rest.
+        if (b.aim < 0 || btn.left[b.aim]! <= 0 || rng.chance(0.12)) { let best = 99; b.aim = -1; BUTTONS.forEach((q, k) => { if (btn.left[k]! <= 0) return; const cost = Math.hypot(q.x - c.x, q.z - c.z) + (Math.hypot(q.x - claw.x, q.z - claw.z) < 2.5 ? 3 * skill : 0) + rng.range(0, 7); if (cost < best) { best = cost; b.aim = k; } }); }
+        const lit = BUTTONS[b.aim] ?? { x: 0, z: 0 };
         const pile = PILES.findIndex((p, i) => state.piles[i]! > 0 && Math.hypot(p.x - c.x, p.z - c.z) < 3.2);
-        if (h && claw.st === 'carry' && Math.hypot(h.x - c.x, h.z - c.z) < 3 + skill * 3.5 && b.nerve > 0.74) { b.gx = h.x + v.x * 0.35; b.gz = h.z + v.z * 0.35; }
+        if (h && claw.st === 'carry' && Math.hypot(h.x - c.x, h.z - c.z) < 4.5 + skill * 4.5 && b.nerve > 0.74) { b.gx = h.x + v.x * 0.35; b.gz = h.z + v.z * 0.35; }
         else if (looming && pile >= 0 && b.cd <= 0 && rng.chance(0.35 + skill * 0.4)) { b.gx = PILES[pile]!.x; b.gz = PILES[pile]!.z; b.think = 0.9; }
         else if (looming && rng.chance(skill)) { const a = Math.atan2(c.z - claw.z, c.x - claw.x) + rng.range(-1, 1); b.gx = c.x + Math.cos(a) * 3; b.gz = c.z + Math.sin(a) * 3; }
         else if (rng.chance(0.5 + skill * 0.4)) { b.gx = lit.x + rng.range(-0.3, 0.3); b.gz = lit.z + rng.range(-0.3, 0.3); }
@@ -293,9 +322,9 @@ export default defineLogic<State>({
       const dx = b.gx - c.x, dz = b.gz - c.z, d = Math.hypot(dx, dz);
       pad.x = d > 0.2 ? (dx / d) * Math.min(1, d) : 0; pad.y = d > 0.2 ? (dz / d) * Math.min(1, d) : 0;
       if (c.alt > 0) return;
-      const q = btn.lit ? BUTTONS[btn.order[btn.done]!]! : null, h = chain[0];
+      const q = b.aim >= 0 && btn.left[b.aim]! > 0 ? BUTTONS[b.aim]! : null, h = chain[0];
       if (q && Math.hypot(q.x - c.x, q.z - c.z) < 1.5 && Math.hypot(q.x - b.gx, q.z - b.gz) < 0.6 && rng.chance((2.5 + skill * 5) * dt)) pad.tapA();
-      else if (h && claw.st === 'carry' && Math.hypot(h.x - c.x, h.z - c.z) < 1.3 && b.nerve > 0.74 && rng.chance((3 + skill * 6) * dt)) pad.tapA();
+      else if (h && claw.st === 'carry' && Math.hypot(h.x - c.x, h.z - c.z) < 1.45 && b.nerve > 0.74 && rng.chance((3 + skill * 6) * dt)) pad.tapA();
       else if (b.think > 0.3 && b.cd <= 0 && PILES.some((p, i) => state.piles[i]! > 0 && Math.hypot(p.x - b.gx, p.z - b.gz) < 0.1 && Math.hypot(p.x - c.x, p.z - c.z) < 1.8)) pad.tapA();
       else if (rng.chance(0.12 * dt)) pad.tapA();
     }
@@ -311,11 +340,12 @@ export default defineLogic<State>({
         if (state.got >= need) { end(0); return; }
         const left = LEN - ctx.time;
         ctx.hud({ timer: Math.max(0, Math.ceil(left)) });
-        if (left <= 5 && Math.ceil(left) !== Math.ceil(left + dt)) ctx.sfx('time_low', { vol: 0.7 });
-        if (left <= 0) end(1);
+        if (left > 0 && left <= 5 && Math.ceil(left) !== Math.ceil(left + dt)) ctx.sfx('time_low', { vol: 0.7 });
+        // Hiding until closing time wins nothing: the machine still works, so the toys belong to the claw.
+        if (left <= 0) end(0);
       },
       bot(pid, pad, dt) { if (pid === solo) botClaw(pad, dt); else botToy(state.toys.find((c) => c.id === pid)!, pad, dt); },
-      timeout: () => result(1),
+      timeout: () => result(0),
     };
   },
 });

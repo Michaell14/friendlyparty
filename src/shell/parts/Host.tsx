@@ -8,10 +8,10 @@ import './host.css';
 
 type HostOpts = Parameters<typeof paintHost>[1];
 
-export function Host({ line, mood = 'happy', pose = 'mic', face = 1, class: cls = '', silent = false, delay = 350, side = 'left' }: {
+export function Host({ line, mood = 'happy', pose = 'mic', face = 1, class: cls = '', silent = false, speaking = false, delay = 350, side = 'left' }: {
   line?: Line | null; mood?: HostOpts['mood']; pose?: HostOpts['pose']; /** which way she presents */ face?: 1 | -1; class?: string;
   /** Show the words without a voice (when the announcer is about to speak). */
-  silent?: boolean; delay?: number; side?: 'left' | 'right' | 'top';
+  silent?: boolean; /** She is saying something that is not in the bubble. */ speaking?: boolean; delay?: number; side?: 'left' | 'right' | 'top';
 }) {
   const [talking, setTalking] = useState(false);
   const [shown, setShown] = useState(false);
@@ -34,11 +34,11 @@ export function Host({ line, mood = 'happy', pose = 'mic', face = 1, class: cls 
     }, delay)];
     return () => { dead = true; timers.forEach(clearTimeout); clearInterval(babbler); setTalking(false); };
   }, [line?.id, silent]);
-  const ref = useLoop((g, t) => paintHost(g, { x: 280, y: 590, h: 560, t: calm.value ? 0.4 : t, talking, mood, pose, face }), { w: 560, h: 600, fps: 30 });
+  const ref = useLoop((g, t) => paintHost(g, { x: 280, y: 590, h: 560, t: calm.value ? 0.4 : t, talking: talking || speaking, mood, pose, face }), { w: 560, h: 600, fps: 30 });
   return (
     <div class={`host host-${side} ${cls}`}>
       <canvas ref={ref} class="host-body" aria-hidden="true" />
-      <p class={`host-bubble ${shown && line ? 'is-on' : ''}`} aria-live="polite">{line?.text}</p>
+      <p class={`host-bubble ${shown && line ? 'is-on' : ''}`} aria-live="polite">{line?.text.replaceAll("'", '’')}</p>
     </div>
   );
 }

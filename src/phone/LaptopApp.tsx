@@ -16,6 +16,8 @@ import './screens.css';
 import './laptop.css';
 import { setSound, soundOn, useDevice } from './device';
 import { Icon } from './icons';
+import { GoldenKey } from './late';
+import { Lost } from './Lost';
 import { Sheets } from './Menu';
 import { HasPicture, openSheet, press, Reactions } from './parts';
 import { Remote } from './Remote';
@@ -57,6 +59,7 @@ function Strip() {
       <p class="lap-you"><Bust char={m.char} color={m.color} /><b>{m.name}</b><Shape shape={m.shape} color={m.color} /></p>
       <div class="lap-keys"><PadStrip spec={spec} player={m} /></div>
       <Reactions row />
+      <GoldenKey />
       <div class="lap-tools"><SoundKey /><button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button></div>
     </section>
   );
@@ -76,7 +79,7 @@ export default function LaptopApp() {
   const strip = !tall && mouse.matches && run >= 0 && !!m?.entered && !!spec && panelRun.current !== run;
 
   // The panel comes back by itself when there is something to answer.
-  useEffect(() => { if (s && ['guide', 'intro', 'play'].includes(s.phase)) setAway(false); }, [s?.phaseId]);
+  useEffect(() => { if (s && ['guide', 'intro', 'play', 'duel'].includes(s.phase)) setAway(false); }, [s?.phaseId]);
   const dock = strip ? 'strip' : tall ? 'stack' : away ? 'rail' : 'side';
   const color = m ? PLAYER_COLORS[m.slot]!.color : 'var(--cyan)';
 
@@ -84,13 +87,14 @@ export default function LaptopApp() {
     <div class="ph lap" data-dock={dock} ref={root} style={{ '--me': color }}>
       <div class="lap-picture" ref={picture}><TvApp /></div>
       <HasPicture.Provider value={true}>
-        {dock === 'strip' && <><Strip /><div class="rm lap-float"><Sheets /></div></>}
+        {dock === 'strip' && <><Strip /><div class="rm lap-float"><Lost /><Sheets /></div></>}
         {dock === 'side' && <button type="button" class="lap-grip" aria-label="Hide the remote" onClick={press(() => setAway(true), 'ui_close')}><Icon name="right" /></button>}
         {(dock === 'side' || dock === 'stack') && <aside class="lap-side" aria-label="Your remote"><Remote tools={<SoundKey />} /></aside>}
+        {dock === 'rail' && <div class="rm lap-float"><Lost /></div>}
         {dock === 'rail' && (
           <aside class="lap-rail" aria-label="Your remote, hidden">
             <button type="button" class="rm-key" aria-label="Show the remote" onClick={press(() => setAway(false), 'ui_open')}><Icon name="left" /></button>
-            {m && <><Bust char={m.char} color={m.color} class="lap-rail-face" /><Shape shape={m.shape} /></>}
+            {m && <><Bust char={m.char} color={m.color} class="lap-rail-face" /><Shape shape={m.shape} /><GoldenKey slim /></>}
             <SoundKey />
           </aside>
         )}

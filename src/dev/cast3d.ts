@@ -57,7 +57,7 @@ function studio(dark = false) {
 const light = studio(false), dark = studio(true);
 
 function pose(c: Cell): CharRig {
-  const rig = createCharRig(c.char, { style: c.style, color: c.color });
+  const rig = createCharRig(c.char, { firm: q.has('firm'), style: c.style, color: c.color });
   rig.play(c.anim, { fade: 0 });
   if (c.mood) rig.mood(c.mood);
   c.act?.(rig);

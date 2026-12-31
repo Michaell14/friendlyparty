@@ -4,7 +4,7 @@ import { CONE, D, EXITS, FURNITURE, INSIDE, inWall, LONG, NEAR, RELICS, roomOf, 
 
 const LIMIT = 65, WITCHING = 42;               // the clock strikes and everyone who was burned comes back
 const GLASS = [0, 0, 14, 26, 38];              // when the glass lifts off each heirloom, in a random order
-const RETURN = 60;                             // essence of a ghost that comes back
+const RETURN = 60, AWAY = 12;                  // essence of a ghost that comes back, and after how long
 const WALK = 5.3, SLOW = 3.2;                  // the watchman, without and with the bright beam
 const FLOAT = 6.2, LADEN = 3, BRICK = 0.5;   // a ghost, one with an heirloom, and how much is left inside a wall
 const DRAIN = 32, CHARGE = 17, WAKE = 22;      // battery per second; how full it must be to switch on again
@@ -22,7 +22,7 @@ export interface Relic { id: number; x: number; z: number; tp: number; /** lifte
 export interface State { man: Watchman; ghosts: Ghost[]; relics: Relic[]; witching: boolean; /** the door that slammed last and stays shut, or -1 */ slam: number }
 
 /** Things only the server needs to know about a ghost. */
-interface Soul { boo: number; tick: number; room: number; reveal: number; grip: number; carried: number; lifts: number; think: number; gx: number; gz: number; pace: number; target: number; exit: number; nerve: number; /** seconds spent waiting for him to look away, then seconds of rushing in regardless */ wait: number; rush: number }
+interface Soul { boo: number; tick: number; room: number; reveal: number; grip: number; carried: number; lifts: number; think: number; gx: number; gz: number; pace: number; target: number; exit: number; nerve: number; /** seconds spent waiting for him to look away, then seconds of rushing in regardless */ wait: number; rush: number; booed: number; burnt: number; /** game time a burned ghost comes back */ back: number }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -32,7 +32,7 @@ export default defineLogic<State>({
     const ghosts: Ghost[] = crew.map((p, i) => ({ id: p.id, x: starts[i]![0], z: starts[i]![1], dir: 0, essence: 100, lit: 1, burn: false, haunt: -1, has: -1, out: false }));
     const relics: Relic[] = RELICS.map((q, id) => ({ id, x: q.x, z: q.z, tp: 0, prog: 0, by: null, home: true, shut: true, gone: false, knock: 0 }));
     const state: State = { man, ghosts, relics, witching: false, slam: -1 };
-    const souls = new Map<Pid, Soul>(ghosts.map((g) => [g.id, { boo: 1.5, tick: 0, room: roomOf(g.x, g.z), reveal: 1.4, grip: 0, carried: 0, lifts: 0, think: ctx.rng.range(0, 0.9), gx: g.x, gz: g.z, pace: 1, target: -1, exit: 0, nerve: ctx.rng.range(0.8, 1.2), wait: 0, rush: 0 }]));
+    const souls = new Map<Pid, Soul>(ghosts.map((g) => [g.id, { boo: 1.5, tick: 0, room: roomOf(g.x, g.z), reveal: 1.4, grip: 0, carried: 0, lifts: 0, think: ctx.rng.range(0, 0.9), gx: g.x, gz: g.z, pace: 1, target: -1, exit: 0, nerve: ctx.rng.range(0.8, 1.2), wait: 0, rush: 0, booed: 0, burnt: 0, back: 0 }]));
     let daze = -WARY, hum = 0, burned = 0, lastHiss = 0;
     const mind = { think: 0, gx: 0, gz: 0, hold: 0, prey: null as Ghost | null, seen: 0, tour: 0, bored: 0, stroll: 0 };
 
@@ -40,7 +40,7 @@ export default defineLogic<State>({
     const hud = () => ctx.hud({ timer: LIMIT, label: '●'.repeat(5 - left()) + '○'.repeat(left()), scores: Object.fromEntries(ghosts.map((g) => [g.id, Math.ceil(g.essence)])), out: ghosts.filter((g) => g.out).map((g) => g.id) });
     ctx.control(man.id, { kind: 'pad', stick: true, title: 'You are the watchman', note: 'Hold the beam on a ghost. It eats battery.', buttons: [{ id: 'a', label: 'BRIGHT BEAM' }] });
     const spec = (g: Ghost, cooldown?: number): ControllerSpec => g.out
-      ? { kind: 'pad', title: 'You are a draught now', note: 'Rattle things and fool the watchman.', buttons: [{ id: 'a', label: 'RATTLE', cooldown }] }
+      ? { kind: 'pad', title: 'You are a draught now', note: 'Back soon. Rattle things and fool him.', endsAt: souls.get(g.id)!.back, buttons: [{ id: 'a', label: 'RATTLE', cooldown }] }
       : { kind: 'pad', stick: true, title: ROOMS[souls.get(g.id)!.room]!, note: g.has >= 0 ? `You have ${RELICS[g.has]!.name}. Out into the moonlight!` : 'You are here. Hover beside an heirloom.', buttons: [{ id: 'a', label: 'BOO!', cooldown }] };
     const tell = (g: Ghost) => ctx.control(g.id, spec(g, Math.max(0, souls.get(g.id)!.boo) || undefined));
     for (const g of ghosts) ctx.control(g.id, spec(g));
@@ -50,11 +50,17 @@ export default defineLogic<State>({
     function unveil(id: number) { const q = relics[id]!; if (!q.shut || ctx.finished) return; q.shut = false; ctx.emit('open', { id }); ctx.sfx('sparkle', { pan: q.x / 16, rate: 0.8 }); ctx.sfx('bell', { vol: 0.4 }); }
     order.forEach((id, i) => { if (GLASS[i]) ctx.after(GLASS[i]!, () => unveil(id)); else relics[id]!.shut = false; });
     mind.tour = order[0]!;
+    /** A burned ghost seeps back in, on the far side of the house from the watchman. */
+    function wake(g: Ghost) {
+      if (!g.out || ctx.finished) return;
+      const u = souls.get(g.id)!; g.out = false; g.essence = RETURN; const n = ghosts.indexOf(g) % 4; g.x = Math.sign(man.x || g.x || 1) * -(11.4 - (n >> 1) * 3.6 + ctx.rng.range(-0.6, 0.6)); g.z = (man.z > 0 ? -1 : 1) * (n % 2 && n < 2 ? -5.6 : 4.2 + (n % 2) * 1.6); g.lit = 1;
+      u.reveal = 1.2; u.boo = 1; u.room = roomOf(g.x, g.z); u.target = -1; ctx.emit('return', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 1.2, vol: 0.5, pan: g.x / 16 }); ctx.buzz(g.id, 'win'); tell(g); hud();
+    }
     /** The witching hour: once a night, and early if there is nobody left to haunt the house. */
     function strike() {
       if (state.witching || ctx.finished) return;
-      for (const g of ghosts) if (g.out) { const u = souls.get(g.id)!; g.out = false; g.essence = RETURN; g.x = Math.sign(g.x || 1) * -9; g.z = g.z > 0 ? -5.6 : 5.6; u.reveal = 1.2; u.boo = 1; u.room = roomOf(g.x, g.z); u.target = -1; ctx.emit('return', { id: g.id, x: g.x, z: g.z }); ctx.buzz(g.id, 'win'); tell(g); }
-      hud(); state.witching = true; ctx.emit('witching', {}); ctx.sfx('gong'); ctx.sfx('sting_suspense'); ctx.banner('The witching hour', { sub: 'Burned ghosts are back. Everyone is quicker.', color: '#b9a8ff', sec: 1.8 });
+      for (const g of ghosts) if (g.out) wake(g);
+      hud(); state.witching = true; ctx.emit('witching', {}); ctx.sfx('gong'); ctx.sfx('sting_suspense'); ctx.banner('The witching hour', { sub: 'Faster hands, faster batteries.', color: '#b9a8ff', sec: 1.8 });
     }
     ctx.after(WITCHING, strike);
 
@@ -66,6 +72,7 @@ export default defineLogic<State>({
       ctx.finish({
         winner: watch ? 0 : 1, scores: Object.fromEntries([[man.id, Math.round(burned)], ...ghosts.map((g) => [g.id, souls.get(g.id)!.carried * 10 + Math.round(souls.get(g.id)!.lifts * 4)] as const)]),
         display: Object.fromEntries([[man.id, `${count(left())} safe`], ...ghosts.map((g) => [g.id, `${count(souls.get(g.id)!.carried)} carried out`] as const)]),
+        stats: Object.fromEntries([[man.id, { hits: ghosts.reduce((a, g) => a + souls.get(g.id)!.burnt, 0) }], ...ghosts.map((g) => { const u = souls.get(g.id)!; return [g.id, { hits: u.booed, falls: u.burnt, coins: u.carried }] as const; })]),
       }, { outro: 5.6, banner: watch ? (alive().length ? 'The heirlooms are safe!' : 'Not a ghost left!') : 'Every last heirloom!' });
     }
 
@@ -131,7 +138,7 @@ export default defineLogic<State>({
         if (!was) { ctx.sfx('burn', { pan: g.x / 16, vol: 0.7 }); ctx.buzz(g.id, 'hit'); }
         if (ctx.time - lastHiss > 0.5) { lastHiss = ctx.time; ctx.sfx('ghost', { rate: 1.5, vol: 0.4, pan: g.x / 16 }); }
         if (held && u.grip > GRIP) drop(g);
-        if (g.essence <= 0.01) { drop(g); g.essence = 0; g.out = true; g.burn = false; g.haunt = -1; u.boo = 1; ctx.emit('gone', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 0.7 }); ctx.sfx('pop'); ctx.buzz(g.id, 'lose'); ctx.control(g.id, spec(g)); hud(); if (!alive().length) { if (state.witching) end(true); else ctx.after(1.1, strike); } return; }
+        if (g.essence <= 0.01) { drop(g); g.essence = 0; g.out = true; g.burn = false; g.haunt = -1; u.boo = 1; u.burnt++; u.back = ctx.time + AWAY; ctx.after(AWAY, () => { if (g.out && ctx.time >= u.back - 0.05) wake(g); }); ctx.emit('gone', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 0.7 }); ctx.sfx('pop'); ctx.buzz(g.id, 'lose'); ctx.control(g.id, spec(g)); hud(); if (!alive().length) { if (state.witching) end(true); else ctx.after(1.1, strike); } return; }
       }
       // The phone thumps like a heart when he is close.
       const d = Math.hypot(g.x - man.x, g.z - man.z);
@@ -139,7 +146,7 @@ export default defineLogic<State>({
       if (pad.aDown && u.boo <= 0) {
         const hit = d < BOO_REACH && daze < -WARY; u.boo = hit ? BOO_CD : MISS_CD; u.reveal = hit ? 0.9 : 0.6;
         ctx.emit('boo', { id: g.id, hit }); ctx.sfx(hit ? 'boo' : 'whisper', { pan: g.x / 16 }); tell(g);
-        if (hit) { daze = DAZE; ctx.buzz(man.id, 'hit'); ctx.sfx('gasp'); }
+        if (hit) { u.booed++; daze = DAZE; ctx.buzz(man.id, 'hit'); ctx.sfx('gasp'); }
       }
       const room = roomOf(g.x, g.z); if (room !== u.room) { u.room = room; tell(g); }
       if (g.has >= 0) {
@@ -252,10 +259,10 @@ export default defineLogic<State>({
     function watch(pad: BotPad, dt: number, skill: number) {
       mind.think -= dt; mind.hold -= dt; mind.seen -= dt;
       if (mind.think <= 0) {
-        mind.think = 0.14 + (1 - skill) * 0.18;
+        mind.think = 0.12 + (1 - skill) * 0.34;
         let prey: Ghost | null = null, bs = 1e9;
         for (const g of alive()) {
-          const d = Math.hypot(g.x - man.x, g.z - man.z), telling = g.has >= 0 || (g.haunt >= 0 && relics[g.haunt]!.prog > 0.2) || (g.lit > 0.12 && d < 6 && ctx.rng.chance(0.25 + skill * 0.4));
+          const d = Math.hypot(g.x - man.x, g.z - man.z), telling = g.has >= 0 || (g.haunt >= 0 && relics[g.haunt]!.prog > 0.45 - skill * 0.4) || (g.lit > 0.12 && d < 6 && ctx.rng.chance(0.1 + skill * 0.65));
           if ((g.lit < 0.5 && !telling) || d > 10 || !sees(man.x, man.z, g.x, g.z)) continue;
           const score = d + g.essence * 0.03 - (g === mind.prey ? 2 : 0) - (g.has >= 0 ? 4 : 0); if (score < bs) { bs = score; prey = g; }
         }

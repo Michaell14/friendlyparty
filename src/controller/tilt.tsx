@@ -1,6 +1,7 @@
 /** Steer by tilting the phone. Turns into an ordinary stick wherever motion data is missing (computers, plain http, "no" to the iOS question). */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Shape } from '@/ui/bits';
+import { easy } from './comfort';
 import { clamp, feel, type WidgetProps } from './core';
 import { askMotion, canAsk } from './moves';
 import { Surface, syncKeys, usePadCore } from './pad';
@@ -30,7 +31,7 @@ export function Tilt({ spec, player, field }: WidgetProps<'tilt'>) {
   const core = usePadCore(spec, (c) => syncKeys(c, refs.current));
   useEffect(() => syncKeys(core, refs.current));
   // ask: iOS needs a tap first · hold: waiting for "this is how I hold it" · on: steering · stick: fallback
-  const [state, setState] = useState<'ask' | 'wait' | 'hold' | 'on' | 'stick'>(() => (remembered.no || !('DeviceOrientationEvent' in window) || !window.isSecureContext ? 'stick' : 'wait'));
+  const [state, setState] = useState<'ask' | 'wait' | 'hold' | 'on' | 'stick'>(() => (easy.peek() || remembered.no || !('DeviceOrientationEvent' in window) || !window.isSecureContext ? 'stick' : 'wait'));
   const asked = useRef(false);
   const now = useRef<V3 | null>(null);
   const mode = useRef(state);
@@ -65,6 +66,9 @@ export function Tilt({ spec, player, field }: WidgetProps<'tilt'>) {
     const id = setTimeout(() => { if (!now.current) setState(canAsk('orientation') && !asked.current && matchMedia('(pointer: coarse)').matches ? 'ask' : 'stick'); }, asked.current ? 1200 : 600);
     return () => { removeEventListener('deviceorientation', on); clearTimeout(id); };
   }, [state === 'stick' || state === 'ask']);
+
+  // Switched on in the middle of a game: the stick is there at once.
+  useEffect(() => { if (easy.value && state !== 'stick') { core.stick(null); setState('stick'); } }, [easy.value]);
 
   const rest = () => { if (!now.current) return; remembered.rest = now.current; feel('ui_confirm', 0.6, 1, 20); setState('on'); };
   const quit = () => { remembered.no = true; core.stick(null); setState('stick'); feel('ui_tap', 0.5); };

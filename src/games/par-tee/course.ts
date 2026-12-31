@@ -237,7 +237,7 @@ export function step(h: Hole, b: Body, t: number, dt: number, cup = CUP): void {
 export const launch = (m: number) => 2.6 + (FULL - 2.6) * clamp((m - 0.17) / 0.83, 0, 1) ** 1.15;
 /** Starting places: one column, or two staggered ones for bigger groups. `front` goes first. */
 export function tee(i: number, n: number): P {
-  if (n <= 4) return [-9.2, (i - (n - 1) / 2) * 2.5];
+  if (n <= 4) return [i % 2 ? -9.4 : -8.2, (i - (n - 1) / 2) * 2.8 + 0.5];
   const cols = Math.ceil(n / 2), col = i % 2, row = (i - col) / 2, inCol = col ? n - cols : cols;
-  return [col ? -9.9 : -7.8, (row - (inCol - 1) / 2) * 2.55 + (n % 2 ? 0 : col ? 0.62 : -0.62)];
+  return [col ? -9.9 : -7.8, (row - (inCol - 1) / 2) * 2.7 + (n % 2 ? 0 : col ? 0.62 : -0.62)];
 }

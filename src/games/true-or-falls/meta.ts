@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#ff8a1e',
   color2: '#0fb5a4',
   music: 'quiz',
-  duration: 75,
+  duration: 85,
   does: 'Run to the truth',
   howTo: ['Read, then run to TRUE or FALSE.', 'The wrong floor opens. SHOVE if you must.'],
-  tips: ['Being right pays 2, wrong costs 1. Only one right? Triple.'],
+  tips: ['Right pays 2, wrong costs 1. The fewer are right, the more.', 'Shove someone onto the wrong floor and you get a point.', 'Keep an eye on the signs. Nobody screwed them on.'],
   controls: [{ icon: 'stick', label: 'Run' }, { icon: 'a', label: 'Shove' }],
 });

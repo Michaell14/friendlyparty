@@ -15,7 +15,7 @@ const DOWN = 0.4, OUCH = 1.9, FLAT = 3, PEEL_AFTER = 0.6, SAFE = 1.4, QUAKE_CD =
 const RUN = 5.7, DIVE_V = 11, DIVE_T = 0.34, DIVE_CD = 1.5, TOSS = 4.6, FLY = 0.5, TOSS_CD = 3.5;
 
 /** Points the crew has to bring home, by crew size. Tuned with bots for an even fight. */
-const GOAL: Record<number, number> = { 3: 62, 4: 84, 5: 114, 6: 131, 7: 142 };
+const GOAL: Record<number, number> = { 3: 57, 4: 76, 5: 101, 6: 114, 7: 124 };
 
 export interface Bug {
   id: Pid;
@@ -29,8 +29,8 @@ export interface Bug {
   safe: boolean;
   lives: number;
 }
-/** `fx`,`fz` = where it came from, `how`, and the game time it touches down. */
-interface Food { id: number; k: number; x: number; z: number; fx: number; fz: number; how: 'sky' | 'toss' | 'seat'; at: number }
+/** `fx`,`fz` = where it came from, `how`, and the game times it takes off and touches down. */
+interface Food { id: number; k: number; x: number; z: number; fx: number; fz: number; how: 'sky' | 'toss' | 'seat'; off: number; at: number }
 export interface Foot { x: number; z: number; st: 'hover' | 'wind' | 'fall' | 'down' | 'lift' | 'ouch'; /** time this step began */ at: number; big: boolean; /** 1 right, -1 left */ side: number; both: boolean }
 export interface State {
   arena: { w: number; d: number; foot: number; goal: number; hills: { x: number; z: number }[] };
@@ -46,7 +46,7 @@ interface Body { vx: number; vz: number; fx: number; fz: number; t: number; cd: 
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const crewPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DIVE', disabled: !ready }] });
-const outPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'Flat out', note: 'You still have the sandwich. Throw crumbs to the others.', stick: 'x', buttons: [{ id: 'a', label: 'THROW A CRUMB', disabled: !ready }] });
+const outPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'Flat out', note: 'Throw crumbs to your friends.', stick: 'x', buttons: [{ id: 'a', label: 'THROW', disabled: !ready }] });
 const footPad = (stomp: boolean, quake: number): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'STOMP', disabled: !stomp }, { id: 'b', label: 'QUAKE', disabled: quake > 0, cooldown: quake }] });
 
 /** Distance from a point to the capsule's spine. */
@@ -67,20 +67,24 @@ export default defineLogic<State>({
     const { hills } = state.arena, half = SOLE.half * state.arena.foot, sole = SOLE.r * state.arena.foot;
     const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, fx: 0, fz: 1, t: 0, cd: 0, safe: 0, waved: false, points: 0, peels: 0, flats: 0, toss: 0, pad: '', think: 0, tx: 0, tz: 0, want: -1, flee: 0, dodge: 0 }]));
     const foot = state.foot;
-    let fvx = 0, fvz = 0, quake = 4, squished = 0, buffered = 0, ids = 0, nextCake = Infinity, padStep = '';
+    let fvx = 0, fvz = 0, quake = 4, squished = 0, buffered = 0, ids = 0, nextCake = Infinity, padStep = '', closing = false;
+    /** Loads on their way into a hill: the one that is in the air when the time is up still counts. */
+    let sure: { v: number; k: number; h: number; id: Pid; food: number; at: number }[] = [];
     const brain = { think: 0, prey: null as Pid | null, ex: 0, ez: 0, hold: 0 };
     const nearHill = (x: number, z: number) => Math.min(...hills.map((h) => Math.hypot(x - h.x, z - h.z)));
     const alive = () => state.bugs.filter((b) => b.st !== 'out');
 
     /* ------------------------------------------------------------ food */
     const add = (k: number, x: number, z: number, fx: number, fz: number, how: Food['how'], at: number) => {
-      state.food = [...state.food, { id: ++ids, k, x: r2(clamp(x, -w + 0.4, w - 0.4)), z: r2(clamp(z, -d + 0.5, d - 0.4)), fx: r2(fx), fz: r2(fz), how, at: r2(at) }];
+      state.food = [...state.food, { id: ++ids, k, x: r2(clamp(x, -w + 0.4, w - 0.4)), z: r2(clamp(z, -d + 0.5, d - 0.4)), fx: r2(fx), fz: r2(fz), how, off: r2(ctx.time), at: r2(at) }];
     };
     function serve(k: number, at: number) {
       let x = 0, z = 0;
-      for (let t = 0; t < 24; t++) {
+      for (let t = 0; t < 40; t++) {
         x = ctx.rng.range(-w + 1, w - 1) * (k ? 0.62 : 0.85); z = ctx.rng.range(-d + 1, d - 0.8);
-        if (nearHill(x, z) > 5 && state.food.every((f) => Math.hypot(f.x - x, f.z - z) > 1.7)) break;
+        // The opening spread lies in plain sight, not behind the line-up.
+        const hidden = at === 0 && state.bugs.some((b) => Math.abs(b.x - x) < 1.7 && z < b.z + 1 && z > b.z - 3.4);
+        if (!hidden && nearHill(x, z) > 5 && state.food.every((f) => Math.hypot(f.x - x, f.z - z) > 1.7)) break;
       }
       add(k, x, z, x, z, 'sky', at);
     }
@@ -95,10 +99,28 @@ export default defineLogic<State>({
       // A throw that comes down close to a hill counts as in: near enough should feel like a goal.
       const h = hills.find((q) => Math.hypot(q.x - x, q.z - z) < HILL_R + 0.5);
       if (h) { x = h.x; z = h.z; }
-      const at = ctx.time + fly;
+      const at = r2(ctx.time + fly);
       add(b.load, x, z, b.x, b.z, 'toss', at);
-      if (h) { const id = ids, k = b.load; ctx.after(fly, () => { state.food = state.food.filter((f) => f.id !== id); deliver(b.id, k, h, true); }); }
+      if (h) sure.push({ v: FOOD[b.load]!.v, k: b.load, h: hills.indexOf(h), id: b.id, food: ids, at });
       b.load = -1;
+    }
+    function landings() {
+      if (!sure.some((q) => ctx.time >= q.at)) return;
+      const down = sure.filter((q) => ctx.time >= q.at); sure = sure.filter((q) => ctx.time < q.at);
+      for (const q of down) { state.food = state.food.filter((f) => f.id !== q.food); deliver(q.id, q.k, hills[q.h]!, true); }
+    }
+    /** The clock says zero, but what is in the air could still be enough: it comes down in slow motion while everybody watches. */
+    function buzzer() {
+      const now = ctx.time, late = 1.1; closing = true;
+      for (const q of sure) {
+        q.at = r2(now + late);
+        state.food = state.food.map((f) => {
+          if (f.id !== q.food) return f;
+          const k = clamp((now - f.off) / (f.at - f.off), 0, 0.92);
+          return { ...f, at: q.at, off: r2(now - (k * late) / (1 - k)) };
+        });
+      }
+      state.wave = null; ctx.emit('buzzer', { h: sure[0]!.h }); ctx.sfx('gasp'); ctx.sfx('drumroll', { vol: 0.7 }); ctx.buzz('all', 'tick');
     }
     function deliver(pid: Pid, k: number, h: { x: number; z: number }, thrown: boolean) {
       if (ctx.finished) return;
@@ -120,18 +142,18 @@ export default defineLogic<State>({
       const power = foot.big ? 1 : 0.8;
       ctx.sfx('thud', { rate: foot.big ? 0.65 : 0.85 }); ctx.sfx('explosion_small', { vol: 0.35, rate: 0.6 });
       const h = hills.find((q) => toSole(q.x - foot.x, q.z - foot.z, half) < sole + 0.35);
-      let hits = 0, close = false;
+      let hits = 0, close: Pid | null = null, near = 1.3;
       for (const b of state.bugs) {
         if (b.st === 'out' || b.st === 'flat' || b.safe) continue;
         if (h && Math.hypot(b.x - h.x, b.z - h.z) < HILL_R + 0.3) continue; // under the hill's roof
         const gap = toSole(b.x - foot.x, b.z - foot.z, half) - sole;
-        if (gap < 0.2) { flatten(b); hits++; } else if (gap < 1.3) { close = true; ctx.emit('phew', { id: b.id }); }
+        if (gap < 0.2) { flatten(b); hits++; } else if (gap < near) { near = gap; close = b.id; }
       }
       ctx.emit('stomp', { x: foot.x, z: foot.z, p: power, hits, ouch: !!h });
-      if (hits) { ctx.sfx('squash'); ctx.sfx(hits > 1 ? 'cheer' : 'gasp', { vol: 0.7 }); if (hits > 1) ctx.banner(hits > 2 ? 'FLAT-PACKED!' : 'TWO IN ONE!', { color: '#ffb52e', sec: 1 }); } else if (close) ctx.sfx('ooh', { vol: 0.5 });
+      if (hits) { ctx.sfx('squash'); ctx.sfx(hits > 1 ? 'cheer' : 'gasp', { vol: 0.7 }); } else if (close) { ctx.sfx('ooh', { vol: 0.5 }); ctx.emit('phew', { id: close }); }
       if (foot.big) { state.wave = { x: foot.x, z: foot.z, at: r2(ctx.time) }; for (const b of bodies.values()) b.waved = false; ctx.sfx('rumble'); }
       ctx.buzz(solo, hits ? 'win' : 'tick');
-      if (h) { step('ouch'); ctx.sfx('monster', { rate: 1.5 }); ctx.sfx('laugh', { vol: 0.6 }); ctx.buzz(solo, 'hit'); ctx.banner('ANT BITES!', { color: '#ff6a4d', sec: 1 }); } else step('down');
+      if (h) { step('ouch'); ctx.sfx('monster', { rate: 1.5 }); ctx.sfx('laugh', { vol: 0.6 }); ctx.buzz(solo, 'hit'); } else step('down');
     }
     function flatten(b: Bug) {
       const o = bodies.get(b.id)!, a = ctx.rng.range(0, Math.PI * 2);
@@ -265,6 +287,9 @@ export default defineLogic<State>({
       state,
       tick(dt) {
         if (ctx.finished) return;
+        // Everybody stands still and watches the last crumb come down.
+        landings(); if (ctx.finished) return;
+        if (closing) { if (!sure.length) end(0); return; }
         moveFoot(dt);
         for (const b of state.bugs) moveBug(b, dt);
         if (ctx.finished) return;
@@ -286,7 +311,10 @@ export default defineLogic<State>({
         pads();
         const left = LEN - ctx.time;
         ctx.hud({ timer: Math.max(0, Math.ceil(left)), label: `Food ${Math.min(goal, state.bank)}/${goal}` });
-        if (left <= 0) end(0);
+        if (left <= 0) {
+          if (sure.reduce((c, q) => c + q.v, state.bank) < goal) return end(0);
+          buzzer();
+        }
       },
 
       bot(pid, pad, dt) {
@@ -332,6 +360,11 @@ export default defineLogic<State>({
           o.tx = clamp(dx + ctx.rng.range(-wob, wob), -1, 1); o.tz = clamp(dz + ctx.rng.range(-wob, wob), -1, 1);
           // The long throw into the hill.
           if (b.load >= 0 && m < TOSS + 0.8 && m > TOSS - 1 && o.cd <= 0 && ctx.rng.chance(skill * 0.5)) { o.tx = (gx - b.x) / m; o.tz = (gz - b.z) / m; pad.x = o.tx; pad.y = o.tz; pad.tapA(); }
+        }
+        // Now or never: whoever still carries something throws it at the last moment.
+        if (b.load >= 0 && o.cd <= 0 && LEN - ctx.time < 0.2 + skill * 0.4) {
+          const h = hills[Math.hypot(hills[0]!.x - b.x, hills[0]!.z - b.z) < Math.hypot(hills[1]!.x - b.x, hills[1]!.z - b.z) ? 0 : 1]!, m = Math.hypot(h.x - b.x, h.z - b.z);
+          if (m < TOSS + HILL_R) { o.tx = (h.x - b.x) / m; o.tz = (h.z - b.z) / m; pad.tapA(); }
         }
         pad.x = o.tx; pad.y = o.tz;
       },

@@ -4,6 +4,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
+import { sleepy } from './device';
 import { Icon } from './icons';
 import { playersLine, settingsLine } from './Menu';
 import { Faces, IconKey, Motif, openSheet, press, Reactions, Star, Strap, useReacting, useWatch } from './parts';
@@ -25,12 +26,15 @@ function Seat({ edit }: { edit: () => void }) {
       </section>
       <section class="rm-card rm-here">
         {others.length > 0 && <Faces list={others} />}
-        <p aria-live="polite">{others.length ? <><b>{plural(others.length, 'other')}</b> here. </> : 'You are the first one here. '}{vip ? <><b>{vip.name || 'The first player'}</b> starts the show.</> : 'Waiting for a host.'}</p>
+        <p aria-live="polite">{others.length ? <><b>{plural(others.length, 'other')}</b> here. </> : 'You are the first one here. '}{vip ? <><b>{vip.name || 'The first player'}</b> starts the show.</> : 'Waiting for a host.'}<Sleepy /></p>
       </section>
       <Reactions />
     </div>
   );
 }
+
+/** Says beforehand what a dark screen means, on phones that cannot be kept awake. */
+const Sleepy = () => (sleepy.value ? <small class="rm-sleepy">If your phone falls asleep, just wake it up. Your seat is safe.</small> : null);
 
 /** One of the eight chairs on the producer's desk. */
 function Chair({ p, open }: { p?: RoomPlayer; open?: boolean }) {
@@ -50,7 +54,7 @@ function Desk({ edit }: { edit: () => void }) {
   const s = shell.value!, list = s.players;
   const humans = list.filter((p) => !p.bot), bots = list.length - humans.length;
   const slow = humans.filter((p) => !p.entered), fill = Math.max(0, MIN_PLAYERS - list.length);
-  const hint = slow.length ? slow.length === 1 ? `${slow[0]!.name || 'Someone'} is still choosing` : `${slow.length} players are still choosing` : fill ? `${plural(fill, 'CPU player')} will fill in` : playersLine(humans.length, bots);
+  const hint = slow.length ? slow.length === 1 ? `${slow[0]!.name || 'Someone'} is still choosing` : `${slow.length} players are still choosing` : fill ? `${plural(fill, 'CPU player')} will join in` : playersLine(humans.length, bots);
   return (
     <div class="rm-desk">
       <Motif kind="quarters" />
@@ -60,7 +64,8 @@ function Desk({ edit }: { edit: () => void }) {
       </div>
       <button type="button" class="rm-setup" onClick={() => openSheet('settings')}><Icon name="gear" /><span><small>Tonight’s schedule</small><b>{settingsLine(s.settings)}</b></span><Icon name="right" /></button>
       <Reactions row />
-      <div class="rm-start"><Button wide size="l" color="yellow" sound="ui_confirm" onPress={() => ui({ a: 'start' })}><span class="rm-start-in">Start the party<small>{hint}</small></span></Button></div>
+      <div class="rm-start"><Button wide size="l" color="yellow" sound="ui_confirm" onPress={() => ui({ a: 'start' })}><span class="rm-start-in">Start the show<small>{hint}</small></span></Button></div>
+      <Sleepy />
     </div>
   );
 }

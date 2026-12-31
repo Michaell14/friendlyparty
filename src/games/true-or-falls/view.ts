@@ -3,7 +3,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, clamp01, damp, dampAngle, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
-import { backdrop, BigScreen, buildFrame, CREAM, DARK, FoamPit, glassWall, NO, SUN, Trapdoor, YES } from './scenery';
+import { backdrop, BigScreen, buildFrame, CREAM, DARK, floorArts, FoamPit, glassWall, NO, Signs, SUN, Trapdoor, YES } from './scenery';
 import { HALF_D, HALF_W, PIT } from './stage';
 
 interface Actor { id: Pid; rig: ReturnType<View3D['char']>; size: number; px: number; pz: number; speed: number; tp: number; hurt: number; good: boolean; seed: number }
@@ -11,7 +11,7 @@ interface Actor { id: Pid; rig: ReturnType<View3D['char']>; size: number; px: nu
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, many = v.players.length > 6;
   kit.env('studio', { top: '#ff9a2e', bottom: '#ff7a14', low: '#d9530f', horizon: 'none', below: 'none', sun: [-0.35, 1, 0.75], sunColor: '#fff3dc', sunPower: 1.1, ambient: 1.15, shadowArea: 11, fogNear: 60, fogFar: 160, ground: PIT });
-  const back = backdrop(scene), pit = new FoamPit(kit, scene, v.rng), doors = [new Trapdoor(kit, scene, true), new Trapdoor(kit, scene, false)] as const, screen = new BigScreen(kit, scene, 0, 6.05, -5.2), wall = glassWall(kit, scene);
+  const back = backdrop(scene), pit = new FoamPit(kit, scene, v.rng), arts = floorArts(), doors = [new Trapdoor(kit, scene, true, arts.maps), new Trapdoor(kit, scene, false, arts.maps)] as const, signs = new Signs(kit, scene), screen = new BigScreen(kit, scene, 0, 6.05, -5.2), wall = glassWall(kit, scene);
   buildFrame(kit, scene);
   for (const s of [-1, 1]) kit.crowd({ width: 9, rows: 3, x: s * 13.4, y: -3.4, z: -2.6, ry: -s * 1.05, colors: ['#ffb84d', '#ff7a5c', CREAM, '#36c9ba', '#8f3b63'], stand: '#7a2f4c', scale: 1.35 });
   const spot = kit.beam({ from: [0, 14, 6], to: [0, 0, 0], r: 1.7, color: '#fff6cf', power: 0 });
@@ -23,13 +23,16 @@ export default defineView3D<State>((v) => {
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
-  const PLAY = [[0, 7.7, 17.4], [0, 2.75, -1], 40] as const, FALL = [[0, 2.7, 21.6], [0, 1.45, -1], 41] as const;
+  const PLAY = [[0, 7.7, 17.4], [0, 2.75, -1], 40] as const, FALL = [[0, 2.9, 18.2], [0, 1.72, -1], 43.5] as const;
   const go = (c: typeof PLAY | typeof FALL, sec: number) => kit.cam.to([...c[0]], [...c[1]], sec, c[2]);
   kit.cam.set([...PLAY[0]], [...PLAY[1]], PLAY[2]);
   kit.cam.drift(0.3);
 
-  let shown = '', up = 0, light = 1, wantLight = 1, over = false, winners: Pid[] = [], party = 0;
+  let shown = '', up = 0, light = 1, wantLight = 1, over = false, winners: Pid[] = [], party = 0, flip = false, odd = 0, shoved: { by: Pid; id: Pid; pts: number }[] = [], shovedIn = 0;
   const at = new THREE.Vector3();
+
+  /** Both floors, the boards and the padding take on their new meaning. */
+  function relabel(now: boolean) { flip = now; signs.stop(now); doors[0].show(now ? 1 : 0); doors[1].show(now ? 0 : 1); }
 
   return {
     frame(s, dt) {
@@ -42,8 +45,14 @@ export default defineView3D<State>((v) => {
       screen.update(dt, t, s.phase === 'ask' ? left : 0, over || party > 0 ? 'party' : s.phase === 'ask' ? 'time' : 'chase');
       light = damp(light, wantLight, 7, dt); back.spin(dt * (over ? 6 : 1), light);
       up = clamp(up + (s.phase === 'lock' || s.phase === 'open' ? dt * 5 : -dt * 4), 0, 1); wall(up);
-      for (const d of doors) d.update(dt);
+      // Screens that join late never saw the signs move.
+      odd = !signs.spinning && s.flip !== flip ? odd + dt : 0; if (odd > 0.4) relabel(s.flip);
+      signs.update(dt); for (const d of doors) d.update(dt, signs.spinning);
       pit.update(dt);
+      if (shovedIn > 0 && (shovedIn -= dt) <= 0) for (const o of shoved) {
+        const a = byId.get(o.by)!, q = v.project(at.set(a.px, a.rig.group.position.y + a.rig.height * a.size + 0.5, a.pz));
+        v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 150, 980), `Shove +${o.pts}`, { color: SUN, size: 62, life: 1.3 });
+      }
 
       for (const q of s.p) {
         const a = byId.get(q.id)!, { rig } = a;
@@ -82,6 +91,12 @@ export default defineView3D<State>((v) => {
         const q = v.project(at.set(0, -0.35, HALF_D + 0.6));
         v.fx.text(q.x, q.y, String(e.sec), { color: e.sec === 1 ? '#ff3b52' : SUN, size: 128, life: 0.8 });
         kit.cam.punch(0.18);
+      } else if (name === 'spin') {
+        signs.spin(); kit.cheer(0.4, 0.8);
+      } else if (name === 'signs') {
+        relabel(e.flip); kit.cam.shake(0.35);
+        for (const a of actors) a.rig.squash(0.75);
+        const q = v.project(at.set(0, 3.1, 0)); v.fx.text(q.x, q.y, e.real ? 'SWAPPED!' : 'Just kidding', { color: e.real ? SUN : '#ffffff', size: e.real ? 120 : 76, life: 1 });
       } else if (name === 'lock') {
         wantLight = 0.42; kit.dim(0.62, 0.3); kit.cam.shake(0.18);
         kit.cam.to([0, 6.2, 16.4], [0, 2.7, -1], 1.1, 40);
@@ -95,14 +110,16 @@ export default defineView3D<State>((v) => {
         wantLight = 1; kit.dim(1, 0.15); party = 1.2; doors[wrong as 0 | 1].open(); go(FALL, 0.75); kit.cam.shake(0.4);
         kit.cheer(e.only ? 1 : 0.5, 1.6);
         for (const a of actors) {
-          const g = e.gain[a.id] ?? 0; a.good = !e.bad.includes(a.id);
+          const g = e.gain[a.id] ?? 0; a.good = g > 0 && !e.bad.includes(a.id);
           if (!a.good) continue;
           a.rig.squash(1.3);
           const q = v.project(at.set(a.px, e.only ? a.rig.height * a.size + 0.9 : 0.9, a.pz + 0.4));
           v.fx.text(q.x, q.y, `+${g}`, { color: e.only ? SUN : '#ffffff', size: e.only ? 130 : 66, life: 1.2 });
-          kit.fx.burst({ x: a.px, y: 2, z: a.pz }, { n: e.only ? 40 : 10, kind: 'confetti', color: [SUN, CREAM, e.right ? NO : YES], speed: e.only ? 10 : 6, up: 1.3, size: 0.26 });
+          kit.fx.burst({ x: a.px, y: 2, z: a.pz }, { n: e.only ? 40 : 10, kind: 'confetti', color: [SUN, CREAM, s.ans ? NO : YES], speed: e.only ? 10 : 4.5, up: e.only ? 1.3 : 0.9, size: 0.26 });
           if (e.only) { spot.aim(a.px, 0, a.pz, 1.7); spot.power(1); }
         }
+        // A point for every helping hand, once the first numbers are gone.
+        shoved = e.pushes; shovedIn = shoved.length ? 0.75 : 0;
         for (const s2 of [-1, 1]) kit.fx.dust({ x: (e.right ? -1 : 1) * (HALF_W / 2 + s2 * 2), y: -0.5, z: HALF_D }, { n: 6, color: CREAM, size: 0.6 });
       } else if (name === 'plop') {
         const q = s.p.find((x) => x.id === e.id)!, a = byId.get(e.id)!; a.rig.squash(0.5); pit.plop(q.x, q.z); kit.cam.shake(0.2);
@@ -115,12 +132,12 @@ export default defineView3D<State>((v) => {
         v.fx.flash(DARK, 0.4, 1); wantLight = 0.42; kit.dim(0.66, 0.1); spot.power(0);
         kit.cam.set([0, 6.6, 17.2], [0, 2.8, -1], 40); kit.cam.to([0, 5.4, 15.8], [0, 2.9, -1], 2.8, 39);
       } else if (name === 'finish') {
-        over = true; wantLight = 1; kit.dim(1, 0.15); doors[1].open(); kit.cam.shake(0.5); kit.cheer(1, 4);
-        kit.cam.to([-0.6, 3, 20.4], [-0.4, 1.6, -1], 0.9, 40);
+        over = true; wantLight = 1; kit.dim(1, 0.15); doors[flip ? 0 : 1].open(); kit.cam.shake(0.5); kit.cheer(1, 4);
+        kit.cam.to([flip ? 0.6 : -0.6, 3, 18], [flip ? 0.4 : -0.4, 1.75, -1], 0.9, 43);
         const lead = byId.get(winners[0]!)!; spot.aim(lead.px, 0, lead.pz, 2.2); spot.power(1);
         for (const id of winners) { const a = byId.get(id)!, crown = kit.prop('crown', { scale: 0.62 }); a.rig.wear(crown); a.rig.squash(1.4); for (let i = 0; i < 3; i++) kit.fx.burst({ x: a.px + Math.cos(i * TAU / 3) * 2, y: 1 + i, z: a.pz }, { n: 26, kind: 'confetti', color: [SUN, CREAM, YES, '#ffffff'], speed: 11, up: 1.5, size: 0.28 }); }
       }
     },
-    dispose() { back.dispose(); screen.dispose(); for (const d of doors) d.dispose(); },
+    dispose() { back.dispose(); screen.dispose(); arts.dispose(); },
   };
 });

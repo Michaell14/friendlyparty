@@ -26,9 +26,9 @@ export function zorp(S: Sculpt) {
   const head = ball(0.315, 0.355, 0.29, { n: 2.1, seg: 22, rings: 13 }).warp((v) => { v[0] *= 1 + 0.10 * (-v[1] / 0.355); }).move(0, 1.095, 0);
   S.add(head, 'main', 'head');
   S.face = new Surface([head]);
-  S.eyes({ x: 0, y: 1.155, rx: 0.185, ry: 0.19, single: true, wrap: 0, bulge: 0.05, ink: 0.016, pupil: 0.6, iris: TRIM, lid: 'dark', brow: { color: 'dark', shape: 'bar', w: 0.27, h: 0.044, gap: 0.03 } });
-  S.mouth({ x: 0.015, y: 0.885, w: 0.17, h: 0.10, r: 0.012 });
-  S.blush(0.185, 0.935, 0.04, 'dark');
+  S.eyes({ x: 0, y: 1.175, rx: 0.185, ry: 0.19, single: true, wrap: 0, bulge: 0.05, ink: 0.016, pupil: 0.6, iris: TRIM, lid: 'dark', brow: { color: 'dark', shape: 'bar', w: 0.27, h: 0.044, gap: 0.03 } });
+  S.mouth({ x: 0.015, y: 0.908, w: 0.17, h: 0.10, r: 0.012 });
+  S.blush(0.19, 0.95, 0.04, 'dark');
   // Antennae bob around inside the bowl.
   S.both((q, s) => {
     const b = S.bone('ant' + s, 'head', [0.1 * q, 1.4, 0]);

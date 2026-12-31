@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#4a2fa8',
   color2: '#ffcf5a',
   music: 'epic',
-  duration: 75,
+  duration: 62,
   does: 'Parry the lights',
   howTo: ['Keep the lights off your glass.', 'Slide along the wall and PARRY on impact.'],
   tips: ['Four cracks and your pane is gone.', 'Out? Haunt the wall. Break a pane and you are back.'],

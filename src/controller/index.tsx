@@ -16,15 +16,19 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { controller, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { ControllerKind, ControllerSpec } from '@/shared/types';
-import { dropQueue, feel, textOn, useKeys, useLeft, useNeutral, useSize, type WidgetProps } from './core';
+import { dropQueue, feel, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
 import { Choice, Info, Slider, Text } from './forms';
 import { Lanes, Shake, StripLanes, StripShake, StripSwipe, Swipe } from './moves';
-import { leftHanded, Pad } from './pad';
+import { easy, leftHanded } from './comfort';
+import { easyWords } from './easy';
+import { Pad } from './pad';
 import { StripPad } from './strip';
 import './controller.css';
 
 export { keyHints } from './hints';
-export { leftHanded, setLeftHanded } from './pad';
+export { easy, leftHanded, setEasy, setLeftHanded } from './comfort';
+export { Caps, KeyArt, keyColors, StickArt } from './look';
+export { teach, type Taught, type TaughtKey } from './teach';
 
 // Rarely used and heavier, so they load on their own; fetched ahead while the phone has nothing to do.
 const loadTools = () => import('./tools');
@@ -90,6 +94,14 @@ export function Secret({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** Kinds that are played with eyes on the picture. There a note only shows itself for a moment; elsewhere it is part of the question. */
+const BLIND = new Set<ControllerKind>(['pad', 'tap', 'alternate', 'swipe', 'lanes', 'sling', 'tilt', 'shake']);
+/** The strap with the note. Always there, so screen readers hear about changes. */
+function Say({ note }: { note?: string }) {
+  const { text, on } = useNote(note && easy.value ? easyWords(note) : note);
+  return <div class="ct-say" role="status"><p key={text} class={on ? 'on' : ''} aria-hidden={note ? undefined : 'true'}>{text}</p></div>;
+}
+
 export function Controller({ spec, time, at, player }: { spec: ControllerSpec; time: number; at: number; player: RoomPlayer }) {
   const [box, w, h] = useSize<HTMLElement>();
   const Widget = WIDGETS[spec.kind];
@@ -98,6 +110,7 @@ export function Controller({ spec, time, at, player }: { spec: ControllerSpec; t
   // A landscape phone has free room between the thumbs, so the text floats there and the stick gets the full height.
   const float = wide && ((spec.kind === 'pad' && !!spec.stick) || spec.kind === 'tilt');
   const own = spec.kind === 'info' || spec.kind === 'text'; // these set their own headline
+  const blind = BLIND.has(spec.kind), note = !own && !blind && spec.note, say = blind && <Say note={spec.note} />;
   useEffect(() => dropQueue, [spec.kind, spec.key]);
   const props: WidgetProps<any> = { spec, time, at, player, field };
   const flags = { wide, short: h < 380, narrow: w < 350, float, busy: 'buttons' in spec && (spec.buttons?.length ?? 0) > 2, lefty: leftHanded.value, tinted: !!spec.color && spec.color !== player.color };
@@ -107,13 +120,15 @@ export function Controller({ spec, time, at, player }: { spec: ControllerSpec; t
       style={{ '--field': field, '--on': textOn(field), '--me': player.color } as CSSProperties} onTouchStart={() => { /* wakes up :active on iOS */ }}>
       <svg class="ct-motif" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="180" /><circle cx="200" cy="200" r="130" /><circle cx="200" cy="200" r="80" /><circle cx="200" cy="200" r="30" /></svg>
       <Clock spec={spec} time={time} at={at} />
-      {(spec.secret || (!own && (spec.title || spec.note))) && (
+      {(spec.secret || float || (!own && spec.title) || note) && (
         <header class="ct-head">
           {!own && spec.title && <h2 class="display ct-title">{spec.title}</h2>}
-          {!own && spec.note && <p class="ct-note">{spec.note}</p>}
+          {note && <p class="ct-note">{note}</p>}
           {spec.secret && <Secret label={spec.secret.label} text={spec.secret.text} />}
+          {float && say}
         </header>
       )}
+      {!float && say}
       <div class="ct-body">
         <Suspense fallback={<div class="ct-wait" />}><Widget key={`${spec.kind}|${spec.key ?? ''}`} {...props} /></Suspense>
       </div>
@@ -121,22 +136,21 @@ export function Controller({ spec, time, at, player }: { spec: ControllerSpec; t
   );
 }
 
-/** Compact line for people on a computer: key caps that light up. They can be clicked too. */
+/** Compact line for people on a computer: key caps that light up. They can be clicked too. The keys come first and keep their places. */
 export function PadStrip({ spec, player }: { spec: ControllerSpec; player: RoomPlayer }) {
   const { time, at } = controller.value;
   const field = spec.color ?? player.color;
   const props: WidgetProps<any> = { spec, time, at, player, field };
   const Body: ComponentType<any> = spec.kind === 'lanes' ? StripLanes : spec.kind === 'swipe' ? StripSwipe : spec.kind === 'shake' ? StripShake : StripPad;
+  const info = spec.kind === 'info', note = useNote(info ? undefined : spec.note && easy.value ? easyWords(spec.note) : spec.note), line = info ? [spec.body, spec.note].filter(Boolean).join(' ') : note.text;
   return (
     <section class="cs" aria-label="Your keys" style={{ '--field': field, '--on': 'var(--ink)' } as CSSProperties}>
       <Clock spec={spec} time={time} at={at} />
       <div class="cs-row">
-        {(spec.title || spec.note || spec.kind === 'info') && (
-          <div class="cs-text">
-            {spec.title && <b class="display">{spec.title}</b>}
-            {(spec.note || (spec.kind === 'info' && spec.body)) && <span>{spec.note ?? (spec.kind === 'info' ? spec.body : '')}</span>}
-          </div>
-        )}
+        <div class="cs-text" role="status">
+          {spec.title && <b class="display">{spec.title}</b>}
+          {line && <span class={`cs-say${info || note.on ? ' on' : ''}`} aria-hidden={info || spec.note ? undefined : 'true'}>{line}</span>}
+        </div>
         {spec.secret && <Secret label={spec.secret.label} text={spec.secret.text} />}
         <Body key={`${spec.kind}|${spec.key ?? ''}`} {...props} />
       </div>

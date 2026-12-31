@@ -106,9 +106,9 @@ export function buildCabinet(kit: Kit3D, scene: THREE.Scene, need: number) {
 
   return {
     buttons, puff,
-    update(clock: number, dt: number, s: { piles: number[]; btn: { order: number[]; done: number; left: number; lit: boolean } }, busy: boolean[], wild: number, calm: boolean) {
+    update(clock: number, dt: number, s: { piles: number[]; btn: { left: number[]; done: number } }, busy: boolean[], wild: number, calm: boolean) {
       arrow.position.y = 1.95 + Math.sin(clock * 5) * 0.16; arrow.rotation.y = Math.sin(clock * 1.7) * 0.5;
-      neon.forEach((m, i) => { m.visible = calm || !wild || Math.sin(clock * 31 + i * 2.1) > -0.4; });
+      neon.forEach((m, i) => { m.visible = calm || !wild || Math.sin(clock * 13 + i * 2.1) > -0.4; });
       s.piles.forEach((n, i) => {
         level[i] = level[i]! + (n / 3 - level[i]!) * Math.min(1, dt * 9); puff[i] = Math.max(0, puff[i]! - dt * 2.6);
         const p = PILES[i]!, shake = busy[i] ? 0.05 + 0.05 * Math.max(0, Math.sin(clock * 2.6 + i)) : 0;
@@ -120,12 +120,12 @@ export function buildCabinet(kit: Kit3D, scene: THREE.Scene, need: number) {
       });
       piles.commit();
       buttons.forEach((b, i) => {
-        const at = s.btn.order.indexOf(i), done = at < s.btn.done, lit = at === s.btn.done && s.btn.lit;
+        const left = s.btn.left[i]!, done = left === 0, lit = left > 0;
         b.push = Math.max(0, b.push - dt * 5);
         b.tick.visible = done; b.cap.material = done ? spent : lit ? lamps[i]! : dull[i]!;
-        b.cap.position.y = done ? 0.14 : 0.34 - b.push * 0.22;
+        b.cap.position.y = done ? 0.14 : (lit ? 0.42 : 0.3) - b.push * 0.24;
         b.halo.visible = lit;
-        const lamp = i < s.btn.done ? panelOn : i === s.btn.done && s.btn.lit && Math.sin(clock * 9) > 0 ? panelNow : spent; if (panel[i]!.material !== lamp) panel[i]!.material = lamp;
+        const lamp = i < s.btn.done ? panelOn : i === s.btn.done && Math.sin(clock * 9) > 0 ? panelNow : spent; if (panel[i]!.material !== lamp) panel[i]!.material = lamp;
         if (lit) b.halo.scale.setScalar(1 + Math.sin(clock * 7) * 0.12 + b.push * 0.5);
       });
     },
@@ -149,7 +149,7 @@ export function buildClaw(kit: Kit3D, scene: THREE.Scene, color: string) {
     fingers.push(f);
   }
   const spot = new THREE.Group(); scene.add(spot);
-  kit.disc(1.45, color, { y: 0.045, parent: spot, segments: 32, kind: 'flat', opacity: 0.34 }); kit.ringMesh(1.45, 0.07, '#ffffff', { y: 0.06, rx: Math.PI / 2, parent: spot, segments: 36, kind: 'glow' });
-  for (let i = 0; i < 4; i++) kit.box(0.1, 0.03, 0.55, '#ffffff', { x: Math.sin(i * Math.PI / 2) * 1.45, y: 0.06, z: Math.cos(i * Math.PI / 2) * 1.45, ry: i * Math.PI / 2, parent: spot, kind: 'glow' });
+  kit.disc(1.55, color, { y: 0.045, parent: spot, segments: 32, kind: 'flat', opacity: 0.34 }); kit.ringMesh(1.55, 0.07, '#ffffff', { y: 0.06, rx: Math.PI / 2, parent: spot, segments: 36, kind: 'glow' });
+  for (let i = 0; i < 4; i++) kit.box(0.1, 0.03, 0.55, '#ffffff', { x: Math.sin(i * Math.PI / 2) * 1.55, y: 0.06, z: Math.cos(i * Math.PI / 2) * 1.55, ry: i * Math.PI / 2, parent: spot, kind: 'glow' });
   return { beam, cart, cable, hand, fingers, spot };
 }

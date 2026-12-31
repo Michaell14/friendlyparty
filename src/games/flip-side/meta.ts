@@ -16,7 +16,7 @@ export default defineMeta({
   duration: 55,
   does: 'Flip gravity, keep running',
   howTo: ['Keep running. Tap to flip gravity.', 'Flip last to squash whoever went first.'],
-  tips: ['Every flag pays five coins to those still running.'],
+  tips: ['The big coin hangs in the middle: be the first to flip through it.', 'Every flag pays five coins to those still running.'],
   controls: [{ icon: 'tap', label: 'Flip gravity' }],
   snapDist: 60,
 });

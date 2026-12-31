@@ -6,16 +6,17 @@ import { arrowGeo, buildSled, buildSnowman, buildVillage, courseGeo, lump, SNOW 
 import { BLOCKS, CHEST, HAND, HX, HZ, laneX, lob, GRAVITY, ROLL_FROM, ROLL_R, ROLL_TO, WALL_H } from './field';
 import type { State } from './logic';
 
-const CAM: [number, number, number] = [0, 16.6, 20.6], LOOK: [number, number, number] = [0, 0.2, -0.35], FOV = 33.5;
-const DOTS = 11, SIZE = 1.28;
+const CAM: [number, number, number] = [0, 17.5, 18.9], LOOK: [number, number, number] = [0, 0.2, -0.75], FOV = 32.6;
+const DOTS = 11;
 
 interface Actor {
   id: Pid; team: number; root: THREE.Group; rig: ReturnType<View3D['char']>; cap: THREE.Group; man: THREE.Group; ball: THREE.Object3D; load: THREE.Object3D; ring: THREE.Mesh;
-  x: number; z: number; yaw: number; speed: number; st: string; since: number; throwing: number; hurt: number; joy: number; breath: number; shake: number; warm: number;
+  x: number; z: number; yaw: number; speed: number; st: string; since: number; throwing: number; hurt: number; joy: number; breath: number; shake: number; warm: number; /** a wriggle, 1..0 */ wob: number; side: number;
 }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v;
+  const SIZE = v.players.length > 6 ? 1.34 : 1.42;
   const TEAM = [v.meta.color, v.meta.color2] as const, LIGHT = ['#ff8fa0', '#8fb6ff'] as const;
   kit.env('sunset', { top: '#6c5fb8', bottom: '#ffc59a', low: '#cfc6ee', horizon: 'mountains', below: 'none', fog: '#f3c3b4', fogNear: 34, fogFar: 92, sun: [-0.86, 0.62, 0.34], sunColor: '#ffe9b8', sunPower: 1.42, ambient: 1.0, shadowArea: 19, clouds: true });
   const village = buildVillage(kit, scene, v.rng, TEAM);
@@ -42,6 +43,9 @@ export default defineView3D<State>((v) => {
   });
   const lane = kit.pool(arrowGeo(), '#ff4438', 4 * 14, { kind: 'flat', cast: false });
 
+  const gusts = kit.pool(kit.geo.box(1, 0.045, 0.045, 0), '#ffffff', 34, { kind: 'flat', cast: false, opacity: 0.55 }), streaks = Array.from({ length: 34 }, () => ({ x: v.rng.range(-17, 17), y: v.rng.range(0.6, 5.5), z: v.rng.range(-8, 9), v: v.rng.range(17, 30) }));
+  let cold = false;
+
   const fans = [-1, 1].map((s) => kit.crowd({ width: 9.4, rows: 1, stand: false, x: s * 7.6, y: 0.1, z: -HZ - 2.3, scale: 1.05, colors: s < 0 ? ['#e8304a', '#ff8fa0', '#fff1dc'] : ['#2563eb', '#8fb6ff', '#fff1dc'] }));
 
   const actors: Actor[] = v.players.map((p) => {
@@ -54,14 +58,14 @@ export default defineView3D<State>((v) => {
     const man = buildSnowman(kit, v.rng, TEAM[team]!); man.scale.setScalar(h * SIZE * 0.97); root.add(man);
     const ball = kit.mesh(flake, SNOW, { outline: 0.04 }), load = kit.mesh(boulder, '#eaf3ff', { outline: 0.05, parent: root, y: h * SIZE + 0.45 });
     rig.hold(ball); ball.visible = load.visible = false;
-    return { id: p.id, team, root, rig, cap, man, ball, load, ring, x: 0, z: 0, yaw: 0, speed: 0, st: '', since: 0, throwing: 0, hurt: 0, joy: 0, breath: v.rng.range(0.5, 2), shake: 0, warm: 0 };
+    return { id: p.id, team, root, rig, cap, man, ball, load, ring, x: 0, z: 0, yaw: 0, speed: 0, st: '', since: 0, throwing: 0, hurt: 0, joy: 0, breath: v.rng.range(0.5, 2), shake: 0, warm: 0, wob: 0, side: 1 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const puffs = new Map<number, number>();
-  let intro = true, over = false, storm = 0, wind = 0, chimney = 0, seen = '';
+  let intro = true, pose = 1, over = false, storm = 0, wind = 0, chimney = 0, seen = '';
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), qa = new THREE.Quaternion();
   const say = (x: number, y: number, z: number, text: string, color: string, size = 60) => { const q = v.project({ x, y, z }); v.fx.text(clamp(q.x, 180, W - 180), clamp(q.y, 170, 960), text, { color, size, life: 1 }); };
-  kit.cam.set([-7.5, 3.4, 15.5], [1.5, 2.4, -4], 40); kit.cam.drift(0.15);
+  kit.cam.set([0, 4.6, 16.4], [0, 1.9, -1.5], 42); kit.cam.drift(0.15);
 
   /** Height of a giant snowball on its way: over the roofs, down into the square, one bounce. */
   const height = (z: number) => {
@@ -91,6 +95,8 @@ export default defineView3D<State>((v) => {
 
       // ---- Fighters ----
       let dot = 0, goal = 0;
+      // Before the start everybody shows their face.
+      pose = v.time > 0 ? Math.max(0, pose - dt * 3) : 1;
       for (const q of s.p) {
         const a = byId.get(q.id)!, { rig, root } = a;
         a.since += dt; a.throwing -= dt; a.hurt -= dt; a.joy -= dt; a.shake = Math.max(0, a.shake - dt * 3);
@@ -106,9 +112,12 @@ export default defineView3D<State>((v) => {
         a.ring.visible = !stuck;
         if (!stuck) {
           // Snowmen turn to face us, everybody else looks where they run.
-          rig.group.rotation.y = ice ? dampAngle(rig.group.rotation.y, 0, 8, dt) : a.yaw; a.man.rotation.y = rig.group.rotation.y;
+          rig.group.rotation.y = ice ? dampAngle(rig.group.rotation.y, 0, 8, dt) : a.yaw * (1 - 0.72 * pose); a.man.rotation.y = rig.group.rotation.y;
           const jitter = ice ? Math.sin(t * 46) * (0.03 * a.shake + (q.prog < 0.25 ? 0.035 : 0)) : 0;
           root.position.x += jitter;
+          // Every wriggle rocks the snowman the other way.
+          if (a.wob === 1) a.side = -a.side;
+          a.wob = Math.max(0, a.wob - dt * 4.5); root.rotation.z = ice ? Math.sin(a.wob * Math.PI) * 0.15 * a.side : 0;
         }
         a.man.visible = ice;
         if (ice) { const k = ease.outBack(Math.min(1, a.since / 0.28)), melt = 0.86 + 0.14 * q.prog; a.man.scale.set(rig.height * SIZE * k * (2 - melt), rig.height * SIZE * k * melt, rig.height * SIZE * k * (2 - melt)); }
@@ -128,7 +137,7 @@ export default defineView3D<State>((v) => {
         else if (q.big) { rig.play('carry', { legs }); rig.mood('happy'); }
         else if (q.ch > 0) { rig.play('aim', { legs }); rig.mood('focus'); }
         else if (q.du) { rig.play('duck'); rig.mood('focus'); }
-        else { rig.play(moving ? 'run' : 'idle', { speed: moving ? clamp(a.speed / 4.6, 0.7, 1.4) : 1 }); rig.mood(a.joy > 0 ? 'happy' : q.snow > 1 ? 'shock' : 'normal'); }
+        else { rig.play(moving ? 'run' : 'idle', { speed: moving ? clamp(a.speed / 4.6, 0.7, 1.4) : 1 }); rig.mood(pose > 0.5 ? 'angry' : a.joy > 0 ? 'happy' : q.snow > 1 ? 'shock' : 'normal'); }
 
         // Breath in the cold air.
         if (!stuck && !ice && !over && (a.breath -= dt) <= 0) {
@@ -188,7 +197,15 @@ export default defineView3D<State>((v) => {
       lane.commit();
 
       // ---- Weather and smoke ----
-      storm = damp(storm, s.storm ? 1 : 0, 1.2, dt);
+      storm = damp(storm, s.storm && !over ? 1 : 0, 1.2, dt);
+      if (s.storm !== cold) { cold = s.storm; kit.dim(cold ? 0.84 : 1, 1.6, cold ? '#aebfff' : undefined); }
+      // The blizzard: long white streaks, all in the same hurry.
+      streaks.forEach((f, i) => {
+        if (storm < 0.05 || (v.quality === 'low' && i % 2)) { gusts.hide(i); return; }
+        f.x += f.v * dt; if (f.x > 17) { f.x = -17 - v.rng.next() * 6; f.z = v.rng.range(-8, 9); f.y = v.rng.range(0.6, 5.5); }
+        gusts.set(i, f.x, f.y - f.x * 0.06, f.z, { rz: -0.06, s: [storm * f.v * 0.075, 1, 1] });
+      });
+      gusts.commit();
       if (v.quality !== 'low' && (wind -= dt) <= 0) {
         wind = over ? 0.12 : 0.16 - storm * 0.12;
         const n = storm > 0.3 ? 5 : 2;
@@ -222,6 +239,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'hit') { a!.hurt = 0.3; a!.rig.play('hit', { once: true, restart: true }); a!.rig.flash(0.1); a!.rig.squash(0.35); const by = byId.get(d.by); if (by) by.joy = 0.9; }
       else if (name === 'save') { say(a!.x, 1.6, a!.z, 'safe', '#ffffff', 44); }
       else if (name === 'clonk') a!.shake = 1;
+      else if (name === 'wriggle') { a!.shake = Math.min(1.6, a!.shake + 0.8); a!.wob = 1; if (v.quality !== 'low') kit.fx.burst({ x: a!.x, y: 1, z: a!.z + 0.4 }, { n: 2, kind: 'chunk', color: ['#ffffff', '#cfe4ff'], speed: 3.5, size: 0.15, life: 0.6 }); }
       else if (name === 'freeze') {
         const by = byId.get(d.by); if (by) { by.joy = 2; by.rig.squash(0.5); }
         const foe = 1 - a!.team;
@@ -246,16 +264,18 @@ export default defineView3D<State>((v) => {
         a!.st = 'roll'; kit.cam.punch(0.5); say(a!.x, 3, a!.z, 'rolled up!', '#ffffff', 72);
       } else if (name === 'warn') kit.cam.shake(0.25, 1.6);
       else if (name === 'crash') {
-        kit.cam.shake(1, 0.6); kit.cheer(1, 2);
+        kit.cam.shake(0.7, 0.55); kit.cheer(1, 2);
         kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 60, kind: 'chunk', color: ['#ffffff', '#dbe6ff'], speed: 12, size: 0.42 }); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 11, kind: 'smoke', color: '#ffffff', speed: 7, size: 0.75, life: 0.7 });
       } else if (name === 'finish') {
-        over = true; const winner = s.p.some((q) => q.st === 'ice') ? 1 - byId.get(s.p.find((q) => q.st === 'ice')!.id)!.team : -1;
+        over = true; for (let i = 0; i < streaks.length; i++) gusts.hide(i); gusts.commit();
+        const winner = s.p.some((q) => q.st === 'ice') ? 1 - byId.get(s.p.find((q) => q.st === 'ice')!.id)!.team : -1;
         for (const q of actors) {
           const i = v.teams[q.team]!.indexOf(q.id), lost = winner >= 0 && q.team !== winner;
           if (lost) { q.rig.play('shrug', { speed: 0 }); q.rig.mood('dead'); continue; }
           q.rig.play(winner < 0 ? 'shrug' : (['cheer', 'dance', 'dance2', 'dance3'] as const)[i % 4]!, { restart: true }); q.rig.mood(winner < 0 ? 'smug' : 'happy'); q.rig.squash(0.5);
         }
-        kit.cam.set([-3.4, 3.1, 13.8], [0, 1.9, 0], 38); kit.cam.to([1.2, 2.5, 11.4], [0, 1.95, 0], 4, 38);
+        kit.dim(1, 1.2);
+        kit.cam.set([-3.4, 4.4, 14.2], [-0.2, 1.9, 0.6], 38); kit.cam.to([1.2, 4.1, 12.4], [-0.2, 1.9, 0.6], 4, 38);
         for (const f of [-1, 1]) kit.fx.burst({ x: f * 5, y: 0.4, z: 3 }, { n: 60, kind: 'confetti', color: winner < 0 ? undefined : [TEAM[winner]!, LIGHT[winner]!, '#ffffff', '#ffd23f'], speed: 12, up: 1.7, size: 0.18 });
         kit.cheer(1, 4.5);
       }

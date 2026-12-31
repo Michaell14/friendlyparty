@@ -15,7 +15,7 @@ export default defineMeta({
   music: 'cartoon',
   duration: 70,
   does: 'Fit through the hole',
-  howTo: ['Copy the shape of your hole.', 'Swipe to pose. Tall and narrow? Hands off.'],
-  tips: ['Three splats and you join the pool team, who flip walls.'],
+  howTo: ['Copy the shape of your hole.', 'Swipe to pose. Tall and narrow? Press STAND.'],
+  tips: ['Hands off also means standing.', 'Three splats and you join the pool team, who flip walls.'],
   controls: [{ icon: 'swipe', label: 'Up star, down crouch, sides lean' }],
 });

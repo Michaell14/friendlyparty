@@ -7,7 +7,7 @@ export const PILE_R = 1.25, BTN_R = 0.95;
 /** Height of the claw's palm: parked, on the floor, carrying. */
 export const HIGH = 6.1, LOW = 1.8, CARRY = 5.35;
 /** From the palm down to the feet of whoever is held, and from there to the feet of a hanger. */
-export const HOLD = 3, HANG = 1.45;
+export const HOLD = 3, HANG = 1.6;
 export const inChute = (x: number, z: number, pad = 0) => Math.abs(x - CHUTE.x) < CHUTE.w / 2 + pad && Math.abs(z - CHUTE.z) < CHUTE.d / 2 + pad;
 /** Toys the claw has to win against a crew of n. */
-export const needFor = (n: number) => (n <= 3 ? 2 : n <= 5 ? 3 : 4);
+export const needFor = (n: number) => (n <= 5 ? 3 : 4);

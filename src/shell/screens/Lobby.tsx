@@ -1,4 +1,4 @@
-/** Waiting room and front desk: how to get in, who is here, what tonight's party will be. */
+/** Waiting room and front desk: how to get in, who is here, who starts. Everything else is one step away, under Settings. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { sit, ui, you } from '@/engine/net';
@@ -6,25 +6,26 @@ import { charById } from '@/characters/roster';
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer, type ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
-import { joinHost, joinUrl } from '../device';
-import { boss, listNames, nameOf } from '../lib';
+import { canFull, isFull, joinHost, joinUrl, needsTap, toggleFull } from '../device';
+import { boss, byId, listNames, minutes, nameOf } from '../lib';
 import { line, type Line } from '../lines';
+import { useReadCode } from '../readCode';
 import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
 import { Icon } from '../parts/icons';
 import { Logo } from '../parts/Logo';
 import { Qr } from '../parts/Qr';
-import { LobbyStage, SPOTS } from '../sets/LobbyStage';
+import { muted } from '../parts/Sound';
+import { lineUp, setHeight, type Spot } from '../sets/lineup';
+import { LobbyStage } from '../sets/LobbyStage';
 import { ChannelGuide } from './ChannelGuide';
-import { SettingsBar } from './SettingsBar';
+import { SettingsPanel, type Page } from './SettingsBar';
 import './lobby.css';
 
-const STAGE_TOP = 334;
-
-/** Cathy greets arrivals, and fills the silence while people look for their glasses. */
-function useGreeting(players: RoomPlayer[]): Line {
+/** Cathy greets arrivals ("One more?" only after a party in this room), and fills the silence while people look for their glasses. */
+function useGreeting(players: RoomPlayer[], first: boolean): Line {
   const here = players.filter((p) => p.entered && !p.bot).length, all = players.length;
-  const [say, setSay] = useState<Line>(() => (here ? line('again', Date.now()) : line('welcome', Date.now())));
+  const [say, setSay] = useState<Line>(() => line(!here ? 'welcome' : !first ? 'again' : here < MIN_PLAYERS ? 'waiting' : 'idle', Date.now()));
   const before = useRef(here), quiet = useRef(0);
   useEffect(() => {
     const was = before.current;
@@ -40,10 +41,15 @@ function useGreeting(players: RoomPlayer[]): Line {
 }
 
 export function Lobby({ s }: { s: ShellState }) {
-  const [listing, setListing] = useState(false);
-  const greeting = useGreeting(s.players);
-  const humans = s.players.filter((p) => !p.bot), choosing = humans.filter((p) => !p.entered && p.connected);
-  const missing = Math.max(0, MIN_PLAYERS - s.players.length);
+  const [page, setPage] = useState<Page | null>(null), [listing, setListing] = useState(false);
+  const desk = useRef<HTMLDivElement>(null);
+  const greeting = useGreeting(s.players, s.phaseId < 2), reading = useReadCode(s.code, boss.value && !s.players.length);
+  const n = s.players.length, choosing = s.players.filter((p) => !p.bot && !p.entered && p.connected).length;
+  const missing = Math.max(0, MIN_PLAYERS - n);
+  // The computer that shows the picture may play as well; its button takes the last empty set.
+  const canSit = boss.value && !you.value && n < MAX_PLAYERS;
+  const row = lineUp(s.players.map((p) => p.slot), canSit ? 2 : 1);
+  const free = row.spots.filter((x) => !s.players.some((p) => p.slot === x.slot)), sitAt = canSit ? free.at(-1)?.slot : undefined;
 
   // Announce arrivals once, with sound, whichever way the state got here.
   const known = useRef<Set<string> | null>(null);
@@ -54,52 +60,64 @@ export function Lobby({ s }: { s: ShellState }) {
       else if (ids.size < known.current.size) audio.sfx('leave');
     }
     known.current = ids;
-  }, [s.players.length]);
+  }, [n]);
 
-  const note = !s.players.length ? 'Waiting for the first player'
-    : choosing.length ? `${choosing.length === 1 ? 'Someone is' : `${choosing.length} people are`} still picking a character`
-    : missing ? missing === 1 ? 'A CPU player takes the last seat' : `CPU players take ${missing} empty seats`
-    : `${s.players.length} players, ready to go`;
+  const vip = byId(s, s.vip), mine = !!vip && vip.id === you.value;
+  const who = mine ? 'You run the show' : vip?.entered ? `${nameOf(vip)} starts the show` : 'First one in runs the show';
+  const note = !n ? '4 to 8 players. Every phone is a remote.'
+    : choosing ? `${choosing === 1 ? 'Someone is' : `${choosing} people are`} picking a character`
+    : missing ? missing === 1 ? 'A CPU player will join in' : `${missing} CPU players will join in`
+    : n >= MAX_PLAYERS ? 'Full house' : `Room for ${MAX_PLAYERS - n} more`;
+  const length = `${s.settings.rounds} games, ${minutes(s.settings)} min`;
+
+  const toggle = (p: Page) => { audio.unlock(); audio.sfx(page ? 'ui_close' : 'ui_open'); setPage(page ? null : p); };
+  const close = () => { setPage(null); desk.current?.querySelector<HTMLElement>('[aria-expanded=true]')?.focus(); };
 
   return (
-    <section class="lobby" aria-label="Lobby">
-      <LobbyStage players={s.players} class="lb-stage" />
+    <section class={`lobby ${row.few ? 'lb-few' : 'lb-many'}`} aria-label="Lobby">
+      <LobbyStage players={s.players} line={row} class="lb-stage" />
 
-      <div class="lb-join card in" style={{ '--i': 0 }}>
+      <div class="lb-join card in" key={row.few ? 'few' : 'many'} style={{ '--i': 0 }}>
         <Qr text={joinUrl(s.code)} class="lb-qr" />
         <div class="lb-how">
-          <p class="lb-step">Scan this. Or open the address and type the code.</p>
-          <Fit text={joinHost.value} class="lb-url display" />
+          <h1 class="display">Scan to join</h1>
+          <p>or open</p>
+          <Fit text={joinHost.value} class="lb-url display" min={42} />
         </div>
-        <p class="lb-code display" aria-label={`Room code ${s.code.split('').join(' ')}`}>{[...s.code].map((c, i) => <span key={i} class="in-pop" style={{ '--i': i + 3 }}><i class={c === 'Q' ? 'is-q' : undefined}>{c}</i></span>)}</p>
+        <p class="lb-code display" aria-label={`Room code ${s.code.split('').join(' ')}`}>{[...s.code].map((c, i) => <span key={i} class={i === reading ? 'is-said' : undefined}><i class={c === 'Q' ? 'is-q' : undefined}>{c}</i></span>)}</p>
       </div>
 
       <Logo class="lb-logo" animate />
-      <Host line={greeting} class="lb-host" face={-1} />
+      <Host line={greeting} speaking={reading >= 0} class="lb-host" face={-1} />
 
-      <ul class="lb-plates" aria-label="Players">
-        {SPOTS.map((spot, slot) => <Plate key={slot} p={s.players.find((p) => p.slot === slot)} slot={slot} vip={s.vip} x={spot.x} y={STAGE_TOP + spot.y} />)}
+      <ul class="lb-spots" aria-label="Players">
+        {row.spots.map((spot) => <Seat key={spot.slot} p={s.players.find((p) => p.slot === spot.slot)} spot={spot} gap={row.gap} vip={s.vip} sit={spot.slot === sitAt} />)}
       </ul>
 
-      {boss.value && (
-        <>
-          <SettingsBar s={s} onGuide={() => { audio.sfx('ui_open'); setListing(true); }} />
-          <div class="lb-start in" style={{ '--i': 8 }}>
-            <Button size="l" color="yellow" wide disabled={!s.players.length} sound="ui_confirm" onPress={() => ui({ a: 'start' })}>Start the show</Button>
-            <p>{note}</p>
+      <div class="lb-desk" ref={desk}>
+        {boss.value ? (
+          <div class="lb-keys" role="toolbar" aria-label="Host controls">
+            <button type="button" class="lb-key" aria-expanded={!!page && page !== 'sound'} onClick={() => toggle('home')}><Icon name="gear" /><span><b>Settings</b><i>{length}</i></span></button>
+            <button type="button" class="lb-key lb-icon" aria-label="Sound" title="Sound" aria-expanded={page === 'sound'} onClick={() => toggle('sound')}><Icon name={muted.value ? 'mute' : 'sound'} />{needsTap.value && <b>Tap for sound</b>}</button>
+            {canFull && <button type="button" class="lb-key lb-icon" aria-label={isFull.value ? 'Exit full screen' : 'Full screen'} title="Full screen (F)" onClick={() => { audio.sfx('ui_tap'); toggleFull(); }}><Icon name={isFull.value ? 'exitfull' : 'full'} /></button>}
           </div>
-          {!you.value && s.players.length < MAX_PLAYERS && (
-            <button type="button" class="lb-sit in" style={{ '--i': 6 }} onClick={() => { audio.unlock(); audio.sfx('ui_confirm'); sit(); }}><Icon name="seat" />Play on this computer too</button>
-          )}
-        </>
-      )}
-      <p class="sr" aria-live="polite">{s.players.length ? `In the party: ${listNames(s.players.map(nameOf))}. ${note}.` : note}</p>
+        ) : <p class="lb-length"><Icon name="clock" />{length}</p>}
+        <div class="lb-who">
+          <Fit as="p" text={who} class="display" min={40} />
+          <p>{note}</p>
+        </div>
+        {boss.value && n > 0 && <div class="lb-start in-pop"><Button size="l" color="yellow" wide sound="ui_confirm" onPress={() => ui({ a: 'start' })}>Start the show</Button></div>}
+      </div>
+      <p class="sr" aria-live="polite">{n ? `In the party: ${listNames(s.players.map(nameOf))}. ` : ''}{who}. {note}.</p>
+
+      {boss.value && page && <SettingsPanel s={s} page={page} go={setPage} onClose={close} onGuide={() => { setPage(null); setListing(true); }} />}
       {listing && <ChannelGuide s={s} onClose={() => { audio.sfx('ui_close'); setListing(false); }} />}
     </section>
   );
 }
 
-function Plate({ p, slot, vip, x, y }: { p: RoomPlayer | undefined; slot: number; vip: string | null; x: number; y: number }) {
+/** What lies over one television and its player: the invitation while it is dark, the name once somebody stands there. */
+function Seat({ p, spot, gap, vip, sit: canSit }: { p: RoomPlayer | undefined; spot: Spot; gap: number; vip: string | null; sit: boolean }) {
   const [asking, setAsking] = useState(false);
   const [card, setCard] = useState(false);
   const entered = !!p?.entered;
@@ -114,16 +132,24 @@ function Plate({ p, slot, vip, x, y }: { p: RoomPlayer | undefined; slot: number
   }, [entered, p?.id]);
   useEffect(() => setAsking(false), [p?.id]);
 
-  const at = { left: `calc(var(--u) * ${x})`, top: `calc(var(--u) * ${y})` };
-  if (!p) return <li class="lb-spot lb-open" style={at}><span>Your spot</span></li>;
-  const c = charById(p.char), name = p.entered || p.bot ? nameOf(p) : 'Choosing…';
+  const at = { left: `calc(var(--u) * ${spot.x})`, '--w': gap, '--h': setHeight(spot.w) };
+  if (!p) return (
+    <li class="lb-spot lb-open" style={at}>
+      {canSit
+        ? <button type="button" onClick={() => { audio.unlock(); audio.sfx('ui_confirm'); sit(); }}><Icon name="laptop" />Play on this computer</button>
+        : <span>Your spot</span>}
+    </li>
+  );
+  const c = charById(p.char), name = p.entered || p.bot ? nameOf(p) : 'Choosing…', gone = !p.connected && !p.bot;
   return (
-    <li data-plate={p.id} class={`lb-spot${p.connected ? '' : ' lb-away'}`} style={{ ...at, '--me': p.color }}>
-      {card && <div class="lb-show" aria-hidden="true"><span>starring in</span><b class="display">{c.show}</b></div>}
+    <li data-plate={p.id} class={`lb-spot${gone ? ' lb-away' : ''}`} style={{ ...at, '--me': p.color }}>
+      {card && <div class="lb-show" aria-hidden="true"><span>starring in</span><Fit text={c.show} lines={2} class="display" /></div>}
+      <span class="lb-badge in-pop" aria-hidden="true"><Shape shape={p.shape} /></span>
+      {gone ? <span class="lb-tag">Lost connection</span> : (p.id === vip || p.bot) && <span class="lb-badge lb-role in-pop" key={p.id === vip ? 'vip' : 'cpu'} aria-hidden="true"><Icon name={p.bot ? 'robot' : 'crown'} /></span>}
       <button type="button" class="lb-plate in-pop" style={{ '--wait': '420ms' }} disabled={!boss.value || p.id === you.value} title={boss.value ? `Remove ${name}` : undefined} onClick={() => { audio.sfx('ui_tap'); setAsking(!asking); }}>
-        <Shape shape={p.shape} /><Fit text={name} class="lb-name" />
+        <Fit text={name} class="lb-name" />
       </button>
-      <span class="lb-role">{p.bot ? 'CPU player' : !p.connected ? 'Lost connection' : p.id === vip ? <><Icon name="crown" />Runs the show</> : p.entered ? c.name : ''}</span>
+      <span class="sr">{p.id === vip ? 'Runs the show. ' : ''}{p.bot ? 'CPU player.' : ''}</span>
       {asking && (
         <div class="lb-kick" role="dialog" aria-label={`Remove ${name}?`}>
           <button type="button" onClick={() => { audio.sfx('leave'); ui({ a: 'kick', pid: p.id }); setAsking(false); }}>Remove</button>

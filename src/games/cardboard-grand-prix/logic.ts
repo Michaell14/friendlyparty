@@ -27,25 +27,31 @@ export interface State {
   paw: Paw | null;
 }
 
-export const KART_R = 0.95, GLUE_R = 1.15, PAW_R = 1.95;
+export const KART_R = 1.12, GLUE_R = 1.15, PAW_R = 1.95;
 const SPEED = 9.2, GRAVITY = 27;
 const LEVELS = [0.75, 1.4, 2.1], BOOSTS = [0.55, 0.95, 1.45];
-const STUN = { spin: 1.0, glue: 1.15, flat: 1.35 } as const;
+const STUN = { spin: 1.0, glue: 1.1, flat: 1.35 } as const;
+/** A tap on DRIFT is also a little hop: this long off the table, and this long until the next one, so hammering does not help. */
+const HOP = 0.38, HOP_WAIT = 0.9;
+/** A paper plane waits this long for a hop that is still on its way from the phone. */
+const GRACE = 0.13;
+/** Boosts burn longer on the last lap. */
+const LAST = 1.35;
 
 interface Body {
   vx: number; vz: number; vy: number; av: number;
   /** Units driven since the start line; negative on the grid. */
   prog: number; side: number;
   air: boolean; trick: boolean;
-  charge: number; boost: number; stun: number; safe: number; hop: number; bump: number;
+  charge: number; boost: number; stun: number; safe: number; hop: number; hopIn: number; bump: number;
   got: number; doneAt: number; doneNo: number;
   hits: number; stunts: number; spins: number;
   /** bot */
-  lane: number; laneIn: number; wob: number; useIn: number; trickAt: number; dodge: boolean | null; drift: boolean;
+  lane: number; laneIn: number; wob: number; useIn: number; trickAt: number; dodge: boolean | null; leap: number; drift: boolean;
 }
 
 const NAMES: Record<Item, string> = { glue: 'GLUE', plane: 'PLANE', fan: 'FAN' };
-const pad = (it: Item | ''): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DRIFT' }, it ? { id: 'b', label: NAMES[it] } : { id: 'b', label: 'ITEM', disabled: true }] });
+const pad = (it: Item | '', chased = false): ControllerSpec => ({ kind: 'pad', stick: true, ...(chased ? { note: 'Plane! Tap DRIFT to hop' } : null), buttons: [{ id: 'a', label: 'DRIFT', press: 'hold' }, it ? { id: 'b', label: NAMES[it] } : { id: 'b', label: 'ITEM', disabled: true }] });
 export const nth = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 export default defineLogic<State>({
@@ -60,23 +66,25 @@ export default defineLogic<State>({
       const slot = grid.indexOf(p.id), at = -1.9 - slot * 1.7, side = slot % 2 ? 1.1 : -1.1;
       place(T, at, side, spot);
       bodies.set(p.id, {
-        vx: 0, vz: 0, vy: 0, av: 0, prog: at, side, air: false, trick: false, charge: 0, boost: 0, stun: 0, safe: 0, hop: 0, bump: 0, got: 0, doneAt: 0, doneNo: 0, hits: 0, stunts: 0, spins: 0,
-        lane: side * 0.7, laneIn: 0, wob: rng.range(0, 9), useIn: 1, trickAt: 0, dodge: null, drift: false,
+        vx: 0, vz: 0, vy: 0, av: 0, prog: at, side, air: false, trick: false, charge: 0, boost: 0, stun: 0, safe: 0, hop: 0, hopIn: 0, bump: 0, got: 0, doneAt: 0, doneNo: 0, hits: 0, stunts: 0, spins: 0,
+        lane: side * 0.7, laneIn: 0, wob: rng.range(0, 9), useIn: 1, trickAt: 0, dodge: null, leap: 0, drift: false,
       });
       return { id: p.id, x: spot.x, y: 0, z: spot.z, yaw: Math.atan2(spot.tx, spot.tz), st: 'go', dr: 0, bo: 0, it: '', pl: slot + 1 };
     });
     const state: State = { track: index, karts, boxes: '1'.repeat(T.boxes.length), glue: [], planes: [], paw: null };
     const back = T.boxes.map(() => 0);
     const glueMeta = new Map<number, { by: Pid; born: number; left: number }>();
-    const planeMeta = new Map<number, { by: Pid; born: number; near: boolean }>();
-    let serial = 0, finished = 0, lapShown = 1, pawIn = 0, pawAt = 0, endAt = 0;
+    const planeMeta = new Map<number, { by: Pid; born: number; near: boolean; at: number }>();
+    let serial = 0, finished = 0, lapShown = 1, pawIn = 0, pawAt = 0, endAt = 0, lastDone = 0;
     let order = karts.slice();
     const kart = (id: Pid) => karts.find((k) => k.id === id)!;
     ctx.control('all', pad(''));
 
+    const show = (k: Kart) => { if (k.st !== 'done') ctx.control(k.id, pad(k.it, state.planes.some((a) => a.to === k.id))); };
+
     const hud = () => ctx.hud({
       label: finished ? null : `Lap ${lapShown}/${T.laps}`,
-      timer: finished && !ctx.finished ? Math.max(0, Math.ceil(endAt - ctx.time)) : null,
+      timer: finished && finished < karts.length && !ctx.finished ? Math.max(0, Math.ceil(endAt - ctx.time)) : null,
       scores: Object.fromEntries(karts.map((k) => [k.id, nth(k.pl)])),
     });
 
@@ -100,7 +108,7 @@ export default defineLogic<State>({
 
     function boost(k: Kart, sec: number, kind = 1) {
       const b = bodies.get(k.id)!;
-      b.boost = Math.max(b.boost, sec); k.bo = kind;
+      b.boost = Math.max(b.boost, sec * (lapShown >= T.laps ? LAST : 1)); k.bo = kind;
       ctx.emit('boost', { id: k.id, kind });
       ctx.sfx('boost', { vol: kind === 2 ? 0.8 : 0.1 + sec * 0.3, rate: kind === 2 ? 0.8 : 1 + sec * 0.15 });
     }
@@ -122,9 +130,10 @@ export default defineLogic<State>({
       if (!it || k.st !== 'go') return;
       const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
       if (it === 'glue') {
-        if (b.air || inGap(T, ((b.prog % L) + L) % L - 2, -1)) return;
-        const id = ++serial;
-        state.glue = [...state.glue.slice(-9), { id, x: k.x - fx * 2, z: k.z - fz * 2 }];
+        const id = ++serial, at = ((b.prog % L) + L) % L, J = T.jump;
+        // On the wedge or in the air it lands on the road just before the take-off.
+        if (J && at > J.ramp - 1 && at < J.to + 3.4) place(T, J.ramp - 1.7, b.side, spot); else { spot.x = k.x - fx * 2; spot.z = k.z - fz * 2; }
+        state.glue = [...state.glue.slice(-7), { id, x: spot.x, z: spot.z }];
         glueMeta.set(id, { by: k.id, born: ctx.time, left: 1 });
         ctx.sfx('splat', { vol: 0.7 }); ctx.emit('glue', { id: k.id });
       } else if (it === 'plane') {
@@ -132,12 +141,12 @@ export default defineLogic<State>({
         if (!to) return;
         const id = ++serial;
         state.planes = [...state.planes, { id, x: k.x + fx, y: 1.6, z: k.z + fz, yaw: k.yaw, to: to.id }];
-        planeMeta.set(id, { by: k.id, born: ctx.time, near: false });
-        bodies.get(to.id)!.dodge = null;
+        planeMeta.set(id, { by: k.id, born: ctx.time, near: false, at: 0 });
+        bodies.get(to.id)!.dodge = null; show(to);
         ctx.sfx('throw'); ctx.emit('launch', { id: k.id }); ctx.buzz(to.id, [40, 60, 40]);
       } else boost(k, 1.75, 2);
       k.it = ''; b.got = 0;
-      ctx.control(k.id, pad(''));
+      show(k);
     }
 
     function pick(k: Kart) {
@@ -147,18 +156,18 @@ export default defineLogic<State>({
       let q = rng.next() * w.reduce((s, x) => s + x[1], 0), got: Item = 'glue';
       for (const [it, v] of w) { q -= v; if (q <= 0) { got = it; break; } }
       k.it = got; b.useIn = rng.range(0.5, 2.6); b.got = ctx.time;
-      ctx.control(k.id, pad(got));
+      show(k);
       ctx.sfx('pickup', { rate: got === 'fan' ? 1.15 : 1 }); ctx.buzz(k.id, 'tick');
       ctx.emit('take', { id: k.id, it: got });
     }
 
     function drive(k: Kart, b: Body, dt: number) {
       const p = ctx.pad(k.id), s = stick(p), done = k.st === 'done';
-      b.safe = Math.max(0, b.safe - dt); b.bump = Math.max(0, b.bump - dt); b.hop = Math.max(0, b.hop - dt);
+      b.safe = Math.max(0, b.safe - dt); b.bump = Math.max(0, b.bump - dt); b.hop = Math.max(0, b.hop - dt); b.hopIn -= dt;
       if (b.stun > 0 && (b.stun -= dt) <= 0 && !done) k.st = 'go';
       const free = k.st === 'go' && !ctx.finished;
       if (p.aDown && !done) {
-        b.hop = 0.32;
+        if (!b.air && free && b.hopIn <= 0) { b.hop = HOP; b.hopIn = HOP_WAIT; ctx.emit('hop', { id: k.id }); ctx.sfx('jump', { vol: 0.14, rate: 1.5 }); }
         if (b.air && !b.trick && free) { b.trick = true; b.stunts++; ctx.sfx('whoosh', { rate: 1.3 }); ctx.emit('trick', { id: k.id }); }
         // A press right at the green light is worth a flying start.
         else if (ctx.time < 0.4 && free) boost(k, 0.8);
@@ -256,7 +265,7 @@ export default defineLogic<State>({
           back[i] = 3.6; state.boxes = state.boxes.slice(0, i) + '0' + state.boxes.slice(i + 1);
           ctx.emit('box', { i }); pick(k); break;
         }
-        if (b.safe <= 0) for (const g of state.glue) {
+        if (b.safe <= 0 && b.hop <= 0) for (const g of state.glue) {
           const m = glueMeta.get(g.id)!;
           if (Math.hypot(g.x - k.x, g.z - k.z) > GLUE_R + 0.5 || (m.by === k.id && ctx.time - m.born < 1.3)) continue;
           if (stop(k, 'glue', m.by)) { ctx.sfx('squash', { rate: 0.8 }); if (--m.left <= 0) state.glue = state.glue.filter((q) => q !== g); }
@@ -269,7 +278,9 @@ export default defineLogic<State>({
         k.st = 'done'; k.dr = 0; k.bo = 0; k.it = '';
         if (finished === 1) endAt = ctx.time + 9;
         ctx.sfx(finished === 1 ? 'cheer_big' : 'cheer', { vol: finished === 1 ? 1 : 0.4 }); if (finished === 1) ctx.sfx('fanfare_small');
-        ctx.emit('done', { id: k.id, place: finished });
+        const gap = finished > 1 ? b.doneAt - lastDone : 9;
+        lastDone = b.doneAt;
+        ctx.emit('done', { id: k.id, place: finished, gap: Math.round(gap * 100) / 100 });
         ctx.buzz(k.id, finished === 1 ? 'win' : 'tick');
         ctx.control(k.id, { kind: 'info', icon: finished === 1 ? '🏆' : '🏁', title: finished === 1 ? 'You won the race' : `You came in ${nth(finished)}`, body: finished === 1 ? 'Take a lap of honour. It drives itself.' : 'Tape held, wheels on. That counts.', tone: 'good' });
       } else if (!b.doneNo && Math.floor(b.prog / L) > Math.floor(before / L) && b.prog > L * 0.5) ctx.emit('lap', { id: k.id });
@@ -299,7 +310,8 @@ export default defineLogic<State>({
 
     function fly(dt: number) {
       if (!state.planes.length) return;
-      state.planes = state.planes.filter((a) => {
+      const flying = state.planes;
+      state.planes = flying.filter((a) => {
         const m = planeMeta.get(a.id)!, to = kart(a.to), tb = bodies.get(a.to)!, age = ctx.time - m.born;
         const dx = to.x - a.x, dz = to.z - a.z, d = Math.hypot(dx, dz);
         a.yaw = wrapAngle(a.yaw + clamp(wrapAngle(Math.atan2(dx, dz) - a.yaw), -dt * (3 + age * 5), dt * (3 + age * 5)));
@@ -308,11 +320,14 @@ export default defineLogic<State>({
         a.y += ((d < 4 ? to.y + 1.1 : 3.4) - a.y) * (1 - Math.exp(-(d < 4 ? 7 : 2.5) * dt));
         if (d < 4.5 && !m.near) { m.near = true; ctx.sfx('sting_suspense', { vol: 0.35, rate: 1.4 }); ctx.buzz(a.to, 'tick'); }
         if (to.st === 'done' || age > 6) { ctx.emit('fizzle', { x: a.x, z: a.z }); return false; }
-        if (d > 0.95) return true;
+        if (d > 0.95 && !m.at) return true;
         if (tb.hop > 0 || tb.air) { ctx.sfx('whoosh', { rate: 1.4 }); ctx.emit('dodge', { id: a.to }); return false; }
+        m.at ||= ctx.time;
+        if (ctx.time - m.at < GRACE) { a.x = to.x; a.z = to.z; return true; }
         if (stop(to, 'spin', m.by)) ctx.sfx('hit_soft'); else ctx.emit('fizzle', { x: a.x, z: a.z });
         return false;
       });
+      if (state.planes.length !== flying.length) for (const a of flying) if (!state.planes.includes(a)) show(kart(a.to));
     }
 
     /** The house cat takes an interest in whoever leads. */
@@ -367,17 +382,19 @@ export default defineLogic<State>({
         fly(dt);
         cat(dt);
         for (let i = 0; i < back.length; i++) if (back[i]! > 0 && (back[i]! -= dt) <= 0) state.boxes = state.boxes.slice(0, i) + '1' + state.boxes.slice(i + 1);
-        if (state.glue.length && ctx.time - glueMeta.get(state.glue[0]!.id)!.born > 17) state.glue = state.glue.slice(1);
+        if (state.glue.length && ctx.time - glueMeta.get(state.glue[0]!.id)!.born > 13) state.glue = state.glue.slice(1);
         rank();
         const lap = clamp(Math.floor(bodies.get(order[0]!.id)!.prog / L) + 1, 1, T.laps);
         if (lap > lapShown) {
           lapShown = lap; hud();
-          if (lap === T.laps) { ctx.banner('Final lap', { color: '#ffd23f' }); ctx.sfx('bell'); pawIn = Math.min(pawIn, 1.5); }
+          if (lap === T.laps) { ctx.banner('Final lap', { sub: 'Longer boosts. A cat with plans.', color: '#ffd23f' }); ctx.emit('last'); ctx.sfx('bell'); pawIn = Math.min(pawIn, 1.5); }
         }
         if (finished) {
           hud();
           const left = karts.length - finished;
-          if (left === 0 || ctx.time >= endAt) end(); else if (left === 1) endAt = Math.min(endAt, ctx.time + 3);
+          // Everybody home: a breath to see who came in how, then the podium. Nobody waits long for the last one.
+          if (left < 2) endAt = Math.min(endAt, ctx.time + (left ? 3 : 1.1));
+          if (ctx.time >= endAt) end();
         } else if (ctx.time > 130) end();
       },
 
@@ -417,6 +434,17 @@ export default defineLogic<State>({
           if (q.to !== pid || Math.hypot(q.x - k.x, q.z - k.z) > 2.6) continue;
           b.dodge ??= rng.chance(0.12 + skill * 0.45);
           if (b.dodge && b.hop <= 0) p.tapA();
+        }
+        // The hop also clears glue, if it comes at the right moment.
+        if (state.glue.length && !b.air && b.hop <= 0 && b.safe <= 0) {
+          const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), v = Math.hypot(b.vx, b.vz);
+          for (const g of state.glue) {
+            const dx = g.x - k.x, dz = g.z - k.z, f = dx * fx + dz * fz;
+            if (g.id === b.leap || f < 0.8 || f > 1.2 + v * 0.16 || Math.abs(dx * fz - dz * fx) > 1.5) continue;
+            b.leap = g.id;
+            if (rng.chance(0.1 + skill * 0.5)) p.tapA();
+            break;
+          }
         }
         if (k.it && (b.useIn -= dt) <= 0) {
           const gap = karts.some((o) => { const d = b.prog - bodies.get(o.id)!.prog; return o !== k && d > 1 && d < 9; });

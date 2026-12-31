@@ -7,10 +7,12 @@ export const POSES: Pose[] = ['stand', 'star', 'crouch', 'left', 'right'];
 const SWIPE: Record<string, Pose> = { up: 'star', down: 'crouch', left: 'left', right: 'right' };
 
 const LEN = 70, LIVES = 3, TWICE_AT = 45, LAST_AT = 60;
-/** A struck pose lasts this long at most, then the arms get tired. */
+/** A pose struck with no shape in sight wears off after this long. */
 const HOLD = 2.1;
-/** Judged a moment after the wall arrives, which is about one phone message. */
-const GRACE = 0.07;
+/** Judged a moment after the wall arrives: the way from the eye to the thumb to the server. The wall presses on the row for as long. */
+export const GRACE = 0.12;
+/** The first wall waits in the gate during the countdown and starts moving now. */
+const OPENING = 1.1;
 /** Splat, pool, ladder. */
 export const DUNK = 1.75;
 export const SPIN = 0.2;
@@ -19,18 +21,19 @@ interface Cell { id: Pid; pose: Pose; /** late turn to another shape */ flip: Po
 export interface Wall { id: number; n: number; kind: Kind; /** second half of a double */ second: boolean; go: number; show: number; hit: number; flipAt: number; cells: Cell[] }
 export interface Player { id: Pid; pose: Pose; st: 'ok' | 'splat' | 'out'; lives: number; at: number }
 export interface State { walls: Wall[]; ps: Player[]; twice: boolean }
-interface Mind { set: number; fidget: boolean; pts: number; passed: number; fast: number; wall: number; plan: number; want: Pose; saw: boolean; charge: number; aim: Pid | null; queue: Pose | null; pad: string; outAt: number }
+interface Mind { set: number; /** did anything at all for this wall */ fidget: boolean; pts: number; passed: number; dunks: number; fast: number; wall: number; plan: number; want: Pose; saw: boolean; charge: number; aim: Pid | null; queue: Pose | null; pad: string; outAt: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const PAD: ControllerSpec = { kind: 'swipe', label: 'Hands off = stand', labels: { up: 'STAR', down: 'CROUCH', left: 'LEAN', right: 'LEAN' } };
+const KEYS = { labels: { up: 'STAR', down: 'CROUCH', left: 'LEAN', right: 'LEAN' }, rest: 'STAND' } as const;
+const PAD: ControllerSpec = { kind: 'swipe', label: 'Be the shape of your hole', ...KEYS };
 
 export default defineLogic<State>({
   create(ctx) {
     const state: State = { walls: [], ps: ctx.ids.map((id) => ({ id, pose: 'stand', st: 'ok', lives: LIVES, at: 0 })), twice: false };
-    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { set: -9, fidget: false, pts: 0, passed: 0, fast: 9, wall: 0, plan: 0, want: 'stand', saw: false, charge: 0, aim: null, queue: null, pad: '', outAt: 0 }]));
+    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { set: -9, fidget: false, pts: 0, passed: 0, dunks: 0, fast: 9, wall: 0, plan: 0, want: 'stand', saw: false, charge: 0, aim: null, queue: null, pad: '', outAt: 0 }]));
     const alive = () => state.ps.filter((p) => p.lives > 0);
     const get = (id: Pid) => state.ps.find((p) => p.id === id)!;
-    let count = 0, ids = 0, next = 1.1, kinds: Kind[] = [], judged = new Set<number>(), popped = new Set<number>(), turned = new Set<number>(), lastPose = new Map<Pid, Pose>(), golds = 0;
+    let count = 0, ids = 0, begun = false, next = Infinity, kinds: Kind[] = [], judged = new Set<number>(), popped = new Set<number>(), turned = new Set<number>(), lastPose = new Map<Pid, Pose>(), golds = 0, last = false;
 
     ctx.control('all', PAD);
 
@@ -44,12 +47,10 @@ export default defineLogic<State>({
       return kinds.pop()!;
     }
     const other = (not: Pose | undefined) => ctx.rng.pick(POSES.filter((p) => p !== not));
-    /** A late turn never asks for standing: a struck pose cannot be taken back in time. */
-    const late = (not: Pose) => ctx.rng.pick(POSES.filter((p) => p !== not && p !== 'stand'));
 
-    function launch() {
+    function launch(go = ctx.time) {
       const n = ++count, kind = kindOf(n), p = clamp(ctx.time / LEN, 0, 1), row = alive();
-      const travel = lerp(2.75, 1.7, p), look = lerp(1.4, 0.8, p) * (kind === 'same' && n <= 2 ? 1.1 : 1), go = ctx.time, hit = go + travel;
+      const travel = lerp(2.75, 1.7, p), look = lerp(1.4, 0.8, p) * (kind === 'same' && n <= 2 ? 1.1 : 1), hit = go + travel;
       const shared = n === 1 ? 'star' : n === 2 ? 'crouch' : n === 3 ? ctx.rng.pick(['left', 'right'] as Pose[]) : other(lastPose.get(row[0]!.id));
       const together = kind === 'same' || (kind === 'flip' && n < 9), flips = kind === 'flip' || kind === 'last';
       // Somebody down to one heart gets a golden rim now and then.
@@ -58,15 +59,18 @@ export default defineLogic<State>({
         id: ++ids, n, kind, second, go: r2(go + (at - hit)), show: r2(at - look), hit: r2(at), flipAt: r2(at - lerp(0.92, 0.7, p)),
         cells: row.map((q) => {
           const pose = second ? other(lastPose.get(q.id)) : together ? shared : other(lastPose.get(q.id)); lastPose.set(q.id, pose);
-          const flip = !second && flips && ctx.rng.chance(kind === 'last' ? 0.5 : 0.65) ? late(pose) : null; if (flip) lastPose.set(q.id, flip);
+          const flip = !second && flips && ctx.rng.chance(kind === 'last' ? 0.5 : 0.65) ? other(pose) : null; if (flip) lastPose.set(q.id, flip);
           return { id: q.id, pose, flip, by: null, gold: golden && !second && q.lives === 1 };
         }),
       });
       const first = make(false, hit), pair = kind === 'double' || kind === 'last', gap = lerp(1.35, 1.1, p);
-      if (flips && !first.cells.some((c) => c.flip)) { const c = ctx.rng.pick(first.cells); c.flip = late(c.pose); lastPose.set(c.id, c.flip); }
+      if (flips && !first.cells.some((c) => c.flip)) { const c = ctx.rng.pick(first.cells); c.flip = other(c.pose); lastPose.set(c.id, c.flip); }
       state.walls = [...state.walls, first, ...(pair ? [make(true, hit + gap)] : [])];
-      next = kind === 'last' ? Infinity : hit + (pair ? gap : 0) + lerp(1.95, 1.2, p);
-      hud(); ctx.sfx('whoosh_big', { vol: 0.6, rate: 0.8 }); ctx.sfx('horn', { vol: 0.5, rate: 0.9 + n * 0.02 }); ctx.emit('launch', { n, kind, golden });
+      next = kind === 'last' ? Infinity : hit + (pair ? gap : 0) + lerp(1.5, 1, p);
+      return { n, kind, golden };
+    }
+    function announce(wall: ReturnType<typeof launch>) {
+      last = wall.kind === 'last'; hud(); ctx.sfx('whoosh_big', { vol: 0.6, rate: 0.8 }); ctx.sfx('horn', { vol: 0.5, rate: 0.9 + wall.n * 0.02 }); ctx.emit('launch', wall);
       for (const q of state.ps) if (q.st === 'out') arm(q.id);
     }
 
@@ -78,12 +82,12 @@ export default defineLogic<State>({
         if (p.pose === want) {
           // Quick wits: up to five extra points between seeing the shape and being it.
           const from = c.flip ? w.flipAt : w.show, wait = m.set - from, room = w.hit - from;
-          const quick = want === 'stand' ? (m.fidget ? 1 : 3) : wait < 0 ? 2 : clamp(Math.round(5.6 * (1 - Math.max(0, wait - 0.22) / (room - 0.22))), 0, 5), gain = (10 + quick) * pts;
-          m.pts += gain; m.passed++; if (want !== 'stand' && wait > 0) m.fast = Math.min(m.fast, wait);
+          const quick = want === 'stand' && !m.fidget ? 3 : wait < 0 ? 2 : clamp(Math.round(5.6 * (1 - Math.max(0, wait - 0.22) / (room - 0.22))), 0, 5), gain = (10 + quick) * pts;
+          m.pts += gain; m.passed++; if (m.fidget && wait > 0) m.fast = Math.min(m.fast, wait);
           through.push(c.id); ctx.emit('pass', { id: c.id, gain, quick, gold: c.gold }); ctx.buzz(c.id, 'tick');
           if (c.gold && p.lives < LIVES) { p.lives++; ctx.sfx('heal'); ctx.buzz(c.id, 'win'); }
         } else {
-          p.st = 'splat'; p.at = r2(ctx.time); p.lives--; m.outAt = ctx.time; down.push(c.id);
+          p.st = 'splat'; p.at = r2(ctx.time); p.lives--; m.dunks++; m.outAt = ctx.time; down.push(c.id);
           ctx.emit('splat', { id: c.id, wall: w.id, left: p.lives, by: c.by, want }); ctx.buzz(c.id, 'hit');
           ctx.after(0.62, () => { ctx.sfx('splash', { rate: ctx.rng.range(0.85, 1.15) }); ctx.emit('dunk', { id: c.id }); });
         }
@@ -110,7 +114,7 @@ export default defineLogic<State>({
       const m = minds.get(id)!, to = m.aim ? ctx.player(m.aim).name : '', key = m.charge && m.aim ? m.aim : 'wait';
       if (key === m.pad) return;
       m.pad = key;
-      ctx.control(id, key === 'wait' ? { kind: 'info', title: 'You are on the pool team', note: 'A new wall to flip is on its way.' } : { kind: 'swipe', label: `Flip the hole of ${to}`, labels: { up: 'STAR', down: 'CROUCH', left: 'LEAN', right: 'LEAN' } });
+      ctx.control(id, key === 'wait' ? { kind: 'info', title: 'Pool team', note: 'Next wall soon.' } : { kind: 'swipe', label: `Flip the hole of ${to}`, ...KEYS });
     }
     function meddle(id: Pid, pose: Pose) {
       const m = minds.get(id)!, w = state.walls.find((q) => !q.second && !judged.has(q.id));
@@ -130,15 +134,16 @@ export default defineLogic<State>({
       if (p.pose !== pose) { p.pose = pose; ctx.sfx(pose === 'star' ? 'spring' : pose === 'crouch' ? 'hit_soft' : 'swing', { vol: 0.5, rate: ctx.rng.range(0.95, 1.15) }); ctx.emit('pose', { id, pose }); }
     }
 
-    const hud = () => ctx.hud({ label: `Wall ${Math.max(1, count)}${state.twice ? ' x2' : ''}`, scores: Object.fromEntries(state.ps.map((p) => [p.id, minds.get(p.id)!.pts])), out: state.ps.filter((p) => p.st === 'out').map((p) => p.id) });
+    const hud = () => ctx.hud({ label: `${last ? 'Last wall' : `Wall ${Math.max(1, count)}`}${state.twice ? ' x2' : ''}`, scores: Object.fromEntries(state.ps.map((p) => [p.id, minds.get(p.id)!.pts])), out: state.ps.filter((p) => p.st === 'out').map((p) => p.id) });
     hud();
+    const first = launch(OPENING);
     const result = (): GameResult => {
       const stats: GameResult['stats'] = {}, scores: Record<Pid, number> = {}, display: Record<Pid, string> = {};
       for (const p of state.ps) {
         const m = minds.get(p.id)!;
         // Equal points: whoever stayed dry longer.
         scores[p.id] = m.pts + (p.st === 'out' ? Math.round(m.outAt) / 1000 : 0.1 + p.lives / 100); display[p.id] = `${m.pts} points`;
-        stats[p.id] = { walls: m.passed, dunks: LIVES - p.lives, ...(m.fast < 9 ? { fastest: r2(m.fast) } : {}) };
+        stats[p.id] = { walls: m.passed, falls: m.dunks, ...(m.fast < 9 ? { fastest: r2(m.fast) } : {}) };
       }
       return { scores, display, stats };
     };
@@ -156,7 +161,8 @@ export default defineLogic<State>({
         const now = ctx.time;
         if (ctx.finished) return;
         if (!state.twice && now > TWICE_AT) { state.twice = true; ctx.banner('DOUBLE POINTS', { color: '#ffd021', sec: 1.2 }); ctx.sfx('powerup'); ctx.emit('twice'); }
-        if (now >= next) { next = Infinity; launch(); }
+        if (!begun) { begun = true; announce(first); }
+        if (now >= next) { next = Infinity; announce(launch()); }
         for (const w of state.walls) {
           if (!popped.has(w.id) && now >= w.show) { popped.add(w.id); ctx.sfx('pop', { rate: w.second ? 1.3 : 1 }); ctx.sfx('reveal', { vol: 0.35, rate: 1.3 }); ctx.emit('show', { wall: w.id }); }
           if (!turned.has(w.id) && now >= w.flipAt) { turned.add(w.id); const f = w.cells.filter((c) => c.flip); if (f.length) { ctx.sfx('card_flip', { rate: 0.7 }); ctx.sfx('gasp', { vol: 0.5 }); ctx.buzz(f.map((c) => c.id), 'tick'); ctx.emit('turn', { wall: w.id, by: f.map((c) => c.by).filter(Boolean) }); } }
@@ -169,15 +175,15 @@ export default defineLogic<State>({
             p.pose = 'stand'; m.fidget = false;
             if (p.lives > 0) { p.st = 'ok'; ctx.emit('back', { id: p.id }); ctx.sfx('land', { vol: 0.5 }); } else { p.st = 'out'; ctx.emit('out', { id: p.id }); ctx.sfx('duck'); arm(p.id); hud(); }
           } else if (p.st === 'ok' && p.pose !== 'stand') {
-            const passed = state.walls.some((w) => judged.has(w.id) && m.set < w.hit && now > w.hit + 0.22);
-            if (passed || now - m.set > HOLD) { p.pose = 'stand'; if (passed) m.fidget = false; }
+            const passed = state.walls.some((w) => judged.has(w.id) && m.set < w.hit + GRACE && now > w.hit + GRACE + 0.15);
+            if (passed || (now - m.set > HOLD && !state.walls.some((w) => !judged.has(w.id) && now >= w.show))) { p.pose = 'stand'; if (passed) m.fidget = false; }
           }
         }
       },
-      onAction(id, a) { if (a.k === 'swipe') strike(id, SWIPE[a.v]!); },
+      onAction(id, a) { if (a.k === 'swipe') strike(id, SWIPE[a.v]!); else if (a.k === 'rest') strike(id, 'stand'); },
       bot(id) {
         const p = get(id), m = minds.get(id)!, skill = ctx.skill(id), now = ctx.time;
-        if (p.st === 'out') { if (m.charge && now > m.plan && ctx.rng.chance(0.04)) meddle(id, ctx.rng.pick(['star', 'crouch', 'left', 'right'] as Pose[])); return; }
+        if (p.st === 'out') { if (m.charge && now > m.plan && ctx.rng.chance(0.04)) meddle(id, ctx.rng.pick(POSES)); return; }
         if (p.st !== 'ok') return;
         const w = state.walls.find((q) => !judged.has(q.id) && now >= q.show); if (!w) return;
         const c = w.cells.find((q) => q.id === id); if (!c) return;
@@ -186,7 +192,7 @@ export default defineLogic<State>({
         if (m.wall !== w.id) { m.wall = w.id; m.saw = false; m.plan = now + think() + (w.second ? 0.08 : 0); see(c.pose); }
         // The turn is noticed a little later than it happens, and not by everyone.
         if (c.flip && !m.saw && now >= w.flipAt) { m.saw = true; if (ctx.rng.chance(0.8 + skill * 0.2)) { m.plan = now + think() * 0.92; see(c.flip); } }
-        if (now >= m.plan && m.plan > 0) { m.plan = 0; if (m.want !== 'stand') strike(id, m.want); }
+        if (now >= m.plan && m.plan > 0) { m.plan = 0; if (m.want !== p.pose) strike(id, m.want); }
       },
       timeout: result,
     };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { clamp, damp, dampAngle, ease, TAU } from '@/shared/math';
+import { blink, clamp, damp, dampAngle, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { FALL, SOLE, WAVE_SPEED, WIND, WIND_BIG, type Bug, type State } from './logic';
 import * as M from './models';
@@ -83,6 +83,9 @@ export default defineView3D<State>((v) => {
   const hills: { mesh: THREE.Mesh; sign: ReturnType<typeof kit.sign>; x: number; z: number; pop: number }[] = [];
   const ANTS = 9, ants = kit.pool(M.antGeo(), '#ffffff', ANTS * 2, { ...clay, cast: false });
 
+  /** The count is never hidden behind somebody's back. */
+  const onTop = <T extends THREE.Object3D>(o: T) => { ((o as unknown as THREE.Sprite).material as THREE.Material).depthTest = false; return o; };
+
   function lay(s: State) {
     built = true; W = s.arena.w; D = s.arena.d; cz = 20.2 * (W / 10.9);
     const map = gingham(W * 2 + 2.6, D * 2 + 2.2); texts.push(map);
@@ -112,12 +115,12 @@ export default defineView3D<State>((v) => {
       put(i % 3 ? grass : daisy, x, z, v.rng.range(0.8, 1.35), v.rng.range(-0.5, 0.5));
     }
     kit.bake(set);
-    // Whatever the character, the eyes end up just above the bread.
+    // Whatever the character, the eyes end up just above the bread and clear of the score bar.
     boss.group.position.set(0, 0, back - 4.4); boss.group.updateMatrixWorld(true);
     const eye = boss.group.getObjectByName('eyeL'), at = new THREE.Vector3();
-    boss.group.position.y = 2.9 - (eye ? eye.getWorldPosition(at).y : 0.62 * boss.height * bossSize);
+    boss.group.position.y = 1.5 - (eye ? eye.getWorldPosition(at).y : 0.62 * boss.height * bossSize);
     const mound = M.hillGeo();
-    for (const h of s.arena.hills) hills.push({ mesh: kit.mesh(mound, '#ffffff', { ...clay, x: h.x, z: h.z }), sign: kit.sign('', { size: 0.66, x: h.x, y: 0.75, z: h.z + 2.6 }), x: h.x, z: h.z, pop: 0 });
+    for (const h of s.arena.hills) hills.push({ mesh: kit.mesh(mound, '#ffffff', { ...clay, x: h.x, z: h.z }), sign: onTop(kit.sign('', { size: 0.72, x: h.x, y: 0.75, z: h.z + 2.6 })), x: h.x, z: h.z, pop: 0 });
     kit.cam.set([0, cz * 0.86, cz - 0.6], [0, 0, -2.3], 36);
     kit.cam.drift(0.25);
   }
@@ -145,7 +148,8 @@ export default defineView3D<State>((v) => {
   const party = { x: 0, z: 0 };
 
   function seat(a: Actor, n: number) { a.seat = n; a.rig.press(0); a.rig.setAlpha(1); a.flat = 0; for (const f of a.food) f.visible = false; }
-  const seatX = (n: number) => (n % 2 ? 1 : -1) * (Math.floor(n / 2) + 0.5) * 1.75;
+  /** Seats fill from both ends of the baguette, so his face stays free as long as possible. */
+  const seatX = (n: number) => (n % 2 ? 1 : -1) * (4.7 - Math.floor(n / 2) * 1.65);
 
   function drawBug(b: Bug, a: Actor, s: State, dt: number, i: number) {
     const rig = a.rig, t = v.clock;
@@ -180,7 +184,7 @@ export default defineView3D<State>((v) => {
       else if (a.speed > 0.6) rig.play(s.bugs.some((q) => q.help && Math.hypot(q.x - b.x, q.z - b.z) < 1.8) ? 'push' : 'run', { speed: pace }); else rig.play('idle');
     }
     for (let f = 0; f < 3; f++) { const m = a.food[f]!; m.visible = b.load === f; if (m.visible) { m.rotation.set(Math.sin(t * 11) * 0.05 * Math.min(1, a.speed), Math.sin(t * 3 + i) * 0.1, Math.cos(t * 9 + i) * 0.06); } }
-    rig.setAlpha(b.safe && Math.sin(t * 24) > 0.1 ? 0.45 : 1);
+    rig.setAlpha(b.safe && !blink(t) ? 0.45 : 1);
     if (!over) v.tag3(b.id, { x: b.x, y: a.root.position.y + (k > 0.5 ? 1 : rig.height * a.size + (b.load >= 0 ? 1.15 : 0.2)), z: b.z - k * 0.8 }, { size: 28, compact: v.players.length > 5 && v.time > 5 });
   }
 
@@ -216,7 +220,7 @@ export default defineView3D<State>((v) => {
     shade.visible = !over; warn.visible = p > 0 && !over;
     shade.position.set(f.x, 0.035, f.z); shade.scale.set(k * (1 + high * 0.05) * f.side, k * (1 + high * 0.03), 1);
     mat.opacity = 0.66 - high * 0.16 + (f.st === 'wind' ? 0.12 : 0);
-    if (warn.visible) { const q = 0.25 + 0.75 * ease.outQuad(p); warn.position.set(f.x, 0.045, f.z); warn.scale.set(k * q * f.side, k * q, 1); hot.opacity = 0.55 + (v.calm ? 0 : 0.15 * Math.sin(c * 24)); }
+    if (warn.visible) { const q = 0.25 + 0.75 * ease.outQuad(p); warn.position.set(f.x, 0.045, f.z); warn.scale.set(k * q * f.side, k * q, 1); hot.opacity = 0.45 + 0.25 * p; }
     const wave = s.wave; ring.visible = !!wave;
     if (wave) { const r = Math.max(0.01, (v.time - wave.at) * WAVE_SPEED); ring.position.set(wave.x, 0.5, wave.z); ring.scale.setScalar(r); (ring.material as THREE.MeshBasicMaterial).opacity = 0.75 * clamp(1.3 - r / 24, 0, 1); }
     if (!over && f.st !== 'fall' && f.st !== 'down') { const q = v.project({ x: f.x, y: 0, z: f.z + (SOLE.half + SOLE.r) * k + 0.35 }); v.tag(v.solo!, q.x, Math.min(1050, q.y + 40), { size: 28 }); }
@@ -242,7 +246,7 @@ export default defineView3D<State>((v) => {
         if (!o) { o = pool.find((q) => q.id < 0); if (!o) continue; o.id = f.id; o.land = v.time >= f.at; o.spin = (f.id * 2.4) % TAU; o.mesh.visible = true; }
         const left = f.at - v.time, m = o.mesh, size = k === 2 ? 1.45 : 1.4;
         if (left > 0) {
-          const span = f.how === 'sky' ? 0.7 : f.how === 'seat' ? 0.9 : 0.5, q = clamp(1 - left / span, 0, 1);
+          const span = f.how === 'sky' ? 0.7 : f.at - f.off, q = clamp(1 - left / span, 0, 1);
           m.visible = left < span;
           if (f.how === 'sky') m.position.set(f.x, 13 * (1 - q * q), f.z);
           else { const sx = f.how === 'seat' ? f.fx || f.x * 0.4 : f.fx, sz = f.how === 'seat' ? -D - 2.7 : f.fz; m.position.set(sx + (f.x - sx) * q, 1.9 * (1 - q) + Math.sin(q * Math.PI) * 2.1, sz + (f.z - sz) * q); }
@@ -283,12 +287,14 @@ export default defineView3D<State>((v) => {
       if (name === 'stomp') {
         squash = 0; squashV = 16; footY = 0;
         ripples.push({ x: d.x, z: d.z, t: 0.12, amp: d.p >= 1 ? 1.25 : 0.62, speed: WAVE_SPEED, far: d.p >= 1 ? 30 : 9 });
-        kit.cam.shake(d.p >= 1 ? 1 : 0.55, d.p >= 1 ? 0.8 : 0.4); kit.cam.punch(d.hits ? 1.1 : 0.5); if (d.hits) v.fx.hitstop(0.07);
+        kit.cam.shake(d.p >= 1 ? 0.75 : 0.45, d.p >= 1 ? 0.6 : 0.3); kit.cam.punch(d.hits ? 1.1 : 0.5); if (d.hits) v.fx.hitstop(0.07);
         kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { color: '#ffffff', to: 5.4, width: 0.5 });
         // Dust shoots out sideways and behind, so the toes stay in the picture.
         for (let i = 0; i < 8; i++) { const q = Math.PI * (0.92 + (i / 7) * 1.16); kit.fx.dust({ x: d.x + Math.cos(q) * 2.3, y: 0.1, z: d.z + 0.6 + Math.sin(q) * 3 }, { n: v.quality === 'high' ? 3 : 1, color: '#f4ecdc', size: 0.55 }); }
         for (const b of actors.values()) { const q = Math.hypot(b.px - d.x, b.pz - d.z); if (b.flat < 0.5 && q < 9 && b.seat < 0) b.hopV = 6.5 * (1 - q / 9) * d.p; }
         if (d.hits) bossT = 1;
+        const say = d.ouch ? 'ANT BITES!' : d.hits > 2 ? 'FLAT-PACKED!' : d.hits > 1 ? 'TWO IN ONE!' : '';
+        if (say) { const q = v.project({ x: d.x, y: 6.4, z: d.z }); v.fx.text(clamp(q.x, 330, 1590), clamp(q.y, 170, 700), say, { color: d.ouch ? '#ff8f70' : '#ffd24a', size: 88, life: 1.2 }); }
       } else if (name === 'flat' && a) {
         kit.fx.burst({ x: a.px, y: 0.5, z: a.pz }, { n: 14, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 });
       } else if (name === 'phew' && a) {
@@ -313,11 +319,13 @@ export default defineView3D<State>((v) => {
           for (let k = 0; k < 3; k++) kit.fx.burst({ x: party.x + (k - 1) * 2.5, y: 1, z: h.z + 1 }, { n: 30, kind: 'confetti', color: ['#f6d79c', '#ff4d5e', '#ff9ec4', '#ffffff', '#ffc52e'], speed: 11, up: 1.6, size: 0.3 });
         } else {
           // He gets up from behind the bread, over the heads of everyone sulking on it.
-          bossUp = Math.max(boss.group.position.y + 3.4, -0.8);
+          bossUp = Math.max(boss.group.position.y + 4.8, -0.8);
           const x = boss.group.position.x, z = boss.group.position.z;
           kit.cam.to([x + 1.5, 5.4, z + 19], [x, 5.4, z], 1.3, 42);
           for (const k of [-1, 1]) kit.fx.burst({ x: k * 5, y: 3, z: -D - 3 }, { n: 34, kind: 'confetti', color: ['#7a4a2a', nail, '#ffffff', '#ffc52e'], speed: 11, up: 1.4, size: 0.34 });
         }
+      } else if (name === 'buzzer') {
+        const h = hills[d.h]!, q = v.project({ x: h.x, y: 5.2, z: h.z }); v.fx.text(clamp(q.x, 330, 1590), Math.max(190, q.y), 'IS IT IN?', { color: '#ffd24a', size: 92, life: 1.2 });
       } else if (name === 'rush') kit.cam.shake(0.8, 0.8);
     },
     dispose() { for (const t of texts) t.dispose(); },

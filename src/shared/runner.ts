@@ -320,6 +320,7 @@ export function sanitizeAction(spec: ControllerSpec, action: Action): Action | n
       const dirs = spec.dirs ?? ['up', 'down', 'left', 'right'];
       return dirs.includes(action.v) ? { k: 'swipe', v: action.v } : null;
     }
+    case 'rest': return spec.kind === 'swipe' && spec.rest ? { k: 'rest' } : null;
     case 'aim':
     case 'sling': {
       if (spec.kind !== 'sling' || spec.disabled || !action.v || !isNum(action.v.x) || !isNum(action.v.y)) return null;

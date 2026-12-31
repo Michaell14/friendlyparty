@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#8f1537',
   color2: '#ffc83d',
   music: 'results',
-  duration: 60,
+  duration: 56,
   does: 'Slide onto the target',
   howTo: ['Slide to a stop on the target.', 'Pull back, let go. Bumping is allowed.'],
-  tips: ['Off the bar is zero. The last round counts double.'],
+  tips: ['Off the bar is zero. The last round counts double.', 'Whoever is behind slides last and gets the last bump.', 'The little line marks your last pull.'],
   controls: [{ icon: 'sling', label: 'Pull back, let go' }],
 });

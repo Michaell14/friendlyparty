@@ -42,6 +42,15 @@ export default defineLogic<State>({
 - 4 to 8 players. teams may be uneven (2v3, 3v4): give the smaller side a real but quiet compensation. 1vAll must be a fair fight at 1v3 **and** 1v7: scale the solo's power, targets or time with the crew size. Target 40–60% solo wins with bots.
 - Humans who drop out are played by `bot`. Players who never touch the phone must not stall the game: everything has a deadline.
 
+### Controllers
+All kinds and options are in `ControllerSpec` (`src/shared/types.ts`). See and try them at `/dev/controllers.html` (`?kind=pad&v=1`, `&strip=1` for a laptop, `&easy=1` for easy controls).
+- **Words on keys:** one short verb, 7 letters or fewer; the key keeps its place and shape for the whole game. Instructions draw the real key: before a game starts the server runs `create` once more, only to look at the controllers, so `create` must not touch anything outside the game. A key that only some players get is left out, and so are titles, notes and secrets.
+- **Notes:** on controllers played with eyes on the TV (`pad`, `tap`, `alternate`, `swipe`, `lanes`, `sling`, `tilt`, `shake`) a `note` lies over the top edge for 4 seconds (a little longer beyond 8 words) and comes back when its text changes. About 5 words, no rules that people need later. On questions, texts and drawings it stays. A `title` always stays: keep it for a role or a place ("You sit on the left").
+- **Easy controls** (phone menu, Comfort): people who cannot hold, hammer, swipe, tilt or shake press once instead. The game gets the same signals and needs no code for it, but it must say which keys are not simple presses: `press: 'hold'` for keys that are held (first press down, next press up), `press: 'mash'` for keys that are hammered (6 times a second by itself), a number for a press that long in seconds (charged jumps). `alternate` is always hammered. A test reminds you when `controls` say hold or mash and no key does. So never reward more than about 7 presses a second, and never punish a key that stays down for a while.
+- **Swipe back to neutral:** `rest: 'STAND'` or `'UNDO'` adds a key in the middle (Space on a laptop). It arrives as `{ k: 'rest' }`.
+- **Sling that has to wait:** `disabled` says "Reloading"; `wait: 'Next hole soon'` says it in your words.
+- **Laptop:** while a controller is up, its keys belong to the game, also F, M and Space. Do not add key listeners of your own.
+
 ### Bots
 Bots are how people try the game alone, fill the fourth seat, and replace dropped players, so they must look like people: reaction delay, wobble, mistakes scaled by `ctx.skill(pid)` (0..1), different preferences per bot. Never perfect, never idle, never vibrating between two targets. For text/drawing games provide funny canned answers and little doodles.
 
@@ -80,7 +89,7 @@ Study the reference game first: `src/games/globe-trotters/` (3D, complete, all t
 - **Content** – `src/content/` (shapes in `types.ts`): trivia (`a[0]` is the right answer: shuffle), statements, estimates, places + `worldMap.ts`, headlines, quips + finals, draw prompts/words (`doodleFor`, `sketchOf`, `roughen`, `judgeGuess`), undercover, superlatives, spectrums, `dictionary.ts` (**logic only**, it is 4 MB). Import the lists only in `logic.ts`; send the view just what it shows.
 - **Music in time** – `musicBeat()` and `syncMusic(songSeconds)` from `@/engine/audio`; tempi in `TRACK_BPM` (`@/shared/sounds`). Derive the beat from `ctx.time` in logic; judge presses with `pad.aAt`.
 - **The winner** – the framework sends every view a `finish` event `{ winners, winner, success }` when `ctx.finish()` runs, and keeps ticking during the outro. Stage it: winner big in frame and cheering, losers reacting, camera move, the right burst. Do not leave the arena frozen, and do not show a results table (the shell does that next).
-- The house HUD already shows names, portraits, scores and timer. Do not draw them again; names over heads with `v.tag`/`v.tag3` are fine (`compact: true` when crowded).
+- The house HUD already shows names, portraits, scores and timer. Do not draw them again; names over heads with `v.tag`/`v.tag3` are fine. They make room for each other by themselves; `compact: true` is only for a place where nothing but the shape fits.
 
 ### Composition, learned from the reference
 The first version had pretty scenery and tiny players. Make characters **as big as the rules allow** (aim for 130+ px of 1080, bigger for 4 players), keep everything playable between y = 100 and y = 1040, pull the camera in when players are eliminated or the arena shrinks, and give the background one idea, two or three planes and nothing brighter than the players.

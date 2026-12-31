@@ -8,7 +8,8 @@ import { gameMeta } from '@/games/registry';
 import { loadView } from '@/games/views';
 import type { HudState } from '@/shared/types';
 import type { GameEvent } from '@/shared/runner';
-import { Banner, Countdown, GameHud } from '@/shell/overlay';
+import { openShutter } from '@/shell/albumShutter';
+import { Antenna, Banner, Countdown, GameHud } from '@/shell/overlay';
 
 /** Starts downloading a game's code while the instructions are on screen, so play begins without a wait. */
 export function preloadGame(id: string) {
@@ -29,6 +30,7 @@ export function GameScreen() {
 
   useEffect(() => {
     let stage: Stage | null = null, dead = false, bannerKey = 0;
+    const camera = openShutter(s, meta);
     // Messages can arrive before the view's code has: keep them so nothing is lost.
     const early: Parameters<Parameters<typeof onStream>[0]>[0][] = [];
     const feed = (m: (typeof early)[number]) => {
@@ -40,7 +42,7 @@ export function GameScreen() {
     loadView(game.id).then(async (factory) => {
       if (dead) return;
       const st = new Stage(box.current!, {
-        meta, factory, players: s.players, teams: game.teams, solo: game.solo,
+        meta, factory, players: s.players, teams: game.teams, solo: game.solo, shutter: camera,
         onHud: (h) => { hud.value = h ?? {}; },
         onBanner: (b) => { banner.value = { ...b, key: ++bannerKey }; },
       });
@@ -51,15 +53,16 @@ export function GameScreen() {
       if (!early.some((m) => m.t === 'snap' && m.full)) setView(true); // ask for a complete snapshot
       for (const m of early.splice(0)) feed(m);
     }).catch((err) => { console.error(err); if (!dead) setFailed(true); });
-    return () => { dead = true; off(); stage?.dispose(); stage = null; };
+    return () => { dead = true; off(); stage?.dispose(); stage = null; camera?.close(); };
   }, [game.run]);
 
   return (
     <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: 'var(--ink)' }}>
       <div ref={box} style={{ position: 'absolute', inset: 0 }} />
       <GameHud hud={hud} players={s.players} teams={game.teams} solo={game.solo} meta={meta} />
+      {s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
       <Banner banner={banner} />
-      {meta.countdown !== false && <Countdown goAt={game.goAt} now={serverNow} />}
+      {meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} />}
       {failed && <p class="display" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
     </div>
   );

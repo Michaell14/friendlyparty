@@ -1,4 +1,3 @@
-.fn-stage { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fn-open { position: absolute; left: 0; right: 0; top: calc(var(--u) * 300); text-align: center; font-size: calc(var(--u) * 210); font-weight: 400; }
 
 .fn-prize { position: absolute; left: calc(var(--u) * 268); top: calc(var(--u) * 128); width: calc(var(--u) * 790); display: grid; gap: calc(var(--u) * 22); }
@@ -12,13 +11,14 @@
 
 .fn-head { position: absolute; left: calc(var(--u) * 140); right: calc(var(--u) * 140); top: calc(var(--u) * 116); display: grid; justify-items: center; transition: transform 800ms cubic-bezier(0.65, 0, 0.35, 1); }
 .fn .fn-winner { width: 100%; text-align: center; font-size: calc(var(--u) * 128); font-weight: 400; color: var(--yellow); --wait: 420ms; }
+.fn-why { margin-top: calc(var(--u) * 26); --wait: 600ms; }
 .is-table .fn-head { left: calc(var(--u) * 210); right: calc(var(--u) * 590); top: calc(var(--u) * 122); }
 .fn-say { display: flex; align-items: center; gap: 0.5em; padding: calc(var(--u) * 8) calc(var(--u) * 36) calc(var(--u) * 10) calc(var(--u) * 14); border-radius: 9em; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); font-size: calc(var(--u) * 48); font-weight: 700; --wait: 300ms; }
 .fn-say .rs-mark { width: calc(var(--u) * 80); height: calc(var(--u) * 80); }
 
 .fn-side { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 116); width: calc(var(--u) * 500); display: grid; gap: calc(var(--u) * 26); }
 .tv .fn-table { border-radius: calc(var(--u) * 32); overflow: hidden; }
-.fn-table li { display: grid; grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 34) minmax(0, 1fr) auto calc(var(--u) * 92); align-items: center; gap: calc(var(--u) * 14); padding: 0 calc(var(--u) * 24) 0 calc(var(--u) * 18); height: calc(var(--u) * min(84, 620 / var(--rows))); font-size: calc(var(--u) * 36); font-weight: 700; border-bottom: calc(var(--u) * 4) solid var(--phosphor-2); }
+.fn-table li { display: grid; grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 34) minmax(0, 1fr) auto calc(var(--u) * 92); align-items: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 16); height: calc(var(--u) * min(84, 620 / var(--rows))); font-size: calc(var(--u) * 36); font-weight: 700; border-bottom: calc(var(--u) * 4) solid var(--phosphor-2); }
 .fn-table li:last-child { border: 0; }
 .fn-table .is-first { background: var(--yellow); border-color: var(--ink); }
 .fn-table li > b { text-align: center; font-weight: 800; }
@@ -26,6 +26,24 @@
 .fn-table strong { text-align: right; font-size: calc(var(--u) * 46); font-weight: 400; }
 .fn-wins { display: flex; align-items: center; gap: 0.15em; font-size: calc(var(--u) * 29); }
 .fn-keys { display: grid; gap: calc(var(--u) * 24); }
-.fn-note { color: var(--phosphor); font-size: calc(var(--u) * 34); font-weight: 600; text-align: center; }
+.fn-note { justify-self: center; padding: calc(var(--u) * 10) calc(var(--u) * 28) calc(var(--u) * 14); border-radius: calc(var(--u) * 26); background: var(--ink); color: var(--phosphor); text-wrap: balance; font-size: calc(var(--u) * 34); font-weight: 600; line-height: 1.2; text-align: center; }
 .fn-skip { position: absolute; right: calc(var(--u) * 150); bottom: calc(var(--u) * 30); display: flex; align-items: center; gap: 0.5em; padding: 0.5em 1em 0.55em; border-radius: 9em; background: rgb(23 18 43 / 0.8); color: var(--phosphor); font-size: calc(var(--u) * 28); font-weight: 700; }
 .fn-skip:hover { background: var(--ink); }
+
+/* The album: prints dropped on a pile in front of the closed curtain, then hung up together. */
+.is-album .fn-head { left: calc(var(--u) * 60); right: calc(var(--u) * 610); }
+.fn.is-album .fn-winner { font-size: calc(var(--u) * 108); }
+.fn-album { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 28); font-size: calc(var(--u) * 100); color: var(--yellow); white-space: nowrap; }
+.fn-album .pill { font-size: calc(var(--u) * 36); }
+.fn-prints { position: absolute; left: calc(var(--u) * 690); top: calc(var(--u) * 634); width: 0; height: 0; }
+.fn-prints li { position: absolute; width: calc(var(--u) * 1000); height: calc(var(--u) * 712); left: calc(var(--u) * -500); top: calc(var(--u) * -356); transform: translate(calc(var(--u) * var(--x)), calc(var(--u) * var(--y))) rotate(var(--tilt)) scale(var(--k)); transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1); }
+.fn-prints figure { position: relative; width: 100%; height: 100%; margin: 0; padding: calc(var(--u) * 24) calc(var(--u) * 24) 0; border: calc(var(--u) * 6) solid var(--ink); border-radius: calc(var(--u) * 14); background: var(--phosphor); box-shadow: calc(var(--u) * 6) calc(var(--u) * 10) 0 rgb(23 18 43 / 0.35); }
+.fn-prints:not(.is-wall) .is-top figure { animation: fn-drop 520ms cubic-bezier(0.3, 1.25, 0.5, 1) both; }
+.fn-prints img { display: block; width: 100%; aspect-ratio: 16 / 9; border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 6); background: var(--ink); object-fit: cover; }
+.fn-prints figcaption { display: grid; align-content: center; justify-items: center; height: calc(var(--u) * 146); text-align: center; color: var(--ink); transition: opacity 400ms; }
+.fn-prints small { font-size: calc(var(--u) * 30); font-weight: 700; color: #5d5680; }
+.fn-prints .fn-words { width: calc(var(--u) * 900); max-height: calc(var(--u) * 96); justify-content: center; font-size: calc(var(--u) * 46); font-weight: 800; line-height: 1.02; text-wrap: balance; }
+.fn-prints figure > i { position: absolute; left: 50%; top: calc(var(--u) * -30); width: calc(var(--u) * 210); height: calc(var(--u) * 54); translate: -50%; rotate: -2deg; border: calc(var(--u) * 5) solid var(--ink); }
+/* Too small to read from the sofa once they hang on the wall, and everybody has read them by then. */
+.fn-prints.is-wall figcaption { opacity: 0; }
+@keyframes fn-drop { from { transform: translateY(calc(var(--u) * -60)) rotate(var(--from)) scale(1.35); opacity: 0; } 16% { opacity: 1; } to { transform: none; opacity: 1; } }

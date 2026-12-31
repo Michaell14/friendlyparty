@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { defineView3D, H, W, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { CUSHION, DROP, TOSS, type State } from './logic';
+import { CUSHION, DROP, SWAP_FLY, TOSS, VAC, type State } from './logic';
 import { buildMess, buildPotato, buildRoom, pillowWall, SEAT_Y } from './room';
 
 const FLY = 1.15, PILLOWS = ['#e3b23f', '#f1e3c6', '#5a9fd4', '#d9694f', '#7fb58a', '#c985a6'];
@@ -14,7 +14,7 @@ const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 interface Actor {
   id: Pid; rig: ReturnType<View3D['char']>; size: number; blob: THREE.Mesh; ring: THREE.Mesh; aim: THREE.Group;
   px: number; pz: number; vx: number; vz: number; face: number; seen: boolean;
-  dash: number; whew: number; out: number; from: { x: number; z: number }; seat: number; threw: number;
+  dash: number; whew: number; out: number; /** seconds left on the way back from the sofa */ home: number; /** place on the sofa, now and wanted */ sx: number; goal: number; from: { x: number; z: number }; seat: number; threw: number;
   trail: { add(x: number, y: number, z: number): void };
 }
 interface Throw { mesh: THREE.Mesh; x0: number; y0: number; z0: number; x: number; z: number; t: number; mark: ReturnType<View3D['kit']['fx']['marker']> }
@@ -22,16 +22,19 @@ interface Throw { mesh: THREE.Mesh; x0: number; y0: number; z0: number; x: numbe
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length;
   kit.env('studio', { top: '#2b1a33', bottom: '#6b3d3a', low: '#3a2230', fog: '#6b3d3a', fogNear: 60, fogFar: 140, horizon: 'none', below: 'none', clouds: false, stars: false, shadowArea: 17, sun: [-0.45, 1, 0.35], sunColor: '#ffe0b0', sunPower: 1.1, ambient: 1.02 });
-  const room = buildRoom(v), spuds = [buildPotato(v), buildPotato(v)];
-  const pillows = kit.pool(kit.geo.box(2.5, 1.35, 1.35, 0.5), '#ffffff', 64, { kind: 'cloth', outline: 0.05 });
-  const skinCool = kit.mat('#c98f52', { kind: 'clay' }), skinHot = kit.mat('#ff5436', { kind: 'clay' }), gold = kit.mat('#e9b22e', { kind: 'metal' });
+  const room = buildRoom(v), spuds = Array.from({ length: n > 6 ? 3 : n > 5 ? 2 : 1 }, () => buildPotato(v));
+  const pillows = kit.pool(kit.geo.box(2.5, 1.35, 1.35, 0.39), '#ffffff', 64, { kind: 'cloth', outline: 0.05 });
+  /** From baked to furious. The colour only ever climbs: no flicker. */
+  const skins = Array.from({ length: 9 }, (_, k) => kit.mat(`#${new THREE.Color('#c98f52').lerp(new THREE.Color('#ff4a30'), k / 8).getHexString()}`, { kind: 'clay' })), gold = kit.mat('#e9b22e', { kind: 'metal' });
 
-  // Mash and scorch marks where somebody went off. They stay for the rest of the game.
-  const mess = Array.from({ length: Math.max(1, n - 1) }, (_, k) => buildMess(v, k));
+  // Scorch marks where somebody went off stay for the rest of the game. The mash stays until the vacuum has been.
+  const mess = Array.from({ length: n + 1 }, (_, k) => buildMess(v, k)), HEAPS = 4;
+  const mash = kit.pool(kit.geo.ball(0.5, 8), '#f7e3a4', mess.length * HEAPS * 3, { cast: false, outline: 0.045 });
+  const heaps: { x: number; z: number; s: number; left: number }[] = [];
   let messAt = 0;
 
   const actors: Actor[] = v.players.map((p, i) => {
-    const rig = v.char(p.id, { castShadow: true }), size = Math.min(1.75, 3.45 / rig.height);
+    const rig = v.char(p.id, { castShadow: true }), size = Math.min(2, 3.95 / rig.height);
     rig.group.scale.setScalar(size); scene.add(rig.group);
     const ring = kit.ringMesh(1.3, 0.13, '#ff4438', { rx: Math.PI / 2, y: 0.2, kind: 'glow', segments: 26 });
     ring.visible = false;
@@ -39,11 +42,11 @@ export default defineView3D<State>((v) => {
     scene.add(aim); aim.visible = false; aim.position.y = 0.22;
     kit.ringMesh(CUSHION * 0.72, 0.12, p.color, { rx: Math.PI / 2, parent: aim, kind: 'glow', segments: 22 });
     for (let k = 0; k < 4; k++) kit.box(0.7, 0.1, 0.2, p.color, { x: Math.cos((k / 4) * TAU) * 1.25, z: Math.sin((k / 4) * TAU) * 1.25, ry: -(k / 4) * TAU, parent: aim, kind: 'glow' });
-    return { id: p.id, rig, size, blob: kit.blob(0.95), ring, aim, px: 0, pz: 0, vx: 0, vz: 0, face: 0, seen: false, dash: 0, whew: 0, out: -1, from: { x: 0, z: 0 }, seat: i, threw: -9, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.28, opacity: 0.5 }) };
+    return { id: p.id, rig, size, blob: kit.blob(0.95), ring, aim, px: 0, pz: 0, vx: 0, vz: 0, face: 0, seen: false, dash: 0, whew: 0, out: -1, home: 0, sx: 0, goal: 0, from: { x: 0, z: 0 }, seat: i, threw: -9, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.28, opacity: 0.5 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const tosses: Throw[] = Array.from({ length: 6 }, (_, i) => { const mesh = kit.box(1.9, 0.8, 1.7, PILLOWS[i]!, { kind: 'cloth', outline: 0.05, round: 0.36 }); mesh.visible = false; return { mesh, x0: 0, y0: 0, z0: 0, x: 0, z: 0, t: -1, mark: kit.fx.marker({ r: CUSHION, color: '#ffe3a0' }) }; });
-  const drops = [0, 1].map(() => kit.fx.marker({ r: 1.7, color: '#ff4438' }));
+  const drops = spuds.map(() => kit.fx.marker({ r: 1.7, color: '#ff4438' }));
 
   // Red edges that breathe with the fuse.
   const vignette = document.createElement('canvas');
@@ -55,12 +58,21 @@ export default defineView3D<State>((v) => {
   kit.cam.drift(0.2);
   const points = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0 }));
   /** Local life of the two potato models: where they are, how long they have been falling, when they tick next. */
-  const life = spuds.map(() => ({ id: -1, x: 0, y: 0, z: 0, fall: 0, tick: 0, pulse: 0, hop: 0 }));
-  let outs = 0, sofaZ = -99, wobble = 0, over = false, party = 0, lift = 0, stage = 0, winner: Actor | null = null;
+  const life = spuds.map(() => ({ id: -1, x: 0, y: 0, z: 0, fall: 0, tick: 0, pulse: 0, hop: 0, phase: 0, beat: 0 }));
+  const hot = new Map<Pid, { heat: number; beat: number }>(), seats = new Array<Pid | null>(n + 2).fill(null);
+  const freeSeat = (pid: Pid) => { const k = seats.indexOf(null); seats[k] = pid; return k; };
+  let sofaZ = -99, wobble = 0, over = false, party = 0, lift = 0, stage = 0, winner: Actor | null = null;
   const tip = new THREE.Vector3();
   const say = (a: Actor, text: string, color: string, size: number) => { const q = v.project({ x: a.px, y: 5.6, z: a.pz }); v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 940), text, { color, size }); };
 
-  const seatAt = (a: Actor) => ({ x: room.seat(a.seat), y: SEAT_Y, z: sofaZ - 1.5 });
+  const spot = { x: 0, y: SEAT_Y, z: 0 };
+  /** Where somebody sits. One shared object: read it before asking for the next one. */
+  const seatAt = (a: Actor) => { spot.x = a.sx; spot.z = sofaZ - 1.5; return spot; };
+  /** For the close-up everybody moves up a little, so the golden potato hides nobody. */
+  const moveUp = () => {
+    const row = actors.filter((a) => a.out >= 0).sort((a, b) => room.seat(a.seat) - room.seat(b.seat)), half = row.length >> 1, right = row.length - half, step = Math.min(2.1, 6.7 / Math.max(1, right - 0.2));
+    row.forEach((a, i) => { a.goal = i < half ? -(half - i - 0.2) * step : (i - half + 0.8) * step; });
+  };
 
   return {
     frame(s, dt) {
@@ -84,9 +96,26 @@ export default defineView3D<State>((v) => {
       room.vac.visible = !!s.vac;
       if (s.vac) { const k = ease(clamp(stage / 1.4, 0, 1)); room.vac.position.set(lerp(s.vac.x, 4.7, k), 0.1, lerp(s.vac.z, -0.4, k)); room.vac.rotation.y = lerp(turn(-s.vac.dir), -1.1, k); room.brush.rotation.y += dt * 9; if (v.quality === 'high' && v.rng.chance(dt * 5)) kit.fx.dust({ x: s.vac.x - Math.cos(s.vac.dir) * 1.4, y: 0.15, z: s.vac.z - Math.sin(s.vac.dir) * 1.4 }, { n: 1, color: '#e9dcc0', size: 0.4 }); }
 
-      let hottest = 0;
-      const hot = new Map<Pid, number>();
-      for (const p of s.spuds) if (p.st === 'hot') { hot.set(p.by, p.heat); hottest = Math.max(hottest, p.heat); }
+      // One slow pulse per potato drives its colour, the ring and the edges of the picture. It quickens, but never past 2.5 a second.
+      let hottest = 0, throb = 0;
+      hot.clear();
+      for (const p of s.spuds) if (p.st === 'hot') {
+        const l = life[p.id % spuds.length]!;
+        l.phase += dt * (0.8 + p.heat * 1.6); l.beat = 0.5 + 0.5 * Math.sin(l.phase * TAU);
+        hot.set(p.by, { heat: p.heat, beat: l.beat });
+        if (p.heat > hottest) { hottest = p.heat; throb = l.beat; }
+      }
+
+      // The vacuum takes the mash with it.
+      for (let h = 0; h < heaps.length; h++) {
+        const m = heaps[h]!;
+        if (m.left > 0 && (m.left < 1 || (s.vac && Math.hypot(s.vac.x - m.x, s.vac.z - m.z) < VAC + 0.5))) { if (m.left === 1) v.sfx('slurp', { vol: 0.25, rate: 1.3 }); m.left = Math.max(0, m.left - dt * 4); }
+        for (let q = 0; q < 3; q++) {
+          const z = (q ? 0.64 : 1) * m.s * m.left, ox = q === 1 ? 0.42 : q ? -0.26 : 0, oz = q === 1 ? 0.12 : q ? 0.36 : 0;
+          mash.set(h * 3 + q, m.x + ox * m.s, 0.14, m.z + oz * m.s, { s: z > 0.02 ? [z, z * 0.62, z] : 0 });
+        }
+      }
+      mash.commit();
 
       // ---- Players
       for (const q of s.toys) {
@@ -95,6 +124,7 @@ export default defineView3D<State>((v) => {
           a.ring.visible = false;
           if (a.out < 0) continue; // the bang event starts the flight
           a.out += dt;
+          a.sx = damp(a.sx, a.goal, 3, dt);
           const to = seatAt(a), k = clamp(a.out / FLY, 0, 1);
           if (k < 1) {
             rig.group.position.set(lerp(a.from.x, to.x, k), lerp(0.4, to.y, k) + Math.sin(k * Math.PI) * 9, lerp(a.from.z, to.z, k));
@@ -110,34 +140,43 @@ export default defineView3D<State>((v) => {
           }
           continue;
         }
+        if (a.out >= 0) { a.out = -1; a.seen = false; seats[a.seat] = null; }
         const nx = (q.x - a.px) / Math.max(dt, 1e-3), nz = (q.z - a.pz) / Math.max(dt, 1e-3);
         if (!a.seen) { a.seen = true; a.face = Math.atan2(-q.x, 4); } else { a.vx = damp(a.vx, nx, 16, dt); a.vz = damp(a.vz, nz, 16, dt); }
         a.px = q.x; a.pz = q.z; a.dash -= dt; a.whew -= dt;
-        const speed = Math.hypot(a.vx, a.vz), heat = hot.get(q.id), has = heat !== undefined;
+        const speed = Math.hypot(a.vx, a.vz), own = hot.get(q.id), has = own !== undefined, heat = own?.heat ?? 0;
         const hop = winner === a ? ease(clamp((stage - 0.1) / 0.7, 0, 1)) : 0;
         if (hop > 0) { a.px = lerp(q.x, 0, hop); a.pz = lerp(q.z, 0.4, hop); }
         rig.group.position.set(a.px, 0.12 + Math.sin(hop * Math.PI) * 2.6, a.pz);
+        if (a.home > 0) {
+          // Back from the sofa in one big leap.
+          a.home = Math.max(0, a.home - dt);
+          const k = clamp(1 - a.home / 0.8, 0, 1), seat = seatAt(a);
+          rig.group.position.set(lerp(seat.x, a.px, k), lerp(seat.y, 0.12, k) + Math.sin(k * Math.PI) * 5, lerp(seat.z, a.pz, k));
+          if (a.home === 0) { rig.squash(0.55); kit.fx.ring({ x: a.px, y: 0.2, z: a.pz }, { color: '#ffd98a', to: 4, width: 0.6 }); v.sfx('thud', { vol: 0.6 }); }
+        }
         if (winner === a) a.face = dampAngle(a.face, 0, 6, dt); else if (speed > 0.8 && !q.hurt) a.face = dampAngle(a.face, Math.atan2(a.vx, a.vz), 14, dt);
         rig.group.rotation.set(damp(rig.group.rotation.x, a.dash > 0 ? 0.55 : clamp(speed * 0.025, 0, 0.2), 12, dt), a.face, 0);
         a.blob.position.set(a.px, 0.18, a.pz);
         a.ring.visible = has && !over;
-        if (has) { const p = 1 + Math.sin(t * (8 + heat * 26)) * 0.09; a.ring.position.set(q.x, 0.24, q.z); a.ring.scale.setScalar(p); }
-        rig.tint('#ff3a1e', has ? Math.max(0, Math.sin(t * (6 + heat * 24))) * (0.1 + heat * 0.34) : 0);
+        if (has) { a.ring.position.set(q.x, 0.24, q.z); a.ring.scale.setScalar(1.04 + own.beat * 0.16); }
+        rig.tint('#ff3a1e', has ? 0.06 + heat * 0.16 + own.beat * heat * 0.2 : 0);
         // Closest danger decides the face.
         let near = 99;
         for (const id of hot.keys()) if (id !== q.id) { const h = byId.get(id)!; near = Math.min(near, Math.hypot(h.px - q.x, h.pz - q.z)); }
         if (winner === a) { rig.play('cheer'); rig.mood('happy'); }
+        else if (a.home > 0) { rig.play('star'); rig.mood('love'); }
         else if (q.hurt && !has) { rig.play('hit'); rig.mood('shock'); }
         else if (has) { rig.play(speed > 0.8 ? 'run' : 'dizzy', { speed: clamp(speed / 4.4, 0.7, 2) }); if (speed > 0.8) rig.play('carry', { legs: 'run', speed: clamp(speed / 4.4, 0.7, 2) }); else rig.play('carry'); rig.mood(heat > 0.6 ? 'shock' : 'angry'); }
         else if (speed > 0.9) { rig.play('run', { speed: clamp(speed / 4.6, 0.6, 2) }); rig.mood(near < 4.5 ? 'shock' : a.whew > 0 ? 'happy' : 'focus'); }
         else { rig.play(near < 4.5 ? 'duck' : 'idle'); rig.mood(near < 4.5 ? 'shock' : a.whew > 0 ? 'happy' : 'normal'); }
         if (a.dash > 0) a.trail.add(q.x, 0.8, q.z);
-        if (!over) v.tag3(q.id, { x: q.x, y: rig.height * a.size + (has ? 3.1 : 0.45), z: q.z }, { size: n > 6 ? 25 : 28 });
+        if (!over) v.tag3(q.id, { x: a.home > 0 ? rig.group.position.x : q.x, y: (a.home > 0 ? rig.group.position.y : 0) + rig.height * a.size + (has ? 3.1 : 0.45), z: a.home > 0 ? rig.group.position.z : q.z }, { size: n > 6 ? 25 : 28 });
       }
 
       // ---- Potatoes
       for (let i = 0; i < spuds.length && !over; i++) {
-        const m = spuds[i]!, l = life[i]!, p = s.spuds.find((x) => x.id % 2 === i);
+        const m = spuds[i]!, l = life[i]!, p = s.spuds.find((x) => x.id % spuds.length === i);
         if (!p) { m.root.visible = false; drops[i]!.hide(); l.id = -1; continue; }
         const a = byId.get(p.by)!, top = a.rig.height * a.size + 1.35;
         if (l.id !== p.id) { l.id = p.id; l.fall = 0; l.x = a.px; l.z = a.pz; l.tick = 0; l.y = 18; }
@@ -155,6 +194,7 @@ export default defineView3D<State>((v) => {
           const near = l.hop > 0 ? 13 : 34;
           l.x = damp(l.x, a.px, near, dt); l.z = damp(l.z, a.pz, near, dt); l.y = top + hop + Math.abs(Math.sin(t * 9)) * 0.1;
           m.root.rotation.set(0, Math.sin(t * 5) * 0.18, l.hop > 0 ? l.hop * 24 : Math.sin(t * (7 + p.heat * 30)) * (0.05 + p.heat * 0.12));
+          if (l.hop <= 0) m.root.rotation.z = Math.sin(l.phase * TAU * 2) * (0.05 + p.heat * 0.14);
           l.tick -= dt; l.pulse = Math.max(0, l.pulse - dt * 6);
           if (l.tick <= 0) { l.tick = lerp(0.8, 0.09, p.heat ** 1.25); l.pulse = 1; v.sfx('clock', { vol: 0.35 + p.heat * 0.45, rate: 0.85 + p.heat * 0.9 }); }
           m.tip.getWorldPosition(tip);
@@ -162,7 +202,7 @@ export default defineView3D<State>((v) => {
         }
         m.root.position.set(l.x, l.y, l.z);
         m.root.scale.setScalar(0.74 * (1 + p.heat * 0.34 + l.pulse * (0.05 + p.heat * 0.12)));
-        m.skin.material = p.heat > 0.5 && l.pulse > 0.45 ? skinHot : skinCool;
+        m.skin.material = skins[Math.min(8, Math.floor((p.heat * 0.8 + l.beat * p.heat * 0.2) * 9))]!;
         m.glow.scale.setScalar(0.7 + p.heat * 1.1 + l.pulse * 0.5);
         m.brows.forEach((b, k) => { b.rotation.z = (k ? 1 : -1) * lerp(0.4, -0.45, p.heat); b.position.y = 0.55 + p.heat * 0.14; });
         for (const e of m.lids) e.scale.setScalar(1 + p.heat * 0.35);
@@ -170,7 +210,7 @@ export default defineView3D<State>((v) => {
 
       // ---- The sofa's contribution
       for (const a of actors) a.aim.visible = false;
-      if (!over) for (const q of s.aims) { const a = byId.get(q.id)!; if (a.out < FLY) continue; a.aim.visible = true; a.aim.position.x = q.x; a.aim.position.z = q.z; a.aim.rotation.y = t * 1.2; a.aim.scale.setScalar(q.rdy ? 1 + Math.sin(t * 7) * 0.05 : 0.5); }
+      if (!over) for (const q of s.aims) { const a = byId.get(q.id)!; if (a.out < FLY) continue; a.aim.visible = true; a.aim.position.x = q.x; a.aim.position.z = q.z; a.aim.rotation.y = t * 1.2; a.aim.scale.setScalar(q.rdy ? 1 + Math.sin(t * 7) * 0.05 : 0.3); }
       for (const c of tosses) {
         if (c.t < 0) continue;
         c.t += dt;
@@ -181,7 +221,7 @@ export default defineView3D<State>((v) => {
         if (k >= 1) { c.mark.hide(); c.mesh.rotation.set(0, c.t, 0); c.mesh.scale.set(1.2, clamp(1 - (c.t - TOSS) * 2.4, 0, 0.7), 1.2); if (c.t > TOSS + 0.42) { c.t = -1; c.mesh.visible = false; } } else c.mesh.scale.setScalar(1);
       }
 
-      if (!v.calm && hottest > 0.62 && !over) { v.g.globalAlpha = (hottest - 0.62) * 1.5 * (0.55 + 0.45 * Math.sin(t * (6 + hottest * 18))); v.g.drawImage(vignette, 0, 0, W, H); v.g.globalAlpha = 1; }
+      if (!v.calm && hottest > 0.62 && !over) { v.g.globalAlpha = (hottest - 0.62) * 1.5 * (0.45 + 0.4 * throb); v.g.drawImage(vignette, 0, 0, W, H); v.g.globalAlpha = 1; }
 
       if (over) {
         if (winner) {
@@ -196,7 +236,7 @@ export default defineView3D<State>((v) => {
         return;
       }
       const X = x2 + 1.5;
-      points.forEach((p, i) => { p.x = (i % 2 ? 1 : -1) * X; p.y = i < 2 ? 3.4 : 0; p.z = i < 2 ? -z2 - 3 : i < 4 ? z2 + 1.1 : 0; });
+      points.forEach((p, i) => { p.x = (i % 2 ? 1 : -1) * X; p.y = i < 2 ? 4.3 : 0; p.z = i < 2 ? -z2 - 3 : i < 4 ? z2 + 1.1 : 0; });
       kit.cam.frame(points, { min: 14, max: 46, pad: 0, rate: 2 });
     },
 
@@ -212,16 +252,21 @@ export default defineView3D<State>((v) => {
         kit.cam.shake(d.late ? 0.45 : 0.18);
         if (d.late) { v.fx.hitstop(0.06); say(to, 'NO, YOU!', v.player(d.from).color, 74); }
       } else if (name === 'bang' && a) {
-        a.out = 0; a.from = { x: d.x, z: d.z }; a.seat = outs++; a.rig.tint('#1d1420', 0.72); a.blob.visible = false;
+        a.out = 0; a.from = { x: d.x, z: d.z }; a.seat = freeSeat(a.id); a.sx = a.goal = room.seat(a.seat); a.home = 0; a.rig.tint('#1d1420', 0.72); a.blob.visible = false;
         const last = s.toys.filter((q) => q.st === 'in').length < 2; // the winner is usually right next to it: keep the smoke down
         kit.fx.explode({ x: d.x, y: 0.6, z: d.z }, { size: last ? 1 : 1.9 });
         kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 26, kind: 'chunk', color: ['#fff0bd', '#ffe066', '#c98f52'], speed: 11, size: 0.42, up: 1 });
         const m = mess[messAt++ % mess.length]!;
         m.position.set(d.x, 0, d.z); m.visible = true;
-        kit.cam.shake(1.1, 0.6); kit.cam.punch(0.8); v.fx.hitstop(0.08); v.fx.flash('#fff3d0', 0.18, 0.55);
+        for (let i = 0; i < HEAPS; i++) {
+          const h = ((messAt - 1) % mess.length) * HEAPS + i, an = (i / HEAPS) * TAU + messAt * 1.7, q = 1.25 + ((i * 7 + messAt) % 5) * 0.3;
+          heaps[h] = { x: d.x + Math.cos(an) * q, z: d.z + Math.sin(an) * q, s: 0.74 + ((i * 3 + messAt) % 4) * 0.14, left: 1 };
+        }
+        kit.cam.shake(0.8, 0.6); kit.cam.punch(0.8); v.fx.hitstop(0.08); v.fx.flash('#fff3d0', 0.18, 0.55);
         const q = v.project({ x: d.x, y: 2.6, z: d.z });
         if (!last) v.fx.text(clamp(q.x, 240, 1680), clamp(q.y, 200, 940), 'MASHED!', { color: '#ffe066', size: 110 });
-      } else if (name === 'shrink') wobble = 1.8;
+      } else if (name === 'swap' && a) { a.home = SWAP_FLY; a.rig.tint('#ffffff', 0); a.px = d.x; a.pz = d.z; a.blob.visible = true; }
+      else if (name === 'shrink') wobble = 1.8;
       else if (name === 'bonk' && a) { a.rig.squash(0.75); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 6, kind: 'star', color: '#ffffff', speed: 5, size: 0.26 }); }
       else if (name === 'bump') { byId.get(d.a)!.rig.squash(0.85); byId.get(d.b)!.rig.squash(0.85); kit.fx.burst({ x: d.x, y: 1.3, z: d.z }, { n: 5, kind: 'spark', color: '#ffffff', speed: 5, size: 0.16 }); }
       else if (name === 'toss' && a) {
@@ -236,7 +281,8 @@ export default defineView3D<State>((v) => {
         for (const q of actors) q.ring.visible = false;
         winner = byId.get(d.winners[0]) ?? null;
         if (!winner || winner.out >= 0) { winner = null; return; }
-        winner.rig.tint('#ffffff', 0);
+        winner.rig.tint('#ffffff', 0); moveUp();
+        for (const h of heaps) if (h.left > 0) h.left = Math.min(h.left, 0.99); // a clean floor for the photo
         spuds[0]!.root.position.y = 14;
         kit.cam.to([0, 5.4, 11.6], [0, 2.75, -0.6], 1.2, 38);
         kit.dim(0.85, 0.8);

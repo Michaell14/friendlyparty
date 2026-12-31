@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { createRng } from '@/shared/rng';
 import { awardPoints } from '@/shared/scoring';
-import { allInChange, dealMissions, drawKind, duelPoints, missionDone, schedule, TWISTS, WORTH, type Mission, type PrivateNote, type SurpriseKind } from '@/shared/surprises';
+import { allInChange, dealMissions, drawKind, duelPoints, fitsGame, missionDone, schedule, TWISTS, WORTH, type Mission, type PrivateNote, type SurpriseKind } from '@/shared/surprises';
 import type { ServerMsg } from '@/shared/protocol';
 import { Client, host, tinyMeta, type Host } from './serverKit';
 
@@ -28,6 +28,11 @@ describe('when surprises come', () => {
     expect(new Set(seen.slice(0, 6)).size).toBe(6);
     expect(drawKind([], (k) => k === 'pirate', rng, null)).toBe('pirate');
     expect(drawKind([], () => false, rng, null)).toBe(null);
+  });
+
+  it('the antenna stays out of games where the top of the picture is a question', () => {
+    const at = (category: 'trivia' | 'words' | 'social' | 'race', duration = 60) => fitsGame('antenna', { ...tinyMeta('x', 'ffa'), category, duration });
+    expect([at('race'), at('race', 20), at('trivia'), at('words'), at('social')]).toEqual([true, false, false, false, false]);
   });
 });
 

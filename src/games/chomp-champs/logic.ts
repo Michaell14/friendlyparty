@@ -7,7 +7,7 @@ export const RED = 0, GOLD = 1, HOT = 2;
 const VALUE = [1, 5, 0];
 /** What fits between the teeth in one bite. */
 const MOUTHFUL = 6;
-const SEC = 50, FRENZY = [[15, 20.5], [36, 43]] as const;
+const SEC = 50, FRENZY = [[14, 20], [37, SEC + 1]] as const;
 /** Seconds a marble is in the air between the hub and its landing place. */
 export const FLIGHT = 0.6;
 
@@ -29,9 +29,11 @@ export interface State {
   dish: { rot: number };
   frenzy: boolean;
   jaw: { x: number; z: number; hp: number; max: number } | null;
+  /** Who wears the crown. Bonking that one makes marbles fly. */
+  lead: Pid | null;
 }
 interface Marble { id: number; k: number; x: number; z: number; vx: number; vz: number; air: number }
-interface Mind { v: number; t: number; mouth: number[]; press: number; score: number; golds: number; bonks: number; hots: number; home: number; goal: number; wait: number; dare: boolean; fuse: number }
+interface Mind { v: number; t: number; mouth: number[]; press: number; score: number; golds: number; bonks: number; hots: number; home: number; /** which way the edge runs at this seat, for plain left and right */ way: number; mean: number; goal: number; wait: number; dare: boolean; fuse: number }
 
 const PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'CHOMP' }] };
 const DIZZY: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'CHOMP', disabled: true }] };
@@ -41,15 +43,22 @@ export default defineLogic<State>({
   create(ctx) {
     const n = ctx.ids.length, rng = ctx.rng;
     // Nobody sits exactly at the side, so left and right always mean something.
-    const seat = (i: number) => Math.PI / 2 + (n % 2 ? 0 : Math.PI / n) + (i / n) * TAU, half = (Math.PI / n) * 1.1;
-    const state: State = { chompers: ctx.ids.map((id, i) => ({ id, ang: r2(wrapAngle(seat(i))), prog: 0, st: 'idle', mouth: 0 })), marbles: [], dish: { rot: 0 }, frenzy: false, jaw: null };
-    const minds = new Map<Pid, Mind>(ctx.ids.map((id, i) => [id, { v: 0, t: 0, mouth: [], press: -9, score: 0, golds: 0, bonks: 0, hots: 0, home: wrapAngle(seat(i)), goal: 0, wait: rng.range(0.2, 0.8), dare: false, fuse: 0 }]));
+    const seat = (i: number) => Math.PI / 2 + (n % 2 ? 0 : Math.PI / n) + (i / n) * TAU, half = (Math.PI / n) * 1.32;
+    const state: State = { chompers: ctx.ids.map((id, i) => ({ id, ang: r2(wrapAngle(seat(i))), prog: 0, st: 'idle', mouth: 0 })), marbles: [], dish: { rot: 0 }, frenzy: false, jaw: null, lead: null };
+    const minds = new Map<Pid, Mind>(ctx.ids.map((id, i) => [id, { v: 0, t: 0, mouth: [], press: -9, score: 0, golds: 0, bonks: 0, hots: 0, home: wrapAngle(seat(i)), way: Math.sign(-Math.sin(seat(i))) || 1, mean: rng.next(), goal: 0, wait: rng.range(0.2, 0.8), dare: false, fuse: 0 }]));
     const marbles: Marble[] = [];
-    let ids = 0, spin = 0.42, pour = 0, dish = 0, jv = { x: 0, z: 0 };
+    let ids = 0, spin = 0.42, pour = 0, dish = 0, crowned = 0, jv = { x: 0, z: 0 };
     ctx.control('all', PAD);
 
     const pack = () => { const out: number[] = []; for (const m of marbles) out.push(m.id, m.k, Math.round(m.x * 100), Math.round(m.z * 100)); state.marbles = out; };
-    const scores = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, minds.get(id)!.score])) });
+    function scores() {
+      ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, minds.get(id)!.score])) });
+      let best: Pid | null = null;
+      for (const id of ctx.ids) if (minds.get(id)!.score >= 6 && (!best || minds.get(id)!.score > minds.get(best)!.score)) best = id;
+      if (!best || best === state.lead || ctx.time < crowned || (state.lead && minds.get(best)!.score === minds.get(state.lead)!.score)) return;
+      state.lead = best; crowned = ctx.time + 1.2;
+      ctx.sfx('crown', { vol: 0.45 }); ctx.emit('lead', { id: best });
+    }
     const add = (k: number, x: number, z: number, vx: number, vz: number, air: number) => { const m = { id: ids++ % 1000, k, x, z, vx, vz, air }; marbles.push(m); return m; };
     /** The hub spits a marble onto the dish. */
     function serve(k: number) {
@@ -63,14 +72,14 @@ export default defineLogic<State>({
     pack(); scores(); ctx.hud({ timer: SEC });
 
     FRENZY.forEach(([from, to], i) => {
-      ctx.after(from - 1.4, () => { ctx.sfx('drumroll', { vol: 0.7 }); ctx.emit('soon', {}); });
+      // The words come first, so that nothing covers the table once the gold is on it.
+      ctx.after(from - 1.5, () => { ctx.sfx('drumroll', { vol: 0.7 }); ctx.emit('soon', {}); ctx.banner(i ? 'Last frenzy!' : 'Feeding frenzy!', { color: '#ffd23f', sec: 0.9 }); });
       ctx.after(from, () => {
         state.frenzy = true; spin = i ? 0.75 : -0.6; pour = 0;
-        ctx.banner('Feeding frenzy!', { color: '#ffd23f', sub: i ? 'Crack the jawbreaker' : 'Gold everywhere', sec: 1.5 });
         ctx.sfx('siren', { vol: 0.5 }); ctx.sfx('coin_many'); ctx.emit('frenzy', { on: true }); ctx.buzz('all', 'tick');
         if (i) { const hp = 3 + Math.ceil(n / 2); state.jaw = { x: 0, z: 2.9, hp, max: hp }; jv = { x: 1.6, z: 0 }; ctx.sfx('thud'); ctx.emit('jaw', {}); }
       });
-      ctx.after(to, () => { state.frenzy = false; spin = i ? 0.9 : -0.45; ctx.emit('frenzy', { on: false }); });
+      if (to < SEC) ctx.after(to, () => { state.frenzy = false; spin = -0.45; ctx.emit('frenzy', { on: false }); });
     });
 
     function spill(c: Chomper, list: number[], from: number, force: number) {
@@ -103,15 +112,19 @@ export default defineLogic<State>({
     }
 
     function bonk(a: Chomper, b: Chomper) {
+      let crown: { id: Pid; lost: number } | null = null;
       for (const c of [a, b]) {
         const m = minds.get(c.id)!;
         const mouth = m.mouth; m.mouth = []; c.mouth = 0;
-        spill(c, mouth, reach(c), 4);
+        // Whoever wears the crown also coughs up some of the takings.
+        if (c.id === state.lead) { const lost = Math.min(9, Math.ceil(m.score * 0.15)); m.score -= lost; crown = { id: c.id, lost }; if (lost >= 5) mouth.push(GOLD); for (let i = lost >= 5 ? 5 : 0; i < lost; i++) mouth.push(RED); }
+        spill(c, mouth, reach(c), 5);
         c.st = 'stun'; m.t = 1.05; m.bonks++; ctx.control(c.id, DIZZY); ctx.buzz(c.id, 'hit');
       }
       const ra = reach(a), rb = reach(b);
       ctx.sfx('bonk'); ctx.sfx('clank', { vol: 0.6 });
-      ctx.emit('bonk', { a: a.id, b: b.id, x: r2((Math.cos(a.ang) * ra + Math.cos(b.ang) * rb) / 2), z: r2((Math.sin(a.ang) * ra + Math.sin(b.ang) * rb) / 2) });
+      if (crown) { ctx.sfx('ooh', { vol: 0.8 }); ctx.sfx('coin_many', { vol: 0.6 }); scores(); }
+      ctx.emit('bonk', { crown, a: a.id, b: b.id, x: r2((Math.cos(a.ang) * ra + Math.cos(b.ang) * rb) / 2), z: r2((Math.sin(a.ang) * ra + Math.sin(b.ang) * rb) / 2) });
     }
 
     function crack(c: Chomper) {
@@ -140,7 +153,7 @@ export default defineLogic<State>({
           continue;
         }
         // Push the stick the way the edge runs; plain left and right work everywhere.
-        const tx = -Math.sin(c.ang), tz = Math.cos(c.ang), along = Math.abs(s.y) < 0.35 ? s.x * Math.sign(tx) : clamp((s.x * tx + s.y * tz) * 1.25, -1, 1);
+        const tx = -Math.sin(c.ang), tz = Math.cos(c.ang), along = Math.abs(s.y) < 0.35 ? s.x * m.way : clamp((s.x * tx + s.y * tz) * 1.25, -1, 1);
         const want = ctx.finished ? 0 : along * 1.15 * (c.st === 'idle' ? 1 : 0.25);
         m.v += clamp(want - m.v, -6.5 * dt, 6.5 * dt);
         let off = wrapAngle(c.ang - m.home) + m.v * dt;
@@ -222,6 +235,7 @@ export default defineLogic<State>({
         display[id] = m.score === 1 ? '1 marble' : `${m.score} marbles`;
         stats[id] = { hits: m.bonks, coins: m.golds };
       }
+      state.jaw = null; ctx.hud({ timer: null });
       ctx.sfx('buzzer'); ctx.sfx('cheer_big');
       ctx.finish({ scores: out, display, stats, unit: 'marbles' }, { outro: 3.6 });
     }
@@ -232,7 +246,7 @@ export default defineLogic<State>({
         chompersTick(dt); marblesTick(dt);
         if (!ctx.finished) {
           pour -= dt;
-          if (pour <= 0 && marbles.length < room()) { pour = (state.frenzy ? 0.075 : 0.26) * (6 / n) * rng.range(0.6, 1.4); serve(roll()); ctx.sfx('pop', { vol: 0.16, rate: rng.range(1.1, 1.8) }); }
+          if (pour <= 0 && marbles.length < room()) { pour = (state.frenzy ? 0.085 : 0.26) * (6 / n) * rng.range(0.6, 1.4); serve(roll()); ctx.sfx('pop', { vol: 0.16, rate: rng.range(1.1, 1.8) }); }
         }
         pack();
         state.dish = { rot: r2(wrapAngle(dish)) };
@@ -268,15 +282,15 @@ export default defineLogic<State>({
             }
             const j = state.jaw;
             if (j && Math.abs(j.x * dz - j.z * dx) < 1.1 && j.x * dx + j.z * dz > 0) v += 5;
-            for (const o of state.chompers) if (o !== c && Math.abs(wrapAngle(o.ang - a)) < 0.5 && o.st !== 'idle') v -= 3 * skill;
+            for (const o of state.chompers) if (o !== c && Math.abs(wrapAngle(o.ang - a)) < 0.62 && o.st !== 'idle') v += o.id === state.lead && m.mean > 0.35 ? 3.5 : -3 * skill;
             v += rng.range(0, 2.4) * (1 - skill) - Math.abs(off - wrapAngle(c.ang - m.home)) * 1.6;
             if (v > best) { best = v; goal = off; }
           }
           m.goal = goal + rng.gauss() * (1 - skill) * 0.1;
           if (best < 0.8) m.goal = goal * 0.5; else m.wait += 0.05;
         }
-        const d = m.goal - wrapAngle(c.ang - m.home), go = clamp(d * 9, -1, 1), tx = -Math.sin(c.ang);
-        pad.y = 0; pad.x = Math.abs(d) < 0.03 ? 0 : (Math.abs(go) < 0.25 ? 0.3 * Math.sign(go) : go) * Math.sign(tx || 1);
+        const d = m.goal - wrapAngle(c.ang - m.home), go = clamp(d * 9, -1, 1);
+        pad.y = 0; pad.x = Math.abs(d) < 0.03 ? 0 : (Math.abs(go) < 0.25 ? 0.3 * Math.sign(go) : go) * m.way;
         // Seeing it and pressing are two things; the slower the thumb, the further the dish has turned.
         if (m.fuse > 0) { if ((m.fuse -= dt) <= 0) pad.tapA(); }
         else if (Math.abs(d) < 0.07 && worth(c, m.dare, skill) && rng.chance((2 + skill * 8) * dt)) m.fuse = 0.03 + (1 - skill) * rng.range(0.3, 0.9);
@@ -295,7 +309,7 @@ export default defineLogic<State>({
       }
       const j = state.jaw;
       if (j && Math.hypot(j.x - dx * 3, j.z - dz * 3) < 1.6) v += 3;
-      for (const o of state.chompers) if (o !== c && o.st === 'out' && Math.abs(wrapAngle(o.ang - c.ang)) < 0.6) v -= skill * 6;
+      for (const o of state.chompers) if (o !== c && o.st === 'out' && Math.abs(wrapAngle(o.ang - c.ang)) < 0.6) v += o.id === state.lead && minds.get(c.id)!.mean > 0.35 ? 4 : -skill * 6;
       return v >= (state.frenzy ? 1 : 2) || (v >= 1 && rng.chance(0.2));
     }
   },

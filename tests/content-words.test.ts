@@ -1,6 +1,7 @@
 /** Guards the creative content: enough of it, short enough for the screens, no repeats, family-friendly, and drawings and helpers that work. */
 import { statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ALIBIS, ALIBI_CLOSERS, ALIBI_PICS } from '@/content/alibis';
 import { DRAW_PROMPTS, doodleFor } from '@/content/drawPrompts';
 import { DRAW_WORDS, judgeGuess, roughen, sketchOf } from '@/content/drawWords';
 import { SYLLABLES, commonCount, isWord, pickSyllable, wordsWith } from '@/content/dictionary';
@@ -8,6 +9,7 @@ import { BLEEP, cleanText, isUnclean } from '@/content/family';
 import { MOST_LIKELY } from '@/content/mostLikely';
 import { QUIPS, QUIP_FINALS } from '@/content/quips';
 import { SPECTRUMS } from '@/content/spectrums';
+import { SPELLING } from '@/content/spelling';
 import { UNDERCOVER } from '@/content/undercover';
 import { lonLatToMap, mapToLonLat, worldBorderLines, worldLand, worldPath } from '@/content/worldMap';
 import { createRng } from '@/shared/rng';
@@ -211,5 +213,104 @@ describe('family filter', () => {
     expect(cleanText('  a\u200b\u202eb \n\n c  ', true)).toBe('ab c');
     expect(len(cleanText('z\u0300\u0301\u0302\u0303\u0304\u0305\u0306\u0307\u0308\u0309', true))).toBeLessThanOrEqual(3);
     expect(cleanText('Zoë 🐸 été', true)).toBe('Zoë 🐸 été');
+  });
+});
+
+describe('alibis', () => {
+  const words = (s: string) => s.split(/\s+/).length;
+  const questions = ALIBIS.flatMap((s) => s.questions.map((q) => ({ ...q, at: `${s.id}: ${q.ask}` })));
+  const labels = questions.flatMap((q) => q.options.map((o) => o.label));
+
+  it('has fifteen scenes with eight questions and four answers each', () => {
+    expect(ALIBIS.length).toBe(15);
+    expect(ALIBI_CLOSERS.length).toBe(8);
+    none(ALIBIS.filter((s) => s.questions.length !== 8 || !/^[a-z]+(-[a-z]+)*$/.test(s.id)).map((s) => s.id));
+    none(questions.filter((q) => q.options.length !== 4).map((q) => q.at));
+    none(repeats(ALIBIS.map((s) => s.id))); none(repeats(ALIBIS.map((s) => s.place))); none(repeats(ALIBIS.map((s) => s.line)));
+  });
+
+  it('fits the cards and reads like an interrogation', () => {
+    none(tooLong(labels, 14));
+    none(tooLong(ALIBIS.map((s) => s.place), 16));
+    none(tooLong([...questions.map((q) => q.ask), ...ALIBI_CLOSERS], 36));
+    none(ALIBIS.filter((s) => words(s.line) > 9 || !/\byou\b.*\.$/i.test(s.line)).map((s) => s.line));
+    none(questions.filter((q) => words(q.ask) > 7 || !/^(What|Which|Who|Whose|Where|How)\b[^?]*\?$/.test(q.ask)).map((q) => q.at));
+    none(ALIBI_CLOSERS.filter((q) => words(q) > 7 || !/^Who [^?]*\?$/.test(q)));
+    none([...labels, ...questions.map((q) => q.ask), ...ALIBIS.flatMap((s) => [s.line, s.place]), ...ALIBI_CLOSERS].filter((t) => /[—–'"]/.test(t)));
+  });
+
+  it('never asks the same thing twice', () => {
+    none(repeats([...questions.map((q) => q.ask), ...ALIBI_CLOSERS]));
+    // Within a scene no answer and no picture comes back, or one agreement would cover two questions.
+    for (const s of ALIBIS) { const all = s.questions.flatMap((q) => q.options); none(repeats(all.map((o) => o.label)).map((l) => `${s.id}: ${l}`)); none(repeats(all.map((o) => o.pic)).map((l) => `${s.id}: ${l}`)); }
+    // Across scenes two questions may share two pictures, not more: it would feel like the same question.
+    const bad: string[] = [];
+    questions.forEach((a, i) => questions.slice(i + 1).forEach((b) => { if (a.options.filter((o) => b.options.some((p) => p.pic === o.pic)).length > 2) bad.push(`${a.at} / ${b.at}`); }));
+    none(bad);
+  });
+
+  it('lets no answer stand out by its form', () => {
+    const little = /^(an?|the|one|two|six|nine|ten|forty|half|his|her|only|any|by|in|on|past|send)\b/i;
+    none(questions.filter((q) => { const n = q.options.filter((o) => little.test(o.label)).length; return n !== 0 && n !== 4; }).map((q) => `${q.at} ${q.options.map((o) => o.label).join(', ')}`));
+    none(questions.filter((q) => { const n = q.options.map((o) => len(o.label)); return Math.max(...n) - Math.min(...n) > 8; }).map((q) => `${q.at} ${q.options.map((o) => o.label).join(', ')}`));
+    none(questions.filter((q) => { const n = q.options.filter((o) => /!$/.test(o.label)).length; return n !== 0 && n !== 4; }).map((q) => q.at));
+    // The question must not give the answer away.
+    none(questions.filter((q) => q.options.some((o) => norm(q.ask).split(' ').includes(o.pic))).map((q) => q.at));
+  });
+
+  it('asks for few drawings and uses each of them again', () => {
+    expect(ALIBI_PICS.length).toBeLessThanOrEqual(90);
+    none(repeats([...ALIBI_PICS]));
+    const known = new Set<string>(ALIBI_PICS), pics = questions.flatMap((q) => q.options.map((o) => o.pic));
+    none(pics.filter((p) => !known.has(p)));
+    const uses = ALIBI_PICS.map((p) => ({ p, n: ALIBIS.filter((s) => s.questions.some((q) => q.options.some((o) => o.pic === p))).length }));
+    none(uses.filter((u) => u.n < 2 || u.n > 9).map((u) => `${u.p} in ${u.n} scenes`));
+  });
+
+  it('is family-friendly by its own filter', () => {
+    const all = [...ALIBIS.flatMap((s) => [s.place, s.line]), ...questions.map((q) => q.ask), ...labels, ...ALIBI_CLOSERS];
+    none(all.filter((t) => isUnclean(t, true)));
+    none(all.filter((t) => cleanText(t, true) !== t));
+  });
+});
+
+describe('spelling words', () => {
+  const answers = SPELLING.map((s) => s.word), clues = SPELLING.map((s) => s.clue);
+  /** A clue word that sits inside the answer, contains it, or starts like it ("ear" and "ring" for earring, "magic" for magician). Two letters are chance. */
+  const leak = (word: string, clue: string) => clue.toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z]+/).flatMap((t) => [t, t.replace(/s$/, '')])
+    .find((t) => t.length > 2 && (word.includes(t) || t.includes(word) || (t.length > 3 && word.startsWith(t.slice(0, 4)))));
+
+  it('has enough of every length and difficulty', () => {
+    expect(SPELLING.length).toBeGreaterThanOrEqual(220);
+    for (const d of [1, 2, 3]) expect([d, SPELLING.filter((s) => s.d === d).length >= 60]).toEqual([d, true]);
+    for (const [from, to, share] of [[4, 5, 0.3], [6, 6, 0.45], [7, 8, 0.25]] as const) {
+      const n = answers.filter((a) => a.length >= from && a.length <= to).length / answers.length;
+      expect([from, Math.abs(n - share) < 0.03]).toEqual([from, true]);
+    }
+  });
+
+  it('uses real words of four to eight plain letters, each once', () => {
+    none(answers.filter((a) => !/^[a-z]{4,8}$/.test(a) || !isWord(a)));
+    none(repeats(answers));
+    none(repeats(clues));
+  });
+
+  it('keeps clues to one short line that does not say the answer', () => {
+    none(tooLong(clues, 54));
+    none(clues.filter((c) => c.split(/\s+/).length > 9 || !/^[A-Z].*[.!?]$/.test(c) || /[—–'"]/.test(c)));
+    for (const [word, clue] of [['earring', 'Hangs from your ear.'], ['magician', 'Does magical things.'], ['cook', 'Cooks.'], ['panda', 'Black and white.']] as const) expect([word, !!leak(word, clue)]).toEqual([word, true]);
+    none(SPELLING.filter((s) => leak(s.word, s.clue)).map((s) => `${s.word}: ${s.clue}`));
+  });
+
+  it('has only one right order for the letters', () => {
+    const sorted = (word: string) => [...word].sort().join(''), rng = createRng(1), others = new Map<string, Set<string>>();
+    for (const word of [...answers, ...'aeiouy'].flatMap((a) => (a.length > 1 ? [a] : wordsWith(a, 1e5, rng)))) { const k = sorted(word); others.set(k, (others.get(k) ?? new Set()).add(word)); }
+    expect(others.size).toBeGreaterThan(5000);
+    expect(others.get(sorted('melon'))).toEqual(new Set(['lemon', 'melon']));
+    none(answers.filter((a) => others.get(sorted(a))!.size > 1).map((a) => [...others.get(sorted(a))!].join(' ')));
+  });
+
+  it('is family-friendly by its own filter', () => {
+    none([...answers, ...clues].filter((t) => isUnclean(t, true) || cleanText(t, true) !== t));
   });
 });

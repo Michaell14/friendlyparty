@@ -34,7 +34,7 @@ export function keyHints(spec: ControllerSpec): { keys: string; label: string }[
     case 'text': out.push({ keys: 'Enter', label: spec.submitLabel ?? 'Send' }); break;
     case 'draw': out.push({ keys: 'Mouse', label: 'Draw' }, { keys: 'Z', label: 'Undo' }); break;
     case 'slider': out.push({ keys: '← →', label: 'Adjust' }, { keys: 'Enter', label: 'Lock in' }); break;
-    case 'swipe': out.push({ keys: 'Arrows', label: spec.label ?? 'Swipe' }); break;
+    case 'swipe': out.push({ keys: 'Arrows', label: spec.label ?? 'Swipe' }); if (spec.rest) out.push({ keys: 'Space', label: spec.rest }); break;
     case 'sling': out.push({ keys: 'Mouse', label: 'Pull back, let go' }, { keys: 'Arrows', label: 'Aim' }, { keys: 'Space', label: 'Launch' }); break;
     case 'cut': out.push({ keys: 'Mouse', label: 'Draw the cut' }, { keys: 'Enter', label: 'Cut' }); break;
     case 'pin': out.push({ keys: 'Mouse', label: 'Drop the pin' }, { keys: 'Arrows', label: 'Nudge' }, { keys: 'Enter', label: 'Lock in' }); break;

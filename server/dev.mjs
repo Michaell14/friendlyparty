@@ -22,8 +22,9 @@ const freshGlobs = {
   },
 };
 
-// Vite's own socket shares our port: several copies can run side by side.
+// Vite's own socket shares our port, and every port keeps its own prepared libraries: several copies can run side by side.
 const vite = await createServer({
+  cacheDir: `node_modules/.vite/port-${port}`,
   plugins: [freshGlobs],
   server: { middlewareMode: true, ...(quiet ? { hmr: false } : { ws: { server } }), watch: { ignored: ['**/dist/**', '**/.shots/**', '**/public/**', '**/docs/**'] } },
   appType: 'spa',

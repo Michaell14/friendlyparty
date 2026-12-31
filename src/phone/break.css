@@ -1,0 +1,11 @@
+.rm-break { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+.rm-break-time { flex: none; align-self: center; min-width: 11rem; padding: 0.02em 0.35em 0.12em; text-align: center; font-size: 4.6rem; line-height: 1; font-variant-numeric: tabular-nums; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 1.4rem; box-shadow: 0 var(--drop) 0 var(--ink); }
+.is-soon .rm-break-time { background: var(--yellow); }
+.rm-break .rm-stage { min-height: 5rem; }
+@container rm (max-height: 34rem) { .rm-break { gap: 0.5rem; } .rm-break-time { font-size: 3.4rem; min-width: 8.5rem; border-radius: 1.1rem; } }
+@container rm (min-aspect-ratio: 5/4) {
+  .rm-break { display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1.1fr); gap: 0.4rem 1.2rem; }
+  .rm-break .rm-head { grid-column: 2; grid-row: 1; } .rm-break .rm-stage { grid-column: 1; grid-row: 1 / 4; min-height: 0; }
+  .rm-break-time { grid-column: 2; grid-row: 2; align-self: center; justify-self: start; } .rm-break .rm-left { grid-column: 2; grid-row: 3; text-align: left; }
+  .rm-break .rm-react { grid-column: 1; grid-row: 4; } .rm-break .rm-two { grid-column: 2; grid-row: 4; align-self: center; }
+}

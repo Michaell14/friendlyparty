@@ -31,12 +31,12 @@ export interface State {
   storm: boolean;
 }
 
-const SPEED = 5.7, WARN = 2.5, ICE = 4, NEED = 3, STORM = 20, OVERTIME = 15;
+const SPEED = 5.7, WARN = 2.5, ICE = 5, /** ice a wriggle shakes off, and how many count per second */ CRACK = 0.034, TAPS = 6, NEED = 3, STORM = 20, OVERTIME = 15;
 interface Shot { id: number; vx: number; vy: number; vz: number; by: Pid; age: number }
 interface Body {
-  vx: number; vz: number; cd: number; aim: boolean; full: boolean; wind: number; safe: number; warm: number; hurt: number; fix: number; roller: number; hits: number; frozen: number; thaws: number;
+  vx: number; vz: number; cd: number; aim: boolean; full: boolean; wind: number; safe: number; warm: number; hurt: number; fix: number; roller: number; hits: number; frozen: number; thaws: number; /** wriggles in the tank, so five honest ones a second do as well as twelve */ juice: number;
   /** bot */
-  think: number; gx: number; gz: number; foe: Pid | null; want: number; hide: number; dodge: number; seen: number;
+  think: number; gx: number; gz: number; foe: Pid | null; want: number; hide: number; dodge: number; way: number; seen: number;
 }
 const NAMES = ['Team Cranberry', 'Team Blueberry'];
 
@@ -44,7 +44,7 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, D = ctx.meta.duration;
     // The shorter bench packs snow faster and shakes the ice off sooner.
-    const edge = ctx.teams.map((t, i) => (t.length < ctx.teams[1 - i]!.length ? (ctx.players.length > 5 ? 1.52 : 2.05) : 1));
+    const edge = ctx.teams.map((t, i) => (t.length < ctx.teams[1 - i]!.length ? (ctx.players.length > 5 ? 1.46 : 2.05) : 1));
     const state: State = {
       walls: '3'.repeat(BLOCKS.length), balls: [], rollers: [], sled: null, storm: false,
       p: ctx.players.map((p) => {
@@ -52,7 +52,7 @@ export default defineLogic<State>({
         return { id: p.id, team, x: side * (6.4 + (i % 2) * 0.5), z: (i - (mates.length - 1) / 2) * 2.5, yaw: (-side * Math.PI) / 2, st: 'ok', snow: 0, ch: 0, tx: 0, tz: 0, du: 0, big: 0, prog: 0, tp: 0 };
       }),
     };
-    const bodies = new Map<Pid, Body>(state.p.map((q) => [q.id, { vx: 0, vz: 0, cd: 0, aim: false, full: false, wind: 0, safe: 0, warm: 0, hurt: 0, fix: 0, roller: 0, hits: 0, frozen: 0, thaws: 0, think: rng.range(0, 0.6), gx: q.x, gz: q.z, foe: null, want: 0, hide: 0, dodge: 0, seen: 0 }]));
+    const bodies = new Map<Pid, Body>(state.p.map((q) => [q.id, { vx: 0, vz: 0, cd: 0, aim: false, full: false, wind: 0, safe: 0, warm: 0, hurt: 0, fix: 0, roller: 0, hits: 0, frozen: 0, thaws: 0, juice: 0, think: rng.range(0, 0.6), gx: q.x, gz: q.z, foe: null, want: 0, hide: 0, dodge: 0, way: 1, seen: 0 }]));
     const shots = new Map<number, Shot>(), score: [number, number] = [0, 0], hp = BLOCKS.map(() => 3), calm = BLOCKS.map(() => 0);
     const boxes = BLOCKS.map((w) => ({ x: w.x - BLOCK.w / 2, y: w.z - BLOCK.d / 2, w: BLOCK.w, h: BLOCK.d })), one = { x: 0, y: 0 }, two = { x: 0, y: 0 };
     // Giant snowballs: one down the street, then a pair through both forts, then everything at once.
@@ -75,7 +75,7 @@ export default defineLogic<State>({
       if (!spec) {
         const color = q.team ? ctx.meta.color2 : ctx.meta.color;
         spec = q.st === 'ok' ? { kind: 'pad', stick: true, title: NAMES[q.team]!, color, buttons: [{ id: 'a', label: q.big ? 'BIG ONE' : 'THROW' }, { id: 'b', label: 'DUCK' }] }
-          : { kind: 'info', icon: '⛄', title: 'You are a snowman', color, body: 'Team-mates thaw you by touching you.', tone: 'calm' };
+          : q.st === 'ice' ? { kind: 'tap', label: 'WRIGGLE', press: 'mash', title: 'You are a snowman', note: 'A team-mate is quicker', color } : { kind: 'info', icon: '⛄', title: 'Rolled up', color, body: 'Enjoy the view. All of it. Again.', tone: 'calm' };
         pads.set(key, spec);
       }
       ctx.control(q.id, spec);
@@ -200,7 +200,7 @@ export default defineLogic<State>({
         state.rollers = state.rollers.filter((o) => o !== r);
         ctx.emit('crash', { x: r.x, z: r.z }); ctx.sfx('explosion_small', { rate: 0.8 }); ctx.sfx('snow_hit', { rate: 0.55 });
         const stuck = state.p.filter((q) => q.st === 'roll' && bodies.get(q.id)!.roller === r.id);
-        stuck.forEach((q, i) => { q.st = 'ice'; q.prog = 0.8; q.tp++; const side = q.team ? 1 : -1; q.x = clamp(r.x + (i - (stuck.length - 1) / 2) * 1.5, side < 0 ? -HX : -STREET, side < 0 ? STREET : HX); q.z = HZ - 0.4; q.yaw = 0; });
+        stuck.forEach((q, i) => { q.st = 'ice'; q.prog = 0.8; q.tp++; control(q); const side = q.team ? 1 : -1; q.x = clamp(r.x + (i - (stuck.length - 1) / 2) * 1.5, side < 0 ? -HX : -STREET, side < 0 ? STREET : HX); q.z = HZ - 0.4; q.yaw = 0; });
       }
     }
 
@@ -209,7 +209,10 @@ export default defineLogic<State>({
       b.cd -= dt; b.safe -= dt; b.hurt -= dt;
       if (q.st === 'ice') {
         const mate = state.p.find((o) => o !== q && o.team === q.team && o.st === 'ok' && Math.hypot(o.x - q.x, o.z - q.z) < 1.65);
-        q.prog -= (dt / ICE) * (mate ? 3.6 : 1) * edge[q.team]!;
+        q.prog -= (dt / ICE) * (mate ? 4.5 : 1) * edge[q.team]!;
+        b.juice = Math.min(3, b.juice + dt * TAPS);
+        const use = Math.min(p.taps, b.juice);
+        if (use > 0 && !over) { b.juice -= use; q.prog -= use * CRACK * edge[q.team]!; ctx.emit('wriggle', { id: q.id }); ctx.sfx('pop', { vol: 0.14, rate: 1.5 - q.prog * 0.6 }); }
         if (q.prog <= 0 && !over) {
           q.st = 'ok'; q.prog = 0; q.snow = 0; b.safe = 1.4;
           if (mate) { bodies.get(mate.id)!.thaws++; ctx.buzz(mate.id, 'win'); }
@@ -240,8 +243,8 @@ export default defineLogic<State>({
         if (!p.a) { b.aim = false; b.wind = 0.09; q.yaw = Math.atan2(t.x - q.x, t.z - q.z); ctx.emit('throw', { id: q.id, big: q.big }); ctx.sfx('throw', { rate: q.big ? 0.7 : rng.range(0.95, 1.15), vol: q.big ? 1 : 0.6 }); }
       } else if (b.wind > 0 && (b.wind -= dt) <= 0) { launch(q); q.ch = 0; }
 
-      // Sitting behind a dented wall patches it.
-      const near = q.du ? BLOCKS.findIndex((w, i) => w.team === q.team && hp[i]! < 3 && Math.abs(w.x - q.x) < 1.5 && Math.abs(w.z - q.z) < 0.95) : -1;
+      // Sitting behind a dented wall patches it, as long as nobody is pelting it.
+      const near = q.du ? BLOCKS.findIndex((w, i) => w.team === q.team && hp[i]! < 3 && calm[i]! > 0.9 && Math.abs(w.x - q.x) < 1.5 && Math.abs(w.z - q.z) < 0.95) : -1;
       b.fix = near >= 0 ? b.fix + dt : 0;
       if (b.fix > 1.1) { b.fix = 0; build(near); }
 
@@ -260,7 +263,8 @@ export default defineLogic<State>({
         if (winner >= 0 && q.team !== winner) { q.st = 'ice'; q.prog = 1; } else { q.st = 'ok'; q.prog = 0; }
         // Winners line up in the street, the others stand behind them as a family of snowmen.
         const line = winner < 0 ? state.p : state.p.filter((o) => o.team === q.team), i = line.indexOf(q);
-        q.x = q.st === 'ice' ? (i - line.length / 2) * 2.15 + (line.length < 3 ? 0.2 : 0) : (i - (line.length - 1) / 2) * (winner < 0 ? 1.75 : 2.15); q.z = q.st === 'ice' ? 0.3 : 3.1 + (i % 2) * 0.35; q.yaw = 0; q.tp++;
+        // ... each in a gap of the front row, so that nobody misses out on being seen.
+        q.x = q.st === 'ice' ? (i - (line.length - 1) / 2) * 2.15 - ((state.p.length - line.length * 2) % 2 ? 0 : 1.07) : (i - (line.length - 1) / 2) * (winner < 0 ? 1.75 : 2.15); q.z = q.st === 'ice' ? 0.3 : 3.1 + (i % 2) * 0.35; q.yaw = 0; q.tp++;
       }
       const stats = Object.fromEntries(state.p.map((q) => [q.id, { hits: bodies.get(q.id)!.hits, falls: bodies.get(q.id)!.frozen }]));
       ctx.sfx('freeze'); ctx.sfx('cheer_big');
@@ -290,12 +294,12 @@ export default defineLogic<State>({
       bot(pid, p, dt) {
         const q = state.p.find((o) => o.id === pid)!, b = bodies.get(pid)!, sk = ctx.skill(pid), side = q.team ? 1 : -1;
         p.x = p.y = 0; p.b = false;
-        if (q.st !== 'ok') { p.a = false; b.foe = null; return; }
+        if (q.st !== 'ok') { p.a = false; b.foe = null; if (q.st === 'ice' && rng.chance(dt * (2.5 + sk * 3.5))) p.tapA(); return; }
         const go = (x: number, z: number, m = 1) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); if (d > 0.25) { p.x = (dx / d) * m * Math.min(1, d); p.y = (dz / d) * m * Math.min(1, d); } return d; };
 
         // First of all: do not get run over.
         for (const r of state.rollers) {
-          if ((r.prog < 0.45 + (1 - sk) * 0.6 && r.z <= ROLL_FROM + (1 - sk) * 9) || r.z > q.z + 2) continue;
+          if ((r.prog < 0.72 + (1 - sk) * 0.6 && r.z <= ROLL_FROM + (1 - sk) * 13) || r.z > q.z + 2) continue;
           const lane = laneX(r, q.z), off = q.x - lane;
           if (Math.abs(off) > ROLL_R + 1.1) continue;
           p.a = false;
@@ -310,22 +314,24 @@ export default defineLogic<State>({
           const s = shots.get(f.id)!, dx = q.x - f.x, t = Math.abs(dx / (s.vx || 1));
           if (dx * s.vx <= 0 || t > 0.5 || Math.abs(f.z + s.vz * t - q.z) > 1.1) continue;
           b.seen = f.id;
-          if (!rng.chance(0.18 + sk * 0.45)) continue;
-          if (BLOCKS.some((w, i) => hp[i]! > 0 && Math.abs(w.x - q.x) < 1.7 && Math.abs(w.z - q.z) < 1.1 && (w.x - q.x) * side < 0)) b.hide = 0.55; else b.dodge = 0.32;
+          if (!rng.chance(0.1 + sk * 0.62)) continue;
+          if (BLOCKS.some((w, i) => hp[i]! > 0 && Math.abs(w.x - q.x) < 1.7 && Math.abs(w.z - q.z) < 1.1 && (w.x - q.x) * side < 0)) b.hide = 0.55;
+          else { const pz = f.z + s.vz * t; b.dodge = 0.32; b.way = Math.abs(q.z) > HZ - 1.3 ? -Math.sign(q.z) : Math.sign(q.z - pz) || rng.sign(); }
         }
         if (b.hide > 0) { p.a = false; p.b = true; return; }
-        if (b.dodge > 0) { p.a = false; p.y = q.z > 0 ? -1 : 1; return; }
+        if (b.dodge > 0) { p.a = false; p.y = b.way; return; }
 
         if ((b.think -= dt) <= 0) {
           b.think = rng.range(0.5, 1.4) * (1.5 - sk * 0.7);
           const cold = state.p.find((o) => o.team === q.team && o.st === 'ice' && o.prog > 0.3 && Math.hypot(o.x - q.x, o.z - q.z) < 5 + sk * 6);
           const near = state.p.filter((o) => o.team === q.team && o.st === 'ok').sort((a, c) => Math.abs(a.x) + Math.abs(a.z - (state.sled?.z ?? 0)) - Math.abs(c.x) - Math.abs(c.z - (state.sled?.z ?? 0)))[0];
-          if (cold && rng.chance(0.35 + sk * 0.5)) { b.gx = cold.x + side * 0.4; b.gz = cold.z + (cold.z > 0 ? -0.9 : 0.9); b.think = 1.6; }
+          if (cold && rng.chance(0.35 + sk * 0.5)) { b.gx = cold.x + side * 0.4; b.gz = cold.z + (Math.abs(cold.z) > HZ - 1.5 ? -Math.sign(cold.z) : Math.sign(q.z - cold.z) || 1) * 0.9; b.think = 1.6; }
           else if (state.sled && near === q && !q.big && rng.chance(0.75)) { b.gx = state.sled.x; b.gz = state.sled.z; b.think = 1.8; }
           else if (rng.chance(0.62)) {
             // A spot behind a standing wall, sometimes the brave one in front.
             const own = BLOCKS.filter((w, i) => w.team === q.team && hp[i]! > 0 && (Math.abs(w.x) > 6 || rng.chance(0.75)));
-            const w = own.length ? rng.pick(own) : { x: side * 8, z: rng.range(-4, 4) };
+            // Spread out: of two free spots, the one further from everybody else on the team.
+            const room = (z: number) => Math.min(9, ...state.p.filter((o) => o !== q && o.team === q.team).map((o) => Math.abs(bodies.get(o.id)!.gz - z))), u = own.length ? rng.pick(own) : { x: side * 8, z: rng.range(-4, 4) }, u2 = own.length ? rng.pick(own) : u, w = room(u.z) >= room(u2.z) ? u : u2;
             b.gx = w.x + side * 1.15; b.gz = w.z + rng.range(-0.4, 0.4);
           } else { b.gx = side * rng.range(3, 7); b.gz = rng.range(-5, 5); }
         }

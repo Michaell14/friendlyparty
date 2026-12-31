@@ -106,14 +106,14 @@ export function pineGeo() {
   for (let i = 0; i < 3; i++) { const r = 1 - i * 0.24, y = 1.0 + i * 0.78; parts.push({ g: facet(coneGeo(r, 1.25, 0.01, 7)), c: '#1c5a63', top: '#2f8d80', y, ry: i * 0.7 }, { g: facet(coneGeo(r * 0.56, 0.68, 0.01, 7)), c: '#f3f0ff', top: '#ffffff', y: y + 0.32, ry: i * 0.7 + 0.2, x: 0.03 }); }
   return fuse(parts);
 }
-/** Open shelter with a snowy gable, wide enough to stand under. */
+/** Open shelter with a snowy gable, wide enough to stand under. Dark inside and open in front, so whoever hides there stands out. */
 export function hutGeo() {
-  const w = HUT, parts: Part[] = [], slope = Math.hypot(w + 0.3, 0.8), a = Math.atan2(0.8, w + 0.3);
+  const w = HUT, parts: Part[] = [], peak = 0.5, slope = Math.hypot(w + 0.3, peak), a = Math.atan2(peak, w + 0.3);
   for (const q of [-1, 1]) {
-    for (const z of [-0.9, 0.9]) parts.push({ g: box(0.18, 2.4, 0.18), c: '#7a4430', x: q * w, y: 1.15, z });
-    parts.push({ g: box(slope + 0.1, 0.16, 2.2), c: '#d8433f', x: q * (w + 0.3) / 2, y: 2.75, rz: -q * a }, { g: box(slope * 0.8, 0.2, 2.02), c: '#ffffff', x: q * (w + 0.3) * 0.43, y: 2.92, rz: -q * a });
+    parts.push({ g: box(0.15, 2.62, 0.15), c: '#8d4f36', x: q * (w + 0.06), y: 1.25, z: 0.86 }, { g: box(0.14, 2.62, 1.7), c: '#6b3947', x: q * (w + 0.06), y: 1.25, z: -0.12 });
+    parts.push({ g: box(slope + 0.1, 0.15, 2.1), c: '#d8433f', x: q * (w + 0.3) / 2, y: 2.79, rz: -q * a }, { g: box(slope * 0.84, 0.16, 1.96), c: '#ffffff', x: q * (w + 0.3) * 0.44, y: 2.93, rz: -q * a });
   }
-  parts.push({ g: box(w * 2 + 0.3, 0.18, 0.18), c: '#8d5238', y: 2.36, z: 0.9 }, { g: box(w * 2, 2.3, 0.12), c: '#ffb765', y: 1.15, z: -0.98, glow: 0.55 }, { g: box(w * 2, 0.16, 0.14), c: '#c9803f', y: 0.75, z: -0.96 }, { g: box(w * 2, 0.16, 0.14), c: '#c9803f', y: 1.55, z: -0.96 }, { g: ballGeo(0.16, 8), c: '#fff1b0', y: 2.05, z: 0.2, glow: 1 });
+  parts.push({ g: box(w * 2, 2.6, 0.12), c: '#7a4150', top: '#a8615a', y: 1.28, z: -0.98 }, { g: box(w * 2, 0.1, 0.14), c: '#5c3040', y: 0.95, z: -0.94 }, { g: box(w * 2, 0.1, 0.14), c: '#5c3040', y: 1.8, z: -0.94 }, { g: ballGeo(0.17, 8), c: '#ffe9a0', y: 2.42, z: 0.5, glow: 1 });
   return fuse(parts);
 }
 /** What is left of the bridge over a hole. */

@@ -64,8 +64,8 @@ function dim(g: G, x1: number, y1: number, x2: number, y2: number, label: string
 
 /** Brick: solid, hatched, with pen lines that overshoot the corners. */
 function brick(g: G, w: Rect, i: number) {
-  g.fillStyle = '#dce9ff'; g.fillRect(w.x, w.y, w.w, w.h);
-  g.fillStyle = pattern(g, hatch(BLUE, 9, 2.6), { x: i * 3 }); g.globalAlpha = 0.62; g.fillRect(w.x, w.y, w.w, w.h); g.globalAlpha = 1;
+  g.fillStyle = '#a9c4f3'; g.fillRect(w.x, w.y, w.w, w.h);
+  g.fillStyle = pattern(g, hatch(BLUE, 9, 2.6), { x: i * 3 }); g.globalAlpha = 0.7; g.fillRect(w.x, w.y, w.w, w.h); g.globalAlpha = 1;
   const o = 7, x2 = w.x + w.w, y2 = w.y + w.h;
   g.beginPath();
   wobblyLine(g, w.x - o, w.y, x2 + o, w.y, 1.2, i); wobblyLine(g, w.x - o, y2, x2 + o, y2, 1.2, i + 50); wobblyLine(g, w.x, w.y - o, w.x, y2 + o, 1.2, i + 90); wobblyLine(g, x2, w.y - o, x2, y2 + o, 1.2, i + 130);
@@ -151,9 +151,9 @@ export const HULL = 128, BUST = 94, K = 1.5;
 
 /** One player's tank from above, facing right, plus its spare parts. */
 export function tankArt(char: string, color: string): TankArt {
-  const fill = mix(color, '#ffffff', 0.08), dark = mix(color, DEEP, 0.4);
+  const fill = mix(color, '#ffffff', 0.08), dark = mix(color, DEEP, 0.4), tread = mix(color, '#0d2a6b', 0.62);
   const track = (g: G, y: number, off: number) => {
-    box(g, -52, y - 12, 104, 24, 8); g.fillStyle = DEEP; g.fill(); g.save(); g.clip(); g.beginPath(); for (let x = -60 + off; x < 60; x += 13) { g.moveTo(x, y - 12); g.lineTo(x, y + 12); } stroke(g, 3, 0.85); g.restore(); box(g, -52, y - 12, 104, 24, 8); stroke(g, 3.4);
+    box(g, -52, y - 12, 104, 24, 8); g.fillStyle = tread; g.fill(); g.save(); g.clip(); g.beginPath(); for (let x = -60 + off; x < 60; x += 13) { g.moveTo(x, y - 12); g.lineTo(x, y + 12); } stroke(g, 3, 0.85); g.restore(); box(g, -52, y - 12, 104, 24, 8); stroke(g, 3.4);
   };
   const body = (g: G) => {
     g.beginPath(); g.moveTo(-44, -27); g.lineTo(34, -27); g.lineTo(49, -15); g.lineTo(49, 15); g.lineTo(34, 27); g.lineTo(-44, 27); g.closePath();
@@ -163,13 +163,13 @@ export function tankArt(char: string, color: string): TankArt {
   };
   const barrel = (g: G) => { box(g, 0, -8, 40, 16, 3); g.fillStyle = fill; g.fill(); stroke(g, 3.4); box(g, 36, -11, 15, 22, 4); g.fillStyle = dark; g.fill(); stroke(g, 3.4); };
   const at = (w: number, h: number, draw: (g: G) => void) => bake(w, h, (g) => { g.translate(w / 2, h / 2); draw(g); }, K);
-  // The painter leaves blueprint figures see-through; a solid copy underneath keeps the tank from shining through the face.
+  // A white pencil edge around the driver, so the figure stands clear of walls and floor.
   const solid = makeCanvas(BUST * K, BUST * K), sg = solid.getContext('2d')!; paintBust(sg, char, { x: (BUST * K) / 2, y: (BUST * K) / 2, size: BUST * K, style: 'flat', color });
   return {
     hull: [0, 3.25, 6.5, 9.75].map((off) => at(HULL, HULL, (g) => { track(g, -36, off); track(g, 36, off); body(g); g.beginPath(); g.arc(0, 0, 31, 0, TAU); g.fillStyle = dark; g.fill(); stroke(g, 3); })),
     barrel: bake(60, 30, (g) => { g.translate(4, 15); barrel(g); }, K),
     rim: at(96, 48, (g) => { g.beginPath(); g.moveTo(-40, -8); g.quadraticCurveTo(0, 14, 40, -8); g.lineTo(37, 6); g.quadraticCurveTo(0, 28, -37, 6); g.closePath(); g.fillStyle = fill; g.fill(); stroke(g, 3.2); g.fillStyle = LINE; for (const [x, y] of [[-29, 4], [-10, 10], [10, 10], [29, 4]] as const) { g.beginPath(); g.arc(x, y, 2.2, 0, TAU); g.fill(); } }),
-    back: silhouette(solid, mix(color, DEEP, 0.52)),
+    back: bake(BUST + 12, BUST + 12, (g) => { const w = silhouette(solid, LINE), d = silhouette(solid, '#0d2a6b'); for (const [img, r] of [[d, 5.5], [w, 3]] as const) for (let i = 0; i < 12; i++) g.drawImage(img, 6 + Math.cos((i / 12) * TAU) * r, 6 + Math.sin((i / 12) * TAU) * r, BUST, BUST); }, K),
     parts: [
       at(90, 90, (g) => { g.beginPath(); g.arc(0, 0, 31, 0, TAU); g.fillStyle = fill; g.fill(); stroke(g, 3.4); g.beginPath(); g.arc(0, 0, 20, 0, TAU); stroke(g, 2.4); }),
       at(120, 60, (g) => track(g, 0, 0)),

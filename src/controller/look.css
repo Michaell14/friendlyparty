@@ -1,0 +1,11 @@
+/* Keys, sticks and key caps as drawn by look.tsx. On the pad, in the instructions, on the phone and on the big screen: one look. */
+.ct-art { display: block; overflow: visible; }
+.ct-art-word { font-family: var(--display); text-anchor: middle; }
+.ct-art-icon { fill: currentColor; fill-rule: evenodd; }
+.ct-art-cool { fill: var(--ink); opacity: 0.7; transition: transform 260ms linear; }
+.ct-art.is-dark .ct-art-label { color: var(--phosphor) !important; fill: var(--phosphor); stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; paint-order: stroke; }
+.ct-art.is-dark .ct-art-icon { stroke-width: 5; }
+
+/* A key of a real keyboard. Sizes follow the text around it. */
+.ct-cap { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; padding: 0 0.42em 0.08em; font: 800 1em/1 var(--text); letter-spacing: 0; color: var(--ink); -webkit-text-stroke: 0; background: var(--phosphor); border: 0.15em solid var(--ink); border-bottom-width: 0.28em; border-radius: 0.45em; white-space: nowrap; }
+.ct-caps { display: inline-flex; gap: 0.18em; vertical-align: middle; }

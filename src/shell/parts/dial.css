@@ -1,0 +1,6 @@
+/* One row whatever the length: 22 boxes are narrower than 5. */
+.dial { --w: min(46, (var(--room, 640) - 60) / (var(--n) - 1) - 8); display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.dial li { flex: none; width: calc(var(--u) * var(--w)); height: calc(var(--u) * 34); border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 11); }
+.dial li:last-child { display: grid; place-items: center; width: calc(var(--u) * 60); height: calc(var(--u) * 48); font-size: calc(var(--u) * 32); font-weight: 800; line-height: 1; }
+.dial .is-done { background: var(--ink); color: var(--phosphor); }
+.dial .is-next { background: var(--yellow); }

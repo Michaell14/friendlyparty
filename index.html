@@ -24,12 +24,21 @@
     <meta property="og:image:alt" content="The cast of Friendly Party on a yellow television" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- The first paint before the code arrives: the network's ink, not a white flash. -->
-    <style>html{background:#17122b}</style>
+    <style>
+      html{background:#17122b}
+      /* Before the code is here, and while a screen is on its way: nothing for a second, then the logo, then a way out. No script needed. */
+      #boot{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;color:#f6f7ff;font:700 20px/1.3 Gabarito,system-ui,sans-serif}
+      #boot[hidden]{display:none}
+      #boot svg{width:120px;height:120px;padding:10px;border-radius:32px;background:#12d6df}
+      #boot>*{animation:boot 200ms 1s backwards}#boot p{margin:0;animation-delay:2.5s}#boot a{animation-delay:6s;padding:17px 34px 19px;border-radius:20px;background:#ffd60a;color:#17122b;text-decoration:none;font-size:22px}
+      @keyframes boot{from{opacity:0;visibility:hidden}}
+    </style>
     <noscript><style>body{color:#f6f7ff;font:20px/1.4 system-ui;padding:12vh 8vw}</style></noscript>
   </head>
   <body>
     <div id="app"></div>
-    <noscript>Friendly Party needs JavaScript. Turn it on in your browser's settings and reload the page.</noscript>
+    <div id="boot"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="4 0 92 92"><path d="M44 28L30 8M56 28L70 10" stroke="#17122b" stroke-width="6" stroke-linecap="round"/><circle cx="30" cy="9" r="6" fill="#ff4438" stroke="#17122b" stroke-width="4"/><circle cx="70" cy="11" r="6" fill="#12d6df" stroke="#17122b" stroke-width="4"/><path d="M24 28Q50 25 76 28Q89.44 28.56 90 42Q93 58 90 74Q89.44 87.44 76 88Q50 91 24 88Q10.56 87.44 10 74Q7 58 10 42Q10.56 28.56 24 28Z" fill="#ffd60a" stroke="#17122b" stroke-width="7"/><clipPath id="boot-screen"><path d="M28 36Q50 34 72 36Q81.6 36.4 82 46Q84 58 82 70Q81.6 79.6 72 80Q50 82 28 80Q18.4 79.6 18 70Q16 58 18 46Q18.4 36.4 28 36Z"/></clipPath><g clip-path="url(#boot-screen)"><rect x="16" y="30" width="12" height="56" fill="#ffd60a"/><rect x="27.4" y="30" width="12" height="56" fill="#12d6df"/><rect x="38.8" y="30" width="12" height="56" fill="#35d07f"/><rect x="50.2" y="30" width="12" height="56" fill="#f53d9b"/><rect x="61.6" y="30" width="12" height="56" fill="#ff4438"/><rect x="73" y="30" width="12" height="56" fill="#3d5bff"/></g><path d="M28 36Q50 34 72 36Q81.6 36.4 82 46Q84 58 82 70Q81.6 79.6 72 80Q50 82 28 80Q18.4 79.6 18 70Q16 58 18 46Q18.4 36.4 28 36Z" fill="none" stroke="#17122b" stroke-width="5"/><path d="M38 48v7M62 48v7M35 63q15 13 30 0" stroke="#17122b" stroke-width="7" stroke-linecap="round" fill="none"/></svg><p role="status">Still loading</p><a href="">Try again</a></div>
+    <noscript><style>#boot{display:none}</style>Friendly Party needs JavaScript. Turn it on in your browser's settings and reload the page.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

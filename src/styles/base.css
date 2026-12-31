@@ -50,6 +50,11 @@ img, canvas, svg { display: block; }
 .tv { position: fixed; inset: 0; background: var(--ink); overflow: hidden; --u: min(100vw / 1920, 100dvh / 1080); }
 .tv-frame { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 1920); height: calc(var(--u) * 1080); transform: translate(-50%, -50%); overflow: hidden; font-size: calc(var(--u) * 32); }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-}
+/*
+ * "Calmer picture": engine/calm.ts sets data-calm on the root element when the party's switch or this device asks for it.
+ * Movement is over at once and only fades remain. An arrival that multiplies its way by var(--move) and stands in the list
+ * below becomes a fade as well. The :where keeps all this weaker than any rule that knows better.
+ */
+:where(:root[data-calm]) { --move: 0; }
+:where(:root[data-calm]) *, :where(:root[data-calm]) *::before, :where(:root[data-calm]) *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: opacity !important; transition-duration: 200ms !important; }
+:where(:root[data-calm]) :is(.in, .in-pop, .in-left, .tv-screen, .veil, .paused-card, .sb-panel, .cg, .lb-join, .rm-main > * > *, .rm-sheet, .rm-scrim, .rm-paused .rm-card) { animation-duration: 200ms !important; animation-timing-function: linear !important; }

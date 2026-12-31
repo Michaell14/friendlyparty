@@ -1,62 +1,33 @@
 /** The gamepad: floating stick plus one to four keys. Also the giant tap button and the left/right pair. */
 import type { ComponentChildren } from 'preact';
-import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ControllerSpec, PadButton } from '@/shared/types';
 import type { RoomPlayer } from '@/shared/protocol';
+import { shell } from '@/engine/net';
 import { Shape } from '@/ui/bits';
 import { Figure } from '@/ui/Portrait';
-import { accents, calm, capture, clamp, feel, fit, hasKeys, INK, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { easy, leftHanded } from './comfort';
+import { calm, capture, clamp, feel, hasKeys, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { easyWords } from './easy';
 import { Icon } from './icons';
+import { KeyArt, keyColors } from './look';
 import { bitOf, PadCore, padShape, type Stick } from './padcore';
 import { padKeyCaps } from './hints';
 
-/* ------------------------------------------------------------- left-handed mode */
-
-const readHand = () => { try { return localStorage.getItem('fp:hand') === 'left'; } catch { return false; } };
-/** Stick on the right, buttons on the left. Remembered on this device; a settings menu can flip it with setLeftHanded. */
-export const leftHanded = signal(readHand());
-export function setLeftHanded(on: boolean) { leftHanded.value = on; try { localStorage.setItem('fp:hand', on ? 'left' : 'right'); } catch { /* private mode */ } }
-
 /* ------------------------------------------------------------- keys */
-
-/** Silhouettes in a 100×100 box. A, B, C and D never share one, so they can be told apart without colour. */
-const KEY_SHAPES = {
-  a: 'M50 4a46 46 0 1 0 0 92a46 46 0 1 0 0-92z',
-  b: 'M31 5H69Q95 5 95 31V69Q95 95 69 95H31Q5 95 5 69V31Q5 5 31 5z',
-  c: 'M32 7H68Q74 7 77 12L95 44Q98 50 95 56L77 88Q74 93 68 93H32Q26 93 23 88L5 56Q2 50 5 44L23 12Q26 7 32 7z',
-  d: 'M42 7Q50 0 58 7L93 42Q100 50 93 58L58 93Q50 100 42 93L7 58Q0 50 7 42z',
-} as const;
 
 export interface Spot { x: number; y: number; d: number }
 
+/** The drawing is in look.tsx; here it gets its place, its press and, with easy controls, a sign that it runs by itself. */
 function Key({ b, spot, color, cap, refs }: { b: PadButton; spot: Spot; color: string; cap?: string; refs: (el: HTMLElement | null) => void }) {
-  const d = KEY_SHAPES[b.id], fg = textOn(color);
-  const words = b.label.length > 7 ? b.label.split(' ') : [b.label];
-  const room = spot.d * (b.id === 'd' ? 0.68 : b.id === 'c' ? 0.74 : 0.78);
-  // Disabled without a number is dark all over; with one, the colour rises again from the bottom.
-  const dark = b.cooldown ?? (b.disabled ? 1 : 0);
-  const size = fit(words, room, spot.d * (b.icon ? 0.2 : 0.27), 12);
+  const label = easy.value ? easyWords(b.label) : b.label;
   return (
-    <button type="button" class="ct-key" ref={refs} data-id={b.id} aria-label={b.label} aria-disabled={b.disabled ? 'true' : undefined}
-      style={{ left: `${spot.x - spot.d / 2}px`, top: `${spot.y - spot.d / 2}px`, width: `${spot.d}px`, height: `${spot.d}px`, color: fg }}>
-      <svg viewBox="0 0 100 100" class="ct-key-drop" aria-hidden="true"><path d={d} fill={INK} stroke={INK} stroke-width="5" /></svg>
-      <span class="ct-key-face">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <clipPath id={`ct-k-${b.id}`}><path d={d} /></clipPath>
-          <path d={d} fill={color} />
-          <g clip-path={`url(#ct-k-${b.id})`}>
-            <path d={d} fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="9" transform="translate(4 6)" />
-            <rect width="100" height="100" class="ct-cool" style={{ transform: `scaleY(${clamp(dark, 0, 1)})` }} />
-          </g>
-          <path d={d} fill="none" stroke={INK} stroke-width="5" stroke-linejoin="round" />
-        </svg>
-        <span class="ct-key-label" style={{ fontSize: `${size}px` }}>
-          {b.icon && <Icon name={b.icon} />}
-          {words.map((w) => <span key={w}>{w}</span>)}
-        </span>
-        {cap && <kbd class="ct-cap ct-key-cap">{cap}</kbd>}
-      </span>
+    <button type="button" class="ct-key" ref={refs} data-id={b.id} aria-label={label} aria-disabled={b.disabled ? 'true' : undefined}
+      style={{ left: `${spot.x - spot.d / 2}px`, top: `${spot.y - spot.d / 2}px`, width: `${spot.d}px`, height: `${spot.d}px` }}>
+      {/* Disabled without a number is dark all over; with one, the colour rises again from the bottom. */}
+      <KeyArt shape={b.id} label={label} color={color} icon={b.icon} size={spot.d} dark={b.cooldown ?? (b.disabled ? 1 : 0)} off={b.disabled} />
+      <span class="ct-key-runs" aria-hidden="true">ON</span>
+      {cap && <kbd class="ct-cap ct-key-cap">{cap}</kbd>}
     </button>
   );
 }
@@ -96,7 +67,8 @@ function layout(spec: ControllerSpec, stick: Stick, n: number, w: number, h: num
       const d = Math.min(w / 2 - gap * 1.6, h * 0.44, 320);
       return { keys: [{ x: w * 0.255, y: h * 0.7, d }, { x: w * 0.745, y: h * 0.7, d }, { x: w * 0.5, y: h * 0.7 - d * 1.02, d: Math.min(d, h * 0.42) }], r: 0, home: { x: 0, y: 0 }, wide };
     }
-    const d = Math.min(w / 2 - gap * 1.6, h / 2 - gap * 1.6, 260), cx = Math.min(w * 0.245, d * 0.56), cy = Math.min(h * 0.245, d * 0.55);
+    // Sideways, two keys go to each thumb instead of all four to the middle, where neither reaches.
+    const d = Math.min(w / 2 - gap * 1.6, h / 2 - gap * 1.6, 260), cx = wide ? w / 2 - d * 0.58 : Math.min(w * 0.245, d * 0.56), cy = Math.min(h * 0.245, d * 0.55);
     return { keys: [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([a, b]) => ({ x: w / 2 + a! * cx, y: h / 2 + b! * cy, d })), r: 0, home: { x: 0, y: 0 }, wide };
   }
   const i = clamp(n, 1, 4) - 1;
@@ -118,10 +90,12 @@ function layout(spec: ControllerSpec, stick: Stick, n: number, w: number, h: num
 function mateSpot(L: Layout, stick: boolean, n: number, w: number, h: number, secret: boolean, text: boolean): Spot | null {
   const top = Math.min(...L.keys.map((k) => k.y - k.d / 2), stick ? L.home.y - L.r * 1.25 : Infinity);
   if (!L.wide) {
-    const d = Math.min(top - 20, 230);
+    // Leaves room for a note above its head.
+    const d = Math.min(Math.max(Math.min(top - 20, 110), top - 58), 230);
     // On the giant button it stands right on top; otherwise it keeps a little distance.
     return d < 96 ? null : { x: w / 2, y: top - (!stick && n <= 1 ? -4 : stick ? 12 : 4), d };
   }
+  if (!stick && n === 4) { const [a, b] = [L.keys[0]!, L.keys[1]!], d = Math.min(h * 0.72, (b.x - a.x - a.d) * 0.9, 260); return secret || d < 96 ? null : { x: w / 2, y: h - 6, d }; }
   if (!stick || secret || !n) return null;
   const side = [L.home.x - L.r * 1.25, L.home.x + L.r * 1.25], keys = L.keys.flatMap((k) => [k.x - k.d / 2, k.x + k.d / 2]);
   const [a, b] = side[0]! < Math.min(...keys) ? [side[1]!, Math.min(...keys)] : [Math.max(...keys), side[0]!];
@@ -141,19 +115,14 @@ export function usePadCore(spec: ControllerSpec, sync: (core: PadCore) => void):
     core.onPress = (bit) => feel('ui_tap', 0.4, TONES[Math.log2(bit)] ?? 1, 10);
     return () => core.dispose();
   }, []);
-  useLayoutEffect(() => core.setSpec(spec), [spec]);
+  const helped = easy.value, game = shell.value?.game?.id;
+  useLayoutEffect(() => core.setSpec(spec, helped, game), [spec, helped, game]);
   useKeys((c, e) => core.key(c, true, e.repeat), (c) => core.key(c, false));
   useNeutral(core.neutral);
   return core;
 }
 
 /* ------------------------------------------------------------- the surface */
-
-/** Colours for the keys: the game's own wish, else network colours that stand out from the field. */
-export function keyColors(buttons: PadButton[], field: string): string[] {
-  const free = accents(field);
-  return buttons.map((b, i) => b.color ?? free[i % free.length]!);
-}
 
 type SurfaceProps = { spec: ControllerSpec; core: PadCore; field: string; player: RoomPlayer; refs: { current: Map<string, HTMLElement> }; /** Shown in place of the stick (tilt). */ gauge?: (r: number) => ComponentChildren; children?: ComponentChildren };
 
@@ -293,7 +262,13 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
 
 /** Mirrors the pressed keys and the aim direction into the DOM without a render. */
 export function syncKeys(core: PadCore, refs: Map<string, HTMLElement>) {
-  for (const b of core.shape.buttons) refs.get(b.id)?.classList.toggle('on', (core.mask & bitOf(b.id)) !== 0);
+  for (const b of core.shape.buttons) {
+    const el = refs.get(b.id), bit = bitOf(b.id), runs = core.runs(bit);
+    if (!el) continue;
+    el.classList.toggle('on', (core.mask & bit) !== 0);
+    el.classList.toggle('runs', runs);
+    if (core.toggles(bit)) el.setAttribute('aria-pressed', String(runs)); else el.removeAttribute('aria-pressed');
+  }
   const needle = refs.get('needle');
   if (needle) { const on = core.x !== 0 || core.y !== 0; needle.style.opacity = on ? '1' : '0'; if (on) needle.style.transform = `rotate(${Math.atan2(core.y, core.x)}rad)`; }
 }

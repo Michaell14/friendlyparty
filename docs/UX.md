@@ -61,11 +61,11 @@ Numbers without a tag further down are ours.
 
   The floor is a fact (C2: 26 to 28 px at 1080p, "a minimum, not a target"); the levels above it are our calculation for a sofa 2.6 m away.
 - **Contrast:** 4.5 to 1, large text (from about 55u) 3 to 1, measured at the worst spot behind it (Fact, C3). Text never lies straight on a moving or patterned background: put a plate behind it.
-  On player colours always ink: 5 to 12. White has only 1.5 to 3.5 (Measured). Nothing important in the outer 5 % on each side.
+  On player colours always ink: 4.7 to 12. White has only 1.5 to 3.5 (Measured). Nothing important in the outer 5 % on each side.
 - **Finding yourself:** on a shared screen an abstract marker took 8 seconds to find, an outline that copies you 3 (Fact, C4, 19 people). Mixing up characters is a top complaint in two big games (Fact, Q1).
   So three marks everywhere: colour, shape, name. Full names for the first 3 seconds after GO; where names would overlap, show the shape (44u).
 - **Colour never alone** (Fact, C5). About 1 man in 12 sees colours differently. Player colours only for players, plus two signal colours: good and danger.
-  Blue and Purple look the same to some of them (Measured): never make these two the opposing sides.
+  The eight player colours can be told apart with every kind of colour blindness (Measured, `tests/colors.test.ts` keeps it so). Shape and name stay anyway.
 - **Not too much to follow:** people keep track of about 3 different things and know exactly who is who for only 1 or 2 (Fact, C6). At most 2 rivals to watch and 3 dangers.
 - **Edge of the picture:** nobody reads there while playing (Fact, C7, one designer). Lives and charge belong on the character. The last 5 seconds pulse, get brighter and tick; colour alone is not enough.
 - **Vote cards:** 3 games; each one picture, the name, and 2 to 4 words with a verb ("Dodge the wall"). Show whose vote counted. A clear majority wins without a show of chance; only a real tie is drawn, and says so.

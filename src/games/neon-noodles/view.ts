@@ -8,6 +8,8 @@ import { BOARD, frameOf, KINDS, radiusFor, unpack, type Head, type Kind, type St
 
 /** Points as flat triples: pen, x, y. */
 interface Noodle { pts: number[]; lit: boolean; flicker: number }
+/** A dark piece of tube on its way from the wall to the pavement. */
+interface Scrap { pts: number[]; color: string; x: number; y: number; low: number; dy: number; vy: number; rot: number; spin: number; wait: number }
 const GLOW = 6;
 
 export default defineView2D<State>((v) => {
@@ -20,11 +22,12 @@ export default defineView2D<State>((v) => {
   const glass = makeCanvas(1920, 1080), gg = glass.getContext('2d')!, light = makeCanvas(1920 / GLOW, 1080 / GLOW), lg = light.getContext('2d')!;
   const noodles = new Map<Pid, Noodle>(v.players.map((p) => [p.id, { pts: [], lit: true, flicker: 0 }]));
   const looks = keyed(() => ({ joy: 0, pain: 0, graze: 0, in: 0, tp: -1 })), drops = keyed(() => ({ t: 9 })), seen = new Set<number>();
-  let ver = -1, sync: unknown = null, slurp: { id: Pid; t: number; old: [string, number[]][] } | null = null;
+  const scraps: Scrap[] = [];
+  let relight = false, patchy = false, ver = -1, sync: unknown = null, slurp: { id: Pid; t: number; old: [string, number[]][] } | null = null;
   let hero: Pid | null = null, heroIn = 0, lapping = false, finale = false, alarm = 0, frameHit = 0, dim = 1, told = 0;
 
   const darken = () => { lg.globalCompositeOperation = 'source-over'; lg.fillStyle = '#000000'; lg.fillRect(0, 0, light.width, light.height); };
-  function reset(to: number) { ver = to; gg.clearRect(0, 0, 1920, 1080); darken(); for (const q of noodles.values()) { q.pts = []; q.lit = true; q.flicker = 0; } }
+  function reset(to: number) { ver = to; patchy = false; gg.clearRect(0, 0, 1920, 1080); darken(); for (const q of noodles.values()) { q.pts = []; q.lit = true; q.flicker = 0; } }
   /** Paints points from..end of one noodle: the glass, the light, or both. A short overlap hides the joints. */
   function paint(id: Pid, from: number, what: 'both' | 'glass' | 'light' = 'both') {
     const q = noodles.get(id)!, p = q.pts, color = v.player(id).color, count = p.length / 3, shines = q.lit && what !== 'glass';
@@ -38,7 +41,27 @@ export default defineView2D<State>((v) => {
       i = e;
     }
   }
-  function load(s: State) { reset(s.trail.v); for (const id in s.trail.p) { const q = noodles.get(id)!; unpack(s.trail.p[id]!, (pen, x, y) => q.pts.push(pen, x, y)); q.lit = s.heads.find((h) => h.id === id)?.st !== 'off'; paint(id, 0); } }
+  /** Whoever is out loses the noodle: it comes off the wall piece by piece and the rest is painted again without it. */
+  function shed(id: Pid) {
+    const q = noodles.get(id)!, p = q.pts, color = v.player(id).color; let crash = 0.02;
+    for (let i = 0; i < p.length; ) {
+      const pts: number[] = []; let x = 0, y = 0, low = 0;
+      do { pts.push(p[i]!, p[i + 1]!, p[i + 2]!); x += p[i + 1]!; y += p[i + 2]!; low = Math.max(low, p[i + 2]!); i += 3; } while (i < p.length && p[i] !== 0);
+      const n = pts.length / 3; if (n < 2) continue;
+      scraps.push({ pts, color, x: x / n, y: y / n, low, dy: 0, vy: -40, rot: 0, spin: v.rng.range(-1.1, 1.1), wait: crash }); crash += 0.09;
+    }
+    q.pts = []; gg.clearRect(0, 0, 1920, 1080); for (const k of noodles.keys()) paint(k, 0, 'glass'); relight = true;
+  }
+  function litter(dt: number) {
+    for (let i = scraps.length - 1; i >= 0; i--) {
+      const c = scraps[i]!; c.wait -= dt;
+      if (c.wait <= 0) { c.vy += 2300 * dt; c.dy += c.vy * dt; c.rot += c.spin * dt; }
+      if (c.low + c.dy > 1050) { if (scraps.length < 40) { v.sfx('glass_break', { vol: 0.16, rate: 1.1 + c.spin * 0.2 }); fx.burst({ x: c.x, y: 1036, n: 9, kind: 'shard', color: [mix(c.color, '#ffffff', 0.3), '#6b6187'], size: 24, speed: 460, dir: -Math.PI / 2, spread: 1.2, gravity: 1300, life: 0.6, area: 120 }); } scraps.splice(i, 1); continue; }
+      const p = c.pts, n = p.length / 3 - 1, thin = p[n * 3] === 2 ? 0.5 : 1;
+      g.save(); g.translate(c.x, c.y + c.dy); g.rotate(c.rot); g.translate(-c.x, -c.y); tube(g, p, 0, n, c.color, WIDE * thin, false); cap(g, p[1]!, p[2]!, WIDE * 0.5); cap(g, p[n * 3 + 1]!, p[n * 3 + 2]!, WIDE * 0.5); g.restore();
+    }
+  }
+  function load(s: State) { reset(s.trail.v); patchy = true; for (const id in s.trail.p) { const q = noodles.get(id)!; unpack(s.trail.p[id]!, (pen, x, y) => q.pts.push(pen, x, y)); q.lit = s.heads.find((h) => h.id === id)?.st !== 'off'; paint(id, 0); } }
 
   const ring = (r: number) => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); return p; }, RING = ring(HEAD), MINI = ring(34);
   /** A player's head as a small round sign. */
@@ -73,15 +96,16 @@ export default defineView2D<State>((v) => {
     if (p > 0) { g.fillStyle = withAlpha('#05020a', 0.62); g.beginPath(); g.rect(BOARD.x - 40, BOARD.y - 32, BOARD.w + 80, BOARD.h + 40); g.roundRect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, 26); g.fill('evenodd'); }
     g.beginPath(); g.roundRect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, 26);
     if (s.wrap) { g.setLineDash([34, 46]); g.lineDashOffset = -v.clock * 120; neon(g, CYAN, 8); g.setLineDash([]); return; }
-    neon(g, mix(PINK, RED, alarm), 11, undefined, frameHit > 0 && Math.sin(frameHit * 50) > 0 ? 0.4 : 1);
+    neon(g, mix(PINK, RED, alarm), 11, undefined, frameHit > 0 ? 1 - Math.sin((frameHit / 0.3) * Math.PI) * 0.6 : 1);
     g.beginPath(); g.roundRect(f.x0 - 17, f.y0 - 17, f.x1 - f.x0 + 34, f.y1 - f.y0 + 34, 38); g.strokeStyle = withAlpha(mix(CYAN, AMBER, alarm), 0.75); g.lineWidth = 3; g.stroke();
-    if (closing && s.inset.prog < 0.16) displayText(g, 'KITCHEN IS CLOSING', 960, f.y1 - 58, { size: 46, fill: '#ffd9d2', outline: NIGHT, depth: 0, alpha: clamp01((0.16 - p) * 20) });
+    // The notice hangs on the frame itself and comes in with it.
+    if (closing) { g.save(); g.translate(960, f.y1); g.globalAlpha = clamp01(p * 40) * clamp01((0.3 - p) * 20); g.beginPath(); g.roundRect(-262, -36, 524, 72, 20); g.fillStyle = NIGHT; g.fill(); neon(g, AMBER, 5); displayText(g, 'KITCHEN IS CLOSING', 0, 3, { size: 44, fill: '#ffe3c2', outline: null, depth: 0 }); g.restore(); }
   }
 
   /** The bowl lights up and serves the winner. */
   function serve(dt: number) {
     heroIn = clamp01(heroIn + dt / 0.55); const u = ease.outCubic(heroIn), big = finale ? 1 : 0.8, cy = lerp(720, 640, finale ? 1 : 0.6);
-    const color = hero ? v.player(hero).color : '#8a7bb0', spark = heroIn < 1 ? (Math.sin(heroIn * 40) > 0 ? 1 : 0.25) : 1;
+    const color = hero ? v.player(hero).color : '#8a7bb0', spark = heroIn < 0.2 ? 0.25 : heroIn < 0.42 ? 1 : heroIn < 0.62 ? 0.35 : 1; // two stutters, like a tube starting up
     g.save(); g.translate(960, cy); g.scale(big, big);
     if (hero) { glow(g, 0, -90, 640, color, 0.5 * u); for (let i = 0; i < 3; i++) { g.save(); g.translate((i - 1) * 190, -170 - i * 6 + Math.sin(v.clock * 2 + i) * 8); g.scale(0.9, 0.9); neon(g, mix(color, '#ffffff', 0.35), 7, STEAM[i], 0.55 * spark); g.restore(); } }
     if (hero) v.char(hero, { x: 0, y: lerp(260, 92, u) - Math.abs(Math.sin(v.clock * 5.5)) * 14, h: 440, pose: 'cheer', mood: 'happy' });
@@ -103,13 +127,13 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       if (ver < 0 || s.trail.v > ver + 1) load(s);
-      else if (sync !== s.trail) { sync = s.trail; if (s.trail.v === ver) { let more = 0; for (const id in s.trail.p) more = Math.max(more, s.trail.p[id]!.length / 5 - noodles.get(id)!.pts.length / 3); if (more > 24) load(s); } }
-      // A dying tube stutters. Noodles never cross, so it can be repainted on its own; its light goes once, at the end.
+      else if (sync !== s.trail) { sync = s.trail; if (s.trail.v === ver) { let more = 0; for (const id in s.trail.p) more = Math.max(more, s.trail.p[id]!.length / 5 - noodles.get(id)!.pts.length / 3); if (more > 24 || (patchy && more > 0)) { load(s); patchy = false; } } }
+      // A dying tube stutters, then drops. Noodles never cross, so it can be repainted on its own; its light goes a frame later.
       for (const [id, q] of noodles) if (q.flicker > 0) {
         q.flicker -= dt; const lit = q.flicker > 0 && Math.floor(q.flicker * 6) % 2 === 1;
         if (lit !== q.lit) { q.lit = lit; paint(id, 0, 'glass'); }
-        if (q.flicker <= 0) { darken(); for (const k of noodles.keys()) paint(k, 0, 'light'); }
-      }
+        if (q.flicker <= 0) shed(id);
+      } else if (relight) { relight = false; darken(); for (const k of noodles.keys()) paint(k, 0, 'light'); }
 
       g.drawImage(back, 0, 0, 1920, 1080);
       const show = lapping || finale; dim = damp(dim, show ? 0.3 : 1, 6, dt);
@@ -131,6 +155,7 @@ export default defineView2D<State>((v) => {
         if (u >= 1) { fx.ring(who.x, who.y, { color: '#ffffff', to: 260, width: 16 }); fx.burst({ x: who.x, y: who.y, n: 24, kind: 'drop', color: ['#ffffff', v.player(slurp.id).color], speed: 620, size: 22, glow: true }); looks(slurp.id).joy = 1.4; slurp = null; }
       }
 
+      litter(dt);
       if (!finale) border(s, dt);
       for (const x of [6, 1914]) { const sway = Math.sin(v.clock * 1.2 + x) * 0.05; g.save(); g.translate(x, 86); g.rotate(sway); g.drawImage(lamp, -75, 0, 150, 210); g.restore(); }
 
@@ -155,13 +180,15 @@ export default defineView2D<State>((v) => {
       if (name === 't') {
         if (d.v > ver) reset(d.v); if (d.v < ver) return;
         const from = new Map<Pid, number>();
-        for (let i = 0; i < d.a.length; i += 4) { const id = v.players[d.a[i]]!.id, q = noodles.get(id)!; if (!from.has(id)) from.set(id, q.pts.length / 3); q.pts.push(d.a[i + 1], d.a[i + 2], d.a[i + 3]); }
+        for (let i = 0; i < d.a.length; i += 4) { const id = v.players[d.a[i]]!.id, q = noodles.get(id)!; if (!from.has(id)) from.set(id, q.pts.length / 3); const k = q.pts.length, far = k > 0 && Math.hypot(d.a[i + 2] - q.pts[k - 2]!, d.a[i + 3] - q.pts[k - 1]!) > 80; q.pts.push(far ? 0 : d.a[i + 1], d.a[i + 2], d.a[i + 3]); }
         for (const [id, k] of from) paint(id, k);
       } else if (name === 'deal') { reset(s.trail.v); lapping = false; hero = null; heroIn = 0; slurp = null; seen.clear(); } else if (name === 'slurp') { slurp = { id: d.id, t: 0, old: [...noodles].map(([id, q]) => [id, q.pts]) }; reset(ver + 1); { const h = s.heads.find((q) => q.id === d.id)!; fx.text(clamp(h.x, 260, 1660), h.y > 420 ? h.y - 120 : h.y + 130, 'SLURP!', { color: '#ffffff', size: 96, outline: NIGHT, life: 1.2, rise: 30 }); } } else if (name === 'crash') {
         const q = noodles.get(d.id)!; q.flicker = v.calm ? 0.01 : 0.6; if (d.how === 'wall') frameHit = 0.3;
         fx.burst({ x: d.x, y: d.y, n: 26, kind: 'spark', color: [color, '#ffffff'], size: 46, speed: 1000, life: 0.45, glow: true }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'shard', color: mix(color, '#ffffff', 0.4), size: 28, speed: 560, gravity: 1300, life: 0.9 });
-        fx.ring(d.x, d.y, { color, to: 190, width: 14 }); fx.shake(0.3, 0.25); fx.text(clamp(d.x, 200, 1720), clamp(d.y - 60, 240, 960), 'BZZT', { color, size: 64, outline: NIGHT });
-      } else if (name === 'graze') { looks(d.id).graze = 0.3; fx.burst({ x: d.x, y: d.y, n: 5, kind: 'spark', color: ['#ffffff', color], size: 26, speed: 520, life: 0.25, glow: true }); } else if (name === 'thread') { looks(d.id).joy = 1; fx.ring(d.x, d.y, { color: '#ffffff', to: 130, width: 10 }); if (v.clock - told > 0.5) { told = v.clock; fx.text(d.x, clamp(d.y - 70, 230, 960), 'THREADED', { color: '#ffffff', size: 42, outline: NIGHT, life: 1 }); } } else if (name === 'take') { looks(d.id).joy = 0.6; fx.ring(d.x, d.y, { color, to: 120, width: 9 }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'star', color: ['#ffffff', color], size: 26, speed: 420, glow: true }); } else if (name === 'spicy') { looks(d.id).pain = 1.2; fx.text(d.x, clamp(d.y - 70, 230, 960), 'SPICY!', { color: '#ff7a2e', size: 60, outline: NIGHT }); fx.burst({ x: d.x, y: d.y, n: 18, kind: 'spark', color: ['#ffe14d', '#ff5a36'], size: 40, speed: 700, glow: true }); } else if (name === 'pts') looks(d.id).joy = 0.4;
+        fx.ring(d.x, d.y, { color, to: 190, width: 14 }); fx.shake(0.3, 0.25);
+        fx.text(clamp(d.x, 300, 1620), clamp(d.y - 60, 240, 960), d.how === 'self' ? 'SELF SERVICE' : 'BZZT', { color, size: 64, outline: NIGHT });
+        if (d.by) { const h = s.heads.find((o) => o.id === d.by)!; looks(d.by).joy = 1; fx.text(clamp(h.x, 200, 1720), clamp(h.y - 70, 230, 960), `CAUGHT ONE +${d.n}`, { color: v.player(d.by).color, size: 46, outline: NIGHT, life: 1.2 }); }
+      } else if (name === 'graze') { looks(d.id).graze = 0.3; fx.burst({ x: d.x, y: d.y, n: 5, kind: 'spark', color: ['#ffffff', color], size: 26, speed: 520, life: 0.25, glow: true }); } else if (name === 'thread') { looks(d.id).joy = 1; fx.ring(d.x, d.y, { color: '#ffffff', to: 130, width: 10 }); if (v.clock - told > 0.5) { told = v.clock; fx.text(d.x, clamp(d.y - 70, 230, 960), `THREADED +${d.n}`, { color: mix(color, '#ffffff', 0.35), size: 46, outline: NIGHT, life: 1 }); } } else if (name === 'take') { looks(d.id).joy = 0.6; fx.ring(d.x, d.y, { color, to: 120, width: 9 }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'star', color: ['#ffffff', color], size: 26, speed: 420, glow: true }); } else if (name === 'spicy') { looks(d.id).pain = 1.2; fx.text(d.x, clamp(d.y - 70, 230, 960), 'SPICY!', { color: '#ff7a2e', size: 60, outline: NIGHT }); fx.burst({ x: d.x, y: d.y, n: 18, kind: 'spark', color: ['#ffe14d', '#ff5a36'], size: 40, speed: 700, glow: true }); } else if (name === 'pts') looks(d.id).joy = 0.4;
       else if (name === 'lap') { lapping = true; hero = d.id; heroIn = 0; if (hero) fx.burst({ x: 960, y: 520, n: 50, kind: 'confetti', color: [v.player(hero).color, '#ffffff', AMBER], size: 28, speed: 1000, gravity: 700, life: 1.8, glow: true }); } else if (name === 'finish') { finale = true; hero = d.winners?.[0] ?? hero; heroIn = 0; fx.burst({ x: 960, y: 420, n: 90, kind: 'confetti', color: [PINK, CYAN, AMBER, '#ffffff'], size: 30, speed: 1300, gravity: 700, life: 2.4, glow: true }); }
     },
   };

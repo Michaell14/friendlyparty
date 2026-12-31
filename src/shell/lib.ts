@@ -1,12 +1,14 @@
 /** Helpers shared by the big-screen shell. */
-import { computed, signal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { isVip, serverNow } from '@/engine/net';
+import { computed } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { calm } from '@/engine/calm';
+import { isVip, partyNow } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { CharStyle2D, GameCategory, GameMeta, GameMode, Pid } from '@/shared/types';
 
+export { calm } from '@/engine/calm';
 export { anotherSeason, LENGTHS, minutes, packOf } from './season';
 
 export const INK = '#17122b';
@@ -16,10 +18,9 @@ export const BAR_COLORS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438'
 /** The shared screen, and a laptop whose player runs the party, may drive the menus (the server checks too). */
 export const boss = computed(() => route.value.page === 'tv' || isVip.value);
 
-const calmQuery = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-reduced-motion: reduce)');
-/** The viewer asked for less motion. */
-export const calm = signal(!!calmQuery?.matches);
-calmQuery?.addEventListener('change', (e) => { calm.value = e.matches; });
+/** What people hold in front of this picture. Whoever reads it on a laptop plays on that laptop: there the keys are next to the picture. */
+export const remoteWord = () => (route.peek().page === 'tv' ? 'phone' : 'remote');
+
 
 /* ------------------------------------------------------------------ colour */
 
@@ -73,10 +74,9 @@ export const pickBy = <T,>(list: readonly T[], n: number): T => list[(((n * 2654
 
 /** Seconds since `from` (normally: since this screen began) by the server's clock. Right after a reload too, and it stands still during a pause. */
 export function useClock(s: ShellState, from = s.startedAt): () => number {
-  const c = useRef({ from, held: 0 });
-  c.current.from = from;
-  if (!s.paused) c.current.held = 0; else c.current.held ||= serverNow();
-  return useRef(() => ((c.current.held || serverNow()) - c.current.from) / 1000).current;
+  const start = useRef(from);
+  start.current = from;
+  return useRef(() => (partyNow() - start.current) / 1000).current;
 }
 
 /** How many of these moments (seconds on `clock`, ascending) have passed. `on` hears about each one as it happens; what was over before this screen opened stays quiet. */
@@ -103,6 +103,30 @@ export const during = (t: number, at: number, sec: number) => (calm.value ? Numb
 
 /* ------------------------------------------------------------------ canvas */
 
+/**
+ * How far the picture goes on beside (`x`) and above and below (`y`) the 16:9 frame, in units. Nothing on a television; a browser window
+ * is often wider, and the picture next to a remote taller. A set that paints this far (class tv-set) has no edges in mid-air. Put `ref` on anything inside.
+ */
+export function useSpill<T extends HTMLElement>() {
+  const ref = useRef<T>(null), [spill, set] = useState({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    const tv = ref.current?.closest<HTMLElement>('.tv');
+    if (!tv) return;
+    const look = () => {
+      const w = tv.clientWidth, h = tv.clientHeight, u = Math.min(w / 1920, h / 1080);
+      if (!u) return;
+      const x = Math.max(0, Math.ceil((w / u - 1920) / 2 - 0.5)), y = Math.max(0, Math.ceil((h / u - 1080) / 2 - 0.5));
+      set((old) => (old.x === x && old.y === y ? old : { x, y }));
+    };
+    look();
+    let raf = 0;
+    const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(look); });
+    ro.observe(tv);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+  return { ref, ...spill };
+}
+
 export interface Loop { /** virtual width and height drawn into */ w: number; h: number; /** upper limit; the loop halves its rate by itself when drawing is slow */ fps?: number; active?: boolean }
 
 /**
@@ -113,7 +137,9 @@ export function useLoop(draw: (g: CanvasRenderingContext2D, t: number, dt: numbe
   const ref = useRef<HTMLCanvasElement>(null), fn = useRef(draw);
   fn.current = draw;
   useEffect(() => {
-    const c = ref.current!, g = c.getContext('2d')!;
+    const c = ref.current;
+    if (!c) return; // some canvases only come up later, together with `active`
+    const g = c.getContext('2d')!;
     let raf = 0, last = 0, visible = true, cost = 0, slow = false, dead = false;
     const start = performance.now();
     const paint = (now: number) => {
@@ -130,10 +156,10 @@ export function useLoop(draw: (g: CanvasRenderingContext2D, t: number, dt: numbe
       if (cost > 9) slow = true; else if (cost < 5) slow = false;
       last = now;
     };
-    const gap = 1000 / (calm.peek() ? Math.min(fps, 20) : fps) - 3;
     const loop = (now: number) => {
       if (dead) return;
       raf = requestAnimationFrame(loop);
+      const gap = 1000 / (calm.peek() ? Math.min(fps, 20) : fps) - 3;
       if (!visible || now - last < (slow ? Math.max(gap, 30) : gap)) return;
       paint(now);
     };

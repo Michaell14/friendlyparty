@@ -7,7 +7,9 @@ import { route } from '@/route';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
 import { needsTap, useTvDevice } from './device';
-import { boss, metaOf, tone } from './lib';
+import { boss, byId, metaOf, tone } from './lib';
+import { Back } from './parts/Back';
+import { CodePlate, showsCode } from './parts/CodePlate';
 import { CoverBack } from './parts/Cover';
 import { Flip } from './parts/Flip';
 import { HostMenu } from './parts/HostMenu';
@@ -25,9 +27,22 @@ import './tv.css';
 
 // The drawing engine arrives while people are still joining, not before the lobby can show its code.
 const GameScreen = lazy(() => import('@/ui/GameScreen').then((m) => ({ default: m.GameScreen })));
+// Not every party gets these. They are fetched while people still choose a character, together with the drawing engine.
+const pirate = () => import('./screens/Pirate'), duel = () => import('./screens/Duel');
+const Pirate = lazy(() => pirate().then((m) => ({ default: m.Pirate })));
+const Duel = lazy(() => duel().then((m) => ({ default: m.Duel })));
+// Only long parties have a break.
+const Break = lazy(() => import('./screens/Break').then((m) => ({ default: m.Break })));
 const Reactions = lazy(() => import('@/shell/overlay').then((m) => ({ default: m.Reactions })));
 
-const MUSIC: Partial<Record<RoomPhase, TrackName>> = { lobby: 'lobby', guide: 'guide', intro: 'guide', results: 'results', standings: 'results', finale: 'finale' };
+const MUSIC: Partial<Record<RoomPhase, TrackName>> = { lobby: 'lobby', guide: 'guide', intro: 'guide', results: 'results', standings: 'results', break: 'cozy', finale: 'finale', duel: 'quiz' };
+const hijacked = (s: ShellState) => s.phase === 'intro' && s.twist?.k === 'pirate';
+/** Undefined leaves it to the screen, null is silence: when both cards of the duel are on the table, nobody plays. */
+function tune(s: ShellState): TrackName | null | undefined {
+  if (hijacked(s)) return 'sneaky';
+  if (s.duel && s.phase === 'duel' && (s.duel.outcome || s.duel.decided.length > 1)) return null;
+  return MUSIC[s.phase];
+}
 
 let mounted = 0;
 
@@ -36,22 +51,29 @@ function field(s: ShellState): { color: string; motif?: MotifKind; x?: number; y
   switch (s.phase) {
     case 'lobby': return { color: '#3d5bff', motif: 'rings', x: 960, y: 760 };
     case 'guide': return { color: '#ffd60a', motif: 'fan', x: 960, y: 1240 };
-    case 'intro': return { color: metaOf(s.game!.id).color };
+    // Nothing about a hijacked game may show, its colour least of all.
+    case 'intro': return hijacked(s) ? { color: '#17122b' } : { color: metaOf(s.game!.id).color };
     case 'results': return { color: metaOf(s.results!.gameId).color, motif: 'fan', x: 960, y: 1010 };
     case 'standings': return { color: '#35d07f', motif: 'quarters' };
+    case 'break': return { color: '#137a73', motif: 'card' };
+    case 'duel': return { color: '#4a1a5e' };
     case 'finale': return { color: '#d42a3c' };
     default: return { color: '#17122b' };
   }
 }
 
+const duelist = (s: ShellState, i: 0 | 1) => byId(s, s.duel!.pids[i])?.color ?? '#17122b';
+
 function Screen({ s }: { s: ShellState }) {
   switch (s.phase) {
     case 'lobby': return <Lobby s={s} />;
     case 'guide': return <Guide s={s} />;
-    case 'intro': return <Intro s={s} />;
+    case 'intro': return hijacked(s) ? <Pirate s={s} /> : <Intro s={s} />;
     case 'play': return <GameScreen key={s.game!.run} />;
     case 'results': return <Results s={s} />;
     case 'standings': return <Standings s={s} />;
+    case 'break': return <Break s={s} />;
+    case 'duel': return s.duel ? <Duel s={s} /> : null;
     case 'finale': return <Finale s={s} />;
     default: return null;
   }
@@ -61,8 +83,8 @@ export default function TvApp() {
   const s = shell.value;
   useTvDevice();
 
-  const track = s ? MUSIC[s.phase] : undefined;
-  useEffect(() => { if (track) audio.music(track); }, [track, needsTap.value]);
+  const track = s ? tune(s) : undefined;
+  useEffect(() => { if (track !== undefined) audio.music(track, track ? { vol: track === 'cozy' ? 0.5 : 1 } : { fade: 0.5 }); }, [track, needsTap.value]);
   // Sitting down at the TV swaps this whole tree for the laptop's, with the same tune: only go quiet if nothing took over.
   useEffect(() => { mounted++; return () => { mounted--; setTimeout(() => { if (!mounted) audio.music(null); }, 100); }; }, []);
 
@@ -70,22 +92,24 @@ export default function TvApp() {
   useEffect(() => { if (s?.code && route.value.page === 'tv') history.replaceState(null, '', `/tv/${s.code}`); }, [s?.code]);
 
   // Fetch what the first game will need while everyone is still choosing a character.
-  useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); }, 2500); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); }, 2500); return () => clearTimeout(id); }, []);
 
   const f = s ? field(s) : { color: '#17122b' as string };
   return (
     <main class="tv" style={{ background: f.color }} data-phase={s?.phase ?? 'off'}>
       {'motif' in f && f.motif && <Motif key={s!.phase} kind={f.motif} color={tone(f.color, 0.09)} x={f.x} y={f.y} />}
-      {s?.phase === 'intro' && <div class="cover tv-cover"><CoverBack meta={metaOf(s.game!.id)} /></div>}
+      {s?.phase === 'intro' && !hijacked(s) && <div class="cover tv-cover"><CoverBack meta={metaOf(s.game!.id)} /></div>}
       <div class={`tv-frame ${s?.phase === 'play' ? '' : 'tv-open'}`}>
         {s && <Suspense fallback={null}><div class="tv-screen" key={s.phaseId}><Screen s={s} /></div></Suspense>}
+        {s && !s.paused && showsCode(s) && <CodePlate code={s.code} />}
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>
         {s?.paused && <Paused s={s} />}
         {s && boss.value && s.phase !== 'lobby' && <HostMenu s={s} />}
         {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />Tap anywhere for sound</p>}
+        {s && <Back s={s} />}
         <Signal s={s} status={status.value} />
       </div>
-      {s && <Flip phase={s.phase} id={s.phaseId} />}
+      {s && <Flip phase={s.phase} id={s.phaseId} sides={s.duel ? [duelist(s, 0), duelist(s, 1)] : undefined} />}
     </main>
   );
 }

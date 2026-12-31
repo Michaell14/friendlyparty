@@ -3,7 +3,7 @@ import { defineView3D, W, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildGala, buildTrolley, coupeGeo, FLOOR, GOLD, STAGE, TOWER } from './art';
-import { HALF, ROUNDS, TROLLEY, X0, X1 } from './bar';
+import { HALF, ROUNDS, X0, X1 } from './bar';
 import type { State } from './logic';
 
 type V3 = [number, number, number];
@@ -13,7 +13,7 @@ const POSES = [['armsup', 0.2], ['star', 0.3], ['point', 0.5], ['balance', 0.4],
 
 interface Actor {
   id: Pid; rig: ReturnType<View3D['char']>; mirror: THREE.Group; pose: (typeof POSES)[number];
-  x: number; z: number; vx: number; vz: number; leanX: number; leanZ: number; hop: number; hit: number; joy: number; tp: number; st: string; pull: number;
+  x: number; z: number; vx: number; vz: number; leanX: number; leanZ: number; hop: number; hit: number; joy: number; tp: number; st: string; pull: number; /** how far the string went last time */ last: number;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
 }
 
@@ -35,29 +35,32 @@ export default defineView3D<State>((v) => {
       if (many) m.castShadow = false;
       const c = new THREE.SkinnedMesh(m.geometry, m.material); c.bindMode = THREE.DetachedBindMode; c.bind(m.skeleton, new THREE.Matrix4()); c.frustumCulled = false; mirror.add(c);
     });
-    return { id: p.id, rig, mirror, pose: POSES[(i * 3 + 1) % POSES.length]!, x: 0, z: 0, vx: 0, vz: 0, leanX: 0, leanZ: 0, hop: 0, hit: 0, joy: 0, tp: -1, st: '', pull: 0, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.75, opacity: 0.55 }) };
+    return { id: p.id, rig, mirror, pose: POSES[(i * 3 + 1) % POSES.length]!, x: 0, z: 0, vx: 0, vz: 0, leanX: 0, leanZ: 0, hop: 0, hit: 0, joy: 0, tp: -1, st: '', pull: 0, last: 0, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.75, opacity: 0.55 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
   const chevron = new THREE.BufferGeometry();
   chevron.setAttribute('position', new THREE.Float32BufferAttribute([[0, 0.34], [0.36, -0.06], [0.36, -0.3], [0, 0.34], [0.36, -0.3], [0, 0.1], [0, 0.34], [0, 0.1], [-0.36, -0.3], [0, 0.34], [-0.36, -0.3], [-0.36, -0.06]].flatMap(([x, z]) => [x!, 0, z!]), 3)); chevron.computeVertexNormals();
   const arrows = kit.pool(chevron, '#ffffff', 8 * STEPS, { kind: 'flat', cast: false, doubleSide: true });
+  const marks = kit.pool(kit.geo.box(0.95, 0.03, 0.13, 0), '#ffffff', 8, { kind: 'flat', cast: false });
   const pads = kit.pool(kit.geo.ring(0.86, 0.07, 26), '#ffffff', 8, { kind: 'flat', cast: false });
 
   // Champagne: glasses, what is in them, and both once more in the lacquer.
   const n = TOWER.length, coupe = coupeGeo(), drink = new THREE.CircleGeometry(0.235, 12).rotateX(-Math.PI / 2).translate(0, 0.46, 0), lip = new THREE.TorusGeometry(0.262, 0.03, 5, 16).rotateX(Math.PI / 2).translate(0, 0.52, 0);
-  const glasses = kit.pool(coupe, '#f3ecff', n, { opacity: 0.6, doubleSide: true, emissive: '#5a5060' }), wine = kit.pool(drink, '#f2a21c', n, { kind: 'flat', cast: false }), rims = kit.pool(lip, '#fffaf0', n, { kind: 'flat', cast: false });
+  const glasses = kit.pool(coupe, '#f3ecff', n, { opacity: 0.6, doubleSide: true, emissive: '#5a5060' }), wine = kit.pool(drink, '#c96f10', n, { kind: 'flat', cast: false }), rims = kit.pool(lip, '#fffaf0', n, { kind: 'flat', cast: false });
   const glasses2 = v.quality === 'low' ? null : kit.pool(coupe, '#ffe9b8', n, { opacity: 0.5, doubleSide: true, cast: false, parent: below }), wine2 = v.quality === 'low' ? null : kit.pool(drink, '#c98a24', n, { kind: 'flat', cast: false, doubleSide: true, parent: below });
   const fly = TOWER.map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, wx: 0, wz: 0, on: false }));
   const puddle = kit.extrude(Array.from({ length: 72 }, (_, i): [number, number] => { const a = (i / 72) * TAU, r = 2.2 * (1 + 0.09 * Math.sin(a * 3 + 1) + 0.06 * Math.cos(a * 5) + 0.03 * Math.sin(a * 8)); return [Math.cos(a) * r, Math.sin(a) * r]; }), 0.02, '#e09a28', { flat: true, bevel: 0, opacity: 0.72, cast: false }); puddle.visible = false;
   for (const [x, z, r, sq] of [[-0.7, -0.75, 0.85, 0.32], [0.55, -1.15, 0.28, 0.5], [0.9, 0.7, 0.5, 0.25]] as const) { const shine = kit.disc(r, '#fff0bd', { parent: puddle, x, y: 0.03, z, kind: 'flat', opacity: 0.55, cast: false }); shine.scale.z = sq; }
-  const glow = kit.halo(3, '#ffb648', { y: 0.9 });
+  const glow = kit.halo(2.2, '#a8641c', { y: 0.9 });
 
   const cart = buildTrolley(kit, scene), cart2 = v.quality === 'low' ? null : buildTrolley(kit, below);
   const beams = [-11, -3.5, 3.5, 11].map((x, i) => kit.beam({ from: [x, 21, -7], to: [x * 0.6, 0, 0], r: 2.4, width: 0.4, color: i % 2 ? '#ffd9a0' : '#ff9fb8', power: 0.5 }));
 
-  let shown = -1, tower = 0, broken = 0, targetIn = 0, intro = true, over = false, overAt = 0, winner = '', told = false, spot: Actor | null = null, spotFor = 0, shine = 0, cartIn = 0, clonk = 0, landed = false;
-  const leap = new THREE.Vector3();
+  let phase = '', shown = -1, tower = 0, broken = 0, targetIn = 0, intro = true, over = false, overAt = 0, winner = '', told = false, spot: Actor | null = null, spotFor = 0, shine = 0, cartIn = 0, clonk = 0, landed = false, level = '', tapeFor = 0, tapeCm = 0, tapeFrom: Actor | null = null;
+  const lid = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, size: 1 };
+  const leap = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  let clock0 = 0;
   const say = (a: Actor, text: string, color: string, size = 76, life = 1.1) => { const q = v.project({ x: a.x, y: 3, z: a.z }); v.fx.text(clamp(q.x, 170, W - 170), clamp(q.y, 180, 960), text, { color, size, life }); };
   kit.cam.set([-19.5, 3.6, 11.5], [-9.5, 0.9, -0.5], 38); kit.cam.drift(0.12);
   const home = (sec: number) => kit.cam.to(CAM, LOOK, sec, FOV);
@@ -73,6 +76,7 @@ export default defineView3D<State>((v) => {
       told = true;
       const w = byId.get(winner);
       kit.dim(1, 0.5); kit.cam.to([0.4, y + 4, z + 14.4], [0, y + 3.5, z], 2.8, 36); kit.cam.punch(0.8); gala.crowd.cheer(1, 4); kit.cheer(1, 4);
+      if (level) v.fx.text(W / 2, 990, level, { color: '#ffe9a8', size: 62, life: 3 });
       if (w) { leap.copy(w.rig.group.position); w.rig.play('jump', { restart: true }); w.rig.mood('happy'); w.rig.squash(-0.4); }
       for (const a of actors) if (a !== w) { a.rig.play((['shrug', 'dance2', 'sad', 'dance3'] as const)[actors.indexOf(a) % 4]!, { restart: true }); a.rig.mood((['smug', 'happy', 'sad', 'happy'] as const)[actors.indexOf(a) % 4]!); }
       for (const f of [-1, 1]) kit.fx.burst({ x: f * 3.4, y: y + 0.5, z: z + 1.6 }, { n: 70, kind: 'confetti', color: [GOLD, '#fff3c4', '#ff9fb8', '#ffffff'], speed: 12, up: 1.7, size: 0.17 });
@@ -91,12 +95,25 @@ export default defineView3D<State>((v) => {
       if (intro && (t > 1.3 || v.time > 0)) { intro = false; home(v.time > 0 ? 0.6 : 1.9); }
       if (over) { ceremony(dt); return; }
 
+      // ---- Counting happens up close ----
+      if (phase !== s.phase) { phase = s.phase; if (phase === 'count') { const { x, z } = s.goal; kit.cam.to([x * 0.62, 17.5, 16.6 + z * 0.5], [x * 0.78, 0, z * 0.6 - 0.6], 0.85, FOV); } }
+
       // ---- Round dressing ----
-      if (shown !== s.round) { shown = s.round; targetIn = 0; tower = 0; broken = 0; puddle.visible = false; fly.forEach((f) => { f.on = false; }); }
+      if (shown !== s.round) { shown = s.round; targetIn = 0; tower = 0; broken = 0; puddle.visible = false; fly.forEach((f) => { f.on = false; }); lid.on = false; for (const c of [cart, cart2]) if (c) { c.lid.visible = true; c.lid.position.set(0, 0.9, 0); c.lid.rotation.set(0, 0, 0); c.lid.scale.setScalar(1); } }
       targetIn = Math.min(1, targetIn + dt / 0.7);
       const e = ease.outBack(targetIn); gala.target.position.x = s.goal.x; gala.target.position.z = s.goal.z; gala.target.rotation.y = (1 - targetIn) * -2.4; gala.target.scale.setScalar(Math.max(0.01, e));
-      cartIn = damp(cartIn, s.goal.trolley ? 1 : 0, 5, dt);
-      for (const c of [cart, cart2]) if (c) { c.visible = cartIn > 0.02; c.position.set(TROLLEY.x, 0, s.trolley - (1 - cartIn) * 12); c.rotation.y = t * 0.8; }
+      const c = s.cart; cartIn = damp(cartIn, c ? 1 : 0, 5, dt);
+      if (c) { cart.g.position.set(c.x, c.y, c.z - (c.free ? 0 : 1 - cartIn) * 12); cart.g.rotation.set(c.y < 0 ? c.y * 0.3 : 0, c.free ? c.ang + clock0 : (clock0 = t * 0.8), c.y < 0 ? c.y * -0.25 : 0); cart2?.g.position.copy(cart.g.position); cart2?.g.rotation.copy(cart.g.rotation); }
+      cart.g.visible = !!c && cartIn > 0.02 && c.y > -11; if (cart2) cart2.g.visible = cart.g.visible && c!.y > -0.05;
+      if (lid.on) {
+        lid.vy -= 26 * dt; lid.x += lid.vx * dt; lid.y += lid.vy * dt; lid.z += lid.vz * dt; lid.spin += dt * 9;
+        const onBar = lid.x > X0 && lid.x < X1 && Math.abs(lid.z) < HALF;
+        if (onBar && lid.y < 0.1 && lid.vy < 0) { lid.y = 0.1; lid.vy *= -0.45; lid.vx *= 0.6; lid.vz *= 0.6; if (lid.vy > 2) kit.fx.burst({ x: lid.x, y: 0.2, z: lid.z }, { n: 5, kind: 'spark', color: '#ffffff', speed: 4, size: 0.18, life: 0.4 }); else if (lid.size === 1) lid.size = 0.999; }
+        if (lid.size < 1) lid.size = Math.max(0, lid.size - dt * 2.5);
+        if (lid.y < -11 || lid.size <= 0) lid.on = false;
+        // It lives on the trolley, so its flight is told relative to that.
+        cart.lid.visible = lid.on; cart.lid.position.set(lid.x, lid.y, lid.z).sub(cart.g.position).applyAxisAngle(UP, -cart.g.rotation.y); cart.lid.rotation.set(lid.spin, 0, lid.spin * 0.6); cart.lid.scale.setScalar(Math.max(0.01, lid.size));
+      }
 
       // ---- Statues ----
       let k = 0;
@@ -127,15 +144,17 @@ export default defineView3D<State>((v) => {
         if (q.st === 'go' && speed > 1 && was) a.trail.add(q.x, 0.03, q.z);
 
         // The pull, laid out on the lacquer.
-        if (q.st === 'aim' && a.pull > 0.05 && s.phase !== 'slide') {
+        if (q.st === 'aim' && a.pull > 0.05) {
           const len = 1.1 + a.pull * 8, count = Math.max(1, Math.round(a.pull * STEPS)), ang = Math.atan2(q.ax || 1, q.az), dx = Math.sin(ang), dz = Math.cos(ang);
           for (let j = 0; j < count; j++) { const d = 1.15 + ((j + (q.set ? 0 : (t * 2) % 1) * 0.6) / STEPS) * (len / a.pull) * 0.92, pop = 0.95 + (j === count - 1 ? 0.45 : 0) + Math.max(0, Math.sin(t * 10 - j * 0.9)) * (q.set ? 0.12 : 0.25); arrows.set(k++, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, s: pop, color }); }
-        }
+          // Where the string stopped last time: something to correct by.
+          if (a.last > 0) { const d = 1.15 + (1.1 + a.last * 8) * 0.92; marks.set(i, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, color }); } else marks.hide(i);
+        } else marks.hide(i);
         if (g.visible && q.st !== 'fall' && drop < 1) pads.set(i, q.x, 0.04, q.z, { rx: Math.PI / 2, s: q.set ? 1.08 + Math.sin(t * 8) * 0.05 : 1, color }); else pads.hide(i);
         if (g.visible && q.y > -2) v.tag3(q.id, { x: q.x, y: q.y + drop + rig.height * SIZE + 0.25, z: q.z }, { size: many ? 25 : 29, compact: many });
       }
       while (k < 8 * STEPS) arrows.hide(k++);
-      arrows.commit(); pads.commit();
+      arrows.commit(); pads.commit(); marks.commit();
 
       // ---- Champagne ----
       const at = s.goal.tower;
@@ -155,6 +174,19 @@ export default defineView3D<State>((v) => {
       });
       glasses.commit(); wine.commit(); rims.commit(); glasses2?.commit(); wine2?.commit();
 
+      // ---- Tape measure ----
+      if (tapeFrom && (tapeFor -= dt) > 0) {
+        const p = v.project({ x: tapeFrom.x, y: 0.05, z: tapeFrom.z }), q = v.project({ x: s.goal.x, y: 0.05, z: s.goal.z }), g = v.g, k = ease.outCubic(clamp((2.5 - tapeFor) / 0.45, 0, 1)), x = p.x + (q.x - p.x) * k, y = p.y + (q.y - p.y) * k;
+        g.save(); g.lineCap = 'round'; g.globalAlpha = clamp(tapeFor / 0.3, 0, 1);
+        for (const [col, w] of [['#17122b', 15], ['#ffd23f', 7]] as const) { g.strokeStyle = g.fillStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(x, y); g.stroke(); for (const [ex, ey] of [[p.x, p.y], [x, y]] as const) { g.beginPath(); g.arc(ex, ey, w * 0.85, 0, TAU); g.fill(); } }
+        if (k > 0.9) {
+          const text = tapeCm < 1 ? 'dead centre' : `${tapeCm} cm`, lx = (p.x + q.x) / 2, ly = Math.max(p.y, q.y) + 74;
+          g.font = '50px "Bagel Fat One"'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(text).width + 52;
+          g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(lx - w / 2, ly - 38, w, 76, 24); g.fill(); g.strokeStyle = '#ffd23f'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#fff3c4'; g.fillText(text, lx, ly + 3);
+        }
+        g.restore();
+      }
+
       // ---- Lights ----
       if (spot && (spotFor -= dt) < 0) spot = null;
       beams.forEach((b, i) => {
@@ -170,7 +202,8 @@ export default defineView3D<State>((v) => {
       else if (name === 'set') { a!.rig.squash(0.25); kit.fx.ring({ x: a!.x, y: 0.05, z: a!.z }, { color: v.player(d.id).color, to: 1.7, width: 0.2 }); }
       else if (name === 'launch') {
         kit.cam.punch(0.6); kit.cam.to([0.8, 24, 22.6], [0.6, 0, -0.8], 2.2, FOV);
-        for (const q of actors) { q.rig.squash(0.4); kit.fx.burst({ x: q.x - 0.5, y: 0.15, z: q.z }, { n: 4, kind: 'spark', color: '#ffe28a', speed: 4, size: 0.18, life: 0.4 }); }
+      } else if (name === 'go') {
+        a!.rig.squash(0.45); a!.pull = 0; a!.last = d.p; kit.fx.burst({ x: a!.x - 0.5, y: 0.15, z: a!.z }, { n: 7, kind: 'spark', color: '#ffe28a', speed: 5, size: 0.2, life: 0.45 }); kit.fx.ring({ x: a!.x, y: 0.05, z: a!.z }, { color: v.player(d.id).color, to: 2, width: 0.2 });
       } else if (name === 'clank') {
         const p = d.p as number;
         kit.fx.burst({ x: d.x, y: 0.7, z: d.z }, { n: 5 + Math.round(p * 16), kind: 'spark', color: ['#ffe28a', '#ffffff'], speed: 6 + p * 9, size: 0.24, life: 0.45 });
@@ -181,7 +214,16 @@ export default defineView3D<State>((v) => {
         const at = s.goal.tower ?? { x: d.x, z: d.z };
         TOWER.forEach((p, i) => { const f = fly[i]!, up = p[1]; Object.assign(f, { on: true, x: at.x + p[0], y: up + 0.1, z: at.z + p[2], vx: d.vx * v.rng.range(0.15, 0.5) + p[0] * 2.5, vy: v.rng.range(3.5, 9) + up, vz: d.vz * 0.3 + p[2] * 3 + v.rng.range(-2, 2), rx: 0, rz: 0, wx: v.rng.range(-9, 9), wz: v.rng.range(-9, 9) }); });
         kit.fx.splash({ x: d.x, y: 0.4, z: d.z }, { size: 1.8, color: '#ffd873' }); kit.cam.shake(0.6, 0.5); gala.crowd.cheer(1, 1.6); a!.rig.flash(0.12); say(a!, 'cheers!', '#ffe9a8', 88);
-      } else if (name === 'cart') kit.cam.shake(0.2, 0.2);
+      } else if (name === 'cart') {
+        kit.cam.shake(0.3, 0.25);
+        if (d.first) {
+          clonk = v.clock + 0.8;
+          Object.assign(lid, { on: true, x: cart.g.position.x, y: 1, z: cart.g.position.z, vx: d.vx * 0.35, vy: 13, vz: d.vz * 0.35, spin: 0, size: 1 });
+          if (cart2) cart2.lid.visible = false;
+          kit.fx.burst({ x: lid.x, y: 1.4, z: lid.z }, { n: 16, kind: 'chunk', color: ['#a4d95e', '#7fc454', '#ffd23f'], speed: 7, size: 0.2, life: 1 }); say(a!, 'dinner!', '#ffffff', 84); gala.crowd.cheer(1, 1.6);
+        }
+      } else if (name === 'measure') { tapeFrom = a!; tapeCm = d.cm; tapeFor = 2.5; }
+      else if (name === 'level') level = `Level on ${d.top}. The closest slide wins: ${d.cm} cm`;
       else if (name === 'off') { say(a!, 'oh no', '#ffffff', 60, 0.8); gala.crowd.cheer(0.4, 0.8); }
       else if (name === 'points') {
         spot = a!; spotFor = d.best ? 1.1 : 0.45; a!.joy = 2;
@@ -193,7 +235,7 @@ export default defineView3D<State>((v) => {
         for (const q of actors) { q.mirror.visible = false; q.rig.group.visible = true; q.rig.play(q.pose[0], { speed: 0.1, restart: true }); q.rig.mood('focus'); }
         // Everybody lines up; the column stays empty until the light has made up its mind.
         actors.forEach((q, i) => { const f = i % 2 ? 1 : -1, r = Math.floor(i / 2); q.rig.group.position.set(f * [2.75, 4.7, 6.55, 3.7][r]!, r === 3 ? y + 1.8 : y, z + [2, 1.5, 0.9, -1.4][r]!); q.rig.group.rotation.set(0, -f * (0.2 + r * 0.08), 0); });
-        for (let i = 0; i < 8 * STEPS; i++) arrows.hide(i); arrows.commit(); for (let i = 0; i < 8; i++) pads.hide(i); pads.commit();
+        for (let i = 0; i < 8 * STEPS; i++) arrows.hide(i); arrows.commit(); for (let i = 0; i < 8; i++) { pads.hide(i); marks.hide(i); } pads.commit(); marks.commit(); cart.g.visible = false; if (cart2) cart2.g.visible = false;
         kit.dim(0.32, 0.15); kit.cam.set([-1.6, y + 3.4, z + 14.6], [0, y + 3.2, z], 38); kit.cam.to([0, y + 3.3, z + 13.8], [0, y + 3.3, z], 1.5, 38);
         v.fx.text(W / 2, 985, 'And the award goes to...', { color: '#ffe9a8', size: 84, life: 1.5 });
       }

@@ -1,13 +1,19 @@
 /** The TV guide: three listings, tap the one you want. */
+import { lazy, Suspense } from 'preact/compat';
 import { useContext } from 'preact/hooks';
 import { useKeys } from '@/controller/core';
 import { me, shell, ui } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
+import { drawn, PICK_CUES, pickedAt, tally, undecided } from '@/shared/between';
 import type { ShellState } from '@/shared/protocol';
-import { TimeBar } from '@/ui/bits';
 import { Icon } from './icons';
-import { Clock, Faces, HasPicture, Motif, press } from './parts';
-import { channel, MODE_NAME } from './words';
+import { AFTER_TV, Clock, Faces, HasPicture, Motif, press, useMoments } from './parts';
+import { MODE_NAME } from './words';
+
+// The pictures of all games are a good part of a first load, so they come while people choose a character.
+const pictures = () => import('@/shell/parts/Cover');
+const Emblem = lazy(() => pictures().then((m) => ({ default: m.Emblem })));
+export const preloadPictures = () => void pictures().catch(() => { /* asked for again by the vote */ });
 
 export function Guide() {
   const g = shell.value!.guide;
@@ -26,30 +32,34 @@ function Listings({ g }: { g: NonNullable<ShellState['guide']> }) {
     if (!e.repeat) press(() => vote(id), 'vote')();
     return true;
   });
-  const [title, sub] = g.picked ? ['Up next', 'Get your thumbs ready.']
-    : shuffled ? ['Surprise coming', 'The network picks tonight.']
-    : g.chooser === m.id ? ['Your pick', 'Last place holds the remote.']
-    : chooser ? [`${chooser.name} picks`, 'Last place holds the remote.']
-    : mine ? ['Vote is in', 'You can still change it.'] : ['What’s on next?', 'Tap the game you want.'];
+  // The TV tells who won; in a tie it takes its time.
+  const chance = !!g.picked && !shuffled && drawn(g), at = (pickedAt(s) - s.startedAt) / 1000 + PICK_CUES[chance ? 'tie' : 'clear'].win + AFTER_TV;
+  const told = useMoments([g.picked ? at : Infinity]) > 0, done = !g.chooser && !undecided(s).length;
+  const [title, sub] = told ? ['Up next', 'Get your thumbs ready.']
+    : chance ? [tally(g).cast ? 'It’s a tie!' : 'No votes?', 'The TV decides.']
+    : shuffled ? ['Surprise coming', 'The TV picks tonight.']
+    : g.chooser === m.id ? ['Your pick', 'You hold the remote.']
+    : chooser ? [`${chooser.name} picks`, `${chooser.name} holds the remote.`]
+    : mine ? ['Vote is in', done ? 'All votes are in.' : 'You can still change it.'] : ['What’s on next?', 'Tap the game you want.'];
   return (
-    <div class={`rm-guide${g.picked ? ' has-pick' : ''}`}>
+    <div class={`rm-guide${told ? ' has-pick' : ''}`}>
       <Motif kind="grid" />
-      <div class="rm-head"><div aria-live="polite"><h1 class="display">{title}</h1><p>{sub}</p></div>{!g.picked && <Clock endsAt={s.endsAt} />}</div>
+      <div class="rm-head"><div aria-live="polite"><h1 class="display">{title}</h1><p>{sub}</p></div>{/* One clock in the room: the picture has it when it is on this screen. */}
+        {!g.picked && !picture && !done && !shuffled && <Clock endsAt={s.endsAt} />}</div>
       <div class="rm-listings" role={open ? 'radiogroup' : 'group'} aria-label="Games to choose from">
         {g.options.map((id, i) => {
           const meta = gameMeta(id);
           if (!meta) return null;
-          const voters = s.players.filter((p) => p.id !== m.id && g.votes[p.id] === id), on = g.picked ? g.picked === id : mine === id;
+          const voters = s.players.filter((p) => p.id !== m.id && g.votes[p.id] === id), on = told ? g.picked === id : mine === id;
           return (
-            <button type="button" role={open ? 'radio' : undefined} aria-checked={open ? on : undefined} key={id} disabled={!open} class={`rm-listing${on ? ' is-on' : ''}${g.picked && !on ? ' is-out' : ''}`} style={{ '--c': meta.color, '--c2': meta.color2 }} onClick={press(() => vote(id), 'vote')}>
-              <span class="rm-ch display" aria-hidden="true"><small>CH</small>{channel(meta)}<kbd>{i + 1}</kbd></span>
-              <span class="rm-listing-text"><b class="display">{meta.title}</b><span>{meta.tagline}</span><small>{MODE_NAME[meta.mode]}{voters.length > 0 && <Faces list={voters} />}</small></span>
-              {on && <span class="rm-stamp">{!g.picked && <Icon name="check" />}{g.picked ? 'On air' : g.chooser ? 'Picked' : 'Your vote'}</span>}
+            <button type="button" role={open ? 'radio' : undefined} aria-checked={open ? on : undefined} key={id} disabled={!open} class={`rm-listing${on ? ' is-on' : ''}${told && !on ? ' is-out' : ''}`} style={{ '--c': meta.color, '--c2': meta.color2 }} onClick={press(() => vote(id), 'vote')}>
+              <span class="rm-ch" aria-hidden="true"><Suspense fallback={null}><Emblem meta={meta} /></Suspense><kbd>{i + 1}</kbd></span>
+              <span class="rm-listing-text"><b class="display">{meta.title}</b><span>{meta.does}</span><small>{MODE_NAME[meta.mode]}{voters.length > 0 && <Faces list={voters} />}</small></span>
+              {on && <span class="rm-stamp">{!told && <Icon name="check" />}{told ? 'On air' : g.chooser ? 'Picked' : 'Your vote'}</span>}
             </button>
           );
         })}
       </div>
-      {!g.picked && <TimeBar startedAt={s.startedAt} endsAt={s.endsAt} paused={!!s.paused} class="rm-time" />}
     </div>
   );
 }

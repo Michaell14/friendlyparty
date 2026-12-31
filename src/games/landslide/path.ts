@@ -16,7 +16,7 @@ export const LOG_R = 0.52;
 export const HUT = 1.15;
 
 /** Roofs per level, as a fraction of the half width. */
-export const HUTS: { leg: number; x: number }[] = ([[0, -0.52], [0, 0.42], [1, 0.36], [1, -0.62], [2, -0.12], [3, 0.42]] as const).map(([leg, u]) => ({ leg, x: u * WIDE[leg] }));
+export const HUTS: { leg: number; x: number }[] = ([[0, -0.33], [0, 0.42], [1, 0.36], [1, -0.62], [2, -0.12], [3, 0.42]] as const).map(([leg, u]) => ({ leg, x: u * WIDE[leg] }));
 /** Broken stretches: fall in and you are back on the ramp below. */
 export const GAPS: { leg: number; x: number; w: number }[] = ([[1, -0.12, 1.9], [2, 0.45, 1.9], [3, -0.2, 2]] as const).map(([leg, u, w]) => ({ leg, x: u * WIDE[leg], w }));
 

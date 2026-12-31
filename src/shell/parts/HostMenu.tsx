@@ -1,7 +1,7 @@
-/** Small control strip for whoever holds the mouse. Shows up when the mouse moves and gets out of the way again. */
+/** Small control strip for whoever holds the mouse. Shows up when the mouse moves and gets out of the way again. Somebody who plays on this computer has the mouse in the game: then only Escape brings it. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { ui } from '@/engine/net';
+import { me, ui } from '@/engine/net';
 import type { ShellState } from '@/shared/protocol';
 import { canFull, isFull, toggleFull } from '../device';
 import { Icon, type IconName } from './icons';
@@ -9,17 +9,18 @@ import { SoundPanel, muted, toggleMute } from './Sound';
 
 export function HostMenu({ s }: { s: ShellState }) {
   const [on, setOn] = useState(false);
-  const [asking, setAsking] = useState<null | 'end' | 'skip' | 'sound'>(null);
-  const hold = useRef(false);
-  hold.current = asking !== null;
+  const [asking, setAsking] = useState<null | 'end' | 'skip' | 'sound' | 'comfort'>(null);
+  const now = useRef({ hold: false, on: false, quiet: false });
+  now.current = { hold: asking !== null, on: on || asking !== null, quiet: s.phase === 'play' && !s.paused && !!me.value };
   useEffect(() => {
     let id = 0;
-    const show = () => { setOn(true); clearTimeout(id); id = window.setTimeout(() => { if (!hold.current) setOn(false); }, 2800); };
-    const move = (e: PointerEvent) => { if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 1) show(); };
+    const show = (ms = 2800) => { setOn(true); clearTimeout(id); id = window.setTimeout(() => { if (!now.current.hold) setOn(false); }, ms); };
+    const move = (e: PointerEvent) => { if (e.pointerType === 'mouse' && (now.current.on || !now.current.quiet) && Math.abs(e.movementX) + Math.abs(e.movementY) > 1) show(); };
     const key = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.repeat) return;
-      if (e.key === 'Tab') show();
-      if (e.key === 'Escape') { setAsking(null); show(); }
+      if (e.repeat || e.defaultPrevented) return;
+      if (e.key === 'Escape') { setAsking(null); if (now.current.on && !now.current.hold) { clearTimeout(id); setOn(false); } else show(8000); }
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Tab' && !now.current.quiet) show();
       if (e.key.toLowerCase() === 'm') toggleMute();
     };
     addEventListener('pointermove', move);
@@ -27,10 +28,14 @@ export function HostMenu({ s }: { s: ShellState }) {
     return () => { clearTimeout(id); removeEventListener('pointermove', move); removeEventListener('keydown', key); };
   }, []);
   // A new screen makes an open question meaningless.
-  useEffect(() => setAsking(null), [s.phaseId]);
+  useEffect(() => { setAsking(null); if (now.current.quiet) setOn(false); }, [s.phaseId]);
 
   const act = (icon: IconName, label: string, fn: () => void, extra?: string) => (
     <button type="button" class={`hm-key ${extra ?? ''}`} onClick={() => { audio.unlock(); audio.sfx('ui_tap'); fn(); }}><Icon name={icon} />{label}</button>
+  );
+  /** People notice in the middle of a game that a picture is too wild or a vote too short. */
+  const flip = (k: 'calm' | 'moreTime', label: string) => (
+    <button type="button" role="switch" aria-checked={s.settings[k]} class={`hm-key${s.settings[k] ? ' is-on' : ''}`} onClick={() => { audio.unlock(); audio.sfx('ui_toggle'); ui({ a: 'settings', patch: { [k]: !s.settings[k] } }); }}><em class="sb-switch" aria-hidden="true"><i /></em>{label}</button>
   );
   const playing = s.phase === 'play';
   const free = s.rounds <= 1;
@@ -44,12 +49,15 @@ export function HostMenu({ s }: { s: ShellState }) {
         </>
       ) : asking === 'sound' ? (
         <><SoundPanel />{act('close', 'Close', () => setAsking(null))}</>
+      ) : asking === 'comfort' ? (
+        <>{flip('calm', 'Calmer picture')}{flip('moreTime', 'More time')}{act('close', 'Close', () => setAsking(null))}</>
       ) : (
         <>
           {s.phase !== 'finale' && (s.paused ? act('play', 'Carry on', () => ui({ a: 'resume' })) : act('pause', 'Pause', () => ui({ a: 'pause' })))}
           {playing ? act('skip', free ? 'Stop this game' : 'Skip this game', () => setAsking(free ? 'end' : 'skip')) : s.phase !== 'finale' && !s.paused && act('skip', 'Next', () => ui({ a: 'skip' }))}
           {!(playing && free) && s.phase !== 'finale' && act('stop', 'End party', () => setAsking('end'))}
           {act(muted.value ? 'mute' : 'sound', 'Sound', () => setAsking('sound'))}
+          {act('gear', 'Settings', () => setAsking('comfort'))}
           {canFull && act(isFull.value ? 'exitfull' : 'full', isFull.value ? 'Exit full screen' : 'Full screen', toggleFull)}
         </>
       )}

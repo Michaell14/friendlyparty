@@ -2,6 +2,7 @@
 /**
  * Screenshots of a minigame with bots, without waiting for real time.
  *   npm run shot -- <game> [--players 6] [--at 1,8,20] [--seed 1] [--burst 6 --every 0.12] [--out dir] [--w 1280]
+ * --names long (or Ann,Bo,...) and --calm test long names and the calmer picture
  * --at    game times in seconds (0 = during the countdown)
  * --burst takes N consecutive frames from each time, tiled into one sheet: use it to check animation.
  * Prints state sizes, errors, the controllers players see and the final result if reached.
@@ -29,7 +30,7 @@ page.setDefaultTimeout(180_000);
 const noise = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') noise.push(`${m.type()}: ${m.text()}`.slice(0, 600)); });
 page.on('pageerror', (e) => noise.push(`pageerror: ${e.stack ?? e}`.slice(0, 900)));
-await page.goto(`${base}/dev/harness.html?game=${game}&players=${players}&seed=${seed}&manual`);
+await page.goto(`${base}/dev/harness.html?game=${game}&players=${players}&seed=${seed}&manual${args.includes('--calm') ? '&calm' : ''}${opt('names') ? `&names=${encodeURIComponent(opt('names'))}` : ''}`);
 await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 120_000 });
 if ((await page.evaluate(() => document.body.dataset.ready)) === 'error') { console.error(await page.evaluate(() => document.body.dataset.error)); console.error(noise.join('\n')); await browser.close(); process.exit(1); }
 

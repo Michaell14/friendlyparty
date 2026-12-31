@@ -4,10 +4,10 @@ import type { InstancePool, Kit3D } from '@/engine/kit3d';
 import { makeCanvas } from '@/engine/draw2d';
 import { clamp01, damp, ease } from '@/shared/math';
 import type { Rng } from '@/shared/rng';
-import { DECK_D, GOAL_Z, laneX, PANE_D, paneW, ROWS, rowZ, START_Z } from './bridge';
+import { DECK_W, depth, GOAL_X, laneZ, PANE_W, paneD, PLATE, rowName, ROWS, rowX, START_X } from './bridge';
 
-/** Every bridge has a glass and a light of its own: cool, violet, then pale and thin in a red dusk. */
-export const MOODS = [{ glass: '#35d6ff', light: 1, tint: '#ffffff' }, { glass: '#c08cff', light: 0.86, tint: '#d9b8ff' }, { glass: '#ffe0b8', light: 0.8, tint: '#ff9f8a' }] as const;
+/** Every bridge has a glass and a light of its own: cool, violet, then pale and thin at dusk. */
+export const MOODS = [{ glass: '#35d6ff', light: 1, tint: '#ffffff' }, { glass: '#c08cff', light: 0.9, tint: '#d9b8ff' }, { glass: '#ffe7a8', light: 0.92, tint: '#ffc4ae' }] as const;
 export const ICE = '#35d6ff', SAFE = '#6dffb4', HOT = '#ff5238', GOLD = '#ffd04a', ABYSS = '#04143c';
 
 /** Soft columns of light hanging below the glass, additive and cheap: one draw call for all of them. */
@@ -18,9 +18,9 @@ class Shafts {
     // Without lid and bottom, so only the four curtains of light remain.
     g.setIndex([...g.index!.array].filter((_, i) => i < 12 || i >= 24));
     this.mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uPower: { value: 0.2 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: 'varying float vK; varying vec3 vC; void main() { vK = uv.y; vC = instanceColor; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float vK; varying vec3 vC; void main() { gl_FragColor = vec4(vC * vK * vK * 0.34, 1.0); }',
+      fragmentShader: 'uniform float uPower; varying float vK; varying vec3 vC; void main() { gl_FragColor = vec4(vC * vK * vK * uPower, 1.0); }',
     }), count);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     this.mesh.frustumCulled = false; scene.add(this.mesh);
@@ -48,19 +48,20 @@ function crackTexture(rng: Rng): THREE.CanvasTexture {
 export class GlassBridge {
   private slabs: InstancePool; private frames: InstancePool; private shafts: Shafts;
   private cracks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[]; private tex: THREE.CanvasTexture;
-  /** per pane: how much of it is there, its bounce, its glow */
+  /** per pane: how much of it is there, its bounce, its glow, and how many people it carries */
   private live: Float32Array; private dip: Float32Array; private dipV: Float32Array; private glow: Float32Array;
+  readonly load: Float32Array;
   private since = 0; private on = true;
   private col = new THREE.Color(); private a = new THREE.Color(ICE); private b = new THREE.Color(SAFE); private c = new THREE.Color(HOT);
   constructor(kit: Kit3D, scene: THREE.Object3D, private lanes: number, rng: Rng) {
-    const n = ROWS * lanes, w = paneW(lanes), d = PANE_D, r = 0.16;
-    this.live = new Float32Array(n); this.dip = new Float32Array(n); this.dipV = new Float32Array(n); this.glow = new Float32Array(n);
-    this.slabs = kit.pool(kit.geo.box(w, 0.16, d, 0.07), '#ffffff', n, { parent: scene, kind: 'glass', opacity: 0.42, cast: false });
+    const n = ROWS * lanes, w = PANE_W, d = paneD(lanes), r = 0.15;
+    this.live = new Float32Array(n); this.dip = new Float32Array(n); this.dipV = new Float32Array(n); this.glow = new Float32Array(n); this.load = new Float32Array(n);
+    this.slabs = kit.pool(kit.geo.box(w, 0.16, d, 0.07), '#ffffff', n, { parent: scene, kind: 'glass', opacity: 0.4, cast: false });
     const rim = new THREE.Shape(), hole = new THREE.Path(), hw = w / 2, hd = d / 2;
     rim.moveTo(-hw, -hd); rim.lineTo(hw, -hd); rim.lineTo(hw, hd); rim.lineTo(-hw, hd); rim.closePath();
     hole.moveTo(-hw + r, -hd + r); hole.lineTo(-hw + r, hd - r); hole.lineTo(hw - r, hd - r); hole.lineTo(hw - r, -hd + r); hole.closePath(); rim.holes.push(hole);
     this.frames = kit.pool(new THREE.ExtrudeGeometry(rim, { depth: 0.1, bevelEnabled: false }).rotateX(-Math.PI / 2), '#ffffff', n, { parent: scene, kind: 'flat', cast: false, receive: false });
-    this.shafts = new Shafts(scene, n, w - 0.1, d - 0.1, 7);
+    this.shafts = new Shafts(scene, n, w - 0.1, d - 0.1, 6);
     this.tex = crackTexture(rng);
     this.cracks = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.3, d - 0.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, fog: false })); m.visible = false; scene.add(m); return m; });
   }
@@ -74,16 +75,19 @@ export class GlassBridge {
     this.since += dt;
     let k = 0;
     for (let i = 0; i < this.live.length; i++) {
-      const row = Math.floor(i / this.lanes), lane = i % this.lanes, state = panes.charCodeAt(i) - 48, due = this.since > row * 0.05, want = this.on ? (due ? (state === 2 ? 0 : 1) : 0) : due ? 0 : this.live[i]!;
+      const row = Math.floor(i / this.lanes), state = panes.charCodeAt(i) - 48;
+      if (row === PLATE) continue;
+      const lane = i % this.lanes, due = this.since > row * 0.05, want = this.on ? (due ? (state === 2 ? 0 : 1) : 0) : due ? 0 : this.live[i]!;
       this.live[i] = state === 2 ? 0 : damp(this.live[i]!, want, 11, dt);
-      const v = this.live[i]!;
-      for (let left = dt; left > 1e-5; left -= 1 / 60) { const h = Math.min(left, 1 / 60); this.dipV[i]! += (-this.dip[i]! * 160 - this.dipV[i]! * 9) * h; this.dip[i]! += this.dipV[i]! * h; }
+      const v = this.live[i]!, sag = this.load[i]! * -0.3;
+      for (let left = dt; left > 1e-5; left -= 1 / 60) { const h = Math.min(left, 1 / 60); this.dipV[i]! += ((sag - this.dip[i]!) * 160 - this.dipV[i]! * 9) * h; this.dip[i]! += this.dipV[i]! * h; }
       this.glow[i] = damp(this.glow[i]!, 0, 3, dt);
-      const x = laneX(lane, this.lanes), z = rowZ(row), h = v > 0.5 ? heat(i) : 0, shake = h > 0.55 ? Math.sin(t * 60 + i) * 0.035 * (h - 0.55) * 2.2 : 0, y = -0.18 + this.dip[i]! * 0.35 - (1 - v) * 2.2;
+      const x = rowX(row), z = laneZ(lane, this.lanes), h = v > 0.5 ? heat(i) : 0, shake = h > 0.55 ? Math.sin(t * 60 + i) * 0.035 * (h - 0.55) * 2.2 : 0, y = -0.18 + this.dip[i]! * 0.35 - (1 - v) * 2.2;
       if (v < 0.02) { this.slabs.hide(i); this.frames.hide(i); this.shafts.set(i, 0, -90, 0, this.a, 0); continue; }
-      const col = this.col.copy(state === 1 ? this.b : this.a).lerp(this.c, clamp01(h * 1.35 - 0.25)), lift = 1 + this.glow[i]! * 0.8 + (h > 0.7 ? 0.35 * Math.sin(t * 24) : 0);
+      // Danger shows as a steady colour that fills up; the slow pulse at the end stays well below what is tiring to look at.
+      const col = this.col.copy(state === 1 ? this.b : this.a).lerp(this.c, clamp01(h * 1.35 - 0.25)), lift = 1 + this.glow[i]! * 0.8 + (h > 0.7 ? 0.3 * Math.sin(t * 13) : 0);
       this.slabs.set(i, x + shake, y + 0.08, z, { s: 0.25 + 0.75 * v, color: col });
-      this.shafts.set(i, x, y, z, col, v * (state === 1 ? 1.1 : 0.55) * lift);
+      this.shafts.set(i, x, y, z, col, v * (state === 1 ? 1.5 : 0.6) * lift);
       this.frames.set(i, x + shake, y + 0.1, z, { s: 0.25 + 0.75 * v, color: col.multiplyScalar(Math.min(1.5, lift)) });
       if (h > 0.3 && k < this.cracks.length) { const m = this.cracks[k++]!, q = clamp01((h - 0.3) / 0.6); m.visible = true; m.position.set(x + shake, y + 0.215, z); m.scale.setScalar(0.35 + 0.65 * ease.outCubic(q)); m.material.opacity = 0.35 + 0.65 * q; }
     }
@@ -94,38 +98,74 @@ export class GlassBridge {
   dispose() { this.tex.dispose(); }
 }
 
-/** Decks at both ends, the golden gate, and row numbers, so that "row 5" on a phone can be found on the glass. */
+/** Decks at both ends, the steel plate, the golden gate, and row numbers, so that "row 5" on a phone can be found on the glass. */
 export function buildDecks(kit: Kit3D, scene: THREE.Object3D, lanes: number) {
   const all = new THREE.Group(); scene.add(all);
   const set = new THREE.Group(); all.add(set);
-  const w = Math.max(8.6, laneX(lanes - 1, lanes) * 2 + paneW(lanes) + 0.6), side = laneX(lanes - 1, lanes) + paneW(lanes) / 2 + 0.24;
-  for (const [z, col] of [[START_Z, ICE], [GOAL_Z, GOLD]] as const) {
-    kit.box(w, 0.7, DECK_D, '#0d2f78', { parent: set, y: -0.36, z, round: 0.18 });
-    kit.box(w - 0.5, 0.06, DECK_D - 0.5, '#164a9f', { parent: set, y: 0, z });
-    for (const s of [-1, 1]) { kit.box(w + 0.05, 0.1, 0.1, col, { parent: set, y: 0.02, z: z + s * DECK_D / 2, kind: 'flat' }); kit.box(0.1, 0.1, DECK_D, col, { parent: set, x: s * w / 2, y: 0.02, z, kind: 'flat' }); }
-    for (const s of [-1, 1]) kit.tube(0.5, 0.2, 9, '#0a245f', { parent: set, x: s * (w / 2 - 1), y: -5, z });
-  }
-  // Rails on both sides carry the light.
-  for (const s of [-1, 1]) kit.box(0.09, 0.09, rowZ(0) - rowZ(ROWS - 1) + PANE_D + 0.4, '#1f7fd0', { parent: set, x: s * side, y: -0.2, kind: 'flat' });
+  const d = depth(lanes), front = d / 2;
+  const slab = (x: number, w: number, z: number, body: string, top: string, rim: string) => {
+    kit.box(w, 0.8, z, body, { parent: set, x, y: -0.41, round: 0.18 });
+    kit.box(w - 0.4, 0.06, z - 0.4, top, { parent: set, x, y: 0 });
+    for (const s of [-1, 1]) { kit.box(0.1, 0.1, z + 0.05, rim, { parent: set, x: x + s * w / 2, y: 0.02, kind: 'flat' }); kit.box(w, 0.1, 0.1, rim, { parent: set, x, y: 0.02, z: s * z / 2, kind: 'flat' }); }
+  };
+  slab(START_X, DECK_W, d, '#0d2f78', '#1b55b4', ICE); slab(GOAL_X, DECK_W, d, '#5a3a12', '#a86a18', GOLD);
+  // Steel: grey, riveted, and the only thing out here that does not hum.
+  slab(rowX(PLATE), PANE_W, d, '#4d5c86', '#8fa0c9', '#e6eeff');
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) kit.tube(0.09, 0.09, 0.08, '#dfe8ff', { parent: set, x: rowX(PLATE) + s * (PANE_W / 2 - 0.3), y: 0.05, z: (i - 2) * (d - 1) / 4, segments: 8 });
+  for (const s of [-1, 1]) for (const [x, r] of [[START_X + s * 1.1, 0.42], [GOAL_X + s * 1.1, 0.42]] as const) kit.tube(r, 0.2, 12, '#0a245f', { parent: set, x, y: -6.7 });
+  for (const z of [-1, 1]) kit.tube(0.4, 0.2, 14, '#33406a', { parent: set, x: rowX(PLATE), y: -7.7, z: z * d * 0.3 });
+  // Rails along both edges carry the light.
+  for (const s of [-1, 1]) kit.box(rowX(ROWS - 1) - rowX(0) + PANE_W + 0.3, 0.09, 0.09, '#1f7fd0', { parent: set, z: s * (front + 0.06), y: -0.2, kind: 'flat' });
   kit.bake(set);
-  for (let r = 0; r < ROWS; r++) kit.sign(String(r + 1), { size: 0.62, color: '#d6f6ff', x: side + 0.75, y: 0.05, z: rowZ(r), parent: all, outline: ABYSS });
-  const names = lanes === 3 ? ['LEFT', 'MID', 'RIGHT'] : ['LEFT', 'RIGHT'];
-  names.forEach((t, i) => { const s = kit.sign(t, { size: 0.7, color: ICE, parent: all, billboard: false, outline: ABYSS }); s.rotation.x = -Math.PI / 2; s.position.set(laneX(i, lanes), 0.06, START_Z - DECK_D / 2 + 0.5); });
-  const gate = kit.ringMesh(3, 0.2, GOLD, { parent: all, y: 2.3, z: GOAL_Z - 1.2, kind: 'glow' }), halo = kit.halo(4.6, GOLD, { parent: all, y: 2.3, z: GOAL_Z - 1.4 });
+  for (let r = 0; r < ROWS; r++) if (r !== PLATE) kit.sign(String(rowName(r)), { size: 0.95, color: '#ffffff', x: rowX(r), y: -0.35, z: front + 0.75, parent: all, outline: ABYSS });
+  // The prize hangs in a golden hoop at the back, where nobody stands in front of it.
+  const gate = kit.ringMesh(1.85, 0.17, GOLD, { parent: all, x: GOAL_X + 0.1, y: 1.9, z: -front - 0.5, kind: 'glow' }), halo = kit.halo(3.6, GOLD, { parent: all, x: GOAL_X + 0.1, y: 1.9, z: -front - 0.7 });
+  kit.prop('flag', { color: SAFE, x: rowX(PLATE), z: -front + 0.35, scale: 1.05, parent: all });
   return { all, gate, halo };
+}
+
+/** Where a swipe goes, written on the first row until the first feet land there. */
+export function laneHints(kit: Kit3D, scene: THREE.Object3D, lanes: number) {
+  const g = new THREE.Group(); scene.add(g);
+  (lanes === 3 ? ['TOP', 'MIDDLE', 'BOTTOM'] : ['TOP', 'BOTTOM']).forEach((t, i, all) => {
+    const z = laneZ(i, lanes), turn = i === 0 ? Math.PI : i === all.length - 1 ? 0 : Math.PI / 2;
+    const s = kit.sign(t, { size: 0.56, color: '#ffffff', parent: g, billboard: false, outline: ABYSS }); s.rotation.x = -Math.PI / 2; s.position.set(rowX(0), 0.07, z + 0.75);
+    kit.extrude([[-0.52, -0.1], [0.52, -0.1], [0, 0.62]], 0.08, '#ffffff', { parent: g, flat: true, round: 0.1, x: rowX(0), y: 0.02, z: z - 0.35, ry: turn, kind: 'flat', cast: false });
+  });
+  return g;
+}
+
+/** The last act: one pane each, high up, and then fewer and fewer. */
+export class Podium {
+  readonly group = new THREE.Group(); private panes: { group: THREE.Group; v: number; on: boolean; heat: number }[];
+  constructor(kit: Kit3D, scene: THREE.Object3D, xs: number[], colors: string[]) {
+    scene.add(this.group); this.group.visible = false;
+    const w = xs.length > 1 ? Math.min(2.2, xs[1]! - xs[0]! - 0.16) : 2.2;
+    this.panes = xs.map((x, i) => {
+      const group = new THREE.Group(); group.position.x = x; this.group.add(group);
+      kit.box(w, 0.2, 2.3, ICE, { parent: group, y: -0.11, kind: 'glass', opacity: 0.5, cast: false });
+      for (const s of [-1, 1]) { kit.box(w, 0.12, 0.12, colors[i]!, { parent: group, y: -0.08, z: s * 1.15, kind: 'flat' }); kit.box(0.12, 0.12, 2.3, colors[i]!, { parent: group, y: -0.08, x: s * (w / 2 - 0.06), kind: 'flat' }); }
+      return { group, v: 0, on: true, heat: 0 };
+    });
+  }
+  wobble(i: number) { this.panes[i]!.heat = 1; }
+  drop(i: number) { const p = this.panes[i]!; p.on = false; p.group.visible = false; }
+  update(dt: number, t: number) { for (const p of this.panes) { p.heat = damp(p.heat, 0, 2, dt); p.group.rotation.z = Math.sin(t * 38) * 0.045 * p.heat; } }
 }
 
 /** Towers of light far below and packets rising through the dark. */
 export function buildVoid(kit: Kit3D, scene: THREE.Object3D, rng: Rng) {
-  const N = 150, towers = kit.pool(kit.geo.box(1, 1, 1, 0.02), '#0b2c74', N, { parent: scene, cast: false, receive: false }), caps = kit.pool(kit.geo.box(1, 1, 1, 0.02), ICE, N * 2, { parent: scene, kind: 'flat', cast: false, receive: false });
+  const N = 170, towers = kit.pool(kit.geo.box(1, 1, 1, 0.02), '#0b2c74', N, { parent: scene, cast: false, receive: false }), caps = kit.pool(kit.geo.box(1, 1, 1, 0.02), ICE, N * 2, { parent: scene, kind: 'flat', cast: false, receive: false });
   for (let i = 0; i < N; i++) {
-    const a = rng.range(0, Math.PI * 2), far = 7 + Math.sqrt(rng.next()) * 34, x = Math.cos(a) * far - 4, z = Math.sin(a) * far - 4, w = rng.range(1.4, 3), h = rng.range(6, 15), top = -9 - rng.range(0, 7) + Math.max(0, far - 20) * 0.16;
-    const hue = rng.next(), col = hue < 0.12 ? GOLD : hue < 0.24 ? '#ff6f61' : hue < 0.6 ? '#1c6fd6' : '#2aa9ea';
-    towers.set(i, x, top - h / 2, z, { s: [w, h, w], color: rng.chance(0.5) ? '#0b2c74' : '#0e3889' });
-    caps.set(i * 2, x, top + 0.04, z, { s: [w * 0.72, 0.08, w * 0.72], color: col });
-    caps.set(i * 2 + 1, x + w * 0.51 * (rng.chance(0.5) ? 1 : 0), top - h * 0.3, z + w * 0.51, { s: [0.12, h * rng.range(0.2, 0.5), 0.05], color: col });
+    // Loose blocks with streets between them, all the way to the haze.
+    const cx = (i % 17) - 8, cz = Math.floor(i / 17), x = cx * 4.3 + rng.range(-0.9, 0.9), z = 5 - cz * 5.2 + rng.range(-1.2, 1.2), w = rng.range(1.7, 3.1), h = rng.range(7, 15), top = -12 - rng.range(0, 8) - (cz < 3 ? 2 : 0);
+    const hue = rng.next(), col = hue < 0.07 ? '#a8842f' : hue < 0.12 ? '#8a4252' : hue < 0.6 ? '#113f85' : '#175c97';
+    towers.set(i, x, top - h / 2, z, { s: [w, h, w], color: rng.chance(0.5) ? '#081f56' : '#0a2766' });
+    caps.set(i * 2, x, top + 0.04, z, { s: [w * 0.7, 0.08, w * 0.7], color: col });
+    caps.set(i * 2 + 1, x + (rng.chance(0.5) ? w * 0.3 : -w * 0.3), top - h * 0.3, z + w * 0.51, { s: [0.16, h * rng.range(0.2, 0.5), 0.05], color: col });
   }
   towers.commit(); caps.commit();
-  const M = 60, bits = kit.pool(kit.geo.box(0.09, 1, 0.09, 0.02), ICE, M, { parent: scene, kind: 'glow', cast: false }), at = Array.from({ length: M }, () => { const s = rng.sign(); return { x: s * rng.range(5.5, 20), z: rng.range(-18, 12), y: rng.range(-14, 12), v: rng.range(1.2, 4), l: rng.range(0.5, 2.2), c: rng.chance(0.2) ? GOLD : rng.chance(0.3) ? SAFE : ICE }; });
-  return (dt: number, speed: number) => { at.forEach((b, i) => { b.y += b.v * dt * speed; if (b.y > 13) b.y = -14; bits.set(i, b.x, b.y, b.z, { s: [1, b.l, 1], color: b.c }); }); bits.commit(); };
+  const M = 60, bits = kit.pool(kit.geo.box(0.09, 1, 0.09, 0.02), ICE, M, { parent: scene, kind: 'glow', cast: false }), at = Array.from({ length: M }, () => ({ x: rng.range(-30, 30), z: rng.range(-36, 3), y: rng.range(-20, -2), v: rng.range(1.2, 4), l: rng.range(0.6, 2.4), c: rng.chance(0.2) ? GOLD : rng.chance(0.3) ? SAFE : ICE }));
+  // They stay below the bridge: nothing may cross in front of the people on it.
+  return (dt: number, speed: number) => { for (let i = 0; i < M; i++) { const b = at[i]!; b.y += b.v * dt * speed; if (b.y > -2) b.y = -20; const s = Math.min(1, (b.y + 20) / 4, (-2 - b.y) / 3); bits.set(i, b.x, b.y, b.z, { s: [s, b.l * s, s], color: b.c }); } bits.commit(); };
 }

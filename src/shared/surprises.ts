@@ -83,12 +83,16 @@ export function drawKind(queue: SurpriseKind[], fits: (k: SurpriseKind) => boole
 /** Without instructions only games you can work out with your thumbs are fun. */
 export const canPirate = (m: Pick<GameMeta, 'category' | 'countdown' | 'mode'>) => ['action', 'race', 'sport', 'reflex'].includes(m.category) && m.countdown !== false && m.mode !== '1vAll';
 
+/** Games with something to read on the TV while the clock runs. */
+const READING = new Set<GameMeta['category']>(['trivia', 'words', 'social', 'puzzle', 'drawing']);
+
 export function fitsGame(k: TwistKind, m: GameMeta): boolean {
   switch (k) {
     case 'pirate': return canPirate(m);
     // A second secret would drown the first.
     case 'mission': return !m.secretRoles;
-    case 'antenna': return m.duration >= 40;
+    // It flies over the top of the picture, and that is where a quiz writes its question.
+    case 'antenna': return m.duration >= 40 && !READING.has(m.category);
     default: return true;
   }
 }

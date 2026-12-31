@@ -1,4 +1,5 @@
 /** During a game the whole remote belongs to the controller. Between inputs: eyes up. */
+import type { ComponentChildren } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useContext } from 'preact/hooks';
 import { controller, me, shell } from '@/engine/net';
@@ -17,7 +18,7 @@ export function Play() {
   return <div class="rm-play">{picture && <Reactions row />}<Suspense fallback={null}><Controller spec={c.spec} time={c.time} at={c.at} player={m} /></Suspense></div>;
 }
 
-export function EyesUp({ title, sub }: { title?: string; sub?: string }) {
+export function EyesUp({ title, sub, children }: { title?: string; sub?: string; children?: ComponentChildren }) {
   const s = shell.value!, m = me.value!, react = useReacting(), watch = useWatch();
   const inGame = s.phase !== 'play' || s.game?.teams.some((t) => t.includes(m.id));
   return (
@@ -28,6 +29,7 @@ export function EyesUp({ title, sub }: { title?: string; sub?: string }) {
         <div class="rm-stage-strap" aria-live="polite"><Strap top={title ?? watch.eyes} bottom={sub ?? (inGame ? 'Nothing to press right now' : 'You are in from the next game')} /></div>
       </section>
       <Reactions />
+      {children}
     </div>
   );
 }

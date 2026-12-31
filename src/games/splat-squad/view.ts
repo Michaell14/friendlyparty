@@ -3,7 +3,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { displayText } from '@/engine/draw2d';
 import { clamp, clamp01, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { buildRoom, INK, PLASTER, StatueModel } from './gallery';
+import { buildRoom, INK, Picture, PLASTER, StatueModel } from './gallery';
 import { CELL, DROP, levelFor, LOB, unpackGrid } from './level';
 import type { State } from './logic';
 import { WetPaint } from './wetpaint';
@@ -53,15 +53,8 @@ export default defineView3D<State>((v) => {
   for (let i = -3; i <= 3; i++) kit.pill(0.12, BH + 0.4, '#d42f7d', { x: i * 1.45, z: 0.06, parent: sheet, kind: 'cloth' });
   kit.sign('?', { size: 1.5, color: '#ffffff', z: 0.3, parent: sheet, billboard: false });
   sheet.visible = false;
-  // Two quiet pictures either side, so the wall reads as a gallery before the paint arrives.
-  const art = new THREE.Group(); scene.add(art);
-  for (const s of [-1, 1]) {
-    const x = s * (hw - 2.1);
-    kit.box(2.5, 3.1, 0.2, INK, { x, y: 3.7, z: back + 0.1, outline: true, parent: art }); kit.box(2.2, 2.8, 0.1, '#ffffff', { x, y: 3.7, z: back + 0.2, kind: 'flat', parent: art });
-    if (s < 0) { kit.disc(0.62, '#cfc9e2', { x, y: 4.05, z: back + 0.27, rx: Math.PI / 2, kind: 'flat', parent: art }); kit.box(1.5, 0.32, 0.03, '#a79fc6', { x, y: 2.95, z: back + 0.27, kind: 'flat', parent: art }); }
-    else for (let i = 0; i < 3; i++) kit.box(0.42, 1.9 - i * 0.45, 0.03, ['#a79fc6', '#cfc9e2', '#8b84a8'][i]!, { x: x - 0.6 + i * 0.6, y: 3.25 + (1.9 - i * 0.45) / 2 - 0.5, z: back + 0.27, kind: 'flat', parent: art });
-  }
-  kit.bake(art);
+  // One frame either side for the first two photos. The third one is the big painting in the middle.
+  const PW = wide ? 4.6 : 3.9, pictures = [-1, 1].map((s, i) => new Picture(kit, scene, level, i + 1, s * (hw + 4.95) / 2, 3.45, back + 0.12, PW, TEAM, LIGHT));
   for (const s of [-1, 1]) kit.crowd({ width: d * 0.62, gap: 1.05, rows: 2, x: s * (hw + 2.6), z: -hd + d * 0.34, ry: -s * Math.PI / 2, colors: ['#ffffff', '#d5d0e6', '#a79fc6', '#8b84a8', '#efeaf8'], stand: '#c9c4dd', rise: 0.4, scale: 1.25 });
 
   // ---- Moving things ---------------------------------------------------------------------------------------------
@@ -77,9 +70,8 @@ export default defineView3D<State>((v) => {
   });
 
   const actors: Actor[] = v.players.map((p) => {
-    const rig = v.char(p.id, { outline: true }), team = v.teams[1]!.includes(p.id) ? 1 : 0, size = Math.min(1.7, (wide ? 3 : 2.85) / rig.height);
     // Firmer jelly than usual: on wet paint of any colour the figures must stay the clearest thing in the picture.
-    rig.group.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms; if (u?.uAlpha) u.uAlpha.value = 1.35; });
+    const rig = v.char(p.id, { firm: true }), team = v.teams[1]!.includes(p.id) ? 1 : 0, size = Math.min(1.7, (wide ? 3 : 2.85) / rig.height);
     // Every artist wears a beret in the colour of the team.
     const beret = new THREE.Group(), felt = kit.ball(0.3, TEAM[team], { parent: beret, outline: true, y: 0.03, x: 0.07, z: -0.05, rz: -0.24, rx: -0.12, segments: 12 }); felt.scale.set(1.15, 0.42, 1.1);
     kit.tube(0.03, 0.04, 0.14, DARK[team], { parent: beret, x: 0.11, y: 0.18, z: -0.05, rz: -0.3 });
@@ -89,7 +81,7 @@ export default defineView3D<State>((v) => {
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
-  const VIEW: { pos: [number, number, number]; look: [number, number, number] } = wide ? { pos: [0, 19, 19.6], look: [0, 0.3, -1.3] } : { pos: [0, 15.9, 16.8], look: [0, 0.3, -1.15] };
+  const VIEW: { pos: [number, number, number]; look: [number, number, number] } = wide ? { pos: [0, 19, 19.4], look: [0, 0.85, -1.3] } : { pos: [0, 15.9, 16.6], look: [0, 0.8, -1.15] };
   kit.cam.set(VIEW.pos, VIEW.look, 36);
   kit.cam.drift(0.3);
 
@@ -111,22 +103,33 @@ export default defineView3D<State>((v) => {
     bars.touch();
   }
 
-  let race: { a: number; b: number; t: number; sec: number } | null = null, over = false, won = -1, dunk = -1, cover = 0, falling = 0, barA = 0, barB = 0, barWait = 0;
-  const at = new THREE.Vector3();
+  interface Race { was: [number, number]; now: [number, number]; shown: (number | string)[]; t: number; sec: number }
+  let race: Race | null = null, over = false, won = -1, dunk = -1, push = -1, cover = 0, falling = 0, barA = 0, barB = 0, barWait = 0, hung = 0, aim = 0;
+  const at = new THREE.Vector3(), tally: [number, number] = [0, 0], POSES = ['armsup', 'star', 'cheer', 'point', 'swim', 'aim', 'dance2', 'shrug'] as const;
+  // What the losing team gets on its head.
+  const buckets = Array.from({ length: 4 }, () => { const m = kit.ball(0.85, '#ffffff', { outline: true, segments: 14 }); m.visible = false; return m; });
 
-  function paintFloor(s: State) {
-    if (s.floor === seen) return;
-    seen = s.floor;
-    unpackGrid(s.floor, grid);
+  /** Copies a packed floor onto a canvas. */
+  function pour(floorText: string, on: WetPaint) {
+    unpackGrid(floorText, grid);
     if (borrow[0] === -1) for (let i = 0; i < grid.length; i++) {
       borrow[i] = i;
       if (grid[i] !== 3) continue;
       let best = Infinity;
       for (let k = 0; k < grid.length; k++) if (grid[k] !== 3) { const l = Math.hypot((k % cols) - (i % cols), Math.floor(k / cols) - Math.floor(i / cols)); if (l < best) { best = l; borrow[i] = k; } }
     }
-    const [a, b] = floor.want;
+    const [a, b] = on.want;
     for (let i = 0; i < grid.length; i++) { const c = grid[borrow[i]!]!; a[i] = c === 1 ? 1 : 0; b[i] = c === 2 ? 1 : 0; }
-    floor.touch();
+    on.touch();
+  }
+  function paintFloor(s: State) { if (s.floor !== seen) { seen = s.floor; pour(s.floor, floor); } }
+  /** Corner brackets like in a viewfinder close in on the floor: a picture is about to be taken. */
+  function viewfinder(g: CanvasRenderingContext2D, k: number) {
+    const m = lerp(24, 74, ease.outCubic(k)), x0 = m, x1 = 1920 - m, y0 = 96 + m * 0.4, y1 = 1080 - m, l = 120;
+    g.beginPath();
+    for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]] as const) { g.moveTo(x + sx * l, y); g.lineTo(x, y); g.lineTo(x, y + sy * l); }
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = INK; g.lineWidth = 26; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 13; g.stroke();
   }
 
   return {
@@ -135,13 +138,25 @@ export default defineView3D<State>((v) => {
       paintFloor(s); floor.update(dt); wall.update(dt, 9);
       s.art.forEach((o, i) => statues[i]!.update(o, dt));
 
-      // Scoreboard
+      while (hung < Math.min(pictures.length, s.pics.length)) {
+        const p = s.pics[hung]!, frame = pictures[hung]!; hung++;
+        pour(p.floor, frame.canvas); seen = ''; frame.hang(p.pct, s.phase === 'pose');
+      }
+      for (let k = 0; k < pictures.length; k++) {
+        const p = pictures[k]!;
+        if (!p.update(dt, w)) continue;
+        const pay = s.pics[k]!.pct;
+        kit.cam.shake(0.2); kit.fx.dust({ x: p.group.position.x, y: 2.2, z: back + 0.6 }, { n: 6, color: '#ffffff', size: 0.45 });
+        for (const i of [0, 1] as const) v.fx.text(i ? 1200 : 720, 420, `+${Math.round(pay[i])}`, { color: LIGHT[i], size: pay[i] >= pay[1 - i]! ? 150 : 100, life: 1.2, rise: 40, tilt: 0 });
+      }
+
+      // Scoreboard: during play the share of the floor, at the end the sum of all photos.
       if (race) {
         race.t += dt;
-        // The two fronts take turns in the lead before each settles on its real share.
-        const run = (target: number, ph: number) => { const k = clamp01(race!.t / race!.sec), e = ease.inOutQuad(k); return target * clamp01(e + Math.sin(k * 9 + ph) * 0.11 * Math.sin(k * Math.PI)); };
-        barA = run(race.a, 0); barB = run(race.b, 2.6);
-        fillBars(barA, barB); bars.update(dt, 30);
+        // The two fronts take turns in the lead before each settles on what it really earned.
+        const k = clamp01(race.t / race.sec), e = ease.inOutQuad(k), sum = race.now[0] + race.now[1] || 1;
+        for (let i = 0; i < 2; i++) tally[i as 0 | 1] = lerp(race.was[i]!, race.now[i]!, clamp01(e + Math.sin(k * 9 + i * 2.6) * 0.16 * Math.sin(k * Math.PI)));
+        fillBars(tally[0] / sum * 100, tally[1] / sum * 100); bars.update(dt, 30);
       } else if (s.pct) {
         barA = damp(barA, s.pct[0], 4, dt); barB = damp(barB, s.pct[1], 4, dt);
         if ((barWait -= dt) < 0) { barWait = 0.1; fillBars(barA, barB); }
@@ -177,11 +192,18 @@ export default defineView3D<State>((v) => {
       }
 
       // The winners' leftover paint has to go somewhere.
-      if (dunk > 0 && (dunk -= dt) <= 0) {
-        const c = [TEAM[won]!, LIGHT[won]!];
-        v.sfx('splat', { rate: 0.7 }); v.sfx('laugh', { vol: 0.6 }); kit.cam.shake(0.4);
-        for (const a of actors) if (a.team !== won) { a.hurt = 0.9; a.rig.squash(0.5); kit.fx.burst({ x: a.px, y: a.rig.height * a.size, z: a.pz }, { n: 34, kind: 'drop', color: c, speed: 6, size: 0.44, life: 0.9 }); }
+      if (dunk > 0) {
+        dunk -= dt;
+        const k = clamp01(1 - dunk / 0.55); let i = 0;
+        for (const a of actors) if (a.team !== won) { const m = buckets[i++]!, head = a.rig.height * a.size; m.visible = dunk > 0; m.position.set(a.px, lerp(10, head + 0.2, k * k), a.pz); m.scale.set(1 - k * 0.12, 1 + k * 0.3, 1 - k * 0.12); }
+        if (dunk <= 0) {
+          const c = [TEAM[won]!, LIGHT[won]!];
+          v.sfx('splat', { rate: 0.7 }); v.sfx('laugh', { vol: 0.6 }); kit.cam.shake(0.4);
+          for (const a of actors) if (a.team !== won) { a.hurt = 0.9; a.rig.squash(0.4); kit.fx.burst({ x: a.px, y: a.rig.height * a.size, z: a.pz }, { n: 34, kind: 'drop', color: c, speed: 6, size: 0.44, life: 0.9 }); }
+        }
       }
+      // First everybody is in the picture, then the winners get theirs.
+      if (push > 0 && (push -= dt) <= 0) { const mates = v.teams[won]!.length, x = (won ? 1 : -1) * (2.1 + (mates - 1) * Math.min(2.5, 8 / mates) / 2); kit.cam.to([x * 0.62, 3.1, back + (mates > 3 ? 15.4 : mates > 2 ? 14 : 12.6)], [x * 0.58, 3.1, back], 1.5, 36); }
       for (const q of s.p) {
         const a = byId.get(q.id)!, rig = a.rig;
         if (a.tp !== q.tp) { a.tp = q.tp; a.px = q.x; a.pz = q.z; a.speed = 0; a.flat = 0; a.hurt = 0; rig.group.rotation.y = q.ang; }
@@ -194,10 +216,13 @@ export default defineView3D<State>((v) => {
         rig.group.rotation.y = dampAngle(rig.group.rotation.y, q.ang, 18, dt);
         a.soak = damp(a.soak, q.st === 'stun' ? 0.82 : 0, q.st === 'stun' ? 20 : 2.2, dt);
         const lost = over && won >= 0 && a.team !== won;
-        if (lost && dunk < 0) rig.tint(TEAM[won]!, 0.72); else if (a.soak > 0.36) rig.tint(TEAM[1 - a.team]!, a.soak); else rig.tint(TEAM[a.team]!, 0.1);
+        if (lost && dunk <= 0) rig.tint(TEAM[won]!, 0.72); else if (a.soak > 0.36) rig.tint(TEAM[1 - a.team]!, a.soak); else rig.tint(TEAM[a.team]!, q.st === 'line' ? 0.06 : 0.22);
 
         if (q.st === 'line') {
           if (!over) { rig.play(race && race.t > race.sec * 0.55 ? 'balance' : 'idle'); rig.mood(race && race.t > race.sec * 0.35 ? 'shock' : 'focus'); rig.look(0, 1); } else if (won < 0) { rig.play('shrug'); rig.mood('happy'); } else if (!lost) { rig.play(q.x * 1.7 % 2 > 1 ? 'dance2' : 'cheer'); rig.mood('happy'); rig.look(0, 0); } else { rig.play(a.hurt > 0 ? 'hit' : 'sad'); rig.mood(a.hurt > 0 ? 'shock' : 'sad'); rig.look(0, 0); }
+        } else if (q.st === 'pose') {
+          // Hold it.
+          rig.play(POSES[(actors.indexOf(a) + s.n * 3) % POSES.length]!, { speed: 0.35, fade: 0.1 }); rig.mood('happy'); rig.look(0, 0); rig.group.rotation.x = 0;
         } else if (q.st === 'stun') {
           rig.play(a.hurt > 0 ? 'hit' : 'dizzy');
         } else if (q.st === 'slide') {
@@ -213,12 +238,17 @@ export default defineView3D<State>((v) => {
         if (!race && !over) v.tag3(q.id, { x: q.x, y: a.y + rig.height * a.size * (1 - a.flat * 0.5) + 0.12, z: q.z }, { size: wide ? 26 : 30 });
       }
 
+      if (aim > 0) {
+        aim -= dt; viewfinder(g, clamp01(1 - aim / 3));
+        const left = Math.ceil(aim), k = left - aim;
+        if (left > 0) displayText(g, String(left), 960, 985, { size: 150, fill: '#ffffff', scale: 1 + 0.35 * (1 - ease.outCubic(clamp01(k * 4))) });
+      }
       // The count: numbers race along with the paint.
       if (race) {
         const k = clamp01(race.t / race.sec), done = race.t >= race.sec;
-        for (const side of [0, 1]) {
-          const share = side ? barB : barA, q = v.project(at.set((side ? 1 : -1) * 2.55, BOARD_HIGH, back + 0.5)), win = over && won === side, sc = (0.9 + k * 0.25) * (win ? 1.25 + 0.05 * Math.sin(t * 9) : 1);
-          displayText(g, `${share.toFixed(done ? 1 : 0)}%`, q.x, q.y, { size: 100, fill: '#ffffff', scale: sc, rot: done ? 0 : Math.sin(t * 31 + side) * 0.02 });
+        for (const i of [0, 1] as const) {
+          const q = v.project(at.set((i ? 1 : -1) * 2.55, BOARD_HIGH, back + 0.5)), win = over && won === i, sc = (0.9 + k * 0.25) * (win ? 1.25 + 0.05 * Math.sin(t * 9) : 1);
+          displayText(g, String(done ? race.shown[i] : Math.round(tally[i])), q.x, q.y, { size: 118, fill: '#ffffff', scale: sc, rot: done ? 0 : Math.sin(t * 31 + i) * 0.02 });
         }
       }
     },
@@ -234,12 +264,12 @@ export default defineView3D<State>((v) => {
         const c = [TEAM[e.team as 0 | 1], LIGHT[e.team as 0 | 1]], n = v.quality === 'high' ? 1 : 0.5;
         kit.fx.burst({ x: e.x, y: 0.3, z: e.z }, { n: Math.round((e.big ? 70 : 24) * n), kind: 'drop', color: c, speed: e.big ? 15 : 9, size: e.big ? 0.5 : 0.32, up: 1.1, life: 0.9 });
         kit.fx.ring({ x: e.x, y: 0.06, z: e.z }, { color: LIGHT[e.team as 0 | 1], to: e.r * 1.25, width: 0.4 });
-        kit.cam.shake(e.big ? 0.75 : 0.22);
+        kit.cam.shake(e.big ? 0.6 : 0.2);
         for (const b of benches) if (Math.hypot(b.x - e.x, b.z - e.z) < e.r + 0.8) b.top.material = kit.mat(TEAM[e.team as 0 | 1]);
         const gap = e.z + hd;
         if (gap < e.r + 1.4) splatWall(e.x, 0.5 + v.rng.range(0, 1.4), e.r * 0.62, e.team);
         if (e.big) {
-          kit.cam.punch(0.7); v.fx.hitstop(0.06); kit.cheer(0.8, 1.2);
+          v.fx.hitstop(0.05); kit.cheer(0.8, 1.2);
           const q = v.project(at.set(e.x, 2.2, e.z));
           v.fx.text(clamp(q.x, 260, 1660), clamp(q.y - 90, 200, 860), 'SPLOOSH!', { color: LIGHT[e.team as 0 | 1], size: 84, life: 0.9 });
           for (let i = 0; i < 3; i++) splatWall(e.x + v.rng.range(-5, 5), v.rng.range(1, 6), v.rng.range(0.35, 0.8), e.team);
@@ -262,27 +292,29 @@ export default defineView3D<State>((v) => {
         const q = v.project(at.set(st.x, top + 0.6, st.z));
         v.fx.text(q.x, Math.max(190, q.y), '+3%', { color: LIGHT[e.team as 0 | 1], size: 66 });
         kit.cheer(0.4, 0.8);
-      } else if (name === 'cover') { kit.cheer(0.5, 1); } else if (name === 'count') {
-        race = { a: e.pct[0], b: e.pct[1], t: -0.7, sec: e.sec - 1.1 }; barA = barB = 0; fillBars(0, 0); bars.update(1, 99);
+      } else if (name === 'cover') { kit.cheer(0.5, 1); } else if (name === 'aim') { aim = 3; } else if (name === 'photo') {
+        aim = 0; v.fx.flash('#ffffff', 0.35, 0.9); kit.cheer(0.8, 1.6);
+        for (const a of actors) { a.vy = 6; a.rig.squash(1.2); a.rig.group.rotation.x = 0; }
+        for (const b of benches) b.top.material = kit.mat(PLASTER);
+        for (const b of shells) { b.t = -1; b.mesh.visible = false; b.mark.hide(); }
+      } else if (name === 'go') { for (const a of actors) a.rig.squash(1.25); } else if (name === 'count') {
+        race = { was: e.was, now: e.now, shown: e.shown, t: -0.7, sec: e.sec - 1.1 }; aim = 0; fillBars(0, 0); bars.update(1, 99);
         falling = 1.2; cover = 0;
         // The stage is cleared for the verdict: nothing may stand between the camera and the line-up.
         for (const m of statues) m.group.visible = false;
         for (const b of benches) b.group.visible = false;
-        const most = Math.max(...v.teams.map((l) => l.length)), far = most > 3 ? 17.6 : most > 2 ? 15 : 12;
-        kit.cam.set([0, 7.2, back + far + 3], [0, 3.1, back], 38);
-        kit.cam.to([0, 3.9, back + far], [0, 3.05, back], 2.4, 38);
-        v.fx.flash('#ffffff', 0.25, 0.9);
+        for (const [i, p] of pictures.entries()) p.place((i ? 1 : -1) * (5.45 + PW * 0.42), 4.75, back + 0.12, 0.8);
+        const most = Math.max(...v.teams.map((l) => l.length)), far = most > 3 ? 18.2 : most > 2 ? 16.4 : 15;
+        kit.cam.set([0, 7.2, back + far + 3], [0, 3.2, back], 38);
+        kit.cam.to([0, 3.9, back + far], [0, 3.15, back], 2.4, 38);
+        v.fx.flash('#ffffff', 0.35, 0.9);
       } else if (name === 'finish') {
         over = true; won = e.winner ?? -1;
         if (won < 0) return;
-        const side = won ? 1 : -1, c = [TEAM[won]!, LIGHT[won]!, '#ffffff'], mates = v.teams[won]!.length, x = side * (2.1 + (mates - 1) * Math.min(2.5, 8 / mates) / 2);
-        kit.cheer(1, 4);
-        kit.cam.to([x * 0.78, 3.1, back + (mates > 3 ? 14.6 : 12)], [x * 0.7, 3, back], 1.3, 36);
-        for (const q of s.p) if (byId.get(q.id)!.team === won) kit.fx.burst({ x: q.x, y: 2.4, z: q.z }, { n: 20, kind: 'confetti', color: c, speed: 10, up: 1.5, size: 0.26 });
-        // The winners' leftover paint has to go somewhere.
-        dunk = 0.75;
+        kit.cheer(1, 4); dunk = 0.95; push = 2; let i = 0;
+        for (const q of s.p) if (byId.get(q.id)!.team === won) kit.fx.burst({ x: q.x, y: 2.4, z: q.z }, { n: 20, kind: 'confetti', color: [TEAM[won]!, LIGHT[won]!, '#ffffff'], speed: 10, up: 1.5, size: 0.26 }); else buckets[i++]!.material = kit.mat(TEAM[won]!);
       }
     },
-    dispose() { floor.dispose(); wall.dispose(); bars.dispose(); },
+    dispose() { floor.dispose(); wall.dispose(); bars.dispose(); for (const p of pictures) p.dispose(); },
   };
 });

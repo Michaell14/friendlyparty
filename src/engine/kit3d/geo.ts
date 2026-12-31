@@ -274,15 +274,43 @@ function fillet(points: readonly P2[], r: number, outward: 1 | -1): Rim[] {
   return out;
 }
 
+/** Whether every hole (all contours after the first) lies inside the outline without touching it or another hole. */
+function apart(loops: readonly (readonly THREE.Vector2[])[]): boolean {
+  const side = (a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const within = (p: THREE.Vector2, loop: readonly THREE.Vector2[]) => { let on = false; loop.forEach((a, i) => { const b = loop[(i + 1) % loop.length]!; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) on = !on; }); return on; };
+  for (let i = 1; i < loops.length; i++) for (let j = 0; j < i; j++) {
+    const A = loops[i]!, B = loops[j]!;
+    if (within(A[0]!, B) !== (j === 0) || (j > 0 && within(B[0]!, A))) return false;
+    for (let k = 0; k < A.length; k++) for (let m = 0; m < B.length; m++) {
+      const a = A[k]!, b = A[(k + 1) % A.length]!, c = B[m]!, d = B[(m + 1) % B.length]!;
+      // Edges on one line only meet where they also overlap: two windows side by side are fine.
+      if (Math.max(a.x, b.x) < Math.min(c.x, d.x) || Math.max(c.x, d.x) < Math.min(a.x, b.x) || Math.max(a.y, b.y) < Math.min(c.y, d.y) || Math.max(c.y, d.y) < Math.min(a.y, b.y)) continue;
+      if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) return false;
+    }
+  }
+  return true;
+}
+
 /** Extruded outline with a rounded bevel, centred on z = 0. Holes are allowed and get the same bevel. */
 export function extrudeGeo(points: readonly P2[], depth: number, bevel: number, corner: number, holes: readonly (readonly P2[])[] = []): THREE.BufferGeometry {
   const ccw = (p: readonly P2[]) => (area2(p) < 0 ? [...p].reverse() : [...p]) as P2[];
   bevel = Math.min(bevel, depth * 0.49);
-  const rims = [fillet(ccw(points), Math.max(corner, bevel), 1), ...holes.map((h) => fillet(ccw(h), Math.max(corner, bevel), -1))];
+  const contours = (v: number) => {
+    const rims = [fillet(ccw(points), Math.max(corner, v), 1), ...holes.map((h) => fillet(ccw(h), Math.max(corner, v), -1))];
+    // Front and back faces: the contour pulled in by the bevel.
+    return { rims, inset: rims.map((rim) => rim.map((q) => new THREE.Vector2(q.x - q.nx * Math.min(v, q.r), q.y - q.ny * Math.min(v, q.r)))) };
+  };
+  let { rims, inset } = contours(bevel);
+  if (holes.length && !apart(inset)) {
+    // The bevel makes holes wider and the outline narrower. Where they meet, the face cannot be cut and the hole would silently be filled.
+    const asked = bevel;
+    for (let k = 0; k < 4 && !apart(inset); k++) { bevel = k < 3 ? bevel / 2 : 0; ({ rims, inset } = contours(bevel)); }
+    if (import.meta.env?.DEV) console.warn(apart(inset)
+      ? `kit.extrude: a hole is closer than its bevel (${asked.toFixed(2)}) to the outline or to another hole. Using ${bevel.toFixed(3)}; leave more room or pass a smaller bevel.`
+      : 'kit.extrude: a hole crosses the outline or another hole, so it cannot be cut out.');
+  }
   const b = new Builder();
   const bend = bevel > 0.045 ? 2 : bevel > 0.002 ? 1 : 0;
-  // Front and back faces: the contour pulled in by the bevel.
-  const inset = rims.map((rim) => rim.map((q) => new THREE.Vector2(q.x - q.nx * Math.min(bevel, q.r), q.y - q.ny * Math.min(bevel, q.r))));
   const tris = THREE.ShapeUtils.triangulateShape(inset[0]!, inset.slice(1).map((h) => [...h].reverse()));
   const flat = [inset[0]!, ...inset.slice(1).map((h) => [...h].reverse())].flat();
   for (const side of [1, -1]) {

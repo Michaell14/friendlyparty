@@ -1,10 +1,10 @@
 import { defineView2D } from '@/engine/view';
-import { clamp, damp, lerp, TAU } from '@/shared/math';
+import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { Spring } from '@/engine/draw2d';
-import { bakeBall, bakeBeach, bakeFront, bakePalm, boat, chair, crab, dent, gull, heart, HORIZON, INKS, net, SEAT } from './poster';
-import { BALLS, bodyH, NET, NET_HIGH, SAND, type BallKind } from './court';
+import { bakeBall, bakeBeach, bakeCard, bakeFront, bakePalm, boat, CARD, chair, crab, dent, gull, heap, heart, HORIZON, INKS, net, SEAT } from './poster';
+import { BALLS, bodyH, NET, NET_HIGH, PHOTO, SAND, type BallKind } from './court';
 import type { Blob, State } from './logic';
 
 interface Actor {
@@ -13,12 +13,14 @@ interface Actor {
   swing: number; bump: number; throwing: number; joy: number; gloom: number; down: number; flat: boolean; dir: 1 | -1;
   sq: Spring;
 }
+/** Seconds after the last ball: the losers sink, the winners arrive, the shutter clicks. */
+const BURY = 0.5, SNAP = 2.1;
 const TRAIL = 14, FLAG = [INKS.coral, INKS.teal] as const;
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, H = bodyH(v.players.length);
   fx.style({ flat: true, font: 'Bagel Fat One', textOutline: INKS.plum });
-  const beach = bakeBeach(), palm = bakePalm(), front = bakeFront();
+  const beach = bakeBeach(), palm = bakePalm(), front = bakeFront(), card = bakeCard();
   const balls: Record<BallKind, HTMLCanvasElement> = { beach: bakeBall('beach'), balloon: bakeBall('balloon'), coconut: bakeBall('coconut') };
   const actors = new Map<Pid, Actor>();
   v.teams.forEach((t, k) => t.forEach((id, i) => {
@@ -26,13 +28,14 @@ export default defineView2D<State>((v) => {
     actors.set(id, { id, team, lane: t.length > 1 ? lerp(-44, 44, i / (t.length - 1)) : 0, px: 0, vx: 0, face, st: 'run', swing: 9, bump: 9, throwing: 9, joy: 0, gloom: 0, down: 0, flat: false, dir: face, sq: new Spring(1, 4.2, 0.42) });
   }));
   const order = [...actors.values()].sort((a, b) => a.lane - b.lane);
-  for (const p of v.players) warmChar(p.char, { h: (H * g.canvas.width) / 1920, style: 'flat', color: p.color, view: 'side' }, ['idle', 'run', 'jump', 'carry', 'punch']);
+  for (const p of v.players) { const o = { h: (H * g.canvas.width) / 1920, style: 'flat', color: p.color } as const; warmChar(p.char, { ...o, view: 'side' }, ['idle', 'run', 'jump', 'carry', 'punch']); warmChar(p.char, { ...o, view: 'front', mood: 'happy' }, ['cheer', 'dance']); }
 
   const trail = Array.from({ length: TRAIL }, () => ({ x: 0, y: 0 }));
   const palms = [new Spring(0, 1.6, 0.16), new Spring(0, 1.6, 0.16)] as const, fence = new Spring(0, 5, 0.22), drop = new Spring(NET_HIGH, 2.2, 0.32);
   const cam = { x: 960, y: 540, k: 1 };
   let trailN = 0, tp = -1, spin = 0, ballX = 0, ballY = 0, depth = 0, holder: Pid | null = null, held = 9, burning = 0;
   let judge = 0, call = 0, lift = 0, snip = 0, blow = 0, over = false, winner = -1, party = 0, clock = 0, flatAt = -9;
+  let snapped = false, buried = false, seatOf: Actor | null = null;
   let mark: { x: number; age: number; broken: boolean } | null = null, shot: { x: number; y: number; vx: number; vy: number; a: number; f: number } | null = null;
 
   function shadow(x: number, y: number, w: number, a: number) {
@@ -57,11 +60,25 @@ export default defineView2D<State>((v) => {
       if (a.swing < 0.3) { pose = 'punch'; at = 0.08 + a.swing; mood = 'angry'; lean = out * 0.16; } else if (a.bump < 0.25) { pose = 'carry'; at = a.bump; } else { pose = 'jump'; at = 0.1; mood = 'focus'; }
     } else if (over) {
       const won = a.team === winner; view = 'front'; a.face = out;
-      if (won) { pose = (v.players.findIndex((q) => q.id === a.id) + Math.floor(clock * 0.8)) % 3 ? 'cheer' : 'dance'; mood = 'happy'; dy = -Math.abs(Math.sin(clock * 7 + a.lane)) * 26; } else { pose = winner < 0 ? 'shrug' : 'sad'; }
-      if (speed > 70) { pose = 'run'; view = 'side'; a.face = a.vx > 0 ? 1 : -1; dy = 0; }
+      if (won) { pose = (order.indexOf(a) + Math.floor(clock * 0.8)) % 3 ? 'cheer' : 'dance'; mood = 'happy'; dy = -Math.abs(Math.sin(clock * 7 + a.lane)) * 26; } else pose = winner < 0 ? 'shrug' : 'sad';
+      if (won && speed > 70) { pose = 'run'; view = 'side'; a.face = a.vx > 0 ? 1 : -1; dy = 0; }
     } else if (a.throwing < 0.4) { pose = 'throw'; at = 0.2 + a.throwing; } else if (a.bump < 0.26) { pose = 'carry'; at = a.bump; if (speed > 70) legs = 'run'; mood = 'focus'; } else if (speed > 70) { pose = 'run'; at = t * clamp(speed / 430, 0.6, 1.4); mood = live ? 'focus' : undefined; } else if (a.joy > 0) { pose = 'cheer'; view = 'front'; } else if (a.gloom > 0) { pose = a.lane > 0 ? 'shrug' : 'sad'; view = 'front'; } else { pose = 'idle'; mood = live ? 'focus' : undefined; if (live) { sq *= 0.96; } }
+    if (over && winner >= 0) { photo(a, p, { x: p.x, y: 0, h: H, pose, mood, t: at, view, legs, face: a.face, lean, squash: sq }, dy); return; }
     shadow(p.x, SAND + a.lane + 2, H * 0.3 * clamp(1 - p.alt / 700, 0.5, 1), 0.75);
     v.char(a.id, { x: p.x, y: y + dy, h: H, pose, mood, t: at, view, legs, face: a.face, lean, squash: sq });
+  }
+
+  /** The last picture: winners in a row at the back, losers in front of them, planted up to the neck. */
+  function photo(a: Actor, p: Blob, o: PaintOpts, dy: number) {
+    const won = a.team === winner, k = ease.inOutCubic(clamp((clock - 0.2) / 0.7, 0, 1)), foot = SAND + lerp(a.lane, won ? -34 + (a.lane > 0 ? 12 : 0) : 66, k);
+    if (won) { shadow(p.x, foot + 2, H * 0.3, 0.75); v.char(a.id, { ...o, y: foot - p.alt + dy }); return; }
+    const down = ease.outCubic(clamp((clock - BURY - Math.abs(a.lane) * 0.004) / 0.45, 0, 1));
+    if (down <= 0) { shadow(p.x, foot + 2, H * 0.3, 0.75); v.char(a.id, { ...o, y: foot - p.alt }); return; }
+    // Everything below the neck is under the sand; now and then somebody wriggles.
+    const wriggle = Math.sin(clock * 9 + a.lane) * Math.max(0, Math.sin(clock * 1.7 + a.lane * 0.2)) * 0.05;
+    g.save(); g.beginPath(); g.rect(p.x - H, foot - H * 1.6, H * 2, H * 1.6); g.clip();
+    v.char(a.id, { ...o, y: foot + H * 0.42 * down, pose: 'idle', mood: a.lane > 0 ? 'sad' : 'shock', lean: wriggle, squash: 1 }); g.restore();
+    heap(g, p.x, foot, H * 0.78 * down, order.indexOf(a));
   }
 
   function drawBall(s: State, dt: number) {
@@ -91,6 +108,15 @@ export default defineView2D<State>((v) => {
     g.rotate(spin); g.drawImage(balls[b.k], -r, -r, r * 2, r * 2); g.restore();
   }
 
+  /** The gull is not going to miss this: it lands on one of the heads. */
+  function visitor() {
+    const seat = seatOf; if (!seat) return;
+    const u = clamp((clock - 1.1) / 0.8, 0, 1), k = ease.outCubic(u), f = seat.team ? -1 : 1, y = SAND + 66 - H * 0.6;
+    gull(g, lerp(seat.px - f * 900, seat.px, k), lerp(y - 420, y, k), f, u < 1 ? Math.sin(clock * 11) : -0.22 + Math.max(0, Math.sin(clock * 2.3) - 0.9) * 3);
+  }
+  /** Blue and white stripes around the postcard. */
+  function towel() { g.fillStyle = INKS.teal; g.fillRect(0, 0, 1920, 1080); g.fillStyle = INKS.sea; for (let x = -40; x < 1920; x += 160) g.fillRect(x, 0, 80, 1080); }
+
   /** Where it will land: a ring in the sand that closes as the ball comes down. */
   function landing(s: State) {
     const b = s.ball, top = clamp((SAND - b.y) / 620, 0, 1), c = b.hot ? INKS.coral : INKS.plum, r = BALLS[b.k].r;
@@ -105,8 +131,16 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       clock += dt;
       const t = v.clock;
-      if (over) { const side = winner < 0 ? 0 : winner ? 1 : -1; cam.x = damp(cam.x, winner < 0 ? 960 : NET + side * 400, 2.6, dt); cam.y = damp(cam.y, winner < 0 ? 560 : 726, 2.6, dt); cam.k = damp(cam.k, winner < 0 ? 1.06 : 1.52, 2.6, dt); }
-      g.translate(960, 540); g.scale(cam.k, cam.k); g.translate(-clamp(cam.x, 960 / cam.k, 1920 - 960 / cam.k), -clamp(cam.y, 540 / cam.k, 1080 - 540 / cam.k));
+      const shot0 = over && winner >= 0 && clock > SNAP, post = shot0 ? ease.outBack(clamp((clock - SNAP) / 0.4, 0, 1)) : 0;
+      if (over) {
+        const side = winner < 0 ? 0 : winner ? -1 : 1; cam.x = damp(cam.x, NET + side * PHOTO, 2.8, dt); cam.y = damp(cam.y, !side ? 560 : shot0 ? 794 : 742, 2.8, dt); cam.k = damp(cam.k, side ? 1.5 : 1.06, 2.8, dt);
+        if (!buried && side && clock > BURY) { buried = true; v.sfx('squash', { vol: 0.7 }); v.sfx('snow_hit', { rate: 0.8 }); for (const a of actors.values()) if (a.team !== winner) sand(a.px, 26); }
+        if (shot0 && !snapped) { snapped = true; v.sfx('camera'); v.sfx('laugh', { vol: 0.6 }); fx.flash(INKS.paper, 0.3, 0.6); }
+      }
+      // From here on the beach is a postcard lying on a towel.
+      if (post) { towel(); g.save(); g.translate(960, 582); g.rotate(-0.016 * post); g.translate(-960, -582); g.beginPath(); g.rect(CARD.x + CARD.edge * post, CARD.y + CARD.edge * post, CARD.w - CARD.edge * 2, CARD.h - CARD.edge - CARD.foot); g.clip(); }
+      g.save();
+      g.translate(960, 540); g.scale(cam.k, cam.k); g.translate(-clamp(cam.x, 960 / cam.k, 1920 - 960 / cam.k), -clamp(cam.y, 540 / cam.k, 1080 - (post ? 402 : 540) / cam.k));
 
       g.drawImage(beach, 0, 0, 1920, 1080);
       boat(g, 500 + ((t * 9) % 700), HORIZON + 24, 0.8, INKS.coral); boat(g, 1700 - ((t * 6) % 420), HORIZON + 40, 1.05, INKS.gold);
@@ -132,15 +166,21 @@ export default defineView2D<State>((v) => {
         drawActor(a, s.p.find((q) => q.id === a.id)!, s, dt);
       }
       if (!drawn) net(g, h, push);
-      if (s.ball.st !== 'dead' || !mark?.broken) drawBall(s, dt);
-      if (s.gull) gull(g, s.gull.x, s.gull.y, s.gull.f, t);
-      if (shot) { shot.vy += 900 * dt; shot.x += shot.vx * dt; shot.y += shot.vy * dt; shot.a += 9 * dt; gull(g, shot.x, shot.y, shot.f, t * 3, shot.a); if (shot.y > 1200) shot = null; }
+      if (over ? clock < BURY : s.ball.st !== 'dead' || !mark?.broken) drawBall(s, dt);
+      if (s.gull) gull(g, s.gull.x, s.gull.y, s.gull.f, Math.sin(t * 9));
+      if (shot) { shot.vy += 900 * dt; shot.x += shot.vx * dt; shot.y += shot.vy * dt; shot.a += 9 * dt; gull(g, shot.x, shot.y, shot.f, Math.sin(t * 27), shot.a); if (shot.y > 1200) shot = null; }
 
       if (!over) for (const a of order) { const p = s.p.find((q) => q.id === a.id)!; v.tag(a.id, p.x, SAND + a.lane - p.alt - (p.st === 'dive' || p.st === 'up' || a.flat ? H * 0.62 : H) - 10, { size: v.players.length > 6 ? 21 : 24 }); }
-      else if (winner >= 0) for (const a of order) if (a.team === winner) { const p = s.p.find((q) => q.id === a.id)!, u = (clock * 0.7 + a.lane * 0.05) % 1; heart(g, p.x + Math.sin(clock * 3 + a.lane) * 24, SAND + a.lane - H - 10 - u * 90, 13, (1 - u) * 0.9); v.tag(a.id, p.x, SAND + a.lane + 44, { size: 20 }); }
+      else if (winner >= 0) for (const a of order) {
+        const p = s.p.find((q) => q.id === a.id)!, u = (clock * 0.7 + a.lane * 0.05) % 1;
+        if (a.team !== winner) { v.tag(a.id, p.x, SAND + 132, { size: 20 }); continue; }
+        heart(g, p.x + Math.sin(clock * 3 + a.lane) * 24, SAND - H - 70 - u * 90, 13, (1 - u) * 0.9); v.tag(a.id, p.x, SAND - H - 62, { size: 20 });
+      }
+      if (over && winner >= 0 && clock > 1.1) visitor();
       if (!over || winner < 0) g.drawImage(front, 0, 930, 1920, 150);
-      if (over && winner >= 0 && (party -= dt) < 0) { party = v.quality === 'high' ? 0.16 : 0.34; const x = NET + (winner ? 1 : -1) * v.rng.range(60, 760); fx.burst({ x, y: 330, n: 7, kind: 'petal', color: [INKS.coral, INKS.gold, INKS.teal, INKS.paper], speed: 180, size: 26, life: 2.6 }); }
-      fx.draw();
+      if (over && winner >= 0 && (party -= dt) < 0) { party = v.quality === 'high' ? 0.16 : 0.34; const x = NET + (winner ? -1 : 1) * v.rng.range(60, 860); fx.burst({ x, y: 460, n: 7, kind: 'petal', color: [INKS.coral, INKS.gold, INKS.teal, INKS.paper], speed: 180, size: 26, life: 2.6 }); }
+      fx.draw(); g.restore();
+      if (post) { g.restore(); g.save(); g.translate(960, 582); g.rotate(-0.016 * post); g.scale(lerp(1.12, 1, post), lerp(1.12, 1, post)); g.translate(-960, -582); g.drawImage(card, 0, 0, 1920, 1080); g.restore(); }
     },
 
     event(name, d, s) {
@@ -174,7 +214,7 @@ export default defineView2D<State>((v) => {
         const p = d.by ? s.p.find((q) => q.id === d.by) : null;
         fx.text(p ? clamp(p.x, 180, 1740) : NET + (team ? 440 : -440), SAND - H - 74 - (p?.alt ?? 0), `+${d.worth}`, { color: d.by ? v.player(d.by).color : FLAG[team], size: 104, life: 1.3 });
         for (const q of actors.values()) { if (q.team === team) q.joy = 1.4; else q.gloom = 1.4; }
-      } else if (name === 'snip') { snip = 1.1; fx.burst({ x: NET, y: SAND - NET_HIGH, n: 22, kind: 'confetti', color: [INKS.coral, INKS.paper, INKS.teal], speed: 460 }); } else if (name === 'finish') { over = true; clock = 0; winner = d.winner ?? -1; call = winner < 0 ? 0 : winner ? 1 : -1; mark = null; }
+      } else if (name === 'snip') { snip = 1.1; fx.burst({ x: NET, y: SAND - NET_HIGH, n: 22, kind: 'confetti', color: [INKS.coral, INKS.paper, INKS.teal], speed: 460 }); } else if (name === 'finish') { over = true; clock = 0; winner = d.winner ?? -1; call = winner < 0 ? 0 : winner ? 1 : -1; mark = null; seatOf = winner < 0 ? null : order.find((q) => q.team !== winner) ?? null; if (winner >= 0) order.sort((q, r) => Number(q.team !== winner) - Number(r.team !== winner) || q.lane - r.lane); }
     },
   };
 

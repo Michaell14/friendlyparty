@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { breathers } from '@/shared/breaks';
 import { allowed, noise, offer, words, type Moment } from '@/shared/lineup';
 import { createRng } from '@/shared/rng';
 import { lastGameFactor } from '@/shared/scoring';
 import type { GameCategory, GameMeta, GameMode } from '@/shared/types';
-import { breathers } from '../server/room';
 
 type G = Pick<GameMeta, 'id' | 'mode' | 'category' | 'view' | 'duration' | 'noise' | 'words'>;
 /** About the mix of docs/GAMES.md. */

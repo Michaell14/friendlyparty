@@ -2,8 +2,9 @@
 .btn-face { display: flex; align-items: center; justify-content: center; gap: 0.45em; background: var(--c); border: calc(var(--k) * 4) solid var(--ink); border-radius: inherit; transition: transform 90ms var(--out); min-height: 2.1em; padding: 0.4em 1.1em 0.48em; line-height: 1; }
 .btn:hover .btn-face { transform: translateY(calc(var(--k) * -2)); }
 .btn:active .btn-face { transform: translateY(calc(var(--k) * 6)); }
-.btn:disabled { cursor: not-allowed; opacity: 0.45; }
-.btn:disabled .btn-face { transform: none; }
+/* Not yet: an empty key, the same on every colour. */
+.btn:disabled { cursor: not-allowed; background: none; color: rgb(23 18 43 / 0.62); }
+.btn:disabled .btn-face { transform: none; background: rgb(23 18 43 / 0.12); border-color: rgb(23 18 43 / 0.42); }
 .btn-s { font-size: calc(var(--k) * 20); border-radius: calc(var(--k) * 16); }
 .btn-m { font-size: calc(var(--k) * 26); }
 .btn-l { font-size: calc(var(--k) * 36); border-radius: calc(var(--k) * 28); }

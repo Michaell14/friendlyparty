@@ -1,6 +1,6 @@
 import { defineLogic, type BotPad, type ControllerSpec, type GameResult, type Pid } from '@/shared/types';
 import { approach, clamp, damp, stick } from '@/shared/math';
-import { BALLS, bodyH, fly, LEFT, loft, NET, NET_HIGH, NET_LOW, predict, RIGHT, SAND, smash, type BallKind, type Flight } from './court';
+import { BALLS, bodyH, fly, LEFT, loft, NET, NET_DOWN, NET_HIGH, NET_LOW, PHOTO, predict, RIGHT, SAND, smash, type BallKind, type Flight } from './court';
 
 const TARGET = 7;
 const TIME = 80, RUN = 580, AIR = 430, JUMP = 1070, FALL = 2700, SWING = 0.22, LATE = 0.2, DIVE = 0.34, RISE = 0.3, STUN = 0.75, SERVE_WAIT = 2.6, REST = 1.5, SERVE_TOP = 230, FIRE = 5, BORED = 9;
@@ -28,7 +28,7 @@ interface Body {
   seen: number; at: number; plan: 'home' | 'ready' | 'pass' | 'attack' | 'block'; gx: number; err: number; late: number; aim: number; jumped: boolean; wait: number; sway: number;
 }
 
-const PLAY: ControllerSpec = { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'JUMP' }, { id: 'b', label: 'SPIKE DIVE' }] };
+const PLAY: ControllerSpec = { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'JUMP' }, { id: 'b', label: 'SPIKE' }] };
 const SERVING: ControllerSpec = { kind: 'pad', title: 'Your serve', note: 'Lean the stick: long or short', stick: 'x', buttons: [{ id: 'a', label: 'SERVE' }] };
 /** Two honest balls, then a silly one; the coconut always comes fourth. */
 const kindOf = (rally: number): BallKind => (rally % 4 === 0 ? 'coconut' : rally % 4 === 2 && rally > 2 ? 'balloon' : 'beach');
@@ -59,7 +59,7 @@ export default defineLogic<State>({
     // Bumped whenever the ball changes course: phones of the bots, landing marker and forecasts hang on it.
     let course = 0, head = { x: 0, t: 0 }, high = { x: 0, t: 0 }, land = { x: 0, t: 0 }, forecastAt = 0, gullIn = rng.range(14, 24);
 
-    const hud = () => ctx.hud({ teamScores: [score[0]!, score[1]!], label: `First to ${TARGET}` });
+    const hud = () => ctx.hud({ teamScores: [score[0]!, score[1]!], label: Math.max(...score) < TARGET && Math.max(...score) + state.rally.worth >= TARGET ? 'Match point' : `First to ${TARGET}` });
     const left = () => TIME - ctx.time;
 
     function forecast() {
@@ -80,7 +80,7 @@ export default defineLogic<State>({
       const s = body(server); s.wait = rng.range(0.35, 0.9); s.aim = rng.pick([-1, 0, 0.4, 1]); s.t = 0;
       at(server).st = 'serve'; at(server).alt = 0;
       if (kind === 'coconut') { ctx.banner('Coconut!', { sub: 'Heavy, and worth one more', color: '#ffd7a0', sec: 1.3 }); ctx.sfx('wood'); } else if (kind === 'balloon') { ctx.banner('Balloon!', { sub: 'Take your time', color: '#ffb3d2', sec: 1.3 }); ctx.sfx('boing'); }
-      ctx.control(server, SERVING);
+      ctx.control(server, SERVING); hud();
       hold(at(server));
     }
     function hold(p: Blob) { const d = toNet(body(p.id).team); b.x = p.x + d * H * 0.36; b.y = SAND - H * 0.62; state.ball.x = Math.round(b.x); state.ball.y = Math.round(b.y); }
@@ -162,7 +162,10 @@ export default defineLogic<State>({
     }
     function end() {
       ctx.sfx('cheer_big');
-      ctx.finish(result(), { outro: 4, banner: 'Game, set, beach!' });
+      // The net has done its job: down it goes, so that both sides fit into one photo.
+      state.net = { h: NET_DOWN, low: true };
+      for (const q of bodies.values()) q.t = 0;
+      ctx.finish(result(), { outro: 5, banner: 'Game, set, beach!' });
     }
 
     /** Can this player reach the ball right now, and with what? */
@@ -228,10 +231,14 @@ export default defineLogic<State>({
       if (p.x < lo || p.x > hi) { p.x = clamp(p.x, lo, hi); q.vx = 0; }
     }
 
-    /** After the last ball the winning side runs together for the photo. */
-    function huddle(dt: number) {
-      const w = score[0] === score[1] ? -1 : score[0]! > score[1]! ? 0 : 1;
-      state.p.forEach((p) => { const q = body(p.id), t = inTeam(p.id); if (q.team === w && p.st === 'run') p.x = approach(p.x, NET - toNet(w) * 420 + (t.indexOf(p.id) - (t.length - 1) / 2) * H * 0.78, 560 * dt); });
+    /** After the last ball the winners run over to the other side. The losers are already being buried in the sand, up to the neck. */
+    function photo(dt: number) {
+      const w = score[0] === score[1] ? -1 : score[0]! > score[1]! ? 0 : 1, mid = NET - toNet(1 - w) * PHOTO;
+      for (const p of state.p) {
+        const q = body(p.id), t = inTeam(p.id), won = q.team === w, gap = won ? Math.min(H * 0.84, 660 / t.length) : Math.min(230, 740 / t.length);
+        if (p.alt > 0 || q.vy > 0) { q.vy -= FALL * dt; p.alt = Math.max(0, p.alt + q.vy * dt); if (!p.alt) q.vy = 0; } else if (p.st !== 'stun' || q.t > 0.5) p.st = 'run';
+        if (w >= 0 && (q.t += dt) > (won ? 0.45 : 0)) p.x = approach(p.x, mid + (t.indexOf(p.id) - (t.length - 1) / 2) * gap, (won ? 1150 : 420) * dt);
+      }
     }
 
     function gulls(dt: number) {
@@ -280,8 +287,7 @@ export default defineLogic<State>({
     return {
       state,
       tick(dt) {
-        for (const p of state.p) move(p, dt);
-        if (ctx.finished) huddle(dt);
+        if (ctx.finished) photo(dt); else for (const p of state.p) move(p, dt);
         const phase = state.rally.phase;
         if (phase === 'live') flight(dt);
         else if (state.ball.st === 'dead') { const hit = fly(b, dt, state.net.h); if (hit === 'sand') { b.vy = b.vy > 160 ? -b.vy * BALLS[b.k].bounce : 0; b.vx *= 0.8; } b.vx = damp(b.vx, 0, 0.8, dt); }
@@ -297,6 +303,7 @@ export default defineLogic<State>({
             // The last third: a lower net, so spikes from everywhere, and everything counts for more. It will not wait for a long rally.
             state.net = { h: NET_LOW, low: true };
             if (rested) phaseAt = ctx.time - 0.1; else { state.rally = { ...state.rally, worth: state.rally.worth + 1 }; if (phase === 'live') forecast(); }
+            hud();
             ctx.emit('snip', {}); ctx.sfx('slice'); ctx.sfx('sting_reveal', { vol: 0.7 }); ctx.banner('Low net!', { sub: 'Every point is worth one more', color: '#ffe08a', sec: 1.8 });
           } else if (rested) setup();
         }

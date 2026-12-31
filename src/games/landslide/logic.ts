@@ -11,7 +11,7 @@ export const CAT_WARN = 1.5, CAT_PACE = 0.62;
 /** Throws and goat rides last this long in the air. */
 export const RIDE = 0.75, DROP = 0.5, BALL_FLY = 0.55;
 const LOG_V = 7.2;
-const RUN = 4.7, JUMP = 9, GRAVITY = 27, ROLL = 15, CAT_CD_FROM = 9, GOAT_STAY = 10;
+const RUN = 4.4, JUMP = 9, GRAVITY = 27, ROLL = 15, CAT_CD_FROM = 9, GOAT_STAY = 10;
 const LOSS = { rock: 9, log: 11, cat: 21 } as const;
 
 export interface Climber {
@@ -28,6 +28,8 @@ export interface Rock { id: number; u: number; /** time it leaves the ridge */ a
 export interface Log { id: number; at: number; v: number }
 export interface State {
   need: number;
+  /** The mountain has lost its temper: everything is quicker. */
+  cross: boolean;
   climbers: Climber[];
   boss: { x: number; st: 'walk' | 'rock' | 'log' | 'cat' | 'hit'; at: number };
   rocks: Rock[];
@@ -41,15 +43,17 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 /** Where the front of the avalanche is, in levels. */
 export const catFront = (cat: { at: number }, time: number) => LEGS + 0.6 - (time - cat.at - CAT_WARN) / CAT_PACE;
 const PAD: ControllerSpec = { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'JUMP' }] };
-const topPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'You made it', note: 'Keep the boss busy while the others climb.', buttons: [{ id: 'a', label: 'SNOWBALL', disabled: !ready }] });
+const topPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'You made it', note: 'Pelt the boss with snowballs.', buttons: [{ id: 'a', label: 'THROW', disabled: !ready }] });
 
 export default defineLogic<State>({
   create(ctx) {
     const solo = ctx.solo!, crew = ctx.ids.filter((id) => id !== solo), n = crew.length, size = clamp((n - 3) / 4, 0, 1);
-    const ROCK_CD = ({ 3: 1.1, 4: 0.95, 5: 1.05, 6: 0.95, 7: 1 } as Record<number, number>)[n] ?? 1.1, LOG_CD = 7.5 - size * 2.5;
+    const ROCK_CD = ({ 3: 1.55, 4: 1.2, 5: 1.42, 6: 1.42, 7: 1.5 } as Record<number, number>)[n] ?? 1.1, LOG_CD = 7.5 - size * 2.5;
+    /** The more climbers in the way of one boulder, the shorter each one slides. */
+    const soft = 1 - size * 0.3;
     const state: State = {
-      need: Math.ceil(n / 2),
-      climbers: crew.map((id, i) => ({ id, prog: r2(0.6 + ((i * 2) % n) * 0.95), alt: 0, st: 'run', tp: 0, safe: false })),
+      need: Math.ceil(n / 2), cross: false,
+      climbers: crew.map((id, i) => ({ id, prog: r2(0.6 + (((i * 2) % n) + (n % 2 || i * 2 < n ? 0 : 1)) * 0.88), alt: 0, st: 'run', tp: 0, safe: false })),
       boss: { x: 0, st: 'walk', at: 0 },
       rocks: [], logs: [], cat: null, goat: null,
     };
@@ -58,11 +62,16 @@ export default defineLogic<State>({
     let rockCd = 0.6, logCd = 4, catLeft = 1, ids = 0, hits = 0, stunSafe = 0, goatAt = 6, bossPad = '', catHit = new Set<Pid>(), hudAt = 0;
     const brain = { think: 0, want: 0, target: null as Pid | null, err: 0 };
     const topped = () => state.climbers.filter((c) => c.st === 'top').length;
-    const rush = () => ctx.time > LEN - RUSH;
     const covered = (leg: number, x: number) => HUTS.some((h) => h.leg === leg && Math.abs(h.x - x) < HUT);
 
     ctx.control(crew, PAD); bossControls();
-    ctx.after(LEN - RUSH, () => { ctx.banner('THE MOUNTAIN IS CROSS', { sub: 'Everything comes down faster', color: '#ff9d5c', sec: 1.8 }); ctx.sfx('rumble'); ctx.sfx('monster_big', { vol: 0.6, rate: 0.7 }); ctx.emit('rush'); });
+    /** Twenty seconds left, or one climber short of the goal, whichever comes first. */
+    function anger(title: string) {
+      if (state.cross) return;
+      state.cross = true; ctx.banner(title, { sub: 'The mountain is cross. Everything is faster.', color: '#ff9d5c', sec: 1.8 });
+      ctx.sfx('rumble'); ctx.sfx('monster_big', { vol: 0.6, rate: 0.7 }); ctx.emit('rush');
+    }
+    ctx.after(LEN - RUSH, () => anger('LAST 20 SECONDS'));
 
     /* ------------------------------------------------------------ boss */
     const step = (st: State['boss']['st']) => { boss.st = st; boss.at = r2(ctx.time); };
@@ -77,12 +86,12 @@ export default defineLogic<State>({
           ctx.sfx('alarm', { vol: 0.7 }); ctx.sfx('cat', { rate: 0.45 }); ctx.sfx('rumble'); ctx.banner('SNOW CAT!', { sub: 'Get under a roof', color: '#bfe9ff', sec: 1.5 }); ctx.buzz(crew, 'hit');
         } else if (pad.a && rockCd <= 0) { step('rock'); ctx.sfx('swing', { rate: 0.7 }); } else if (pad.b && logCd <= 0) { step('log'); ctx.sfx('wood', { rate: 0.7 }); }
       } else if (boss.st === 'rock' && t >= HEAVE) {
-        rockCd = ROCK_CD * (rush() ? 0.72 : 1);
-        state.rocks = [...state.rocks, { id: ++ids, u: boss.x, at: r2(ctx.time), pace: rush() ? 0.5 : 0.6 }];
+        rockCd = ROCK_CD * (state.cross ? 0.72 : 1);
+        state.rocks = [...state.rocks, { id: ++ids, u: boss.x, at: r2(ctx.time), pace: state.cross ? 0.5 : 0.6 }];
         ctx.sfx('throw', { rate: 0.7 }); step('walk');
       } else if (boss.st === 'log' && t >= HEAVE) {
-        logCd = LOG_CD * (rush() ? 0.7 : 1);
-        state.logs = [...state.logs, { id: ++ids, at: r2(ctx.time), v: LOG_V * (rush() ? 1.15 : 1) }];
+        logCd = LOG_CD * (state.cross ? 0.7 : 1);
+        state.logs = [...state.logs, { id: ++ids, at: r2(ctx.time), v: LOG_V * (state.cross ? 1.15 : 1) }];
         ctx.sfx('wood'); ctx.sfx('rumble', { vol: 0.3 }); step('walk');
       } else if (boss.st === 'cat' && t >= CAT_WARN + 0.8) step('walk');
       else if (boss.st === 'hit' && t >= 0.85) { stunSafe = 1.3; step('walk'); }
@@ -92,14 +101,14 @@ export default defineLogic<State>({
       const key = `${rockCd <= 0}${logCd <= 0}${catLeft && ctx.time > CAT_CD_FROM}`;
       if (key !== bossPad) {
         bossPad = key;
-        ctx.control(solo, { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'BOULDER', disabled: rockCd > 0 }, { id: 'b', label: 'LOG', disabled: logCd > 0 }, { id: 'c', label: 'SNOW CAT', color: '#bfe9ff', disabled: !(catLeft && ctx.time > CAT_CD_FROM) }] });
+        ctx.control(solo, { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'BOULDER', disabled: rockCd > 0 }, { id: 'b', label: 'LOG', disabled: logCd > 0 }, { id: 'c', label: 'CAT', color: '#bfe9ff', disabled: !(catLeft && ctx.time > CAT_CD_FROM) }] });
       }
     }
 
     /* ------------------------------------------------------------ climbers */
     function knock(c: Climber, why: keyof typeof LOSS) {
       const o = bodies.get(c.id)!;
-      c.st = 'tumble'; o.lose = Math.min(c.prog, LOSS[why]); o.v = 0; o.vy = 0; c.alt = 0; o.tumbles++; hits++;
+      c.st = 'tumble'; o.lose = Math.min(c.prog, LOSS[why] * soft); o.v = 0; o.vy = 0; c.alt = 0; o.tumbles++; hits++;
       ctx.emit('knock', { id: c.id, why }); ctx.buzz(c.id, 'hit'); ctx.buzz(solo, 'tick');
       ctx.sfx(why === 'rock' ? 'bonk' : why === 'log' ? 'wood' : 'snow_hit'); ctx.sfx('fall_scream', { vol: 0.5, rate: ctx.rng.range(0.9, 1.3) });
     }
@@ -123,7 +132,7 @@ export default defineLogic<State>({
         return;
       }
       if (c.st !== 'run') {
-        if ((o.t -= dt) <= 0) { if (c.st === 'dizzy') { c.safe = true; o.safe = 1; } else { ctx.emit('land', { id: c.id }); ctx.sfx('land', { vol: 0.5 }); } c.st = 'run'; }
+        if ((o.t -= dt) <= 0) { if (c.st === 'dizzy') { c.safe = true; o.safe = 1.6; } else { ctx.emit('land', { id: c.id }); ctx.sfx('land', { vol: 0.5 }); } c.st = 'run'; }
         return;
       }
       const at = spotAt(c.prog), s = stick(pad).x, first = START[at.leg]!, air = c.alt > 0 || o.vy > 0;
@@ -148,7 +157,7 @@ export default defineLogic<State>({
       }
       const g = state.goat;
       if (g && at.leg === g.leg && at.turn === 0 && Math.abs(at.x - g.x) < 0.95 && c.alt < 1.2) {
-        state.goat = null; goatAt = ctx.time + (rush() ? 4 : 7);
+        state.goat = null; goatAt = ctx.time + (state.cross ? 4 : 7);
         ctx.sfx('sheep', { rate: 0.8 }); ctx.sfx('boing'); ctx.emit('goat', { id: c.id, leg: g.leg, x: g.x }); ctx.buzz(c.id, 'win');
         hopTo(c, g.leg + 1, clamp(g.x, -WIDE[g.leg + 1]! + 1, WIDE[g.leg + 1]! - 1), 'ride', RIDE);
         return;
@@ -158,7 +167,7 @@ export default defineLogic<State>({
       if (c.prog >= TOTAL - 0.1) {
         c.st = 'top'; c.prog = TOTAL; c.alt = 0; o.arrived = ctx.time; o.cd = 1;
         ctx.emit('top', { id: c.id, n: topped() }); ctx.sfx('cheer'); ctx.sfx('fanfare_small', { vol: 0.8 }); ctx.buzz(c.id, 'win');
-        if (topped() === state.need) end(1); else if (topped() === state.need - 1) ctx.banner('ONE MORE!', { color: '#ff9d5c', sec: 1.1 });
+        if (topped() === state.need) end(1); else if (topped() === state.need - 1) { if (state.cross) ctx.banner('ONE MORE!', { color: '#ff9d5c', sec: 1.1 }); else anger('ONE MORE!'); }
       }
     }
 
@@ -197,7 +206,7 @@ export default defineLogic<State>({
       }
     }
 
-    const metres = (c: Climber) => `${Math.round((c.prog / TOTAL) * 20) * 100} m`;
+    const metres = (c: Climber) => `${Math.round((c.prog / TOTAL) * 19) * 50} m`;
     const hud = () => ctx.hud({ label: `At the flag ${topped()}/${state.need}`, scores: { ...Object.fromEntries(state.climbers.map((c) => [c.id, c.st === 'top' ? '★' : metres(c)])), [solo]: `${hits} hit${hits === 1 ? '' : 's'}` } });
     hud();
     const result = (winner: number): GameResult => {
@@ -269,14 +278,14 @@ export default defineLogic<State>({
       if ((brain.think -= dt) <= 0) {
         brain.think = ctx.rng.range(0.35, 0.8);
         brain.err = ctx.rng.gauss() * (1.15 - skill) * 0.12;
-        brain.target = prey.slice().sort((p, q) => q.prog + ctx.rng.range(0, 22) - p.prog - ctx.rng.range(0, 22))[0]?.id ?? null;
+        brain.target = prey.map((c) => ({ id: c.id, k: c.prog + ctx.rng.range(0, 22) })).sort((p, q) => q.k - p.k)[0]?.id ?? null;
         if (logCd <= 0 && boss.st === 'walk' && ctx.rng.chance(0.6)) pad.b = true;
         const high = state.climbers.filter((c) => c.st !== 'top' && c.prog > START[2]!).length;
         if (catLeft && ctx.time > CAT_CD_FROM + 3 && (high >= Math.ceil(prey.length * 0.5) || ctx.time > 38) && ctx.rng.chance(0.4)) { pad.c = true; return; }
       }
       const c = prey.find((q) => q.id === brain.target);
       if (!c) { pad.x = 0; return; }
-      const at = spotAt(c.prog), o = bodies.get(c.id)!, eta = HEAVE + (LEGS - at.leg) * (rush() ? 0.5 : 0.6);
+      const at = spotAt(c.prog), o = bodies.get(c.id)!, eta = HEAVE + (LEGS - at.leg) * (state.cross ? 0.5 : 0.6);
       let x = at.x + o.v * dirOf(at.leg) * eta * (0.35 + skill * 0.55);
       x = clamp(x, -WIDE[at.leg]!, WIDE[at.leg]!);
       const want = clamp(x / WIDE[at.leg]! + brain.err, -1, 1), dx = want - boss.x;

@@ -1,5 +1,5 @@
 /** Measurements the rules and the picture share. */
-export const X = 10.2, Z0 = -4.8, Z1 = 5.8;   // where people can walk
+export const X = 10.2, Z0 = -4.8, Z1 = 5.3;    // where people can walk
 export const KING_Z = -11.5;                  // the cable and the laser turn around this point
 export const REACH = 20;                      // how far both go
 export const SWEEP = 1.24;                    // they sweep from -SWEEP to +SWEEP

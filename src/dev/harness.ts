@@ -27,10 +27,11 @@ const seed = Number(q.get('seed') ?? 1);
 const manual = q.has('manual');
 const human = q.has('me');
 
-const NAMES = ['Michael', 'Priya', 'Tomás', 'Jo', 'Aisha', 'Bartholomew', 'Kenji', 'Lu'];
+/** &names=long: the worst case for tags and plates; or a list of your own, separated by commas. */
+const NAMES = q.get('names') === 'long' ? ['Maximiliane', 'Bartholomew', 'Wilhelmina M', 'MMMMMMMMMMMM', 'Jo', 'Anastasija W', 'Christopher', 'Guggenheimer'] : q.get('names')?.split(',') ?? ['Michael', 'Priya', 'Tomás', 'Jo', 'Aisha', 'Bartholomew', 'Kenji', 'Lu'];
 const rng = createRng(seed);
 const chars = rng.shuffle(ROSTER);
-const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: NAMES[i]!, char: chars[i]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, bot: !(human && i === 0) }));
+const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: NAMES[i] ?? `Player ${i + 1}`, char: chars[i]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, bot: !(human && i === 0) }));
 
 async function main() {
   const meta = gameMeta(id);
@@ -54,7 +55,7 @@ async function main() {
     onError: (err, where) => { errors.push(`${where}: ${(err as Error)?.stack ?? err}`); console.error(where, err); },
   });
   const stage = new Stage(document.getElementById('stage')!, {
-    meta, players, ...publicSides(meta, teams, solo), factory, manual, calm: false,
+    meta, players, ...publicSides(meta, teams, solo), factory, manual, calm: q.has('calm'),
     onBanner: (b) => { banner = { text: b.text, until: stage.buffer.time + b.sec, color: b.color }; },
     onError: (err) => errors.push(`view: ${(err as Error)?.stack ?? err}`),
   });

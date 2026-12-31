@@ -126,6 +126,37 @@ const scenes: Record<string, () => void> = {
     tick = (t) => beams.forEach((b, i) => b.aim(Math.sin(t + i * 1.1) * 5, 0, Math.cos(t * 0.8 + i) * 3, 1.4));
     kit.cam.set([0, 6, 14], [0, 2, 0], 42);
   },
+  /** Dust and smoke in the light colours games use, on a strong and on a pale floor, in a burst and as a trail. */
+  smoke() {
+    kit.env(url.has('preset') ? preset : 'day', { shadowArea: 13, horizon: 'none' });
+    kit.box(13, 0.4, 20, '#2f9a5f', { x: -6.5, y: -0.2 }); kit.box(13, 0.4, 20, '#efe2c4', { x: 6.5, y: -0.2 });
+    const c: (string | string[] | undefined)[] = [undefined, '#ffffff', ['#ffffff', '#ffd9a0'], '#cfc6ee'];
+    for (const s of [-1, 1]) c.forEach((color, i) => { const x = s * 6.4 + i * 3 - 4.5; kit.fx.dust({ x, y: 0, z: -3 }, { color: color as string }); kit.fx.burst({ x, y: 0.4, z: 0.6 }, { kind: 'smoke', color, n: 9, size: 0.7 }); });
+    let last = 0;
+    tick = (t) => { while (last < t) { last += 1 / 30; for (const s of [-1, 1]) kit.fx.burst({ x: s * 6.4 + Math.sin(last * 3) * 4, y: 0.3, z: 4.4 }, { n: 1, kind: 'smoke', color: ['#ffffff', '#ffd9a0'], speed: 1, size: 0.55, life: 0.4 }); } };
+    kit.cam.set([0, 11, 14], [0, 0, 0.4], 42);
+  },
+  /** Pools of light from faint to full, on a dark and on a pale floor. */
+  beams() {
+    kit.env('studio', { shadowArea: 13, sunPower: 0.6, ambient: 0.8 });
+    kit.box(26, 0.4, 7, '#2a1030', { y: -0.2, z: -3.5 }); kit.box(26, 0.4, 7, '#d9cfe6', { y: -0.2, z: 3.5 });
+    for (const z of [-3, 3]) [0.05, 0.15, 0.3, 0.5, 0.75, 1].forEach((power, i) => kit.beam({ from: [i * 4 - 10 + 1.5, 10, z - 3], to: [i * 4 - 10, 0, z], r: 1.7, color: i % 2 ? '#fff1c0' : '#ffb45a', power }));
+    kit.cam.set([0, 13, 14], [0, 0, 0], 42);
+  },
+  /** Clay on large flat faces. */
+  clay() {
+    kit.env(url.has('preset') ? preset : 'day', { shadowArea: 13, horizon: 'none' });
+    kit.floor(26, 18, '#f2d3a0', { kind: 'clay' });
+    kit.box(7, 4, 1, '#ff8f6b', { kind: 'clay', x: -6, y: 2, z: -4, outline: true }); kit.box(5, 3, 3, '#8fd0ff', { kind: 'clay', x: 1.6, y: 1.5, z: -3, ry: 0.5, outline: true }); kit.ball(1.7, '#ffd23f', { kind: 'clay', x: 7.4, y: 1.7, z: -3, outline: true });
+    kit.box(4, 0.8, 4, '#f6f7ff', { kind: 'clay', x: -5, y: 0.4, z: 3, outline: true }); kit.tube(1.6, 1.8, 1.2, '#a06bff', { kind: 'clay', x: 1, y: 0.6, z: 3, outline: true }); kit.ball(0.8, '#ff5d73', { kind: 'clay', x: 5, y: 0.8, z: 3, outline: true });
+    kit.cam.set([0, 10, 15], [0, 0.6, 0], 42);
+  },
+  /** The same pond with the pattern small, normal and large. */
+  shore() {
+    kit.env('day', { shadowArea: 14, horizon: 'none' });
+    (['water', 'goo', 'lava'] as const).forEach((k, r) => [0.4, 1, 2.6].forEach((scale, i) => { const x = i * 8.6 - 8.6, z = r * 6.2 - 6.4; kit.liquid(8, 5.6, { kind: k, scale, shore: [{ x: x - 1.6, z, r: 0.9 }, { x: x + 1.7, z, w: 1.4, d: 1.4 }] }).position.set(x, 0, z); kit.tube(0.9, 0.9, 1.2, '#c9c4dd', { x: x - 1.6, y: 0.1, z, outline: true }); kit.box(1.4, 1.2, 1.4, '#c98a4b', { x: x + 1.7, y: 0.1, z, outline: true }); }));
+    kit.cam.set([0, 19, 12], [0, 0, 0.4], 42);
+  },
   /** Automatic framing: eight wanderers, one of them running off. */
   frame() {
     kit.env('day', { shadowArea: 22 });

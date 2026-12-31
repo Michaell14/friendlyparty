@@ -1,16 +1,20 @@
 /** Decides what the remote shows. Everything comes from the room state, so a reload lands on the same screen. */
 import type { ComponentChildren } from 'preact';
+import { Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isVip, lineDead, me, shell, status, ui, you } from '@/engine/net';
+import { isVip, me, shell, status, ui, you } from '@/engine/net';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { Button } from '@/ui/Button';
 import { backPressed, setPicture } from './device';
-import { Guide } from './Guide';
+import { Break } from './Break';
+import { Guide, preloadPictures } from './Guide';
 import { Intro } from './Intro';
 import { Join } from './Join';
 import { Lobby } from './Lobby';
+import { Lost } from './Lost';
 import { Sheets } from './Menu';
-import { Flip, openSheet, sheet, TopBar, useWatch } from './parts';
+import { DuelScreen, GoldenKey, preloadSurprises } from './late';
+import { Flip, openSheet, sheet, TopBar } from './parts';
 import { EyesUp, Play, preloadController } from './Play';
 import { Profile } from './Profile';
 import { Finale, Results, Standings } from './Results';
@@ -29,7 +33,7 @@ function Paused() {
 }
 
 function Screen({ editing, edit }: { editing: boolean; edit: (on: boolean) => void }) {
-  const s = shell.value!, m = me.value!, watch = useWatch();
+  const s = shell.value!, m = me.value!;
   if (!m.entered) return <Profile key={m.id} />;
   switch (s.phase) {
     case 'lobby': return editing ? <Profile key="edit" done={() => edit(false)} /> : <Lobby edit={() => edit(true)} />;
@@ -38,8 +42,10 @@ function Screen({ editing, edit }: { editing: boolean; edit: (on: boolean) => vo
     case 'play': return <Play />;
     case 'results': return <Results />;
     case 'standings': return <Standings />;
+    case 'break': return <Break />;
+    case 'duel': return <Suspense fallback={null}><DuelScreen /></Suspense>;
     case 'finale': return <Finale />;
-    default: return <EyesUp title={watch.eyes} />;
+    default: return <EyesUp />;
   }
 }
 
@@ -52,7 +58,7 @@ export function Remote({ tools }: { tools?: ComponentChildren }) {
   // Being kicked back to the lobby or into a game closes whatever was open for the old phase.
   useEffect(() => { setEditing(false); if (sheet.peek() !== 'menu' && sheet.peek() !== 'leave') sheet.value = null; }, [s?.phase]);
 
-  useEffect(() => { if (you.value) { const id = setTimeout(preloadController, 400); return () => clearTimeout(id); } }, [you.value]);
+  useEffect(() => { if (you.value) { const id = setTimeout(() => { preloadController(); preloadSurprises(); preloadPictures(); }, 400); return () => clearTimeout(id); } }, [you.value]);
 
   const seated = !!s && !!m && st !== 'failed';
   const look = m ? PLAYER_COLORS[m.slot] : null;
@@ -65,9 +71,10 @@ export function Remote({ tools }: { tools?: ComponentChildren }) {
           {seated ? <Screen editing={editing} edit={setEditing} /> : <Join full={st === 'online' && !!s && !m} />}
         </main>
       </div>
+      {seated && <GoldenKey />}
       {seated && screen !== 'profile' && <Flip id={s.phaseId} />}
       {seated && s.paused && m.entered && <Paused />}
-      {seated && (st === 'retrying' || lineDead.value) && <p class="rm-lost" role="alert"><i aria-hidden="true" />Lost the signal. Reconnecting…</p>}
+      {seated && <Lost />}
       <Sheets />
     </div>
   );

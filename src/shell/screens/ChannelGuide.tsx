@@ -20,7 +20,7 @@ export function ChannelGuide({ s, onClose }: { s: ShellState; onClose: () => voi
   useEffect(() => { if (!list.includes(picked!)) setPicked(list[0]); box.current?.querySelector('.cg-list')?.scrollTo(0, 0); }, [list]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
+    box.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     addEventListener('keydown', key, true);
     return () => { removeEventListener('keydown', key, true); before?.focus?.(); };
@@ -40,21 +40,26 @@ export function ChannelGuide({ s, onClose }: { s: ShellState; onClose: () => voi
         {list.map((g) => (
           <li key={g.id}>
             <button type="button" class={`cg-card${g === picked ? ' is-on' : ''}`} aria-pressed={g === picked} onFocus={() => setPicked(g)} onClick={() => { audio.sfx('ui_tap'); setPicked(g); }}>
-              <Cover meta={g} class="cg-cover" /><span><Fit text={g.title} /></span>
+              <Cover meta={g} class="cg-cover" /><span><Fit text={g.title} lines={2} /></span>
             </button>
           </li>
         ))}
       </ul>
       {picked && (
         <article class="cg-info card" key={picked.id}>
-          <Cover meta={picked} class="cg-big" />
+          <div class="cg-top">
+            <Cover meta={picked} class="cg-big" />
+            <div>
+              <p class="cg-no">Channel {channelNo(picked.channel)}, {CATEGORY_NAMES[picked.category].toLowerCase()}</p>
+              <Fit as="h3" text={picked.title} lines={2} class="display cg-title" />
+              <p class="cg-tags"><span class="pill"><ModeIcon mode={picked.mode} />{MODE_NAMES[picked.mode]}</span><span class="pill"><Icon name="clock" />{Math.max(1, Math.round(picked.duration / 30) / 2)} min</span></p>
+            </div>
+          </div>
           <div class="cg-text">
-            <p class="cg-tags"><span class="pill">CH {channelNo(picked.channel)}</span><span class="pill"><ModeIcon mode={picked.mode} />{MODE_NAMES[picked.mode]}</span></p>
-            <Fit as="h3" text={picked.title} class="display cg-title" />
-            <p class="cg-tag">{picked.tagline}</p>
+            <p class="cg-does">{picked.does}</p>
             <ol class="cg-how">{picked.howTo.map((h) => <li key={h}>{h}</li>)}</ol>
             <ul class="cg-ctl" aria-label="Controls">{picked.controls.slice(0, 4).map((c) => <li key={c.icon + c.label}><ControlIcon icon={c.icon} />{c.label}</li>)}</ul>
-            <p class="cg-look">{CATEGORY_NAMES[picked.category]}, about {Math.max(1, Math.round(picked.duration / 30) / 2)} min. {picked.look}.</p>
+            {!!picked.tips?.length && <><h4 class="display">Good to know</h4><ul class="cg-tips">{picked.tips.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul></>}
           </div>
           <Button size="l" wide class="cg-play" sound="ui_confirm" disabled={!s.players.length} onPress={() => ui({ a: 'playGame', id: picked.id })}><Icon name="play" />{s.players.length ? 'Play this one now' : 'Join first, then play'}</Button>
         </article>

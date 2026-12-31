@@ -1,6 +1,6 @@
-/** Everything here is drawn in art pixels with exactly four colours. */
+/** Everything here is drawn in art pixels with exactly four colours. Only the players bring one of their own. */
 import { bake, rand, type G } from '@/engine/draw2d';
-import type { PlayerShape } from '@/shared/types';
+import type { PlayerInfo, PlayerShape } from '@/shared/types';
 import { CEIL, CHUNKS, FLOOR, TILE, type Mover } from './levels';
 
 export const INKY = '#0f380f', DARK = '#306230', MID = '#8bac0f', PALE = '#cadc9f';
@@ -25,22 +25,35 @@ export const coin = [
   typed(['...11...', '...41...', '...41...', '...41...', '...41...', '...41...', '...41...', '...11...']),
   typed(['..1111..', '..1341..', '.131441.', '.133141.', '.133141.', '.131441.', '..1331..', '..1111..']),
 ];
+export const bigCoin = bake(25, 25, (g) => {
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) { const d = Math.hypot(x - 12, y - 12); if (d < 12.4) px(g, d > 11 ? INKY : d > 9.6 ? (x + y < 24 ? PALE : MID) : d > 8.8 ? INKY : PALE, x, y); }
+});
 export const bug = [
   typed(['.1........1.', '..1.1111.1..', '...122221...', '.1122332211.', '1.12433421.1', '..12222221..', '1112222221.1', '..1211112..1', '.1..1..1..1.']),
   typed(['..1......1..', '..1.1111.1..', '1..122221..1', '.1122332211.', '..12433421..', '1112222221.1', '..12222221.1', '.1.211112.1.', '1..1....1..1']),
 ];
-export const glyph: Record<PlayerShape, HTMLCanvasElement> = {
-  circle: badge(['.444.', '44444', '44444', '44444', '.444.']),
-  triangle: badge(['..4..', '..4..', '.444.', '.444.', '44444']),
-  square: badge(['44444', '44444', '44444', '44444', '44444']),
-  star: badge(['..4..', '44444', '.444.', '44.44', '4...4']),
-  diamond: badge(['..4..', '.444.', '44444', '.444.', '..4..']),
-  cross: badge(['..4..', '..4..', '44444', '..4..', '..4..']),
-  heart: badge(['44.44', '44444', '44444', '.444.', '..4..']),
-  hex: badge(['.444.', '44444', '4...4', '44444', '.444.']),
+/** The same picture with a rim of two pixels around it. */
+export const rimmed = (c: HTMLCanvasElement, color: string) => bake(c.width + 4, c.height + 4, (g) => {
+  for (const [x, y] of [[0, 2], [4, 2], [2, 0], [2, 4], [1, 1], [3, 1], [1, 3], [3, 3]] as const) g.drawImage(c, x, y);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width + 4, c.height + 4);
+  g.globalCompositeOperation = 'source-over'; g.drawImage(c, 2, 2);
+});
+const SHAPES: Record<PlayerShape, string[]> = {
+  circle: ['.111.', '11111', '11111', '11111', '.111.'],
+  triangle: ['..1..', '..1..', '.111.', '.111.', '11111'],
+  square: ['11111', '11111', '11111', '11111', '11111'],
+  star: ['..1..', '11111', '.111.', '11.11', '1...1'],
+  diamond: ['..1..', '.111.', '11111', '.111.', '..1..'],
+  cross: ['..1..', '..1..', '11111', '..1..', '..1..'],
+  heart: ['11.11', '11111', '11111', '.111.', '..1..'],
+  hex: ['.111.', '11111', '1...1', '11111', '.111.'],
 };
-function badge(rows: string[]) {
-  return typed(['.1111111.', ...['1111111', ...rows.map((r) => `1${r.replace(/\./g, '1')}1`), '1111111'].map((r) => `1${r}1`), '.1111111.']);
+/** The badge over every head: the player's shape on the player's colour. */
+export function badges(players: readonly PlayerInfo[]): Map<string, HTMLCanvasElement> {
+  return new Map(players.map((p) => [p.id, bake(11, 11, (g) => {
+    px(g, INKY, 1, 0, 9, 11); px(g, INKY, 0, 1, 11, 9); px(g, p.color, 1, 1, 9, 9);
+    SHAPES[p.shape].forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '1') px(g, INKY, 3 + x, 3 + y); }));
+  })]));
 }
 
 /** A battery: the only thing in here heavier than the plot. */

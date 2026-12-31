@@ -1,0 +1,63 @@
+/* A station with a paint pot and no rules: nothing here is straight, and nothing uses the network's cards or pills. */
+.pirate { --acid: #c6ff1a; --shift: 0s; color: var(--phosphor); }
+.pi-static { position: absolute; inset: calc(var(--u) * -600); opacity: 0.5; background:
+  repeating-linear-gradient(0deg, transparent 0 calc(var(--u) * 11), #2a2347 calc(var(--u) * 11) calc(var(--u) * 14)),
+  repeating-linear-gradient(93deg, transparent 0 calc(var(--u) * 170), #231c3d calc(var(--u) * 170) calc(var(--u) * 260), transparent calc(var(--u) * 260) calc(var(--u) * 420)); animation: pi-roll 2s steps(5) infinite; }
+@keyframes pi-roll { to { transform: translate(calc(var(--u) * -210), calc(var(--u) * 140)); } }
+
+.pi-skull { position: absolute; left: calc(var(--u) * 96); top: calc(var(--u) * 26); width: calc(var(--u) * 590); rotate: -4deg; animation: pi-shove 420ms 0.62s var(--out-back) both; }
+.skull { display: block; width: 100%; overflow: visible; }
+.skull-jaw { transform-origin: 50% 66%; }
+/* It says a few words and then lets people read. */
+.skull.is-talking .skull-jaw { animation: pi-jaw 260ms ease-in-out infinite alternate; }
+.skull-eye { animation: pi-look 5s 1.6s ease-in-out both; }
+@keyframes pi-jaw { to { transform: translateY(26px) rotate(1.5deg); } }
+@keyframes pi-look { 0%, 100% { transform: none; } 22%, 42% { transform: translate(17px, 9px); } 60%, 84% { transform: translate(-12px, 6px); } }
+@keyframes pi-shove { from { transform: translateX(calc(var(--u) * -1100)) rotate(-18deg); } }
+
+.pi-title { position: absolute; left: calc(var(--u) * 760); top: calc(var(--u) * 58); display: grid; gap: calc(var(--u) * 20); font-weight: 400; }
+.pi-word { display: flex; gap: calc(var(--u) * 5); }
+.pi-word + .pi-word { margin-left: calc(var(--u) * -6); }
+.pi-word i { display: grid; place-items: center; width: calc(var(--u) * 113); height: calc(var(--u) * 134); padding-bottom: 0.05em; font: 400 calc(var(--u) * 112) / 1 var(--display); color: var(--ink); background: var(--paper); translate: 0 calc(var(--u) * var(--y)); rotate: var(--r); clip-path: polygon(3% 4%, 97% 0, 100% 95%, 52% 98%, 0 100%); animation: pi-stick 200ms calc(1.15s + var(--i) * 45ms) var(--out) both; }
+.pi-word i:nth-child(2n) { clip-path: polygon(0 0, 60% 3%, 100% 2%, 96% 100%, 4% 96%); }
+.pi-word i.is-text { font: 900 calc(var(--u) * 122) / 1 var(--text); background: var(--ink-3); color: var(--phosphor); }
+@keyframes pi-stick { from { scale: 1.9; opacity: 0; } 40% { opacity: 1; } }
+
+.pi-notes { position: absolute; left: calc(var(--u) * 760); top: calc(var(--u) * 402); display: grid; justify-items: start; gap: calc(var(--u) * 16); }
+.pi-notes p { padding: calc(var(--u) * 12) calc(var(--u) * 40) calc(var(--u) * 16) calc(var(--u) * 34); background: var(--phosphor); color: var(--ink); font-size: calc(var(--u) * 54); font-weight: 800; line-height: 1.05; white-space: nowrap; rotate: var(--r); clip-path: polygon(0 6%, 1.5% 40%, 0.4% 100%, 99% 95%, 100% 50%, 98.6% 0); animation: pi-tape 260ms var(--at) var(--out) both; transform-origin: 0 50%; }
+.pi-notes p + p { background: var(--acid); }
+@keyframes pi-tape { from { transform: scaleX(0); } }
+
+.pi-stamp { position: absolute; right: calc(var(--u) * 66); top: calc(var(--u) * 402); display: grid; place-content: center; justify-items: center; width: calc(var(--u) * 252); height: calc(var(--u) * 252); margin: 0; border: calc(var(--u) * 11) solid var(--red); border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--u) * 9) var(--ink), inset 0 0 0 calc(var(--u) * 14) var(--red); color: var(--red); background: var(--ink); font-size: calc(var(--u) * 58); line-height: 0.95; rotate: 13deg; animation: pi-thump 240ms var(--at) var(--in) both; }
+@keyframes pi-thump { from { transform: scale(3); opacity: 0; } 30% { opacity: 1; } }
+
+/* Loud paper under the cast: ink outlines need something to stand on. */
+.pi-floor { position: absolute; left: calc(var(--u) * -600); right: calc(var(--u) * -600); top: calc(var(--u) * 836); height: calc(var(--u) * 900); background: #6d5be0; clip-path: polygon(0 3%, 24% 0, 25% 1.4%, 49% 0.4%, 50% 2%, 77% 0.2%, 78% 1.6%, 100% 0, 100% 100%, 0 100%); animation: in-up 360ms 1.45s var(--out) both; }
+.pirate .it-floor { top: calc(var(--u) * 714); }
+.pirate .it-slab { color: var(--ink); }
+
+.pi-side { position: absolute; left: 50%; top: calc(var(--u) * 690); translate: -50% 0; font-size: calc(var(--u) * 32); white-space: nowrap; animation: in-up 320ms 1.6s var(--out) both; background: var(--ink-3); }
+.is-late .pi-side { animation: none; }
+
+/* The show that was on: one card, torn along a line nobody drew. */
+.pi-tear { position: absolute; inset: calc(var(--u) * -600); pointer-events: none; }
+.pi-old { position: absolute; inset: 0; }
+.pi-old.is-l { clip-path: polygon(0 0, 47% 0, 49% 9%, 46% 17%, 50% 26%, 47.5% 35%, 51% 44%, 48% 52%, 51.5% 61%, 49% 70%, 52% 79%, 50% 88%, 53% 100%, 0 100%); }
+.pi-old.is-r { clip-path: polygon(100% 0, 47% 0, 49% 9%, 46% 17%, 50% 26%, 47.5% 35%, 51% 44%, 48% 52%, 51.5% 61%, 49% 70%, 52% 79%, 50% 88%, 53% 100%, 100% 100%); }
+.pi-paper { position: absolute; inset: calc(var(--u) * 600); overflow: visible; color: var(--phosphor); }
+.pi-paper .cover-back { inset: calc(var(--u) * -600); width: auto; height: auto; }
+.pi-paper b.display.outlined { position: absolute; left: calc(var(--u) * 80); top: calc(var(--u) * 330); width: calc(var(--u) * 1000); font-size: calc(var(--u) * 150); line-height: 0.95; }
+.pi-paper canvas { position: absolute; right: calc(var(--u) * 180); bottom: calc(var(--u) * 60); width: calc(var(--u) * 700); }
+.is-torn .is-l { animation: pi-fall-l 620ms var(--in) both; }
+.is-torn .is-r { animation: pi-fall-r 620ms 60ms var(--in) both; }
+@keyframes pi-fall-l { 18% { transform: translateX(calc(var(--u) * -34)) rotate(-1.5deg); } to { transform: translate(calc(var(--u) * -1700), calc(var(--u) * 700)) rotate(-34deg); } }
+@keyframes pi-fall-r { 18% { transform: translateX(calc(var(--u) * 34)) rotate(1.5deg); } to { transform: translate(calc(var(--u) * 1700), calc(var(--u) * 620)) rotate(38deg); } }
+
+.is-late :is(.pi-skull, .pi-word i, .pi-notes p, .pi-stamp, .pi-floor) { animation: none; }
+/* Without a line-up the message has the whole screen. */
+.is-bare .pi-skull { top: calc(var(--u) * 150); width: calc(var(--u) * 680); }
+.is-bare .pi-title { top: calc(var(--u) * 210); left: calc(var(--u) * 800); }
+.is-bare .pi-notes { top: calc(var(--u) * 580); left: calc(var(--u) * 800); }
+.is-bare .pi-stamp { top: calc(var(--u) * 740); }
+/* Still version: it is simply all there. */
+:root[data-calm] .pirate, :root[data-calm] .pirate * { animation: none !important; }

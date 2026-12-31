@@ -33,11 +33,16 @@ export default defineView3D<State>((v) => {
   // ---- Jawbreaker: loses a coloured layer with every bite
   const big = new THREE.Group(); scene.add(big); big.visible = false;
   const layer = kit.ball(JAW, '#ffffff', { parent: big, segments: 22, outline: 0.04 });
-  for (const [rx, rz] of [[0, 0], [Math.PI / 2, 0], [0.8, 0.8]] as const) kit.ringMesh(JAW * 0.99, 0.05, '#ff2f8e', { parent: big, rx, rz, segments: 24, cast: false });
+  // Sugar speckles all over, and cracks that open one after the other.
+  for (let i = 0; i < 26; i++) { const y = 1 - ((i + 0.5) / 26) * 2, q = Math.sqrt(1 - y * y), a = i * 2.4; kit.ball(0.13, ['#ff3d6e', '#ffd23f', '#2f8cf0', '#35d07f'][i % 4]!, { x: Math.cos(a) * q * JAW * 0.94, y: y * JAW * 0.94, z: Math.sin(a) * q * JAW * 0.94, parent: big, segments: 6, cast: false }); }
+  const cracks = [0, 1, 2, 3, 4, 5].map((i) => { const g = new THREE.Group(); g.rotation.set(i * 1.1, i * 2.3, i * 0.7); big.add(g); for (let j = 0; j < 4; j++) { const a = j * 0.34, m = kit.box(0.42, 0.09, 0.09, '#2a1a3a', { x: Math.sin(a) * JAW * 1.0, y: Math.cos(a) * JAW * 1.0, z: j % 2 ? 0.11 : -0.03, rz: -a, ry: j % 2 ? 0.5 : -0.5, parent: g, cast: false, round: 0.02, kind: 'flat' }); m.renderOrder = 1; } return g; });
+  // ---- The crown sits on the leader's chomper and hops over when somebody else takes the lead
+  const crown = kit.prop('crown', { scale: 1.1 }); crown.visible = false;
+  const hop = { x: 0, y: 0, z: 0, k: 1, fx: 0, fy: 0, fz: 0, who: null as Pid | null };
   const bigAt = { y: 0, vy: 0, squash: 0 };
-  let frame = 0, over = false, champ: Pid | null = null, stage = 0;
+  let frame = 0, rain = 0, over = false, champ: Pid | null = null, stage = 0;
 
-  kit.cam.set([0, 18.4, 14.6], [0, -0.35, -0.5], 42.5);
+  kit.cam.set([0, 17.2, 17.2], [0, 0.2, -0.25], 37.5);
   kit.cam.drift(0.22);
   const headAt = (a: Actor, y = 1) => { const r = HOME - 0.9 - (HOME - 0.9 - REACH) * a.out + 0.3; return { x: Math.cos(a.ang) * r, y, z: Math.sin(a.ang) * r }; };
 
@@ -76,7 +81,12 @@ export default defineView3D<State>((v) => {
       const clock = v.clock;
       table.update(clock, dt, s.dish.rot, s.frenzy || over);
       drawBeads(s, dt);
-      if (over) stage += dt;
+      if (over) {
+        stage += dt;
+        // It rains marbles on the winner.
+        const w = champ && byId.get(champ);
+        if (w && stage > 0.8 && (rain -= dt) <= 0) { rain = v.quality === 'high' ? 0.16 : 0.3; const h = headAt(w), a = v.rng.range(0, 6.3), q = v.rng.range(1.2, 3); kit.fx.burst({ x: h.x + Math.cos(a) * q, y: 8.5, z: h.z + Math.sin(a) * q }, { n: 3, kind: 'star', color: ['#ffd23f', '#ff4b45', '#ffffff'], speed: 2, size: 0.34, life: 1.6 }); }
+      }
 
       big.visible = !!s.jaw;
       if (s.jaw) {
@@ -85,7 +95,7 @@ export default defineView3D<State>((v) => {
         bigAt.squash = Math.max(0, bigAt.squash - dt * 5);
         const k = 0.8 + 0.2 * (s.jaw.hp / s.jaw.max), w = 1 + Math.sin(bigAt.squash * 14) * bigAt.squash * 0.12;
         big.position.set(s.jaw.x, bigAt.y + JAW * k + 0.06, s.jaw.z); big.scale.set(k * w, k / w, k * w); big.rotation.set(clock * 1.1, clock * 0.7, 0);
-        layer.material = kit.mat(LAYERS[(s.jaw.max - s.jaw.hp) % LAYERS.length]!);
+        layer.material = kit.mat(LAYERS[(s.jaw.max - s.jaw.hp) % LAYERS.length]!); cracks.forEach((c, i) => { c.visible = i < ((s.jaw!.max - s.jaw!.hp) / Math.max(1, s.jaw!.max - 1)) * 6; });
       }
 
       let bar = 0;
@@ -118,7 +128,7 @@ export default defineView3D<State>((v) => {
         // Rider: looks at the table, but never turns the back to the camera.
         const see = won ? yaw : clamp(wrapAngle(yaw), -1.4, 1.4); a.face = damp(a.face, wrapAngle(see - yaw), 10, dt); rig.group.rotation.y = a.face;
         const lift = won ? Math.min(1, stage * 2.4) : 0;
-        if (won) { rig.group.position.set(0, 0.52 + lift * 1.45 + Math.max(0, Math.sin(lift * Math.PI)) * 1.6, -0.62 + lift * (reach + 0.62)); rig.play(lift < 1 ? 'jump' : 'cheer'); rig.mood('happy'); }
+        if (won) { rig.group.scale.setScalar(damp(rig.group.scale.x, Math.min(1.3, 2.35 / rig.height) * 1.3, 4, dt)); rig.group.position.set(0, 0.52 + lift * 1.45 + Math.max(0, Math.sin(lift * Math.PI)) * 1.6, -0.62 + lift * (reach + 0.62)); rig.play(lift < 1 ? 'jump' : 'cheer'); rig.mood('happy'); }
         else if (over) { rig.play(a.key % 3 === 1 ? 'shrug' : 'sad'); rig.mood('sad'); }
         else if (c.st === 'stun') { rig.play('dizzy'); rig.mood('dead'); }
         else if (c.st === 'hot') { rig.play(a.hot > 0 ? 'hit' : 'balance'); rig.mood('shock'); }
@@ -126,9 +136,19 @@ export default defineView3D<State>((v) => {
         else { rig.play('drive', { speed: c.st === 'out' ? 2 : 1 }); rig.mood(c.st === 'out' ? 'angry' : s.frenzy ? 'happy' : 'focus'); }
         const p = { x: Math.cos(c.ang) * (HOME + 1.35), y: 0.6 + rig.height * rig.group.scale.x * (c.st === 'idle' ? 0.86 : 1) + 0.25, z: Math.sin(c.ang) * (HOME + 1.35) };
         if (!over) v.tag3(c.id, p, { size: n > 5 ? 24 : 28, compact: n > 6 });
-        else if (won && lift >= 1) v.tag3(c.id, { x: headAt(a).x, y: 2.2 + rig.height * rig.group.scale.x, z: headAt(a).z }, { size: 40 });
+        else if (won && lift >= 1) { const h = headAt(a), q = 1 - 0.95 / Math.hypot(h.x, h.z); v.tag3(c.id, { x: h.x * q, y: 0.5, z: h.z * q }, { size: 44, fixed: true }); }
       }
       bars.commit();
+
+      const boss = s.lead ? byId.get(s.lead) : undefined;
+      crown.visible = !!boss;
+      if (boss) {
+        if (hop.who !== boss.id) { hop.k = hop.who ? 0 : 0.5; hop.fx = hop.x; hop.fy = hop.y || 6; hop.fz = hop.z; hop.who = boss.id; }
+        const h = headAt(boss), top = 1.62 + boss.open * 0.5, k = (hop.k = Math.min(1, hop.k + dt / 0.55)), own = over && boss.id === champ;
+        hop.x = hop.fx + (h.x - hop.fx) * k; hop.z = hop.fz + (h.z - hop.fz) * k; hop.y = hop.fy + (top - hop.fy) * k + 4 * k * (1 - k) * 2.2;
+        if (own) { const m = boss.rig; crown.position.set(h.x, 1.95 + m.height * m.group.scale.x + 0.08 + Math.sin(clock * 5) * 0.08, h.z); } else crown.position.set(hop.x, hop.y, hop.z);
+        crown.rotation.y = clock * 1.6;
+      }
     },
 
     event(name, d) {
@@ -157,6 +177,7 @@ export default defineView3D<State>((v) => {
         kit.fx.burst(p, { n: 18, kind: 'star', color: [v.player(d.a).color, '#ffffff', v.player(d.b).color], speed: 8, size: 0.32 }); kit.fx.ring({ ...p, y: 0.15 }, { to: 2.8 });
         kit.cam.shake(0.55, 0.35); kit.cam.punch(0.35); v.fx.hitstop(0.06);
         const q = v.project({ x: d.x, y: 1.8, z: d.z }); v.fx.text(q.x, q.y, 'BONK!', { color: '#ffffff', size: 70 });
+        if (d.crown) { v.fx.text(q.x, q.y + 66, `-${d.crown.lost}`, { color: '#ffd23f', size: 60 }); kit.fx.burst(p, { n: 16, kind: 'star', color: '#ffd23f', speed: 9, size: 0.3 }); }
         for (const id of [d.a, d.b]) { const b = byId.get(id)!; b.tiltV += v.rng.sign() * 7; b.rig.squash(0.7); b.rig.flash(0.1); }
       } else if (name === 'jaw') { bigAt.y = 12; bigAt.vy = -4; }
       else if (name === 'crack') { bigAt.squash = 1; kit.fx.burst({ x: d.x, y: 1.1, z: d.z }, { n: 12, kind: 'chunk', color: LAYERS, speed: 7, size: 0.22 }); kit.cam.shake(0.3, 0.2); a!.tiltV += 4; }
@@ -170,7 +191,7 @@ export default defineView3D<State>((v) => {
         const w = champ && byId.get(champ); if (!w) return;
         const c = Math.cos(w.ang), z = Math.sin(w.ang);
         // From above the middle of the table, so every seat gets the same close-up.
-        kit.cam.to([c * -3.2, 5.7, z * -3.2], [c * 5.4, 2.65, z * 5.4], 1.1, 40);
+        kit.cam.to([c * -3.2, 5.7, z * -3.2], [c * 5.4, 2.95, z * 5.4], 1.1, 40);
         for (const s of [-1, 1]) kit.fx.burst({ x: c * 5.4 - z * s * 2, y: 0.6, z: z * 5.4 + c * s * 2 }, { n: 46, kind: 'confetti', speed: 11, up: 1.5, size: 0.3 });
       }
     },

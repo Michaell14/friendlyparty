@@ -212,3 +212,11 @@ export const bubbles = () => ({
   set: px(23, 17, (g) => { box(g, 1, 1, 21, 11, '#ffffff', 5); poly(g, '#ffffff', 9, 11, 14, 11, 11, 16); line(g, '#1fa65a', 2.6, 7, 6.4, 10.2, 9.4, 16, 3.6); }),
 });
 export const cocoon = () => px(46, 62, (g) => { oval(g, 23, 33, 17, 27, '#cfd6ea'); oval(g, 21, 31, 14, 23, '#f4f7ff'); for (let i = 0; i < 6; i++) curve(g, '#a4aece', 1.8, [6 + i, 14 + i * 7, 24, 22 + i * 8, 40 - i, 10 + i * 8]); box(g, 12, 20, 22, 14, INK, 6); }, {});
+/** Iron board on two chains that tells how risky the next door is. The words are written on it live. */
+export const board = () => px(196, 74, (g) => {
+  for (const x of [22, 170]) for (let y = 0; y < 26; y += 6) { box(g, x, y, 4, 5, '#8a8fb0', 1); box(g, x + 1, y + 1, 2, 3, INK); }
+  box(g, 2, 24, 192, 48, '#4a4f74', 4); box(g, 4, 25, 188, 44, '#767ca6', 4); box(g, 6, 28, 184, 40, '#1a1230', 2); box(g, 8, 29, 180, 2, '#0d0820');
+  for (const [x, y] of [[8, 30], [185, 30], [8, 64], [185, 64]] as const) box(g, x, y, 3, 3, '#a9afd6', 1);
+  // the resident of the sign
+  oval(g, 27, 44, 12, 11, '#e9ecff'); box(g, 20, 49, 14, 10, '#e9ecff', 2); oval(g, 22, 45, 3.4, 4, INK); oval(g, 32, 45, 3.4, 4, INK); poly(g, INK, 27, 48, 29, 52, 25, 52); for (const x of [23, 26.5, 30]) box(g, x, 55, 1.4, 4, INK);
+});

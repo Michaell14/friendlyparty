@@ -39,7 +39,7 @@ export function useTvDevice() {
     const touch = () => { audio.unlock(); needsTap.value = false; awake(); };
     const key = (e: KeyboardEvent) => {
       touch();
-      if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) toggleFull();
+      if (e.key.toLowerCase() === 'f' && !e.repeat && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) toggleFull();
     };
     awake();
     needsTap.value = !audio.unlocked;

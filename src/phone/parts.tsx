@@ -5,8 +5,11 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Mood, Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
-import { me, serverNow, shell, ui, vibrate } from '@/engine/net';
-import { REACTIONS, type RoomPlayer } from '@/shared/protocol';
+import { calmNow } from '@/engine/calm';
+import { me, partyNow, shell, ui, vibrate } from '@/engine/net';
+import { DUEL_CUES, duelOutcomeAt, resultCues } from '@/shared/night';
+import { REACTIONS, type RoomPlayer, type ShellState } from '@/shared/protocol';
+import { WORTH } from '@/shared/surprises';
 import type { Pid } from '@/shared/types';
 import { Bars, Shape, useCountdown } from '@/ui/bits';
 import { Bust, Figure } from '@/ui/Portrait';
@@ -14,7 +17,7 @@ import { Icon, type IconName } from './icons';
 import { ordinal } from './words';
 
 /** Which sheet covers the remote. One at a time. */
-export type SheetName = 'menu' | 'leave' | 'end' | 'settings' | { player: Pid };
+export type SheetName = 'menu' | 'leave' | 'end' | 'settings' | 'album' | { player: Pid };
 export const sheet = signal<SheetName | null>(null);
 export function openSheet(s: SheetName) { audio.unlock(); audio.sfx('ui_open'); sheet.value = s; }
 export function closeSheet() { if (sheet.value) audio.sfx('ui_close'); sheet.value = null; }
@@ -30,14 +33,31 @@ export function IconKey({ icon, label, onPress, class: cls, ...rest }: { icon: I
   return <button type="button" class={`rm-key ${cls ?? ''}`} aria-label={label} onClick={press(onPress)} {...rest}><Icon name={icon} /></button>;
 }
 
+/** The remote follows the picture; it never gets ahead of it. In seconds. */
+export const AFTER_TV = 0.3;
+/** When Split or Steal is decided on the TV, in seconds since the phase began; never, as long as somebody is still thinking. */
+export const duelToldAt = (s: ShellState) => (s.duel?.outcome ? (duelOutcomeAt(s) - s.startedAt) / 1000 + DUEL_CUES.money + AFTER_TV : Infinity);
+
+/** Your score and place as far as the TV has told them: the server has already added what is still being revealed. */
+function useStanding(m: RoomPlayer | null, s: ShellState | null): { score: number; rank: number | null } {
+  const told = useMoments([s?.phase === 'results' ? resultCues(s).titles + AFTER_TV : s?.phase === 'duel' ? duelToldAt(s) : 0]) > 0;
+  if (!m || !s) return { score: 0, rank: null };
+  const won = s.phase === 'results' ? (p: RoomPlayer) => p.gained : s.phase === 'duel' ? (p: RoomPlayer) => s.duel?.outcome?.points[p.id] ?? 0 : null;
+  const before = (p: RoomPlayer) => (told || !won ? p.score : p.score - won(p)), mine = before(m);
+  // Whoever joined during the results starts with a score from the new table: no place until the TV has told that table.
+  const early = !told && s.phase === 'results' && s.results?.points.points[m.id] === undefined;
+  return { score: mine, rank: !early && s.players.some((p) => before(p) > 0) ? 1 + s.players.filter((p) => before(p) > mine).length : null };
+}
+
 /** The remote's little display: who you are, how you are doing, and the way into the menu. */
 export function TopBar({ slim, tools }: { slim?: boolean; tools?: ComponentChildren }) {
-  const m = me.value, s = shell.value;
+  const m = me.value, s = shell.value, { score, rank } = useStanding(m, s);
+  const gold = s?.phase === 'play' && s.twist?.k === 'antenna' && s.twist.by === m?.id;
   return (
     <header class={`rm-top${slim ? ' rm-top-slim' : ''}`}>
       {m && <Bust char={m.char} color={m.color} class="rm-top-face" />}
       <p class={`rm-top-name${m && m.name.length > 9 ? ' is-long' : ''}`}>{m?.entered && m.name ? <><b>{m.name}</b><Shape shape={m.shape} color={m.color} /></> : <><b>Party {s?.code}</b></>}</p>
-      {!!m?.entered && !!s && s.round > 0 && s.phase !== 'finale' && <p class="rm-top-score"><b>{m.score}</b> <small>{m.score === 1 ? 'pt' : 'pts'}</small>{s.players.some((p) => p.score > 0) && <i>{ordinal(m.rank)}</i>}</p>}
+      {!!m?.entered && !!s && s.round > 0 && s.phase !== 'finale' && (!slim || gold) && <p class="rm-top-score"><b>{score}</b> <small>{score === 1 ? 'pt' : 'pts'}</small>{gold ? <i class="is-gold"><Icon name="antenna" /><span class="sr">Golden antenna: </span>+{WORTH.antenna}</i> : rank !== null && <i>{ordinal(rank)}</i>}</p>}
       {tools}
       <button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button>
     </header>
@@ -81,7 +101,7 @@ export function Reactions({ row }: { row?: boolean }) {
     audio.unlock(); audio.sfx('pop'); vibrate('tick');
     ui({ a: 'react', emoji });
     reacted.value = lastReact;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (calmNow()) return;
     const fly = document.createElement('span');
     fly.className = 'rm-fly'; fly.textContent = emoji; fly.setAttribute('aria-hidden', 'true');
     el.append(fly);
@@ -162,14 +182,14 @@ export function Star(props: { char: string; color: string; pose?: Pose; mood?: M
  * must not blurt it out first. Wakes up only when the next moment is due.
  */
 export function useMoments(at: number[]): number {
-  const [tick, wake] = useState(0), start = shell.value!.startedAt;
-  const now = () => (serverNow() - start) / 1000 + 0.01;
+  const [tick, wake] = useState(0), start = shell.value?.startedAt ?? 0, held = !!shell.value?.paused;
+  const now = () => (partyNow() - start) / 1000 + 0.01;
   const t = now(), passed = at.filter((x) => x <= t).length;
   useEffect(() => {
     const next = Math.min(...at.filter((x) => x > now()));
-    if (!Number.isFinite(next)) return;
+    if (held || !Number.isFinite(next)) return;
     const id = setTimeout(() => wake((n) => n + 1), (next - now()) * 1000 + 10);
     return () => clearTimeout(id);
-  }, [start, passed, tick]);
+  }, [start, held, passed, tick, at.join()]);
   return passed;
 }

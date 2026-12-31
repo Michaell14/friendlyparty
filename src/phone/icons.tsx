@@ -24,8 +24,15 @@ const ICONS = {
   play: 'M7 4l13 8-13 8z',
   skip: 'M5 5l10 7-10 7zM19 5v14',
   swap: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4',
+  comfort: 'M6 11V7.500A2.500 2.500 0 0 1 8.500 5h7A2.500 2.500 0 0 1 18 7.500V11M3 11h3v4h12v-4h3v7H3zM6 18v2.500M18 18v2.500',
   gear: 'M4 7h9M19 7h1M4 17h2M12 17h8M16 4v6M9 14v6',
   end: 'M5 5h14v14H5z',
+  antenna: 'M12 14.500L5.500 5M12 14.500L18.500 5M5.500 5h.01M18.500 5h.01M6.500 20a5.500 5.500 0 0 1 11 0z',
+  envelope: 'M3 6h18v13H3zM3 7l9 7 9-7',
+  mask: 'M3 8c6-2.500 12-2.500 18 0 1 6-1.500 9-4.500 9-2 0-3-1.500-4.500-3-1.500 1.500-2.500 3-4.500 3C4.500 17 2 14 3 8zM8 11.700h.01M16 11.700h.01',
+  dice: 'M4 4h16v16H4zM9 9h.01M15 15h.01M9 15h.01M15 9h.01',
+  photos: 'M3 8h14v12H3zM8 4h13v12M3 17l4-4 3 3 2-2 5 4',
+  skull: 'M5 11a7 7 0 0 1 14 0v4l-3 2v3H8v-3l-3-2zM9.500 12h.01M14.500 12h.01',
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -36,8 +43,9 @@ const HINTS: Record<ControlHint['icon'], preact.JSX.Element> = {
   stick: <><circle class="k" cx="24" cy="24" r="19" /><path class="l" d="M24 9v3M24 36v3M9 24h3M36 24h3" /><circle class="m" cx="28" cy="21" r="9" /></>,
   'stick-x': <><rect class="k" x="4" y="14" width="40" height="20" rx="10" /><path class="l" d="M12 21l-3 3 3 3M36 21l3 3-3 3" /><circle class="m" cx="25" cy="24" r="7" /></>,
   'stick-y': <><rect class="k" x="14" y="4" width="20" height="40" rx="10" /><path class="l" d="M21 12l3-3 3 3M21 36l3 3 3-3" /><circle class="m" cx="24" cy="23" r="7" /></>,
+  // The silhouettes of the first two keys: KEY_SHAPES in controller/look.tsx.
   a: <><circle class="k" cx="24" cy="26" r="18" /><circle class="m" cx="24" cy="22" r="15" /></>,
-  b: <><circle class="k" cx="24" cy="26" r="18" /><circle class="m2" cx="24" cy="22" r="15" /></>,
+  b: <><rect class="k" x="6" y="8" width="36" height="36" rx="11" /><rect class="m2" x="9" y="7" width="30" height="30" rx="9" /></>,
   tap: <><rect class="k" x="6" y="22" width="36" height="20" rx="8" /><rect class="m" x="9" y="18" width="30" height="16" rx="7" /><path class="l" d="M24 4v7M14 6l3 5M34 6l-3 5" /></>,
   mash: <><rect class="k" x="6" y="26" width="36" height="17" rx="8" /><rect class="m" x="9" y="22" width="30" height="14" rx="7" /><path class="l" d="M10 5v11M19 3v13M29 3v13M38 5v11" /></>,
   hold: <><circle class="k" cx="24" cy="24" r="19" /><circle class="m" cx="24" cy="24" r="10" /><path class="l" d="M24 5a19 19 0 0 1 19 19" /></>,

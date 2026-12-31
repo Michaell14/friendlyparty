@@ -3,7 +3,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { displayText, panel, Spring, sunburst } from '@/engine/draw2d';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { DUNK, POSES, SPIN, type Kind, type Player, type Pose, type State, type Wall } from './logic';
+import { DUNK, GRACE, POSES, SPIN, type Kind, type Player, type Pose, type State, type Wall } from './logic';
 import * as G from './shapes';
 
 const FROM = -27, EDGE = 1.75, WATER = -1.15, MAX = 24, STAGE = 1, INK = '#2a1746';
@@ -30,7 +30,7 @@ export default defineView3D<State>((v) => {
   kit.bake(set);
   // Sun rays painted on a slow wheel behind the grin.
   const c = document.createElement('canvas'); c.width = c.height = 1024;
-  const cg = c.getContext('2d')!; cg.fillStyle = '#ffd021'; cg.fillRect(0, 0, 1024, 1024); sunburst(cg, 512, 512, 760, 18, '#ffb01f');
+  const cg = c.getContext('2d')!; cg.fillStyle = '#ffd021'; cg.fillRect(0, 0, 1024, 1024); sunburst(cg, 512, 512, 760, 18, '#ffbf20');
   const rays = new THREE.CanvasTexture(c); rays.colorSpace = THREE.SRGBColorSpace;
   const wheel = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ map: rays, fog: false })); wheel.position.set(0, 4, FROM - 14); scene.add(wheel);
   const eyes = [-1, 1].map((q) => {
@@ -39,7 +39,7 @@ export default defineView3D<State>((v) => {
     const lid = kit.box(3.4, 0.5, 1.4, '#ff4d92', { ...clay, parent: g, y: 1.55, z: 0.8, rz: -q * 0.16 });
     return { g, pupil, lid, q };
   });
-  for (const q of [-1, 1]) kit.crowd({ width: 19, rows: 3, gap: 1.35, rise: 0.8, depth: 1.25, x: q * (lane / 2 + 3.2), y: -0.4, z: -13, ry: -q * Math.PI / 2, scale: 1.1, stand: '#ff7a1a', colors: ['#ff3d86', '#19c6dc', '#ffffff', '#7b3fd0', '#ffd021', '#35c26b'] });
+  for (const q of [-1, 1]) kit.crowd({ width: 19, rows: n > 6 ? 2 : 3, gap: 1.35, rise: 0.8, depth: 1.25, x: q * (lane / 2 + 3.2), y: -0.4, z: -13, ry: -q * Math.PI / 2, scale: 1.1, stand: '#ff7a1a', colors: ['#ff3d86', '#19c6dc', '#ffffff', '#7b3fd0', '#ffd021', '#35c26b'] });
   const BULBS = Math.round(lane / 1.1), bulbs = kit.pool(G.bulbGeo(), '#ffffff', BULBS, { ...clay, cast: false });
   const ducks = kit.pool(G.duckGeo(), '#ffffff', 5, clay);
 
@@ -68,11 +68,12 @@ export default defineView3D<State>((v) => {
   /** A panel turned from the pool takes on a little of the colour of whoever did it. */
   const pales = new Map(v.players.map((p) => [p.id, `#${new THREE.Color(p.color).lerp(new THREE.Color('#ffffff'), 0.45).getHexString()}`])), pale = (id: Pid) => pales.get(id)!;
 
-  /** Where the wall is: down the lane, over the edge, into the pool. */
+  /** Where the wall is: down the lane, a short push against the row while it is judged, over the edge, into the pool. */
   function place(w: Wall, t: number, out: { y: number; z: number; rx: number }) {
-    const speed = -FROM / (w.hit - w.go), z = (t - w.hit) * speed;
-    if (z < EDGE - 0.4) { out.y = 0; out.z = z; out.rx = 0; return z >= FROM - 1; }
-    const q = t - w.hit - (EDGE - 0.4) / speed;
+    const speed = -FROM / (w.hit - w.go), past = t - w.hit, on = past < 0 ? past : Math.max(past * 0.25, past - GRACE), z = on * speed;
+    // The first one is already waiting behind the teeth when the show opens.
+    if (z < EDGE - 0.4) { out.y = 0; out.z = Math.max(z, FROM + (w.n === 1 ? Math.sin(v.clock * 2) * 0.12 : 0)); out.rx = 0; return z >= FROM - 1 || w.n === 1; }
+    const q = on - (EDGE - 0.4) / speed;
     out.z = EDGE - 0.4 + q * 6.5; out.rx = Math.min(1.5, q * q * 5.2 + q * 0.7); out.y = -11 * q * q;
     return out.y > -5;
   }
@@ -141,10 +142,10 @@ export default defineView3D<State>((v) => {
       }
     } else if (p.st === 'out') {
       // On a rubber ring, with a very good view.
-      const reach = 0.5435 * (look - 3.4), x = reach - 1.3 - pool * Math.min(2.6, (reach * 2 - 2.6) / Math.max(1, poolN - 1)), z = over ? 2.9 + (pool % 2) : 3.7 + (pool % 2) * 0.7; a.x = damp(a.x, x, 4, dt); a.root.rotation.set(0, Math.sin(v.clock * 0.7 + i) * 0.25, Math.sin(v.clock * 1.6 + i) * 0.06);
-      a.root.position.set(a.x, WATER + 0.12 + Math.sin(v.clock * 1.9 + i) * 0.08, damp(a.root.position.z, z, 4, dt)); g.scale.setScalar(a.size * 0.86); g.position.y = -0.5;
+      const reach = 0.5435 * (look - 3.4), x = reach - 1.3 - pool * Math.min(2.6, (reach * 2 - 2.6) / Math.max(1, poolN - 1)), z = over ? 2.9 + (pool % 2) : 4.3 + (pool % 2) * 0.5; a.x = damp(a.x, x, 4, dt); a.root.rotation.set(0, Math.sin(v.clock * 0.7 + i) * 0.25, Math.sin(v.clock * 1.6 + i) * 0.06);
+      a.root.position.set(a.x, WATER + 0.12 + Math.sin(v.clock * 1.9 + i) * 0.08, damp(a.root.position.z, z, 4, dt)); g.scale.setScalar(a.size * (over ? 0.86 : 0.76)); g.position.y = over ? -0.5 : -0.62;
       if (a.cheer > 0) { rig.play('point'); rig.mood('smug'); } else { rig.play(over ? 'cheer' : 'sit'); rig.mood(over ? 'happy' : 'normal'); }
-      rings.set(i, a.x, a.root.position.y + 0.02, a.root.position.z, { rz: a.root.rotation.z, color: v.player(p.id).color });
+      rings.set(i, a.x, a.root.position.y + 0.02, a.root.position.z, { rz: a.root.rotation.z, s: over ? 1 : 0.88, color: v.player(p.id).color });
       if (!over) v.tag3(p.id, { x: a.x, y: WATER + 0.12, z: a.root.position.z + 1.25 }, { size: 26, compact: true });
       return;
     } else {
@@ -221,12 +222,12 @@ export default defineView3D<State>((v) => {
       look = look ? damp(look, d, over ? 2.6 : 1.8, dt) : d;
       // Two walls: step back and look up, so the boards on the second one clear the score bar.
       const far = look * (1 + duo * 0.1), y = 1.95 + far * 0.21, aim = 0.95 - dip + far * 0.05 + Math.max(0, far - 14) * 0.07 + (over ? 0.25 : 0), clear = y - far * Math.tan(0.24 - Math.atan((G.TALL + 2 - y) / (far + 15)));
-      dip = damp(dip, wet ? 0.7 : 0, 1.6, dt); // room for the pool team
+      dip = damp(dip, wet ? Math.min(1.15, 0.75 + wet * 0.1) : 0, 1.6, dt); // room for the pool team
       kit.cam.set([Math.sin(t * 0.35) * 0.25, y, far], [0, lerp(aim, Math.max(aim, clear), duo), 0], 34);
-      heat = damp(heat, s.twice && !over ? 1 : 0, 2, dt); spin += dt * (0.05 + heat * 0.3); wheel.rotation.z = spin; (wheel.material as THREE.MeshBasicMaterial).color.setRGB(1, 1 - heat * 0.3, 1 + heat * 1.6);
+      heat = damp(heat, s.twice && !over ? 1 : 0, 2, dt); spin += dt * (0.03 + heat * 0.07); wheel.rotation.z = spin; (wheel.material as THREE.MeshBasicMaterial).color.setRGB(1, 1 - heat * 0.3, 1 + heat * 1.6);
       const w = s.walls.find((q) => v.time < q.hit), mad = w ? clamp(1 - (w.hit - v.time) / 2, 0, 1) : 0;
       for (const e of eyes) { e.pupil.position.set(Math.sin(t * 0.8) * 0.5 - e.q * 0.3, -0.35, 1.3); e.lid.position.y = 1.55 - mad * 0.4 - heat * 0.35; e.lid.rotation.z = -e.q * 0.16 + e.q * heat * 0.42; e.g.position.y = high + 1.3 + Math.sin(t * 2 + e.q) * 0.08; }
-      for (let i = 0; i < BULBS; i++) { const lit = (Math.floor(t * (s.twice ? 9 : 5)) + i) % 3 === 0; bulbs.set(i, (i - (BULBS - 1) / 2) * 1.1, 0.24, EDGE - 0.1, { s: lit ? 1.15 : 0.85, color: lit ? '#fff7c2' : '#ff9f1c' }); }
+      for (let i = 0; i < BULBS; i++) { const lit = (Math.floor(t * (s.twice ? 7 : 4)) + i) % 3 === 0; bulbs.set(i, (i - (BULBS - 1) / 2) * 1.1, 0.24, EDGE - 0.1, { s: lit ? 1.15 : 0.85, color: lit ? '#fff7c2' : '#ff9f1c' }); }
       bulbs.commit();
       for (let i = 0; i < 5; i++) if (i < wet * 2) ducks.hide(i); else ducks.set(i, ((i * 9.7 + t * 0.35) % 40) - 20, WATER + 0.05 + Math.sin(t * 2 + i) * 0.07, 4.2 + ((i * 3) % 4) * 0.9, { ry: Math.sin(t * 0.6 + i) * 0.7 + 0.8, rz: Math.sin(t * 2.2 + i) * 0.08, s: 0.8 });
       ducks.commit();

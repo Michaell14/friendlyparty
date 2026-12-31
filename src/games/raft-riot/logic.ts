@@ -7,18 +7,21 @@ const STREAM = 5.1, FAST = 5.6;            // current, extra current in rapids
 const STROKE = 2.05, TURN = 0.95;          // a full crew's push and turn per stroke
 const REST = 0.34, FULL_REST = 0.54;       // seconds until the paddle is ready / has its full power
 const TOGETHER = 0.25;                     // strokes this close count as one
-const BONK_CD = 1.3, BONK_REACH = 4, STUN = 0.95;
+const BONK_CD = 1.5, BONK_REACH = 4;
+const SWIM = 1.7, HAUL = 0.11, SAFE = 2.4;     // seconds in the water, how much of it a press saves, seconds nobody can knock you off again
 const GRAVITY = 15;
 const ISLE_KEEP = ISLAND + RAFT;
 
 export interface Raft { id: number; x: number; y: number; z: number; ang: number; /** go = floating, spin = in a whirlpool, air = falling, pool = below the waterfall */ st: 'go' | 'spin' | 'air' | 'pool'; combo: number }
 export interface Croc { id: number; x: number; z: number; ang: number; st: 'swim' | 'bite' | 'ko' | 'gone' }
-export interface Seat { id: Pid; raft: number; /** place on the raft */ x: number; z: number; /** -1 left, 1 right */ side: -1 | 1; dizzy: boolean }
+export interface Seat { id: Pid; raft: number; /** place on the raft */ x: number; z: number; /** -1 left, 1 right */ side: -1 | 1; /** overboard: on the rope behind the raft */ off: boolean }
 export interface State { course: Course; rafts: Raft[]; crocs: Croc[]; crew: Seat[] }
 
 interface Boat { vx: number; vz: number; vy: number; w: number; spin: number; dry: number; bump: number; beat: number; members: Pid[]; closed: boolean; aim: number; think: number; lead: number; /** where and when it last made headway */ mark: number; since: number; lift: number; /** sideways shove after a rock: seconds left and direction */ dodge: number; way: number }
-interface Hand { last: number; want: number; cd: number; stun: number; safe: number; strokes: number; sync: number; bonks: number; plan: number; near: boolean }
+interface Hand { last: number; want: number; cd: number; stun: number; safe: number; strokes: number; sync: number; bonks: number; falls: number; plan: number; near: boolean }
 interface Beast { s: number; u: number; span: number; w: number; ph: number; t: number }
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Two paddlers sit side by side, three in a triangle, four in two rows. */
 const SEATS: Record<number, [number, number][]> = { 2: [[-1, 0], [1, 0]], 3: [[-1, 0.85], [1, 0], [-1, -0.85]], 4: [[-1, 0.9], [1, 0.9], [-1, -0.9], [1, -0.9]] };
@@ -27,14 +30,14 @@ export default defineLogic<State>({
   create(ctx) {
     const course = makeCourse(ctx.rng, LENGTH);
     const crew: Seat[] = [];
-    ctx.teams.forEach((team, raft) => ctx.rng.shuffle(team).forEach((id, i) => { const [side, z] = SEATS[team.length]![i]!; crew.push({ id, raft, side: side as -1 | 1, x: side * 1.08, z, dizzy: false }); }));
+    ctx.teams.forEach((team, raft) => ctx.rng.shuffle(team).forEach((id, i) => { const [side, z] = SEATS[team.length]![i]!; crew.push({ id, raft, side: side as -1 | 1, x: side * 1.08, z, off: false }); }));
     const state: State = {
       course, crew,
       rafts: [0, 1].map((id) => ({ id, x: id ? 3.4 : -3.4, y: 0, z: 0, ang: 0, st: 'go', combo: 0 })),
       crocs: [],
     };
     const boats: Boat[] = [0, 1].map(() => ({ vx: 0, vz: -2, vy: 0, w: 0, spin: 0, dry: 0, bump: 0, beat: -9, members: [], closed: true, aim: 0, think: 0, lead: 0, mark: 0, since: 0, lift: 0, dodge: 0, way: 1 }));
-    const hands = new Map<Pid, Hand>(crew.map((c) => [c.id, { last: -9, want: -9, cd: 0, stun: 0, safe: 0, strokes: 0, sync: 0, bonks: 0, plan: ctx.rng.range(0.1, 0.5), near: false }]));
+    const hands = new Map<Pid, Hand>(crew.map((c) => [c.id, { last: -9, want: -9, cd: 0, stun: 0, safe: 0, strokes: 0, sync: 0, bonks: 0, falls: 0, plan: ctx.rng.range(0.1, 0.5), near: false }]));
     const sideCount = [0, 1].map((r) => ({ '-1': crew.filter((c) => c.raft === r && c.side < 0).length, 1: crew.filter((c) => c.raft === r && c.side > 0).length }) as Record<string, number>);
     const biggest = Math.max(...ctx.teams.map((t) => t.length));
 
@@ -51,10 +54,14 @@ export default defineLogic<State>({
     const place = (b: Beast, i: number): Croc => { const a = ctx.time * b.w + b.ph; return { id: i, x: middle(course, b.s) + b.u + Math.sin(a) * b.span, z: -b.s, ang: Math.cos(a) > 0 ? 1.57 : -1.57, st: 'swim' }; };
     state.crocs = beasts.map(place);
 
-    for (const c of crew) {
+    /** The two buttons never move, only the words above them change. */
+    function tell(c: Seat) {
       const left = c.side < 0;
-      ctx.control(c.id, { kind: 'pad', title: `You sit on the ${left ? 'left' : 'right'}`, note: `Your paddle turns the raft ${left ? 'right ➜' : '⬅ left'}. All together goes fast.`, buttons: [{ id: 'a', label: 'PADDLE' }, { id: 'b', label: 'BONK' }] });
+      ctx.control(c.id, { kind: 'pad', title: c.off ? 'Overboard!' : `You sit on the ${left ? 'left' : 'right'}`, note: c.off ? 'Keep paddling to climb back' : `You turn ${left ? 'right' : 'left'}`, buttons: [{ id: 'a', label: 'PADDLE' }, { id: 'b', label: 'BONK' }] });
     }
+    crew.forEach(tell);
+    /** Back on the raft. */
+    function board(c: Seat, h: Hand) { h.stun = 0; h.safe = SAFE; h.last = ctx.time - REST; c.off = false; ctx.emit('board', { id: c.id }); ctx.sfx('splash_small', { vol: 0.6 }); ctx.buzz(c.id, 'tick'); tell(c); }
 
     const seatAt = (c: Seat) => { const r = state.rafts[c.raft]!, k = Math.cos(r.ang), q = Math.sin(r.ang); return { x: r.x + c.x * k - c.z * q, z: r.z + c.x * q + c.z * k }; };
     const metres = () => state.rafts.map((r) => `${Math.max(0, Math.ceil(LENGTH + r.z))} m`);
@@ -96,7 +103,7 @@ export default defineLogic<State>({
       h.cd = BONK_CD;
       const me = seatAt(c);
       let foe: Seat | null = null, bd = BONK_REACH;
-      for (const o of crew) { if (o.raft === c.raft || hands.get(o.id)!.safe > 0) continue; const p = seatAt(o), d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; foe = o; } }
+      for (const o of crew) { if (o.raft === c.raft || o.off) continue; const p = seatAt(o), d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; foe = o; } }
       let croc = -1, cd = BONK_REACH + 0.9;
       state.crocs.forEach((k, i) => { if (k.st !== 'swim' && k.st !== 'bite') return; const d = Math.hypot(k.x - me.x, k.z - me.z); if (d < cd) { cd = d; croc = i; } });
       if (croc >= 0 && (cd < bd || !foe)) {
@@ -107,11 +114,13 @@ export default defineLogic<State>({
         return;
       }
       if (!foe) { ctx.emit('bonk', { id: c.id }); ctx.sfx('swing', { vol: 0.6 }); return; }
-      const t = hands.get(foe.id)!, p = seatAt(foe);
-      t.stun = STUN; t.safe = STUN + 1.4; foe.dizzy = true; h.bonks++;
+      const t = hands.get(foe.id)!, p = seatAt(foe), mates = crew.filter((o) => o.raft === foe!.raft);
+      // Fresh out of the water, or half the crew is swimming already: the paddle parries.
+      if (t.safe > 0 || mates.filter((o) => o.off).length >= Math.floor(mates.length / 2)) { ctx.emit('bonk', { id: c.id, block: foe.id, x: r2(p.x), z: r2(p.z) }); ctx.sfx('wood', { rate: 1.5 }); ctx.buzz([c.id, foe.id], 'tick'); return; }
+      t.stun = SWIM; t.falls++; foe.off = true; h.bonks++;
       boats[foe.raft]!.w += Math.sign(p.x - me.x || 1) * 0.5;
       state.rafts[foe.raft]!.combo = 0;
-      ctx.emit('bonk', { id: c.id, hit: foe.id, x: p.x, z: p.z }); ctx.sfx('bonk'); ctx.sfx('laugh', { vol: 0.35 }); ctx.buzz(foe.id, 'hit'); ctx.buzz(c.id, 'tick');
+      ctx.emit('bonk', { id: c.id, hit: foe.id, x: r2(p.x), z: r2(p.z) }); ctx.sfx('bonk'); ctx.sfx('laugh', { vol: 0.35 }); ctx.buzz(foe.id, 'hit'); ctx.buzz(c.id, 'tick'); tell(foe);
     }
 
     function thump(raft: number, x: number, z: number, hard: number, what: 'rock' | 'wood') {
@@ -221,11 +230,12 @@ export default defineLogic<State>({
         const h = hands.get(c.id)!;
         scores[c.id] = Math.round(h.sync * 10 + h.bonks * 15 + h.strokes * 3) / 10 + (won.includes(c.id) ? 1000 : 0);
         display[c.id] = h.bonks ? `${h.sync} in sync, ${h.bonks} ${h.bonks === 1 ? 'bonk' : 'bonks'}` : `${h.sync} in sync`;
-        stats[c.id] = { hits: h.bonks };
+        stats[c.id] = { hits: h.bonks, falls: h.falls };
+        if (c.off) board(c, h);
       }
       const b = boats[i]!, o = boats[1 - i]!;
       b.vz = Math.min(b.vz, -10.5); b.vx = clamp((i ? 3.2 : -3.2) - state.rafts[i]!.x * 0.6, -3, 3); o.dry = 9;
-      ctx.emit('over', { raft: i });
+      ctx.emit('over', { raft: i, by: Math.max(0, Math.round(LENGTH + state.rafts[1 - i]!.z)) });
       ctx.sfx('fall_scream', { rate: 1.15 }); ctx.sfx('cheer_big'); ctx.hud({ timer: null, teamScores: metres() });
       ctx.finish({ winner: i, scores, display, stats }, { outro: 5.6, banner: '' });
     }
@@ -262,7 +272,7 @@ export default defineLogic<State>({
         for (const c of crew) {
           const h = hands.get(c.id)!, pad = ctx.pad(c.id);
           h.cd -= dt; h.safe -= dt;
-          if (h.stun > 0) { h.stun -= dt; if (h.stun <= 0) c.dizzy = false; continue; }
+          if (c.off) { h.stun -= dt; if (pad.aDown) h.stun -= HAUL; h.want = -9; if (h.stun <= 0) board(c, h); continue; }
           if (ctx.finished) continue;
           // A press slightly too early waits for the paddle instead of being lost.
           if (pad.aDown) h.want = t;
@@ -288,13 +298,13 @@ export default defineLogic<State>({
       },
       bot(pid, pad, dt) {
         const c = crew.find((k) => k.id === pid)!, h = hands.get(pid)!, r = state.rafts[c.raft]!, b = boats[c.raft]!, skill = ctx.skill(pid), t = ctx.time;
-        if (h.stun > 0) return;
+        if (c.off) { if (ctx.rng.chance((2.5 + skill * 3) * dt)) pad.tapA(); return; }
         b.think -= dt / ctx.teams[c.raft]!.length;
         if (b.think <= 0) { b.think = 0.24; helm(c.raft); }
         // Bonk what comes close, with a moment to react.
         if (h.cd <= 0) {
           const me = seatAt(c), croc = state.crocs.some((k) => k.st === 'swim' && Math.hypot(k.x - me.x, k.z - me.z) < BONK_REACH + 0.5);
-          if (h.near && ctx.rng.chance((0.35 + skill * 1.2) * dt) || croc && ctx.rng.chance((1 + skill * 5) * dt)) { pad.tapB(); return; }
+          if (h.near && ctx.rng.chance((0.25 + skill * 0.9) * dt) || croc && ctx.rng.chance((1 + skill * 5) * dt)) { pad.tapB(); return; }
         }
         h.plan -= dt;
         const rest = t - h.last, fresh = !b.closed && t - b.beat < 0.05 && !b.members.includes(pid);

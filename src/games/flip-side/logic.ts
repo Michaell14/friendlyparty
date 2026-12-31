@@ -8,6 +8,9 @@ export const LENGTH = 55, TURBO = 40;
 /** Checkpoints: one every so many art pixels. Each pays everybody who is still running, and so does the finishing post. */
 export const FLAG = 500;
 const FLAG_PAY = 5, POST_PAY = 10;
+/** The big coin hangs halfway up, out of everybody's reach except in the middle of a flip. First come, only served. */
+export const BIG_PAY = 10;
+const BIG_AT = [12, 25, 37, 48], MIDDLE = (CEIL + FLOOR) / 2;
 /** Scroll speed at game time t. The chunk tiers are checked against exactly these speeds. */
 export const speedAt = (t: number) => 92 + 1.35 * Math.min(t, LENGTH);
 /** Distance scrolled at game time t. */
@@ -36,6 +39,8 @@ export interface Runner {
 export interface Bug { id: number; x: number; y: number; g: 1 | -1; by: Pid }
 export interface State {
   track: Piece[];
+  /** Big coins, in art pixels from the start of the course. */
+  big: { id: number; x: number; by: Pid | null }[];
   /** Scroll position is derived from the time, so nothing has to be sent for it. */
   runners: Runner[];
   bugs: Bug[];
@@ -84,12 +89,16 @@ export default defineLogic<State>({
     const movers: Mover[] = track.flatMap((p) => (CHUNKS[p.c]!.movers ?? []).map((m) => ({ ...m, x: (p.at + m.x) * TILE })));
     const gates = track.flatMap((p) => (CHUNKS[p.c]!.gates ?? []).map((q) => (p.at + q) * TILE + 4));
     const coins = track.flatMap((p) => [...coinsOf(p)]);
+    // Big coins only hang where both sides stay flat long enough to flip for one and still get away.
+    const flat = (q: number) => above[q] === '-' && below[q] === '-' && !movers.some((m) => q * TILE > m.x - 24 && q * TILE < m.x + m.w * TILE + 8) && !gates.some((x) => Math.abs(x - q * TILE) < 20);
+    const big: State['big'] = [];
+    for (const at of BIG_AT) for (let q = Math.floor((scrollAt(at) + 100) / TILE), run = 0; q < cols - 60; q++) if ((run = flat(q) ? run + 1 : 0) === 15) { big.push({ id: big.length, x: (q - 9) * TILE, by: null }); break; }
 
     // Eight share the space four have to themselves.
-    const gap = count <= 4 ? 32 : count <= 6 ? 21 : 16, slotX = (i: number) => 60 + i * gap;
+    const gap = count <= 4 ? 32 : count <= 6 ? 25 : 20, slotX = (i: number) => 54 + i * gap;
     const line = ctx.rng.shuffle([...ctx.ids]);
     const state: State = {
-      track, bugs: [], taken: [], turbo: false,
+      track, big, bugs: [], taken: [], turbo: false,
       runners: ctx.players.map((p) => ({ id: p.id, x: slotX(line.indexOf(p.id)), y: FLOOR - HH, g: 1, st: 'run', air: false, safe: false, hit: 0, tp: 0, bites: 0 })),
     };
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, {
@@ -101,8 +110,12 @@ export default defineLogic<State>({
     const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, bodies.get(id)!.coins])), out: state.runners.filter((r) => r.st === 'ghost').map((r) => r.id) });
     hud();
     ctx.hud({ timer: LENGTH });
-    // Whoever has collected least gets to run in front, where the coins are.
-    ctx.every(3, () => { [...state.runners].filter((r) => r.st !== 'ghost').sort((a, b) => bodies.get(b.id)!.coins - bodies.get(a.id)!.coins).forEach((r, i) => { bodies.get(r.id)!.slot = i; }); });
+    // Coins are for whoever runs in front, so the pack keeps changing places. The poorest of them is always sent forward.
+    ctx.every(4, () => {
+      const pack = ctx.rng.shuffle(state.runners.filter((r) => r.st !== 'ghost')), poor = pack.reduce((a, b) => (bodies.get(b.id)!.coins < bodies.get(a.id)!.coins ? b : a), pack[0]!);
+      pack.filter((r) => r !== poor).forEach((r, i) => { bodies.get(r.id)!.slot = i; });
+      if (poor) bodies.get(poor.id)!.slot = pack.length - 1;
+    });
     ctx.after(TURBO, () => { state.turbo = true; ctx.banner('Turbo!', { sub: 'Bugs bite harder', color: '#cadc9f', sec: 1.4 }); ctx.emit('turbo'); ctx.sfx('retro_up'); });
 
     const charAt = (row: string, wx: number) => row[Math.floor(wx / TILE)] ?? '-';
@@ -117,12 +130,15 @@ export default defineLogic<State>({
       return false;
     }
 
+    /** Bubbles hang next to each other, not inside each other. */
+    const berth = () => [96, 138, 54, 180].find((x) => !state.runners.some((q) => q.st === 'bubble' && Math.abs(q.x - x) < 30)) ?? 96;
+
     function die(r: Runner, b: Body, how: Body['doomBy']) {
       b.lives--; b.falls++; b.doom = 0; b.vy = 0; b.shove = b.boost = 0; b.want = -9;
       ctx.emit('die', { id: r.id, how, x: clamp(r.x, 10, 310), y: clamp(r.y, 30, 160), left: b.lives });
       ctx.sfx(how === 'spike' ? 'retro_hit' : 'retro_down'); ctx.buzz(r.id, 'lose');
       r.tp++; r.air = false; r.y = (CEIL + FLOOR) / 2;
-      if (b.lives > 0) { r.st = 'bubble'; r.x = 96; b.wait = 0.9; ctx.control(r.id, POP); return; }
+      if (b.lives > 0) { r.x = berth(); r.st = 'bubble'; b.wait = 0.9; ctx.control(r.id, POP); return; }
       r.st = 'ghost'; r.x = GHOST_X - (state.runners.indexOf(r) % 3) * 21; b.out = ctx.time; b.cool = 1; r.safe = false;
       ctx.control(r.id, BUG); ctx.sfx('aww', { vol: 0.4 });
       hud();
@@ -134,7 +150,7 @@ export default defineLogic<State>({
       if (r.st !== 'ghost') return;
       r.bites++; b.hits++;
       if (r.bites < BITES) { ctx.buzz(id, 'tick'); return; }
-      r.bites = 0; b.lives = 1; r.st = 'bubble'; r.x = 96; r.tp++; b.wait = 0.7;
+      r.bites = 0; b.lives = 1; r.x = berth(); r.st = 'bubble'; r.tp++; b.wait = 0.7;
       ctx.control(id, POP); ctx.emit('back', { id }); ctx.sfx('powerup'); ctx.buzz(id, 'win'); hud();
     }
 
@@ -192,11 +208,18 @@ export default defineLogic<State>({
       if (r.y > FLOOR + 22 || r.y < CEIL - 22) { die(r, b, 'hole'); return; }
       if (r.x < -8) { die(r, b, 'edge'); return; }
 
+      if (r.air) snatch(r, b);
       b.px += speed * dt + (r.x - oldX);
       for (let i = firstCoin; i < coins.length; i++) {
         const q = coins[i]!, dx = q.x - cam - r.x; if (dx > 14) break;
         if (Math.abs(dx) < 10 && Math.abs(q.y - r.y) < 17 && !state.taken.includes(q.key)) { state.taken.push(q.key); b.coins++; hud(); ctx.emit('coin', { id: r.id, x: q.x - cam, y: q.y }); ctx.sfx('retro_coin', { vol: 0.35 }); }
       }
+    }
+
+    /** A flip through the middle at the right moment is worth ten. */
+    function snatch(r: Runner, b: Body) {
+      const q = state.big.find((o) => !o.by && Math.abs(o.x - cam - r.x) < 15); if (!q || Math.abs(r.y - MIDDLE) > 24) return;
+      q.by = r.id; b.coins += BIG_PAY; hud(); ctx.emit('big', { id: r.id, x: q.x - cam, y: MIDDLE }); ctx.sfx('retro_up'); ctx.sfx('coin_many', { vol: 0.6 }); ctx.buzz(r.id, 'win');
     }
 
     /** Coming down on somebody who got there first costs them a coin and their place. */
@@ -285,7 +308,7 @@ export default defineLogic<State>({
           const [c, f] = surfaces(cam + q.x), home = q.g > 0 ? Math.min(f, FLOOR) - 5 : Math.max(c, CEIL) + 5;
           q.y = approach(q.y, home, 260 * dt);
           const victim = state.runners.find((r) => r.st === 'run' && !r.safe && Math.abs(r.x - q.x) < 11 && Math.abs(r.y - q.y) < 15);
-          if (victim) { const b = bodies.get(victim.id)!; shove(victim, b, state.turbo ? BUG_SHOVE * 1.5 : BUG_SHOVE); ctx.emit('bite', { id: victim.id, x: q.x, y: q.y }); ctx.sfx('retro_hit', { vol: 0.6 }); ctx.buzz(victim.id, 'hit'); reward(q.by); }
+          if (victim) { const b = bodies.get(victim.id)!; shove(victim, b, state.turbo ? BUG_SHOVE * 1.5 : BUG_SHOVE); ctx.emit('bite', { id: victim.id, by: q.by, x: q.x, y: q.y }); ctx.sfx('retro_hit', { vol: 0.6 }); ctx.buzz(victim.id, 'hit'); reward(q.by); }
           if (victim || q.x < -12) state.bugs.splice(i, 1);
         }
 
@@ -306,8 +329,12 @@ export default defineLogic<State>({
         if (b.think > 0 || b.doze > 0 || r.air) return;
         b.think = 0.07;
         // Now and then somebody looks at the wrong thing for a moment. Better players do so less.
-        if (ctx.rng.chance((0.006 + (1 - skill) * 0.02) * (0.7 + ctx.time / 30))) { b.doze = ctx.rng.range(0.3, 0.9); return; }
+        if (ctx.rng.chance((0.001 + (1 - skill) ** 2 * 0.055) * (0.7 + ctx.time / 30))) { b.doze = ctx.rng.range(0.3, 0.9); return; }
         const stay = fate(r, b, false);
+        // The big coin: about a quarter of a second from here to the middle.
+        const prize = state.big.find((o) => !o.by && o.x > cam + r.x), due = prize ? (prize.x - cam - r.x) / speedAt(ctx.time) : 9;
+        if (due < 0.29 + b.nerve * 0.12 && due > 0.14) { if (ctx.rng.chance(0.35 + skill * 0.55) && fate(r, b, true) > 0.45) { pad.a = true; return; } if (stay > 0.5) return; }
+        if (due < 0.8 && stay > due + 0.5) return;
         if (stay < b.nerve + 0.12) {
           // The later the flip, the more heads there are to land on.
           if (fate(r, b, true) > stay + 0.12 || stay < 0.12) { pad.a = true; b.nerve = ctx.rng.range(0.13, 0.34) + (1 - skill) * ctx.rng.range(-0.05, 0.2); }
@@ -319,7 +346,7 @@ export default defineLogic<State>({
         let here = 0, there = 0;
         for (let i = firstCoin; i < coins.length; i++) { const q = coins[i]!; if (q.x > wx + 130) break; if (q.x > wx + 40 && !state.taken.includes(q.key)) { if (side(q.y) === r.g) here++; else there++; } }
         const prey = state.runners.some((q) => q !== r && q.st === 'run' && q.g !== r.g && !q.air && Math.abs(q.x - r.x) < 9);
-        if ((there > here + 1 && ctx.rng.chance(0.12)) || (prey && ctx.rng.chance(0.035)) || ctx.rng.chance(0.004)) if (fate(r, b, true) > 0.95) pad.a = true;
+        if ((there > here + 1 && ctx.rng.chance(0.02 + skill * 0.2)) || (prey && ctx.rng.chance(skill * 0.07)) || ctx.rng.chance(0.004)) if (fate(r, b, true) > 0.95) pad.a = true;
       },
     };
   },

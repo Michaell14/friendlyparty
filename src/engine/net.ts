@@ -3,6 +3,7 @@ import { computed, signal } from '@preact/signals';
 import type { ClientMsg, RoomPlayer, ServerMsg, ShellState, UiAction } from '@/shared/protocol';
 import { NO_NOTE, type PrivateNote } from '@/shared/surprises';
 import type { Action, ControllerSpec, Pid } from '@/shared/types';
+import { reachable, reloadOnce, settled, troubled } from './reload';
 
 export type NetStatus = 'idle' | 'connecting' | 'online' | 'retrying' | 'failed';
 
@@ -13,6 +14,8 @@ export const you = signal<Pid | null>(null);
 export const controller = signal<{ spec: ControllerSpec | null; time: number; at: number }>({ spec: null, time: 0, at: 0 });
 /** What only this player may know: side job, own bet, own choice in Split or Steal. */
 export const note = signal<PrivateNote>(NO_NOTE);
+/** Photos of the finale's album this device has asked for, by number, as data URLs. Gone when the finale is. */
+export const photos = signal<Record<number, string>>({});
 export const netError = signal<Extract<ServerMsg, { t: 'error' }> | null>(null);
 export const me = computed<RoomPlayer | null>(() => shell.value?.players.find((p) => p.id === you.value) ?? null);
 export const isVip = computed(() => !!you.value && shell.value?.vip === you.value);
@@ -33,9 +36,19 @@ let bestRtt = Infinity;
 let wanted = false;
 /** When the last message arrived. A dead line looks exactly like a quiet one, so every ping doubles as "are you there?". */
 let heard = 0;
-const PING_MS = 4000, QUIET_MS = 6500, DEAD_MS = 11_000, WAKE_MS = 2500;
+const LOOK_MS = 1000, PING_MS = 2000, QUIET_MS = 4200, DEAD_MS = 7000, WAKE_MS = 2500;
 /** Nothing comes through any more, although the socket still claims to be open: out of Wi-Fi range, router off. */
 export const lineDead = signal(false);
+/** Since when somebody has been looking at a screen without a connection, in performance.now() ms. 0 while all is well. */
+export const waiting = signal(0);
+/**
+ * How long one attempt may take before the next one: a connection can hang for minutes without failing, on iPhones after a nap above all.
+ * It gets longer each time, or a really slow network would never get through. Straight after waking up nobody has that patience.
+ */
+const DIAL_MS = [4000, 4000, 7000, 10_000];
+let dialTimer = 0, dialedAt = 0, wokeAt = 0, askedAt = 0, beatAt = 0;
+/** Attempts in a row that hung: no answer, no refusal. */
+let hung = 0;
 
 const seatKey = (c: string) => `fp:seat:${c}`;
 const store = {
@@ -47,10 +60,13 @@ const store = {
 
 /** Server time in ms. */
 export const serverNow = () => Date.now() + offset;
+/** The same, but it stands still while the party is paused. For everything that is revealed step by step: a pause must not give away what the TV has yet to show. */
+export const partyNow = () => shell.peek()?.paused?.at ?? serverNow();
 export const ping = signal(0);
 
 function raw(msg: ClientMsg) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); }
-const ask = () => raw({ t: 'ping', c: performance.now() });
+const ask = () => { askedAt = performance.now(); raw({ t: 'ping', c: askedAt }); };
+const silent = (since = performance.now()) => { lineDead.value = true; waiting.value ||= since; };
 
 /** Same seat, new socket: browsers can take minutes to admit that the old one is gone. */
 function redial() {
@@ -60,33 +76,55 @@ function redial() {
   old?.close();
 }
 function beat() {
-  ask();
+  const now = performance.now(), late = now - beatAt > LOOK_MS + 1200;
+  beatAt = now;
+  if (now - askedAt > PING_MS - 100) ask();
   if (status.peek() !== 'online' || document.hidden) return; // hidden pages get their timers and messages late
-  const quiet = performance.now() - heard;
-  if (quiet > DEAD_MS && navigator.onLine) redial(); else lineDead.value = quiet > QUIET_MS || !navigator.onLine;
+  // The page itself was busy, loading a game for example. Its mail is still waiting to be read, so this says nothing about the line.
+  if (late) { heard = now; return; }
+  const quiet = now - heard;
+  if (quiet > QUIET_MS || !navigator.onLine) silent(); else if (lineDead.peek()) { lineDead.value = false; waiting.value = 0; }
+  if (quiet > DEAD_MS && navigator.onLine) redial();
 }
+/** This attempt has neither worked nor failed. Dial again; if that keeps happening although the server is there, the page itself is stuck. */
+function giveUp(sock: WebSocket) {
+  if (ws !== sock || !wanted) return;
+  tries++;
+  if (!document.hidden) hung++;
+  // A TV would lose its sound and full screen, so only phones start over by themselves.
+  if (hung === 2 && role.as === 'player') void reloadOnce('line', () => wanted && status.peek() !== 'online', waiting.peek());
+  redial();
+}
+const patience = () => (Date.now() - wokeAt < 8000 ? WAKE_MS : DIAL_MS[Math.min(hung, DIAL_MS.length - 1)]!);
 
 function open() {
-  clearTimeout(retryTimer);
+  clearTimeout(retryTimer); clearTimeout(dialTimer);
   status.value = tries ? 'retrying' : 'connecting';
+  waiting.value ||= performance.now();
+  dialedAt = Date.now();
   const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws = sock;
+  dialTimer = window.setTimeout(giveUp, patience(), sock);
   sock.onopen = () => {
     if (ws !== sock) return;
+    // Open is not enough: something in between may accept and never pass anything on. The welcome counts.
+    clearTimeout(dialTimer);
+    dialTimer = window.setTimeout(giveUp, patience(), sock);
     if (!code) raw({ t: 'create', view: true });
     else raw({ t: 'hello', as: role.as, code, token: newcomer ? undefined : store.get(seatKey(code)) ?? undefined, view: role.view });
     bestRtt = Infinity;
     for (let i = 0; i < 4; i++) setTimeout(ask, i * 180);
   };
   clearInterval(pingTimer);
-  pingTimer = window.setInterval(beat, PING_MS);
-  heard = performance.now(); lineDead.value = false;
-  sock.onmessage = (e) => { if (ws === sock) { heard = performance.now(); if (lineDead.peek()) lineDead.value = false; receive(JSON.parse(e.data)); } };
+  pingTimer = window.setInterval(beat, LOOK_MS);
+  heard = beatAt = performance.now(); lineDead.value = false;
+  sock.onmessage = (e) => { if (ws === sock) { heard = performance.now(); if (lineDead.peek()) { lineDead.value = false; if (status.peek() === 'online') waiting.value = 0; } receive(JSON.parse(e.data)); } };
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
-    clearInterval(pingTimer);
+    clearInterval(pingTimer); clearTimeout(dialTimer);
     if (!wanted) return;
+    waiting.value ||= performance.now();
     tries++;
     status.value = 'retrying';
     retryTimer = window.setTimeout(open, Math.min(4000, 250 * 1.6 ** tries));
@@ -97,8 +135,9 @@ function receive(m: ServerMsg) {
   switch (m.t) {
     case 'snap': case 'ev': case 'react': for (const f of streams) f(m); return;
     case 'buzz': vibrate(m.p); for (const f of streams) f(m); return;
-    case 'shell': shell.value = m.s; return;
+    case 'shell': if (m.s.phase !== 'finale' && Object.keys(photos.peek()).length) photos.value = {}; shell.value = m.s; return;
     case 'note': note.value = m.n; return;
+    case 'photo': photos.value = { ...photos.peek(), [m.i]: m.data }; return;
     case 'ctl': controller.value = { spec: m.spec, time: m.time, at: performance.now() }; return;
     case 'pong': {
       const rtt = performance.now() - m.c;
@@ -108,25 +147,31 @@ function receive(m: ServerMsg) {
       return;
     }
     case 'welcome':
-      tries = 0; newcomer = false; code = m.code; you.value = m.you; status.value = 'online'; netError.value = null;
+      tries = hung = 0; clearTimeout(dialTimer); waiting.value = 0; settled('line');
+      newcomer = false; code = m.code; you.value = m.you; status.value = 'online'; netError.value = null;
       if (m.token) store.set(seatKey(m.code), m.token);
       // The server let go of everything when the line dropped; a thumb that is still down counts again at once.
       sentX = sentY = sentB = 0; flushPad();
       return;
     case 'error':
       netError.value = m;
-      if (m.code === 'no-room' || m.code === 'kicked' || m.code === 'closed') {
-        if (m.code !== 'no-room' || tries > 0) store.del(seatKey(code));
-        wanted = false; status.value = 'failed'; ws?.close(); shell.value = m.code === 'closed' ? shell.value : null;
+      if (m.code === 'no-room' || m.code === 'kicked' || m.code === 'closed' || m.code === 'tab' || m.code === 'moved' || (m.code === 'full' && status.peek() !== 'online')) {
+        // The other tab goes on with the same key, and a mistyped code says nothing about the seat.
+        if (m.code === 'kicked' || m.code === 'closed' || m.code === 'moved' || (m.code === 'no-room' && tries > 0)) store.del(seatKey(code));
+        wanted = false; clearTimeout(dialTimer); clearInterval(pingTimer); waiting.value = 0;
+        status.value = 'failed'; ws?.close(); shell.value = m.code === 'closed' ? shell.value : null;
       }
   }
 }
 
-function start(as: 'tv' | 'player', view: boolean, c: string) {
+/** `force`: take the seat back from another tab without asking around. */
+function start(as: 'tv' | 'player', view: boolean, c: string, force = false) {
   stop();
-  wanted = true; newcomer = false; role = { as, view }; code = c.toUpperCase(); tries = 0; netError.value = null; shell.value = null; you.value = null;
+  wanted = true; newcomer = false; role = { as, view }; code = c.toUpperCase(); tries = hung = 0; netError.value = null; shell.value = null; you.value = null;
   if (as === 'player') listen();
-  if (as === 'player' && store.get(seatKey(code))) void seatInUse(code).then((taken) => { if (!wanted || ws || code !== c.toUpperCase()) return; newcomer = taken; open(); });
+  // Reloading was part of the same wait, not the start of a new one.
+  waiting.value = performance.now() - (as === 'player' ? troubled('line') : 0);
+  if (as === 'player' && !force && store.get(seatKey(code))) void seatInUse(code).then((taken) => { if (!wanted || ws || code !== c.toUpperCase()) return; newcomer = taken; open(); });
   else open();
 }
 
@@ -154,17 +199,28 @@ function listen(): BroadcastChannel | null {
   return tabs;
 }
 export const createParty = () => start('tv', true, '');
-export const joinParty = (c: string, view: boolean) => start('player', view, c);
+export const joinParty = (c: string, view: boolean, force = false) => start('player', view, c, force);
 export const watchParty = (c: string) => start('tv', true, c);
 export const hasSeat = (c: string) => !!store.get(seatKey(c.toUpperCase()));
-export function stop() { wanted = false; lineDead.value = false; clearTimeout(retryTimer); clearInterval(pingTimer); const s = ws; ws = null; s?.close(); status.value = 'idle'; }
+export function stop() { wanted = false; lineDead.value = false; waiting.value = 0; clearTimeout(retryTimer); clearTimeout(dialTimer); clearInterval(pingTimer); const s = ws; ws = null; s?.close(); status.value = 'idle'; }
+/** The big button. Dials at once, and if this line stays dead although the server answers, starts the whole page afresh. */
+export function tryAgain() {
+  if (!wanted) return;
+  hung = 0; redial();
+  const mine = ws;
+  setTimeout(() => { if (wanted && ws === mine && status.peek() !== 'online') void reachable().then((ok) => { if (ok && wanted && status.peek() !== 'online') location.reload(); }); }, WAKE_MS);
+}
 /** Leave for good: gives up the seat. */
 export function leaveParty() { ui({ a: 'leave' }); store.del(seatKey(code)); setTimeout(stop, 60); shell.value = null; you.value = null; }
 
 export const ui = (u: UiAction) => raw({ t: 'ui', u });
 export const act = (a: Action) => raw({ t: 'act', act: a, at: serverNow() });
+/** A screen gives one of its photos to the room, see shell/album.ts. */
+export const handInPhoto = (i: number, n: number, caption: string, data: string) => raw({ t: 'photo', i, n, caption, data });
 /** A TV takes a seat of its own (laptop that hosts and plays). */
-export const sit = () => raw({ t: 'sit' });
+export const sit = () => { netError.value = null; raw({ t: 'sit' }); };
+/** "That's me": take over a seat whose player has lost the connection. The answer is a welcome or an error. */
+export const claim = (pid: Pid) => { netError.value = null; raw({ t: 'claim', pid }); };
 export function setView(on: boolean) { role.view = on; raw({ t: 'view', on }); }
 
 let padX = 0, padY = 0, padB = 0, sentX = 0, sentY = 0, sentB = 0, padQueued = false;
@@ -195,16 +251,21 @@ export function vibrate(p: keyof typeof PATTERNS | number[]) {
 
 if (typeof document !== 'undefined') {
   // Phones freeze sockets in the background; reconnect the moment the player looks again.
-  document.addEventListener('visibilitychange', () => {
+  const wake = () => {
     if (document.hidden) { pad(0, 0, 0); return; }
     if (!wanted) return;
+    wokeAt = Date.now(); hung = 0;
     if (!ws || ws.readyState > 1) { tries = Math.min(tries, 1); open(); return; }
-    if (ws.readyState !== WebSocket.OPEN) return;
+    // Fell asleep in the middle of dialling: that attempt is most likely dead.
+    if (status.peek() !== 'online') { if (Date.now() - dialedAt > WAKE_MS) redial(); return; }
     const sock = ws, since = heard = performance.now();
     ask();
     setTimeout(() => { if (ws === sock && heard === since && !document.hidden) redial(); }, WAKE_MS);
-  });
-  addEventListener('offline', () => { if (status.peek() === 'online') lineDead.value = true; });
+  };
+  document.addEventListener('visibilitychange', wake);
+  // "Back" to a page the browser had put aside whole, sockets closed.
+  addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+  addEventListener('offline', () => { if (status.peek() === 'online') silent(); });
   // Back on a network means a new address, so the old socket is of no use.
-  addEventListener('online', () => { if (wanted && lineDead.peek()) redial(); });
+  addEventListener('online', () => { if (wanted && (lineDead.peek() || status.peek() !== 'online')) redial(); });
 }

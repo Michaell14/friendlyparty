@@ -1,24 +1,42 @@
 import { defineView2D } from '@/engine/view';
-import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
+import { blink, clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { bake, displayText, glow, mix, rand, shade, Spring, sunburst, withAlpha } from '@/engine/draw2d';
 import { bakeCourt, bakeRose, candles, COURT, crackPath, INKS, panePath, WICKS } from './window';
 import { CX, CY, FACE, halfPad, oval, R, R_BIG, sides, spot, THICK, WALL } from './rose';
 import type { Light, State } from './logic';
 
-interface Actor { u: number; vu: number; push: Spring; brace: number; parry: number; hurt: number; joy: number; gone: number; back: number; sq: Spring; glow: number; cracks: Map<number, ReturnType<typeof crackPath>> }
+interface Actor { /** what its pane looks like on the painted wall */ look: number; lit: boolean; u: number; vu: number; push: Spring; brace: number; parry: number; hurt: number; joy: number; gone: number; back: number; sq: Spring; glow: number }
 interface Comet { pts: { x: number; y: number }[]; n: number; seen: number }
+/** Seconds after the finish: the first broken pane is whole again, and the pause until the next one. */
+const HEAL = 0.95, NEXT = 0.17;
 const TRAIL = 16, PRAISE = ['', 'STILL IN ONE PIECE', 'MOSTLY INTACT', 'BARELY CHIPPED', 'UNBROKEN'];
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length, walls = sides(n), half = halfPad(n), spots = walls.map(spot), panes = walls.map((s) => panePath(s, n, 5)), colors = v.players.map((p) => p.color);
   fx.style({ font: 'Bagel Fat One', textOutline: INKS.lead });
   const rose = bakeRose(colors, false), rubble = bakeRose(colors, true), dusk = bakeCourt(n, [INKS.deep, INKS.blue, '#31307f']), late = bakeCourt(n, ['#3d1140', '#5f1a4c', '#7c2450']);
+  // The wall as it stands: only panes that change are painted again, so a frame costs one picture however much is broken.
+  const wall = bake(1920, 1080, (c) => c.drawImage(rose, 0, 0)), wg = wall.getContext('2d')!;
+  /** Tails of the lights, from bright to nearly gone, for every player and for nobody's. */
+  const tails = [...colors, INKS.gold].map((c, i) => Array.from({ length: TRAIL }, (_, k) => mix(INKS.blue, c, (i < n ? 0.85 : 0.5) * (1 - k / TRAIL) ** 1.2)));
   const stand = bake(180, 260, (c) => candles(c, 90, 250));
-  const actors: Actor[] = walls.map(() => ({ u: 0, vu: 0, push: new Spring(0, 4.6, 0.4), brace: 9, parry: 9, hurt: 9, joy: 0, gone: 9, back: 9, sq: new Spring(1, 4, 0.4), glow: 0, cracks: new Map() }));
+  const actors: Actor[] = walls.map(() => ({ look: 0, lit: true, u: 0, vu: 0, push: new Spring(0, 4.6, 0.4), brace: 9, parry: 9, hurt: 9, joy: 0, gone: 9, back: 9, sq: new Spring(1, 4, 0.4), glow: 0 }));
   const comets = new Map<number, Comet>();
   v.players.forEach((p, i) => warmChar(p.char, { h: (spots[i]!.h * g.canvas.width) / 1920, style: 'glass', color: p.color, view: 'front' }, ['idle', 'push', 'punch', 'hit', 'cheer']));
+  for (const p of v.players) warmChar(p.char, { h: (430 * g.canvas.width) / 1920, style: 'glass', color: p.color, view: 'front', mood: 'happy' }, ['cheer']);
+  const rays = bake(1100, 1100, (c) => { sunburst(c, 550, 550, 550, 14, INKS.gold); c.globalCompositeOperation = 'destination-in'; const f = c.createRadialGradient(550, 550, 160, 550, 550, 550); f.addColorStop(0, '#000'); f.addColorStop(1, 'transparent'); c.fillStyle = f; c.fillRect(0, 0, 1100, 1100); });
   let bells = 0, toll = 9, over = false, winner = -1, end = 0, party = 0;
+
+  /** Paint one pane anew: glass or bricks, and its cracks. */
+  function glaze(i: number, stone: boolean, cr: readonly number[]) {
+    wg.save(); wg.clip(panes[i]!); wg.drawImage(stone ? rubble : rose, 0, 0); wg.lineJoin = wg.lineCap = 'round';
+    cr.forEach((u, k) => {
+      const c = crackPath(walls[i]!, u, i * 7 + k * 3 + 1);
+      wg.strokeStyle = 'rgba(255,255,255,.75)'; wg.lineWidth = 8; wg.stroke(c.lines); wg.strokeStyle = INKS.lead; wg.lineWidth = 4; wg.stroke(c.lines); wg.fillStyle = INKS.night; wg.fill(c.hole); wg.strokeStyle = 'rgba(255,255,255,.8)'; wg.lineWidth = 3; wg.stroke(c.hole);
+    });
+    wg.restore();
+  }
 
   function paddle(i: number, u: number, a: Actor, ghost: boolean) {
     const s = walls[i]!, color = colors[i]!, inward = a.push.x * 20, hot = a.brace < 0.2 || a.parry < 0.25;
@@ -60,14 +78,7 @@ export default defineView2D<State>((v) => {
       walls.forEach((s, i) => { const vn = dx * s.nx + dy * s.ny; if (vn > 0.05) { const d = (WALL - (l.x - CX) * s.nx - (l.y - CY) * s.ny) / vn; if (d < t) { t = d; hit = i; } } });
       if (hit >= 0 && t < 420) { const s = walls[hit]!, u = (l.x + dx * t - CX) * s.tx + (l.y + dy * t - CY) * s.ty, k = 1 - t / 420, w = lerp(46, 20, k); g.globalAlpha = 0.25 + k * 0.7; g.strokeStyle = own ? mix(color, '#ffffff', 0.35) : INKS.cream; g.lineWidth = 7; g.lineCap = 'round'; const x = CX + s.nx * (WALL - 2) + s.tx * u, y = CY + s.ny * (WALL - 2) + s.ty * u; g.beginPath(); g.moveTo(x - s.tx * w, y - s.ty * w); g.lineTo(x + s.tx * w, y + s.ty * w); g.stroke(); g.globalAlpha = 1; }
     }
-    if (c.n > 3) {
-      g.globalAlpha = own ? 0.75 : 0.42; g.fillStyle = color; g.beginPath();
-      for (let k = 0; k < 2; k++) for (let j = 0; j < c.n; j++) {
-        const i = k ? c.n - 1 - j : j, q = p[i]!, e = p[Math.min(c.n - 1, i + 1)]!, o = p[Math.max(0, i - 1)]!, dx = o.x - e.x, dy = o.y - e.y, m = Math.hypot(dx, dy) || 1, w = r * 0.85 * (1 - i / c.n) * (k ? -1 : 1), px = q.x - (dy / m) * w, py = q.y + (dx / m) * w;
-        if (j || k) g.lineTo(px, py); else g.moveTo(px, py);
-      }
-      g.closePath(); g.fill(); g.globalAlpha = 1;
-    }
+    if (c.n > 2) { g.lineCap = 'round'; const tail = tails[own ? l.o : n]!; for (let i = c.n - 1; i > 0; i--) { g.strokeStyle = tail[i]!; g.lineWidth = r * 1.7 * (1 - i / c.n); g.beginPath(); g.moveTo(p[i]!.x, p[i]!.y); g.lineTo(p[i - 1]!.x, p[i - 1]!.y); g.stroke(); } }
     glow(g, l.x, l.y, r * (own ? 5 : 4), color, own ? 0.85 : 0.6); core(l.x, l.y, r, color, own, l.big);
   }
   function core(x: number, y: number, r: number, color: string, own: boolean, big: boolean) {
@@ -82,44 +93,46 @@ export default defineView2D<State>((v) => {
     a.vu = damp(a.vu, (p.u - a.u) / Math.max(dt, 1e-3), 12, dt); a.u = p.u;
     a.brace += dt; a.parry += dt; a.hurt += dt; a.gone += dt; a.back += dt; a.joy -= dt; a.sq.step(1, dt); a.push.step(0, dt);
     if (over && i === winner) return;
-    let near = 1e9, lx = 0, ly = 0;
-    for (const l of s.lights) { const d = Math.hypot(l.x - sp.x, l.y - sp.y); if (d < near && !l.prog) { near = d; lx = (l.x - sp.x) / d; ly = (l.y - sp.y) / d; } }
+    let near = 1e9, lx = 0;
+    for (const l of s.lights) { const d = Math.hypot(l.x - sp.x, l.y - sp.y); if (d < near && !l.prog) { near = d; lx = (l.x - sp.x) / d; } }
     let pose: Pose = 'idle', mood: Mood | undefined = near < 420 ? 'focus' : undefined, t = v.clock + i * 0.37, x = sp.x + w.tx * p.u * 0.34, y = sp.y + w.ty * p.u * (Math.abs(w.ny) > 0.95 ? 0 : 0.24), alpha = 1, spin = 0, lean = clamp(a.vu / 720, -1, 1) * 0.12 * (Math.abs(w.tx) > 0.3 ? Math.sign(w.tx) : 0);
-    const face = lx >= 0 ? 1 : -1;
-    if (over) { pose = p.stone ? 'shrug' : 'sad'; mood = undefined; }
+    const face = lx >= 0 ? 1 : -1, ghost = p.stone && !a.lit;
+    // Eyes follow the nearest light in three steps: every new direction is a new painting.
+    lx = lx > 0.4 ? 0.8 : lx < -0.4 ? -0.8 : 0;
+    if (over) { pose = ghost ? 'sad' : i % 2 ? 'cheer' : 'shrug'; mood = undefined; }
     else if (a.parry < 0.3) { pose = 'punch'; t = 0.08 + a.parry; mood = 'angry'; } else if (a.hurt < 0.55) { pose = 'hit'; t = a.hurt; mood = 'shock'; x += Math.sin(a.hurt * 70) * 7 * (1 - a.hurt / 0.55); } else if (a.joy > 0) { pose = 'cheer'; mood = 'happy'; } else if (a.brace < 0.24) { pose = 'push'; t = a.brace; } else if (p.lives === 1 && !p.stone && near > 300) mood = 'shock';
-    if (p.stone) {
+    if (ghost) {
       // A pale ghost in the masonry.
-      alpha = a.gone < 0.7 ? 1 - a.gone * 0.7 : 0.5; y += Math.sin(v.clock * 1.8 + i) * 7; if (a.gone < 0.9) { pose = 'dizzy'; mood = 'dead'; y += a.gone * 14; } else if (pose === 'idle') mood = 'smug';
+      alpha = a.gone < 0.7 ? 1 - a.gone * 0.7 : 0.5; y += Math.sin(v.clock * 1.8 + i) * 7; if (a.gone < 0.9 && !over) { pose = 'dizzy'; mood = 'dead'; y += a.gone * 14; } else if (pose === 'idle') mood = 'smug';
     } else if (a.back < 0.6) spin = (1 - ease.outCubic(a.back / 0.6)) * TAU;
-    if (p.stone) glow(g, x, y, sp.h * 0.62, mix(colors[i]!, '#dfe6ff', 0.5), 0.35);
-    v.char(pl.id, { x, y: y + sp.h / 2, h: sp.h, pose, mood, t, face, look: { x: lx, y: ly }, alpha, spin, lean, squash: a.sq.x });
+    if (ghost) glow(g, x, y, sp.h * 0.62, mix(colors[i]!, '#dfe6ff', 0.5), 0.35);
+    v.char(pl.id, { x, y: y + sp.h / 2, h: sp.h, pose, mood, t, face, look: { x: lx, y: -Math.sign(Math.round(w.ny * 3)) * 0.6 }, alpha, spin, lean, squash: a.sq.x });
   }
 
   return {
     frame(s, dt) {
       const t = v.clock; toll += dt; if (over) end += dt;
       bells = damp(bells, s.bells ? 1 : 0, 2, dt);
-      g.drawImage(rose, 0, 0, 1920, 1080);
+      s.panes.forEach((p, i) => {
+        const a = actors[i]!;
+        // For the last picture the window heals, one pane after the other, starting next to the winner.
+        const lit = !p.stone || (over && winner >= 0 && end > HEAL + ((i - winner + n) % n) * NEXT);
+        if (lit && !a.lit && over) { a.glow = 1; v.sfx('bell', { rate: 0.9 + ((i - winner + n) % n) * 0.11, vol: 0.5 }); const sp = spots[i]!; fx.burst({ x: sp.x, y: sp.y, n: 10, kind: 'shard', color: [colors[i]!, INKS.cream], speed: 300, size: 22, life: 0.7, area: sp.h * 0.4 }); }
+        a.lit = lit;
+        const look = (lit ? 0 : 1e6) + (over && lit && p.stone ? 0 : p.cr.length * 1e4 + (p.cr.at(-1) ?? 0));
+        if (look !== a.look) { a.look = look; glaze(i, !lit, over && p.stone ? [] : p.cr); }
+      });
+      g.drawImage(wall, 0, 0, 1920, 1080);
       for (const [x, m] of [[130, 1], [1790, -1]] as const) {
         g.drawImage(stand, x - 90, 822, 180, 260);
         for (let k = 0; k < 3; k++) { const [dx, dy] = WICKS[k]!, fl = 1 + Math.sin(t * 9 + k * 2 + x) * 0.12, fx0 = x + dx, fy = 1072 + dy + 8; glow(g, fx0, fy - 14, 70 * fl, INKS.amber, 0.5); g.fillStyle = INKS.amber; g.beginPath(); g.moveTo(fx0 - 9, fy); g.quadraticCurveTo(fx0 - 10, fy - 18, fx0 + Math.sin(t * 6 + k) * 4 * m, fy - 36 * fl); g.quadraticCurveTo(fx0 + 10, fy - 18, fx0 + 9, fy); g.fill(); g.fillStyle = INKS.cream; g.beginPath(); g.ellipse(fx0, fy - 7, 4.5, 9 * fl, 0, 0, TAU); g.fill(); }
       }
       s.panes.forEach((p, i) => {
-        const a = actors[i]!, w = walls[i]!;
-        if (p.stone) { g.save(); g.clip(panes[i]!); g.drawImage(rubble, 0, 0, 1920, 1080); g.restore(); return; }
         // Glass breathes with the light behind it; the last crack makes it flicker.
-        a.glow = Math.max(0, a.glow - dt * 2.4);
-        const weak = p.lives === 1 && !over ? 0.16 + 0.14 * Math.sin(t * 9 + i) : 0;
+        const a = actors[i]!; a.glow = Math.max(0, a.glow - dt * 2.4);
+        const weak = p.lives === 1 && !p.stone && !over ? 0.16 + 0.14 * Math.sin(t * 9 + i) : 0;
         if (weak > 0.02) { g.fillStyle = withAlpha(INKS.night, weak); g.fill(panes[i]!); }
-        if (a.glow > 0.02) { g.fillStyle = withAlpha('#ffffff', a.glow * 0.6); g.fill(panes[i]!); }
-        if (!p.cr.length) return;
-        g.save(); g.clip(panes[i]!);
-        for (const [k, u] of p.cr.entries()) {
-          let c = a.cracks.get(u * 8 + k); if (!c) a.cracks.set(u * 8 + k, (c = crackPath(w, u, i * 7 + k * 3 + 1)));
-          g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 8; g.stroke(c.lines); g.strokeStyle = INKS.lead; g.lineWidth = 4; g.stroke(c.lines); g.fillStyle = INKS.night; g.fill(c.hole); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 3; g.stroke(c.hole);
-        }
-        g.restore();
+        if (a.glow > 0.02) { g.fillStyle = withAlpha(a.lit ? '#ffffff' : INKS.stoneHi, a.glow * 0.6); g.fill(panes[i]!); }
       });
       v.players.forEach((_, i) => figure(i, s, dt));
 
@@ -128,7 +141,7 @@ export default defineView2D<State>((v) => {
       if (bells > 0.01) { g.globalAlpha = bells; g.drawImage(late, CX - COURT / 2, CY - COURT / 2); g.globalAlpha = 1; }
       s.panes.forEach((p, i) => {
         const w = walls[i]!, L = w.len / 2 - 3, x = CX + w.nx * (WALL + 3), y = CY + w.ny * (WALL + 3), c = colors[i]!;
-        g.lineCap = 'butt'; for (const [lw, col] of [[18, INKS.lead], [10, p.stone ? INKS.stoneHi : p.safe && Math.sin(t * 40) > 0 ? '#ffffff' : c]] as const) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x - w.tx * L, y - w.ty * L); g.lineTo(x + w.tx * L, y + w.ty * L); g.stroke(); }
+        g.lineCap = 'butt'; for (const [lw, col] of [[18, INKS.lead], [10, !actors[i]!.lit ? INKS.stoneHi : p.safe && blink(t) ? '#ffffff' : c]] as const) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x - w.tx * L, y - w.ty * L); g.lineTo(x + w.tx * L, y + w.ty * L); g.stroke(); }
       });
       for (const w of walls) { const a = w.a + Math.PI / n, r = WALL / Math.cos(Math.PI / n) + 4, x = CX + Math.cos(a) * r, y = CY + Math.sin(a) * r; g.fillStyle = INKS.lead; g.beginPath(); g.arc(x, y, 17, 0, TAU); g.fill(); g.fillStyle = INKS.gold; g.beginPath(); g.arc(x, y, 10, 0, TAU); g.fill(); }
       if (toll < 1.6) for (let k = 0; k < 3; k++) { const u = toll - k * 0.55; if (u > 0 && u < 0.9) { g.globalAlpha = (1 - u / 0.9) * 0.8; g.strokeStyle = INKS.gold; g.lineWidth = 16 * (1 - u); g.beginPath(); g.arc(CX, CY, 40 + ease.outCubic(u / 0.9) * 420, 0, TAU); g.stroke(); g.globalAlpha = 1; } }
@@ -139,17 +152,27 @@ export default defineView2D<State>((v) => {
       const motes = v.quality === 'high' ? 54 : 24; g.fillStyle = INKS.cream;
       for (let i = 0; i < motes; i++) { const x = (rand(i, 1) * 1920 + t * (6 + rand(i, 2) * 12)) % 1920, y = 1080 - ((rand(i, 3) * 1000 + t * (5 + rand(i, 4) * 14)) % 1000); g.globalAlpha = 0.12 + 0.3 * Math.max(0, Math.sin(t * 0.8 + i * 1.7)); g.beginPath(); g.arc(x + Math.sin(t * 0.5 + i) * 16, y, 1.6 + rand(i, 5) * 2.4, 0, TAU); g.fill(); } g.globalAlpha = 1;
 
-      if (!over) s.panes.forEach((p, i) => { const sp = spots[i]!, w = walls[i]!, a = actors[i]!, flat = Math.abs(w.ny) > 0.95; v.tag(v.players[i]!.id, sp.x + w.tx * p.u * 0.34, flat ? sp.y + sp.h / 2 + 24 : sp.y + w.ty * p.u * 0.24 + sp.h / 2 + 34, { size: 21, alpha: p.stone && a.gone > 0.7 ? 0.7 : 1 }); });
+      if (!over) s.panes.forEach((p, i) => { const sp = spots[i]!, w = walls[i]!, a = actors[i]!, flat = Math.abs(w.ny) > 0.95, low = w.ny < -0.8 ? 4 : flat ? 24 : 34; v.tag(v.players[i]!.id, sp.x + w.tx * p.u * 0.34, sp.y + (flat ? 0 : w.ty * p.u * 0.24) + sp.h / 2 + low, { size: 21, alpha: p.stone && a.gone > 0.7 ? 0.7 : 1 }); });
       else if (winner >= 0) {
         // The last figure steps into the heart of the window.
         const k = ease.outBack(clamp(end / 0.75, 0, 1)), sp = spots[winner]!, c = colors[winner]!, r = 296 * ease.outCubic(clamp(end / 0.5, 0, 1)), h = lerp(sp.h, 430, k), pl = v.players[winner]!;
-        g.fillStyle = withAlpha(INKS.night, 0.38 * clamp(end * 2, 0, 1)); g.beginPath(); g.rect(0, 0, 1920, 1080); g.arc(CX, CY, r, 0, TAU, true); g.fill();
+        // Dark for a breath, then the light of the winner falls through the whole window.
+        const dawn = clamp((end - HEAL) / (n * NEXT), 0, 1);
+        if (dawn > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.2 * dawn; g.translate(CX, CY); g.rotate(t * 0.1); g.drawImage(rays, -1100, -1100, 2200, 2200); g.restore(); }
+        g.fillStyle = withAlpha(INKS.night, 0.42 * clamp(end * 2, 0, 1) * (1 - dawn * 0.7)); g.beginPath(); g.rect(0, 0, 1920, 1080); g.arc(CX, CY, r, 0, TAU, true); g.fill();
         g.save(); g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.fillStyle = INKS.cream; g.fill(); g.clip(); sunburst(g, CX, CY, 330, 16, mix(c, INKS.gold, 0.35), t * 0.25); g.fillStyle = INKS.cream; g.beginPath(); g.arc(CX, CY - 20, r * 0.62, 0, TAU); g.fill(); g.restore();
         g.strokeStyle = INKS.lead; g.lineWidth = 26; g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.stroke(); g.strokeStyle = INKS.gold; g.lineWidth = 12; g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.stroke();
         g.lineWidth = 5; g.strokeStyle = INKS.lead; g.beginPath(); g.arc(CX, CY - 20, r * 0.62, 0, TAU); g.stroke();
         v.char(pl.id, { x: lerp(sp.x, CX, k), y: lerp(sp.y + sp.h / 2, CY + 206, k) - Math.abs(Math.sin(t * 6)) * 16 * k, h, pose: end < 0.6 ? 'jump' : Math.floor(end / 1.5) % 2 ? 'dance' : 'cheer', mood: 'happy', t });
-        displayText(g, PRAISE[s.panes[winner]!.lives]!, CX, CY + 262, { size: 70, maxW: 700, fill: INKS.cream, fill2: INKS.gold, outline: INKS.lead, depth: 8, scale: ease.outBack(clamp((end - 0.7) / 0.35, 0, 1)) });
-        if (end > 0.9) v.tag(pl.id, CX, CY + 348, { size: 34 });
+        const q = ease.outBack(clamp((end - 0.8) / 0.35, 0, 1));
+        if (q > 0) {
+          // A lead banner across the foot of the medallion.
+          g.save(); g.translate(CX, CY + 300); g.scale(q, 1);
+          for (const [e, f] of [[9, INKS.lead], [0, INKS.gold], [-8, INKS.lead], [-13, c]] as const) { g.fillStyle = f; g.beginPath(); g.moveTo(-430 - e * 1.6, 0); g.lineTo(-380 - e, -54 - e); g.lineTo(380 + e, -54 - e); g.lineTo(430 + e * 1.6, 0); g.lineTo(380 + e, 54 + e); g.lineTo(-380 - e, 54 + e); g.closePath(); g.fill(); }
+          g.restore();
+          displayText(g, PRAISE[s.panes[winner]!.lives]!, CX, CY + 300, { size: 62, maxW: 720, fill: INKS.cream, outline: INKS.lead, outlineW: 9, depth: 5, scale: q });
+        }
+        if (end > 0.9) v.tag(pl.id, CX, CY + 404, { size: 34 });
         if (end > 0.5 && (party -= dt) < 0) { party = v.quality === 'high' ? 0.12 : 0.28; const a = v.rng.range(0, TAU); fx.burst({ x: CX + Math.cos(a) * oval(a) * 0.9, y: CY + Math.sin(a) * oval(a) * 0.9 - 60, n: 5, kind: 'shard', color: [c, INKS.gold, INKS.cream, mix(c, '#ffffff', 0.5)], speed: 160, size: 24, life: 1.8, gravity: 260 }); }
       }
     },
@@ -169,7 +192,7 @@ export default defineView2D<State>((v) => {
         fx.burst({ x: d.x, y: d.y, n: 16, kind: 'shard', color: [color, INKS.cream, mix(color, '#ffffff', 0.5)], speed: 460, size: 26, life: 0.8, gravity: 900, dir: w.a + Math.PI, spread: 1.2 });
         fx.shake(name === 'crack' ? 0.28 : 0.7, 0.3);
         if (name === 'shatter') {
-          a!.gone = 0; a!.cracks.clear(); fx.hitstop(0.12); fx.flash(mix(color, '#ffffff', 0.6), 0.25, 0.45);
+          a!.gone = 0; fx.hitstop(0.12); fx.flash(mix(color, '#ffffff', 0.6), 0.25, 0.45);
           for (let k = 0; k < 7; k++) { const along = (k / 6 - 0.5) * w.len * 0.9, dep = 30 + rand(k, d.i) * (oval(w.a) - WALL - 50); fx.burst({ x: CX + w.nx * (WALL + dep) + w.tx * along, y: CY + w.ny * (WALL + dep) + w.ty * along, n: 7, kind: 'shard', color: [color, shade(color, -0.3), INKS.cream, INKS.gold], speed: 520, size: 40, life: 1.3, gravity: 1300 }); }
           fx.burst({ x: sp.x, y: sp.y, n: 8, kind: 'smoke', color: [INKS.stoneHi, INKS.stone], speed: 160, size: 90, life: 0.9, area: sp.h * 0.5 });
         }

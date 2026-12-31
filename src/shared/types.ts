@@ -128,7 +128,13 @@ export interface PadButton {
   disabled?: boolean;
   /** 0..1 cooldown ring. */
   cooldown?: number;
+  /**
+   * How this key is used, if not with single presses: held down, or hammered. People who switched on "easy controls"
+   * then press it once to start and once more to stop. A number holds it for that many seconds.
+   */
+  press?: KeyPress;
 }
+export type KeyPress = 'hold' | 'mash' | number;
 
 export interface ChoiceOption {
   id: string;
@@ -159,6 +165,8 @@ export type ControllerSpec = ControllerBase &
         label: string;
         icon?: string;
         disabled?: boolean;
+        /** see PadButton.press */
+        press?: KeyPress;
       }
     | {
         /** Two buttons to hit alternately (left/right). pad.taps counts valid alternations, pad.a / pad.b are the sides. */
@@ -170,8 +178,8 @@ export type ControllerSpec = ControllerBase &
     | { kind: 'text'; prompt: string; placeholder?: string; maxLen: number; submitLabel?: string; submitted?: boolean; /** keep the box open after sending, for rapid guesses */ rapid?: boolean; /** feedback for the last rapid guess */ feedback?: { ok: boolean; text: string }; numeric?: boolean }
     | { kind: 'draw'; prompt: string; colors?: string[]; submitted?: boolean; /** stream strokes as they are drawn ('stroke' actions) */ live?: boolean; /** strokes already on the paper */ under?: Stroke[]; /** max number of strokes */ maxStrokes?: number }
     | { kind: 'slider'; prompt?: string; min: number; max: number; step?: number; left?: string; right?: string; unit?: string; value?: number; submitted?: boolean; /** stream every change ('slide' actions) */ live?: boolean }
-    | { kind: 'swipe'; label?: string; dirs?: ('up' | 'down' | 'left' | 'right')[]; /** label per direction */ labels?: Partial<Record<'up' | 'down' | 'left' | 'right', string>> }
-    | { kind: 'sling'; label?: string; /** cone of allowed directions */ mode?: 'free' | 'up'; disabled?: boolean }
+    | { kind: 'swipe'; label?: string; dirs?: ('up' | 'down' | 'left' | 'right')[]; /** label per direction */ labels?: Partial<Record<'up' | 'down' | 'left' | 'right', string>>; /** word on a key in the middle for "back to neutral", e.g. 'STAND' or 'UNDO'; sends { k: 'rest' } */ rest?: string }
+    | { kind: 'sling'; label?: string; /** cone of allowed directions */ mode?: 'free' | 'up'; disabled?: boolean; /** what it says while disabled, e.g. 'Next hole soon'. Default 'Reloading' */ wait?: string }
     | { kind: 'cut'; prompt?: string; /** polygon in 0..1000 space */ shape: number[]; submitted?: boolean }
     | { kind: 'pin'; prompt: string; /** built-in picture to pin on */ picture: 'world' | 'grid'; aspect: number; pinned?: { x: number; y: number }; submitted?: boolean }
     | { kind: 'order'; prompt: string; items: { id: string; label: string; icon?: string }[]; submitted?: boolean }
@@ -192,6 +200,8 @@ export type Action =
   | { k: 'undo' }
   | { k: 'slide'; v: number; final: boolean }
   | { k: 'swipe'; v: 'up' | 'down' | 'left' | 'right' }
+  /** the middle key of a swipe controller that offers one (`rest`) */
+  | { k: 'rest' }
   /** x,y is a unit-disc vector pointing where the shot GOES (opposite of the drag); y down. */
   | { k: 'aim'; v: { x: number; y: number } }
   | { k: 'sling'; v: { x: number; y: number } }

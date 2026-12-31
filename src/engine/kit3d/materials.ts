@@ -112,8 +112,10 @@ vec3 kitSurface(vec3 c) {
   if (uD.x < 1.5) { // clay: thumb dents and faint finger ridges
     vec4 t = kitTri(vec2(s)); float patchy = kitTri(vec2(s * 0.37)).r;
     float ridges = sin(t.r * 88.0) * smoothstep(0.52, 0.66, patchy);
-    kitBump = (t.r - 0.5) * 0.55 + (t.g - 0.5) * 0.16 + ridges * 0.09;
-    return kitLift(c, ((t.r - 0.5) * 0.10 + ridges * 0.022) * amt);
+    // Dents belong on round shapes. A flat face has one tone all over, so there they would only be dirty blotches along the shadow line.
+    float bend = length(fwidth(vLocN)) / max(1e-5, length(fwidth(vLoc))), curved = smoothstep(0.03, 0.3, bend);
+    kitBump = ((t.r - 0.5) * 0.55 + (t.g - 0.5) * 0.16 + ridges * 0.09) * curved;
+    return kitLift(c, ((t.r - 0.5) * mix(0.03, 0.10, curved) + (patchy - 0.5) * 0.05 * (1.0 - curved) + ridges * mix(0.012, 0.022, curved)) * amt);
   } else if (uD.x < 2.5) { // cardboard: fibres, flecks, a hint of the corrugation underneath
     float f = kitTri(vec2(s * 0.3, s * 4.0)).g; vec4 t = kitTri(vec2(s * 1.6));
     float ribs = sin((vLoc.x + vLoc.z) * 34.0), soft = clamp(1.0 - fwidth(vLoc.x + vLoc.z) * 14.0, 0.0, 1.0);

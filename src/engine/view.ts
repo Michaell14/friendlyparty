@@ -10,6 +10,7 @@ import type { PaintOpts } from '@/characters/paint';
 import type { CharRig, CharRigOpts } from '@/characters/model3d';
 import type { Fx2D } from './fx2d';
 import type { Kit3D } from './kit3d';
+import type { TagOpts } from './tag';
 
 export const W = 1920;
 export const H = 1080;
@@ -34,8 +35,14 @@ export interface ViewBase {
   /** For cosmetic randomness only. */
   readonly rng: Rng;
   sfx(name: SfxName, opts?: { vol?: number; rate?: number; pan?: number }): void;
-  /** Name tag (shape glyph + name) centred above x,y in stage units. Compact shows only the glyph. */
-  tag(pid: Pid, x: number, y: number, opts?: { size?: number; compact?: boolean; alpha?: number; text?: string }): void;
+  /**
+   * Name tag (shape + name) centred above x,y in stage units. Letters are 30 high or more, a lone shape 44.
+   * Just call it every frame: names stand in full for the first 3 seconds and at the end; in between, tags that would
+   * cover each other shorten or fold up to the shape and open again when there is room.
+   * `compact` shows the shape only (after those 3 seconds), `text` other words than the name,
+   * `fixed` keeps a tag that is part of a layout exactly as asked for.
+   */
+  tag(pid: Pid, x: number, y: number, opts?: TagOpts): void;
 }
 
 export interface View2D extends ViewBase {
@@ -59,8 +66,8 @@ export interface View3D extends ViewBase {
   char(pid: Pid, opts?: CharRigOpts): CharRig;
   /** World position to overlay coordinates. `visible` is false behind the camera. */
   project(p: THREE.Vector3 | { x: number; y: number; z: number }): { x: number; y: number; visible: boolean };
-  /** Name tag above a world position. */
-  tag3(pid: Pid, p: { x: number; y: number; z: number }, opts?: { size?: number; compact?: boolean; alpha?: number; text?: string }): void;
+  /** Name tag above a world position; the same rules as `tag`. */
+  tag3(pid: Pid, p: { x: number; y: number; z: number }, opts?: TagOpts): void;
 }
 
 /** Every font a canvas may use. Gabarito and Bagel Fat One are always loaded; the framework loads the rest before create() resolves if listed in `fonts`. */

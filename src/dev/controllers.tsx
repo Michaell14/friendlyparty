@@ -3,13 +3,14 @@
  *   /dev/controllers.html                      all presets in phone frames plus a live log (&land=1 for landscape, &only=pad)
  *   /dev/controllers.html?kind=pad&v=1         one preset, filling the window (&w=375&h=667 for a fixed size)
  *     &slot=3  another player colour   &strip=1  the laptop strip   &time=8  seconds until the deadline
+ *     &easy=1  easy controls           &left=1   stick on the right
  * Single views expose window.fp: { sent, set(spec), specs } for automated checks.
  */
 import '@/styles/fonts.css';
 import '@/styles/base.css';
 import { signal } from '@preact/signals';
 import { render } from 'preact';
-import { Controller, keyHints, PadStrip } from '@/controller';
+import { Controller, easy, keyHints, leftHanded, PadStrip } from '@/controller';
 import { ICON_NAMES } from '@/controller/icons';
 import { controller, joinParty } from '@/engine/net';
 import { PLAYER_COLORS, type RoomPlayer } from '@/shared/protocol';
@@ -30,8 +31,10 @@ const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } =
     { kind: 'pad', buttons: [{ id: 'a', label: 'STOMP' }, { id: 'b', label: 'CLAP' }, { id: 'c', label: 'SPIN' }, { id: 'd', label: 'BOW' }] },
     { kind: 'pad', stick: 'y', buttons: [{ id: 'a', label: 'PARRY', icon: 'shield' }, { id: 'b', label: 'LONG LABEL' }] },
     { kind: 'pad', stick: true, note: 'Find yourself in the crowd', buttons: [] },
+    { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'THROW', press: 'hold' }, { id: 'b', label: 'DUCK', press: 'hold' }] },
+    { kind: 'pad', buttons: [{ id: 'a', label: 'Left', icon: 'left', press: 'mash' }, { id: 'b', label: 'Right', icon: 'right', press: 'mash' }, { id: 'c', label: 'Jump', icon: 'jump' }] },
   ],
-  tap: [{ kind: 'tap', label: 'DRAW!', note: 'Wait for the bell' }, { kind: 'tap', label: 'FLAP', icon: 'up', endsAt: 30 }, { kind: 'tap', label: 'CHOMP', disabled: true }],
+  tap: [{ kind: 'tap', label: 'DRAW!', note: 'Wait for the bell' }, { kind: 'tap', label: 'FLAP', icon: 'up', endsAt: 30 }, { kind: 'tap', label: 'CHOMP', disabled: true }, { kind: 'tap', label: 'REEL!', icon: 'fish', press: 'mash' }],
   alternate: [{ kind: 'alternate', left: 'LEFT', right: 'RIGHT', title: 'Sprint!' }],
   choice: [
     { kind: 'choice', prompt: 'Which planet spins the wrong way round?', options: ['Venus', 'Neptune', 'Mars', 'The one with the rings'].map((label, i) => ({ id: 'abcd'[i]!, label })), endsAt: 14 },
@@ -57,8 +60,8 @@ const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } =
     { kind: 'slider', prompt: 'Where is “lukewarm soup”?', min: 0, max: 100, left: 'Terrible breakfast', right: 'Perfect breakfast', live: true },
     { kind: 'slider', title: 'Your bet', min: 0, max: 5, step: 0.5, unit: 'kg', value: 2 },
   ],
-  swipe: [{ kind: 'swipe', label: 'Copy the puppet' }, { kind: 'swipe', title: 'Pick a pane', dirs: ['left', 'right'], labels: { left: 'Left pane', right: 'Right pane' } }, { kind: 'swipe', labels: { up: 'Star', down: 'Crouch', left: 'Lean left', right: 'Lean right' } }],
-  sling: [{ kind: 'sling' }, { kind: 'sling', mode: 'up', title: 'Fire at will', label: 'Pull down and let go' }, { kind: 'sling', disabled: true }],
+  swipe: [{ kind: 'swipe', label: 'Copy the puppet' }, { kind: 'swipe', title: 'Pick a pane', dirs: ['left', 'right'], labels: { left: 'Left pane', right: 'Right pane' } }, { kind: 'swipe', labels: { up: 'Star', down: 'Crouch', left: 'Lean left', right: 'Lean right' } }, { kind: 'swipe', labels: { up: 'Star', down: 'Crouch', left: 'Lean left', right: 'Lean right' }, rest: 'STAND' }, { kind: 'swipe', dirs: ['left', 'right'], labels: { left: 'Nope', right: 'Yes' }, rest: 'UNDO', note: 'Swipe the picture away' }],
+  sling: [{ kind: 'sling' }, { kind: 'sling', mode: 'up', title: 'Fire at will', label: 'Pull down and let go' }, { kind: 'sling', disabled: true }, { kind: 'sling', disabled: true, wait: 'Next hole soon' }],
   cut: [{ kind: 'cut', prompt: 'Cut it exactly in half', shape: TOAST, endsAt: 20 }, { kind: 'cut', prompt: 'One eye on each side', shape: PEANUT }],
   pin: [{ kind: 'pin', prompt: 'Where is Machu Picchu?', picture: 'world', aspect: 2, endsAt: 30 }, { kind: 'pin', prompt: 'Where is the treasure?', picture: 'grid', aspect: 1.4 }],
   order: [{ kind: 'order', prompt: 'Oldest first', items: ['The fork', 'Sliced bread', 'The pyramids', 'Elevator music', 'Socks with sandals'].map((label) => ({ id: label, label })), endsAt: 30 }],
@@ -76,6 +79,8 @@ const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } =
 const q = new URLSearchParams(location.search);
 const kind = q.get('kind') as ControllerKind | null;
 const slot = Number(q.get('slot') ?? 1);
+if (q.has('easy')) easy.value = true;
+if (q.has('left')) leftHanded.value = true;
 const player: RoomPlayer = { id: 'p1', name: 'Priya', char: ROSTER[slot % ROSTER.length]!.id, color: PLAYER_COLORS[slot]!.color, shape: PLAYER_COLORS[slot]!.shape, slot, bot: false, connected: true, entered: true, ready: true, score: 0, wins: 0, rank: 1, prevRank: 1, gained: 0 };
 
 /* ------------------------------------------------------------- one controller */

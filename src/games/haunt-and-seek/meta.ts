@@ -16,6 +16,7 @@ export default defineMeta({
   duration: 65,
   does: 'Carry off the heirlooms',
   howTo: ['Ghosts: carry the five heirlooms outside.', 'Watchman: burn the ghosts with your torch.'],
+  tips: ['Lost your ghost? Float a little: it glimmers in your colour.', 'Candles burn blue when a ghost is near.', 'A door slams shut behind every theft.'],
   controls: [{ icon: 'stick', label: 'Move' }, { icon: 'a', label: 'Beam or boo' }],
   roles: {
     solo: { name: 'The night watchman', howTo: 'Keep the five heirlooms in the house.', tip: 'Hold BRIGHT BEAM to burn ghosts. Walk over dropped heirlooms to return them.', controls: [{ icon: 'stick', label: 'Walk and aim' }, { icon: 'a', label: 'Hold: bright beam' }] },

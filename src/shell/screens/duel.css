@@ -1,0 +1,26 @@
+.du { color: var(--phosphor); }
+.du-title { position: absolute; left: calc(var(--u) * 200); right: calc(var(--u) * 200); top: calc(var(--u) * 26); text-align: center; font-size: calc(var(--u) * 128); font-weight: 400; line-height: 1.05; }
+.is-quiet:not(.is-over) .du-title { font-size: calc(var(--u) * 96); top: calc(var(--u) * 46); }
+.is-over .du-title { top: calc(var(--u) * 40); color: var(--yellow); }
+
+.du-rules { position: absolute; left: 0; right: 0; top: calc(var(--u) * 182); display: flex; justify-content: center; gap: calc(var(--u) * 26); }
+.du-rules li { display: flex; align-items: center; gap: calc(var(--u) * 18); padding: calc(var(--u) * 9) calc(var(--u) * 28) calc(var(--u) * 9) calc(var(--u) * 12); border-radius: 9em; background: var(--ink); }
+.du-rules li > span { display: flex; }
+.du-rules i { padding: calc(var(--u) * 5) calc(var(--u) * 14) calc(var(--u) * 8); border-radius: calc(var(--u) * 14); font: 400 calc(var(--u) * 32) / 1 var(--display); text-transform: capitalize; color: var(--ink); background: var(--green); rotate: -4deg; }
+.du-rules i.is-steal { background: var(--red); }
+.du-rules i + i { rotate: 4deg; margin-left: calc(var(--u) * 6); }
+.du-rules b { font-size: calc(var(--u) * 34); font-weight: 700; white-space: nowrap; }
+
+.du-plate { position: absolute; top: calc(var(--u) * 884); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: calc(var(--u) * 12); width: calc(var(--u) * 480); margin-left: calc(var(--u) * -240); }
+.du-name { display: flex; align-items: center; gap: calc(var(--u) * 14); max-width: 100%; padding: calc(var(--u) * 6) calc(var(--u) * 30) calc(var(--u) * 10) calc(var(--u) * 22); border-radius: 9em; background: var(--ink); font-size: calc(var(--u) * 52); }
+.du-name svg { flex: none; width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.du-name em { flex: none; margin-right: calc(var(--u) * -14); padding: 0 0.4em 0.08em; border-radius: 9em; background: var(--yellow); color: var(--ink); font-style: normal; line-height: 1.15; }
+.du-name em.is-none { background: var(--phosphor); }
+.du-state { display: flex; align-items: center; gap: 0.3em; padding: calc(var(--u) * 4) calc(var(--u) * 24) calc(var(--u) * 6); border-radius: 9em; font-size: calc(var(--u) * 36); font-weight: 700; }
+.du-state.is-set { background: var(--green); color: var(--ink); }
+
+.du-call { position: absolute; left: 50%; top: calc(var(--u) * 866); translate: -50% 0; padding: calc(var(--u) * 8) calc(var(--u) * 32) calc(var(--u) * 12); border-radius: calc(var(--u) * 28); background: var(--phosphor); border: calc(var(--u) * 6) solid var(--ink); color: var(--ink); font-size: calc(var(--u) * 42); font-weight: 800; white-space: nowrap; transform-origin: 50% 130%; }
+.du-call::after { content: ''; position: absolute; left: 50%; bottom: calc(var(--u) * -18); width: calc(var(--u) * 30); height: calc(var(--u) * 30); margin-left: calc(var(--u) * -15); rotate: 45deg; background: inherit; border: inherit; border-width: 0 calc(var(--u) * 6) calc(var(--u) * 6) 0; }
+.du-mine { position: absolute; left: 50%; top: calc(var(--u) * 492); translate: -50% 0; display: flex; align-items: center; gap: calc(var(--u) * 18); padding: calc(var(--u) * 12) calc(var(--u) * 40) calc(var(--u) * 14) calc(var(--u) * 20); border-radius: calc(var(--u) * 34); background: var(--phosphor); border: calc(var(--u) * 6) solid var(--ink); color: var(--ink); font-size: calc(var(--u) * 46); font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.du-mark { flex: none; width: calc(var(--u) * 82); height: calc(var(--u) * 82); }
+.du-seat { position: absolute; top: calc(var(--u) * 950); width: 0; height: 0; }

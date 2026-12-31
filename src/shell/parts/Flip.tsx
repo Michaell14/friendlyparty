@@ -1,4 +1,4 @@
-/** Channel change between screens: a blink of static, then the six bars wipe off the new picture. */
+/** Channel change between screens: a blink of static, then the six bars wipe off the new picture. The duel opens like a curtain in the colours of its two players. */
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import type { RoomPhase } from '@/shared/protocol';
@@ -19,23 +19,23 @@ function staticNoise(): string {
   return (noise = c.toDataURL());
 }
 
-export function Flip({ phase, id }: { phase: RoomPhase; id: number }) {
+export function Flip({ phase, id, sides }: { phase: RoomPhase; id: number; sides?: [string, string] }) {
   const before = useRef<{ id: number; phase: RoomPhase } | null>(null);
   // The picked card already fills the screen in the game's colour; a wipe would undo that.
   const kind = useMemo(() => {
     const p = before.current;
     if (!p) return 'on';
-    return p.id === id ? null : p.phase === 'guide' && phase === 'intro' ? 'none' : p.phase === 'results' && phase === 'standings' ? 'soft' : 'full';
+    return p.id === id ? null : p.phase === 'guide' && phase === 'intro' ? 'none' : phase === 'duel' && sides ? 'duel' : p.phase === 'results' && phase === 'standings' ? 'soft' : 'full';
   }, [id]);
   useEffect(() => {
     const first = !before.current;
     before.current = { id, phase };
     if (kind === 'none') return;
-    audio.sfx(first ? 'tv_on' : 'channel_flip', { vol: 0.7 });
+    audio.sfx(first ? 'tv_on' : kind === 'duel' ? 'gong' : 'channel_flip', { vol: 0.7 });
   }, [id]);
   if (!kind || kind === 'none') return null;
   return (
-    <div class={`flip flip-${kind}`} key={id} aria-hidden="true">
+    <div class={`flip flip-${kind}`} key={id} aria-hidden="true" style={kind === 'duel' ? { '--a': sides![0], '--b': sides![1] } : undefined}>
       {kind === 'full' && <b style={{ backgroundImage: `url(${staticNoise()})` }} />}
       <i /><i /><i /><i /><i /><i />
     </div>

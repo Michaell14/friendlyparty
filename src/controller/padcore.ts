@@ -3,23 +3,11 @@
  * Used by the big on-screen pad, the giant tap button and the laptop strip.
  */
 import { pad as sendPad } from '@/engine/net';
-import type { ControllerSpec, PadButton } from '@/shared/types';
+import { bitOf, padShape, type PadShape } from '@/shared/pads';
+import type { ControllerSpec, KeyPress } from '@/shared/types';
+import { HABIT_MS, MASH_RATE, pressOf, TREMBLE_MS } from './easy';
 
-export type Stick = false | true | 'x' | 'y' | 'aim';
-export interface PadShape { stick: Stick; buttons: PadButton[] }
-
-/** Every kind that talks through the gamepad, seen as a stick plus buttons. */
-export function padShape(spec: ControllerSpec): PadShape {
-  switch (spec.kind) {
-    case 'pad': return { stick: spec.stick ?? false, buttons: spec.buttons ?? [] };
-    case 'tilt': return { stick: true, buttons: spec.buttons ?? [] };
-    case 'tap': return { stick: false, buttons: [{ id: 'a', label: spec.label, icon: spec.icon, disabled: spec.disabled }] };
-    case 'alternate': return { stick: false, buttons: [{ id: 'a', label: spec.left }, { id: 'b', label: spec.right }] };
-    default: return { stick: false, buttons: [] };
-  }
-}
-
-export const bitOf = (id: PadButton['id']) => 1 << 'abcd'.indexOf(id);
+export { bitOf, padShape, type PadShape, type Stick } from '@/shared/pads';
 
 const DIRS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
@@ -33,6 +21,8 @@ const MASH_MS = 420;
 const AIM_SPEED = 3.4;
 
 type Source = number | string;
+/** The source of a key that stays down, or hammers, by itself: easy controls. */
+const SELF = 'self';
 
 export class PadCore {
   shape: PadShape = { stick: false, buttons: [] };
@@ -45,21 +35,32 @@ export class PadCore {
   private touch: { x: number; y: number } | null = null;
   private lastDown = 0;
   private raf = 0;
+  /** Easy controls: how each key is used, by bit. Empty when they are off. */
+  private ways = new Map<number, KeyPress>();
+  private self: { bit: number; way: KeyPress; at: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
   /** Called after every change so the visuals can follow without a render. */
   onChange: () => void = () => {};
   /** Called for each accepted press, for sound and vibration. */
   onPress: (bit: number) => void = () => {};
 
-  setSpec(spec: ControllerSpec) {
+  /** `easy` switches the easy controls on; `game` is the game's id, for games that do not say how their keys are used. */
+  setSpec(spec: ControllerSpec, easy = false, game?: string) {
     this.kind = spec.kind;
     const before = this.shape.stick;
     this.shape = padShape(spec);
+    this.ways.clear();
+    if (easy) for (const b of this.shape.buttons) { const way = pressOf(game, spec, b); if (way !== undefined) this.ways.set(bitOf(b.id), way); }
+    // The key went dark, or it has another job now.
+    if (this.self && (!this.open(this.self.bit) || this.ways.get(this.self.bit) !== this.self.way)) this.letGo();
     if (before === 'aim' && this.shape.stick !== 'aim') { this.x = 0; this.y = 0; }
     const now = performance.now();
     for (const h of this.held.values()) {
       const open = this.open(h.bit);
       // A held button does not fire by itself when it comes back: that would reward sleeping on it.
-      if (!open) { if (h.on) { h.on = false; h.at = -1e9; } } else if (!h.on && this.kind !== 'tap' && now - h.at < EARLY_MS) { h.on = true; this.onPress(h.bit); }
+      if (!open) { if (h.on) { h.on = false; h.at = -1e9; } } else if (!h.on && this.kind !== 'tap' && now - h.at < EARLY_MS) {
+        const way = this.ways.get(h.bit);
+        if (way === undefined) { h.on = true; this.onPress(h.bit); } else { h.at = -1e9; this.once(h.bit, way, now); }
+      }
     }
     this.push();
   }
@@ -67,7 +68,10 @@ export class PadCore {
   private open(bit: number) { const b = this.shape.buttons.find((k) => bitOf(k.id) === bit); return !!b && !b.disabled; }
 
   press(src: Source, bit: number) {
-    const now = performance.now(), on = this.open(bit);
+    const now = performance.now(), on = this.open(bit), way = this.ways.get(bit);
+    if (on && way !== undefined) { this.held.set(src, { bit, on: false, at: -1e9 }); this.once(bit, way, now); return; }
+    // Like one thumb moving over: the key that was down comes up.
+    if (on && this.self && this.self.way !== 'mash') this.letGo();
     if (on && this.mask & bit && this.kind !== 'pad' && this.kind !== 'tilt' && now - this.lastDown < MASH_MS) {
       // Two thumbs on one button: lift and press again so every hit counts.
       sendPad(this.x, this.y, this.mask & ~bit);
@@ -77,8 +81,38 @@ export class PadCore {
     this.push();
   }
 
-  /** A finger slid onto another button. */
-  slide(src: Source, bit: number) { const h = this.held.get(src); if (h?.bit === bit) return; this.press(src, bit); }
+  /** One press of a key that wants more than that: the first starts it, the next one stops it. */
+  private once(bit: number, way: KeyPress, now: number) {
+    const s = this.self;
+    if (s && (s.bit === bit || (s.way === 'mash' && way === 'mash')) && typeof way !== 'number') {
+      const same = now - s.at < (way === 'mash' ? HABIT_MS : TREMBLE_MS);
+      s.at = now;
+      if (!same) { this.letGo(); this.push(); this.onPress(bit); }
+      return;
+    }
+    if (s) { this.letGo(); this.push(); }
+    const h = { bit, on: true, at: now }, self = this.self = { bit, way, at: now, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    this.held.set(SELF, h);
+    if (way === 'mash') {
+      const beat = () => {
+        self.timer = setTimeout(beat, 500 / MASH_RATE);
+        // Left, right, left, right: all keys that want hammering take turns.
+        if (h.on) h.on = false; else { const all = [...this.ways].filter(([b, w]) => w === 'mash' && this.open(b)).map(([b]) => b); h.bit = all[(all.indexOf(h.bit) + 1) % all.length] ?? bit; h.on = true; this.last = h.bit; }
+        this.push();
+      };
+      self.timer = setTimeout(beat, 500 / MASH_RATE);
+    } else if (way !== 'hold') self.timer = setTimeout(() => { this.letGo(); this.push(); }, way * 1000);
+    this.lastDown = now; this.last = bit; this.onPress(bit);
+    this.push();
+  }
+  private letGo() { clearTimeout(this.self?.timer); this.self = null; this.held.delete(SELF); }
+  /** Whether one press starts this key and another one stops it. */
+  toggles(bit: number) { const way = this.ways.get(bit); return way !== undefined && typeof way !== 'number'; }
+  /** Whether this key is down, or hammering, by itself. */
+  runs(bit: number) { const s = this.self; return !!s && typeof s.way !== 'number' && (s.bit === bit || (s.way === 'mash' && this.ways.get(bit) === 'mash')); }
+
+  /** A finger slid onto another button. Keys that start and stop are not touched by accident like that. */
+  slide(src: Source, bit: number) { const h = this.held.get(src); if (h?.bit === bit || this.ways.has(bit) || (h && this.ways.has(h.bit))) return; this.press(src, bit); }
   release(src: Source) { if (this.held.delete(src)) this.push(); }
 
   /** On-screen stick or tilt, -1..1 each; null when let go. */
@@ -109,7 +143,7 @@ export class PadCore {
   /** Let go of everything. An aiming stick keeps its direction, as promised to the games. */
   neutral = () => {
     if (!this.held.size && !this.keys.size && !this.touch) return;
-    this.held.clear(); this.keys.clear(); this.touch = null;
+    this.letGo(); this.held.clear(); this.keys.clear(); this.touch = null;
     cancelAnimationFrame(this.raf); this.raf = 0;
     this.push();
   };

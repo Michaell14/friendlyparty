@@ -110,7 +110,7 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
       </svg>
       <div class="ct-sling-token" ref={token}><span><Bust char={player.char} color={player.color} mood="focus" /></span></div>
       <p class="ct-sling-tip display" ref={tip} aria-hidden="true" />
-      <p class="ct-sling-label">{off ? 'Reloading' : spec.label ?? 'Pull back and let go'}{hasKeys() && !off && <><kbd class="ct-cap">Arrows</kbd><kbd class="ct-cap">Space</kbd></>}</p>
+      <p class="ct-sling-label">{off ? spec.wait ?? 'Reloading' : spec.label ?? 'Pull back and let go'}{hasKeys() && !off && <><kbd class="ct-cap">Arrows</kbd><kbd class="ct-cap">Space</kbd></>}</p>
     </div>
   );
 }

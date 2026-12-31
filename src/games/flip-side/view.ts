@@ -1,10 +1,10 @@
 import { defineView2D } from '@/engine/view';
 import { bake, keyed, makeCanvas, pixelStage, pixelText } from '@/engine/draw2d';
 import { paintChar, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
-import { clamp, clamp01, ease, lerp } from '@/shared/math';
+import { blink, clamp, clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { battery, bubble, bug, coin, DARK, glyph, INKY, MID, PALE, pieceArt, worlds } from './art';
-import { coinsOf, FLAG, HH, LENGTH, scrollAt, speedAt, type Runner, type State } from './logic';
+import { badges, battery, bigCoin, bubble, bug, coin, DARK, INKY, MID, PALE, pieceArt, rimmed, worlds } from './art';
+import { BIG_PAY, coinsOf, FLAG, HH, LENGTH, scrollAt, speedAt, type Runner, type State } from './logic';
 import { CEIL, CHUNKS, FLOOR, lengthOf, moverY, TILE } from './levels';
 
 interface Actor { turn: number; land: number; hit: number; hurt: number; joy: number; tp: number }
@@ -12,20 +12,23 @@ interface Corpse { id: Pid; x: number; y: number; vy: number; vx: number; t: num
 
 export default defineView2D<State>((v) => {
   const { g: out, fx } = v, stage = pixelStage(320, 180, { ghost: v.calm ? 0 : 0.14, grid: INKY }), g = stage.g, U = stage.unit;
-  const TALL = v.players.length <= 4 ? 34 : 31;
+  const TALL = v.players.length <= 4 ? 34 : v.players.length <= 6 ? 31 : 28;
+  const glyph = badges(v.players), pests = new Map(v.players.map((p) => [p.id, bug.map((b) => rimmed(b, p.color))]));
   fx.style({ pixel: U, flat: true, font: 'Press Start 2P', outline: null });
   for (const p of v.players) { warmChar(p.char, { h: TALL, style: 'gameboy', color: p.color, view: 'side' }, ['run', 'jump']); warmChar(p.char, { h: 60, style: 'gameboy', color: p.color }, ['cheer']); warmChar(p.char, { h: TALL, style: 'gameboy', color: p.color }, ['shrug', 'sad']); }
 
-  // Every sprite goes through a small canvas of its own, where it gets a light rim and can be turned in quarter steps.
+  // Every sprite goes through a small canvas of its own, where it can be turned in quarter steps and gets its rim.
+  // The rims, badges and names are the only colour on this screen, and they belong to the players.
   const S = 88, cell = makeCanvas(S, S), cg = cell.getContext('2d')!, rim = makeCanvas(S, S), rg = rim.getContext('2d')!;
+  const RIM = [2, 0, -2, 0, 0, 2, 0, -2, 1, 1, 1, -1, -1, 1, -1, -1], EDGE = [3, 0, -3, 0, 0, 3, 0, -3, 2, 2, 2, -2, -2, 2, -2, -2];
   cg.imageSmoothingEnabled = rg.imageSmoothingEnabled = false;
-  function sprite(id: Pid, x: number, y: number, o: Omit<PaintOpts, 'x' | 'y' | 'style'> & { turn?: number; mesh?: boolean; squish?: number }) {
+  function sprite(id: Pid, x: number, y: number, o: Omit<PaintOpts, 'x' | 'y' | 'style'> & { turn?: number; mesh?: boolean; squish?: number; mirror?: boolean }) {
     const p = v.player(id), mid = S / 2;
     cg.clearRect(0, 0, S, S); paintChar(cg, p.char, { ...o, x: mid, y: mid + Math.round(o.h / 2), style: 'gameboy', color: p.color });
-    rg.globalCompositeOperation = 'copy'; rg.drawImage(cell, 0, 0); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = PALE; rg.fillRect(0, 0, S, S);
+    rg.globalCompositeOperation = 'copy'; rg.drawImage(cell, 0, 0); rg.globalCompositeOperation = 'source-in';
     if (o.mesh) { cg.globalCompositeOperation = 'destination-out'; cg.fillStyle = mesh; cg.fillRect(0, 0, S, S); cg.globalCompositeOperation = 'source-over'; }
-    g.save(); g.translate(Math.round(x), Math.round(y)); if (o.turn) g.rotate((o.turn * Math.PI) / 2); if (o.squish) g.scale(1, o.squish);
-    if (!o.mesh) for (let i = 0; i < 4; i++) g.drawImage(rim, -mid + (i === 0 ? 1 : i === 1 ? -1 : 0), -mid + (i === 2 ? 1 : i === 3 ? -1 : 0));
+    g.save(); g.translate(Math.round(x), Math.round(y)); if (o.turn) g.rotate((o.turn * Math.PI) / 2); if (o.squish || o.mirror) g.scale(o.mirror ? -1 : 1, o.squish ?? 1);
+    if (!o.mesh) for (const [ring, color] of [[EDGE, INKY], [RIM, p.color]] as const) { rg.fillStyle = color; rg.fillRect(0, 0, S, S); for (let i = 0; i < 16; i += 2) g.drawImage(rim, -mid + ring[i]!, -mid + ring[i + 1]!); }
     g.drawImage(cell, -mid, -mid); g.restore();
   }
   const weave = makeCanvas(2, 2), wg = weave.getContext('2d')!; wg.fillRect(0, 0, 1, 1); wg.fillRect(1, 1, 1, 1);
@@ -33,11 +36,16 @@ export default defineView2D<State>((v) => {
 
   const scenes = worlds.map((w) => w()), art = new Map<number, HTMLCanvasElement>();
   const actors = keyed((): Actor => ({ turn: 0, land: 0, hit: -1, hurt: 0, joy: 0, tp: -1 }));
-  const corpses: Corpse[] = [], notes: { x: number; y: number; t: number; text: string }[] = [], glint: { x: number; y: number; t: number }[] = [];
+  const corpses: Corpse[] = [], notes: { x: number; y: number; t: number; text: string; color: string }[] = [], glint: { x: number; y: number; t: number }[] = [];
   let boot = 0, jolt = 0, invert = 0, ended = 0, champs: Pid[] = [], results: Pid[] = [];
 
   const worldOf = (s: State, i: number) => { for (let k = i; k >= 0; k--) { const t = CHUNKS[s.track[k]!.c]!.tier; if (t >= 0) return t; } return 0; };
-  const say = (x: number, y: number, text: string) => { const half = text.length * 4 + 4; notes.push({ x: clamp(x, half, 320 - half), y: clamp(y, 48, 134), t: 0, text }); };
+  /** A word on the screen, with the light of the player it belongs to. The same word twice in one spot is once too often. */
+  const say = (x: number, y: number, text: string, color: string = PALE) => {
+    const half = text.length * 4 + 4, nx = clamp(x, half, 320 - half); let ny = clamp(y, 48, 134);
+    for (const q of notes) if (q.t < 0.5 && Math.abs(q.x - nx) < half * 2 && Math.abs(q.y - ny) < 12) { if (q.text === text) return; ny = clamp(ny + (ny < 90 ? 14 : -14), 48, 134); }
+    notes.push({ x: nx, y: ny, t: 0, text, color });
+  };
   const dust = (x: number, y: number, n: number, up: boolean) => fx.burst({ x: x * U, y: y * U, n, kind: 'pixel', color: [DARK, MID, PALE], size: 12, speed: 190, dir: up ? Math.PI / 2 : -Math.PI / 2, spread: 1.2, life: 0.32, gravity: 0 });
 
   function strip(img: HTMLCanvasElement, x: number) { const w = img.width; for (let q = -(((Math.round(x) % w) + w) % w); q < 320; q += w) g.drawImage(img, q, 0); }
@@ -66,6 +74,12 @@ export default defineView2D<State>((v) => {
       for (const q of coinsOf(p)) if (!s.taken.includes(q.key)) { const cx = Math.round(q.x - cam); if (cx > -8 && cx < 328) g.drawImage(coin[Math.floor(t * 9 + q.key * 0.35) % 4]!, cx - 4, Math.round(q.y) - 4); }
       for (const m of k.movers ?? []) { let b = batteries.get(m.h); if (!b) batteries.set(m.h, (b = battery(m))); g.drawImage(b, x + m.x * TILE, Math.round(moverY(m, t))); }
     }
+    for (const q of s.big) if (!q.by) {
+      const x = Math.round(q.x - cam), y = Math.round((CEIL + FLOOR) / 2 + Math.sin(v.clock * 3) * 3); if (x < -20 || x > 345) continue;
+      g.drawImage(bigCoin, x - 12, y - 12); pixelText(g, String(BIG_PAY), x + 1, y - 4, { color: INKY, align: 'center' });
+      // Two little arrows keep saying where it is: neither up nor down.
+      const o = 17 + (Math.floor(v.clock * 4) % 2) * 2; g.fillStyle = INKY; for (const d of [-1, 1]) for (let r = 0; r < 4; r++) g.fillRect(x - r, y + d * (o + r) - (d < 0 ? 1 : 0), r * 2 + 1, 1);
+    }
     // Checkpoints: a thin rope from top to bottom with a flag that drops as soon as the first runner is through.
     for (let m = Math.max(1, Math.ceil((cam - 40) / FLAG)); m * FLAG < cam + 340; m++) {
       const x = Math.round(m * FLAG - cam), won = passed >= m; g.fillStyle = INKY;
@@ -89,19 +103,19 @@ export default defineView2D<State>((v) => {
     if (r.st === 'bubble') {
       sprite(r.id, r.x, r.y, { h: 24, pose: 'swim', mood: 'shock', t: v.clock + slot }); g.drawImage(bubble, Math.round(r.x) - 18, Math.round(r.y) - 18);
       if (Math.floor(v.clock * 3) % 2) pixelText(g, '?', r.x + 1, r.y - 30, { color: INKY, outline: PALE, align: 'center' });
-      g.drawImage(glyph[v.player(r.id).shape], Math.round(r.x) - 4, Math.round(r.y) + 20); return;
+      g.drawImage(glyph.get(r.id)!, Math.round(r.x) - 5, Math.round(r.y) + 20); return;
     }
     if (r.st === 'ghost') {
       sprite(r.id, r.x, r.y, { h: 28, view: 'side', face: -1, pose: 'fly', mood: 'smug', mesh: true, t: v.clock + slot });
-      g.drawImage(glyph[v.player(r.id).shape], Math.round(r.x) - 9, Math.round(r.y) + 17);
+      g.drawImage(glyph.get(r.id)!, Math.round(r.x) - 11, Math.round(r.y) + 16);
       for (let i = 0; i < 2; i++) { g.fillStyle = INKY; g.fillRect(Math.round(r.x) + 2 + i * 6, Math.round(r.y) + 19, 5, 5); g.fillStyle = i < r.bites ? PALE : DARK; g.fillRect(Math.round(r.x) + 3 + i * 6, Math.round(r.y) + 20, 3, 3); }
       return;
     }
-    if (r.safe && Math.floor(v.clock * 6) % 2) return;
+    if (r.safe && !blink(v.clock)) return;
     let pose: Pose = 'run', mood: Mood | undefined = 'focus';
     if (a.hurt > 0) { pose = 'hit'; mood = 'shock'; } else if (r.air) { pose = 'jump'; mood = 'normal'; } else if (a.joy > 0) mood = 'smug'; else if (r.x < 34) mood = 'shock';
-    sprite(r.id, r.x, r.y + (r.g > 0 ? 1 : -1) * Math.round(HH - TALL / 2) , { h: TALL, view: 'side', pose, mood, t: t > 0 ? (v.clock * speedAt(t)) / 130 + slot * 0.07 : v.clock + slot * 0.2, turn: a.turn, squish: a.land > 0 && !r.air ? 0.84 : undefined });
-    g.drawImage(glyph[v.player(r.id).shape], Math.round(r.x) - 4, Math.round(a.turn === 0 ? r.y - TALL + 2 : a.turn === 2 ? r.y + TALL - 11 : r.y - 27));
+    sprite(r.id, r.x, r.y + (r.g > 0 ? 1 : -1) * Math.round(HH - TALL / 2) , { h: TALL, view: 'side', pose, mood, t: t > 0 ? (v.clock * speedAt(t)) / 130 + slot * 0.07 : v.clock + slot * 0.2, turn: a.turn, mirror: a.turn === 2, squish: a.land > 0 && !r.air ? 0.84 : undefined });
+    g.drawImage(glyph.get(r.id)!, Math.round(r.x) - 5, Math.round(a.turn === 0 ? r.y - TALL + 2 : a.turn === 2 ? r.y + TALL - 11 : r.y - 27));
   }
 
   /** Power on: the logo rolls down, rings, and the picture opens like a shutter. */
@@ -132,7 +146,7 @@ export default defineView2D<State>((v) => {
     champs.forEach((id, i) => { const hop = Math.abs(Math.sin(ended * 6 + i)) * 5, x = cx + (i - (n - 1) / 2) * step; sprite(id, x, 88 - hop, { h: n > 2 ? 44 : 60, pose: 'cheer', mood: 'happy', t: v.clock + i }); });
     pixelText(g, 'HIGH SCORE', cx + 1, 24, { size: 16, color: INKY, outline: PALE, align: 'center' });
     const rest = results.filter((id) => !champs.includes(id));
-    rest.forEach((id, i) => { const slot = v.player(id).slot, left = i % 2 === 0, k = i >> 1, x = left ? 88 - k * 25 : 232 + k * 25; sprite(id, x, 128, { h: TALL, view: 'front', face: left ? 1 : -1, pose: i === rest.length - 1 ? 'sad' : 'shrug', mood: i % 3 ? 'sad' : 'normal', t: v.clock + slot }); g.drawImage(glyph[v.player(id).shape], Math.round(x) - 4, 149); });
+    rest.forEach((id, i) => { const slot = v.player(id).slot, left = i % 2 === 0, k = i >> 1, x = left ? 88 - k * 25 : 232 + k * 25; sprite(id, x, 128, { h: TALL, view: 'front', face: left ? 1 : -1, pose: i === rest.length - 1 ? 'sad' : 'shrug', mood: i % 3 ? 'sad' : 'normal', t: v.clock + slot }); g.drawImage(glyph.get(id)!, Math.round(x) - 5, 148); });
     g.restore();
     if (u >= 1 && !v.calm) fx.burst({ x: v.rng.range(0, 1920), y: 90, n: 16 * dt, kind: 'pixel', color: [DARK, MID, INKY], size: 18, speed: 60, gravity: 260, life: 2.4 });
   }
@@ -147,16 +161,21 @@ export default defineView2D<State>((v) => {
       g.translate(0, kick);
       backdrop(s, cam); course(s, cam, t);
 
-      for (const q of s.bugs) { const b = bug[Math.floor(v.clock * 10) % 2]!; g.save(); g.translate(Math.round(q.x), Math.round(q.y)); if (q.g < 0) g.scale(1, -1); g.drawImage(b, -6, -5); g.restore(); }
+      for (const q of s.bugs) { const b = pests.get(q.by)![Math.floor(v.clock * 10) % 2]!; g.save(); g.translate(Math.round(q.x), Math.round(q.y)); if (q.g < 0) g.scale(1, -1); g.drawImage(b, -8, -7); g.restore(); }
       for (const r of s.runners) if (r.st !== 'run') runner(r, t, dt);
       for (let i = s.runners.length - 1; i >= 0; i--) if (s.runners[i]!.st === 'run') runner(s.runners[i]!, t, dt);
 
       for (let i = corpses.length - 1; i >= 0; i--) { const c = corpses[i]!; c.t += dt; c.vy += 620 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.y > 220) { corpses.splice(i, 1); continue; } sprite(c.id, c.x, c.y, { h: TALL, pose: 'ko', mood: 'dead', turn: Math.floor(c.t * 9) % 4 }); }
       for (let i = glint.length - 1; i >= 0; i--) { const q = glint[i]!; q.t += dt; if (q.t > 0.3) { glint.splice(i, 1); continue; } const d = 2 + Math.floor(q.t * 24); g.fillStyle = PALE; for (const [dx, dy] of [[0, -d], [0, d], [-d, 0], [d, 0]] as const) { g.fillStyle = INKY; g.fillRect(Math.round(q.x) + dx - 1, Math.round(q.y) + dy - 1, 3, 3); g.fillStyle = PALE; g.fillRect(Math.round(q.x) + dx, Math.round(q.y) + dy, 1, 1); } }
-      for (let i = notes.length - 1; i >= 0; i--) { const q = notes[i]!; q.t += dt; if (q.t > 0.9) { notes.splice(i, 1); continue; } pixelText(g, q.text, q.x, q.y - Math.floor(Math.min(q.t, 0.3) * 40), { color: INKY, outline: PALE, align: 'center' }); }
+      for (let i = notes.length - 1; i >= 0; i--) { const q = notes[i]!; q.t += dt; if (q.t > 0.9) { notes.splice(i, 1); continue; } pixelText(g, q.text, q.x, q.y - Math.floor(Math.min(q.t, 0.3) * 40), { color: INKY, outline: q.color, align: 'center' }); }
 
-      // Names once, at the start, on staggered little flags. After that the shapes have to do.
-      if (t < 2.4 && !ended) for (const r of [...s.runners].sort((a, b) => a.x - b.x)) { const i = s.runners.filter((q) => q.x < r.x).length, y = 58 + (i % 4) * 13, name = v.player(r.id).name.slice(0, 12), w = name.length * 8 + 5, x = Math.min(Math.round(r.x) - 4, 316 - w); g.fillStyle = INKY; g.fillRect(Math.round(r.x), y + 9, 1, Math.max(0, r.y - TALL - y - 6)); g.fillRect(x, y - 2, w, 12); pixelText(g, name, x + 3, y, { color: PALE }); }
+      // Names once, at the start, on staggered little flags. After that badge and rim have to do.
+      if (t < 2.8 && !ended) for (const flags of [false, true]) for (const r of s.runners) {
+        let i = 0; for (const q of s.runners) if (q.x < r.x) i++;
+        const y = 37 + (i % 5) * 13, name = v.player(r.id).name.slice(0, 11), w = name.length * 8 + 5, x = Math.min(Math.round(r.x) - 5, 316 - w);
+        g.fillStyle = INKY; if (!flags) { g.fillRect(Math.round(r.x), y + 10, 2, Math.max(0, r.y - TALL - y - 6)); continue; }
+        g.fillRect(x - 1, y - 3, w + 2, 14); g.fillStyle = v.player(r.id).color; g.fillRect(x, y - 2, w, 12); pixelText(g, name, x + 3, y, { color: INKY });
+      }
       if (invert > 0 && !v.calm) { g.globalCompositeOperation = 'difference'; g.fillStyle = '#555555'; g.fillRect(0, 0, 320, 180); g.globalCompositeOperation = 'source-over'; }
       if (ended) ending(dt);
       if (t <= 0) bootScreen();
@@ -166,12 +185,13 @@ export default defineView2D<State>((v) => {
       const r = d?.id ? s.runners.find((q) => q.id === d.id) : undefined, a = d?.id ? actors(d.id) : undefined;
       if (name === 'flip' && r) dust(r.x, r.g > 0 ? r.y - HH : r.y + HH, 3, r.g > 0);
       else if (name === 'land' && r && a) { a.land = 0.09; dust(r.x, r.g > 0 ? r.y + HH : r.y - HH, 4, r.g < 0); } else if (name === 'coin') glint.push({ x: d.x, y: d.y, t: 0 });
-      else if (name === 'stomp' && r) { actors(d.by).joy = 0.8; jolt = 0.12; say(r.x, r.y - 46 * r.g, d.loot ? 'YOINK' : 'SQUISH'); fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 8, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 420, life: 0.35 }); } else if (name === 'bite' && r) { jolt = 0.1; say(d.x, d.y - 14, 'CHOMP'); fx.burst({ x: d.x * U, y: d.y * U, n: 7, kind: 'pixel', color: [INKY, DARK], size: 18, speed: 360, life: 0.35 }); } else if (name === 'die') {
+      else if (name === 'big') { actors(d.id).joy = 1.2; notes.length = 0; say(d.x, d.y - 8, 'JACKPOT', v.player(d.id).color); jolt = 0.1; fx.burst({ x: d.x * U, y: d.y * U, n: 22, kind: 'pixel', color: [v.player(d.id).color, INKY, PALE], size: 22, speed: 640, life: 0.6 }); }
+      else if (name === 'stomp' && r) { actors(d.by).joy = 0.8; jolt = 0.12; say(r.x, r.y - 46 * r.g, d.loot ? 'YOINK' : 'SQUISH', v.player(d.by).color); fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 8, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 420, life: 0.35 }); } else if (name === 'bite' && r) { jolt = 0.1; say(d.x, d.y - 14, 'CHOMP', v.player(d.by).color); fx.burst({ x: d.x * U, y: d.y * U, n: 7, kind: 'pixel', color: [INKY, DARK], size: 18, speed: 360, life: 0.35 }); } else if (name === 'die') {
         corpses.push({ id: d.id, x: d.x, y: d.y, vy: -250, vx: d.how === 'edge' ? 70 : -30, t: 0 }); jolt = 0.25;
-        say(d.x, d.y - 22, d.left ? { spike: 'OUCH', hole: 'WRONG DOOR', edge: 'TOO SLOW' }[d.how as 'spike'] : 'GAME OVER');
+        say(d.x, d.y - 22, d.left ? { spike: 'OUCH', hole: 'WRONG DOOR', edge: 'TOO SLOW' }[d.how as 'spike'] : 'GAME OVER', v.player(d.id).color);
         fx.burst({ x: d.x * U, y: d.y * U, n: 16, kind: 'pixel', color: [INKY, DARK, PALE], size: 24, speed: 620, life: 0.5 });
-      } else if (name === 'pop' && r) { fx.burst({ x: r.x * U, y: r.y * U, n: 12, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 460, life: 0.35, gravity: 0 }); } else if (name === 'back' && r) say(r.x + 14, r.y - 34, 'CONTINUE!');
-      else if (name === 'flag' && r && a) { a.joy = 0.6; passed = Math.max(passed, Math.floor((scrollAt(v.time) + r.x + 12) / FLAG)); fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 5, kind: 'pixel', color: [PALE, INKY], size: 12, speed: 300, life: 0.4 }); } else if (name === 'boost' && r) say(r.x, r.y - 34 * r.g, 'ZOOM'); else if (name === 'turbo') invert = 0.16;
+      } else if (name === 'pop' && r) { fx.burst({ x: r.x * U, y: r.y * U, n: 12, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 460, life: 0.35, gravity: 0 }); } else if (name === 'back' && r) say(r.x + 14, r.y - 34, 'CONTINUE!', v.player(r.id).color);
+      else if (name === 'flag' && r && a) { a.joy = 0.6; passed = Math.max(passed, Math.floor((scrollAt(v.time) + r.x + 12) / FLAG)); fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 5, kind: 'pixel', color: [PALE, INKY], size: 12, speed: 300, life: 0.4 }); } else if (name === 'boost' && r) { fx.burst({ x: r.x * U, y: (r.y + HH * r.g) * U, n: 9, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 560, dir: Math.PI, spread: 0.5, life: 0.4, gravity: 0 }); } else if (name === 'turbo') invert = 0.16;
       else if (name === 'finish') { champs = d.winners ?? []; results = [...s.runners].map((q) => q.id); ended = 0.001; }
     },
   };

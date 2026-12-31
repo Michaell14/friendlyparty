@@ -6,6 +6,7 @@ import { act, ping, serverNow, shell, status, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { SfxName } from '@/shared/sounds';
 import type { Action, ControllerKind, ControllerSpec } from '@/shared/types';
+import { listen, type KeyUser } from './keyboard';
 
 export type SpecOf<K extends ControllerKind> = Extract<ControllerSpec, { kind: K }>;
 /** Props of every widget. `time` is game time when the spec arrived, `at` the performance.now() of that moment. */
@@ -20,7 +21,7 @@ export function feel(sound: SfxName | null = 'ui_tap', vol = 0.5, rate = 1, ms =
   if (ms) vibrate([ms]);
 }
 
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { calmNow as calm } from '@/engine/calm';
 /** A real keyboard is likely, so show which keys work. */
 export const hasKeys = () => matchMedia('(any-pointer: fine) and (any-hover: hover)').matches;
 
@@ -65,6 +66,21 @@ export function useLastCall(p: { spec: ControllerSpec; time: number; at: number 
     const id = setTimeout(() => latest.current(), Math.max(0, ms - 320 - Math.min(500, ping.peek())));
     return () => clearTimeout(id);
   });
+}
+
+/** How long a note stays while hands are busy. Long enough for seven words, twice. */
+const NOTE_MS = 4000;
+/** A note that shows itself for a moment: when it comes and whenever it changes. The clock waits for "GO" and for the end of a pause. */
+export function useNote(text: string | undefined): { text: string; on: boolean } {
+  const [gone, setGone] = useState<string>(), last = useRef(''), go = goAt.value, stop = paused.value;
+  if (text) last.current = text;
+  useEffect(() => {
+    if (stop) return;
+    if (!text) { setGone(undefined); return; }
+    const id = setTimeout(() => setGone(text), NOTE_MS + Math.max(0, text.split(' ').length - 8) * 400 + Math.max(0, go - serverNow()));
+    return () => clearTimeout(id);
+  }, [text, go, stop]);
+  return { text: last.current, on: !!text && gone !== text };
 }
 
 /* ------------------------------------------------------------------ sending */
@@ -116,25 +132,11 @@ export function useSent(confirmed: boolean | undefined): [boolean, () => void, (
 
 /* ------------------------------------------------------------------ keyboard */
 
-const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input:not([type=range]), textarea, select, [contenteditable]');
-/** Tab users press buttons with Space and Enter; a button that merely was clicked before must not swallow the jump key. */
-const onButton = (e: KeyboardEvent) => (e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLElement && !!e.target.closest('button, a, [role=button], [role=slider]') && e.target.matches(':focus-visible');
-
-/** Page-wide keys, ignored while typing. `down` returns true if it used the key (repeats included; check e.repeat). */
+/** Page-wide keys while the component is there. `down` returns true if it used the key (repeats included; check e.repeat). Who else may want the key: keyboard.ts */
 export function useKeys(down: (code: string, e: KeyboardEvent) => boolean | void, up?: (code: string) => void) {
-  const fns = useRef({ down, up });
-  fns.current = { down, up };
-  useEffect(() => {
-    const d = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || onButton(e)) return;
-      if (fns.current.down(e.code, e)) { e.preventDefault(); if (!e.repeat) audio.unlock(); }
-    };
-    // Releases are always honoured, even if the focus moved into a text box meanwhile.
-    const u = (e: KeyboardEvent) => fns.current.up?.(e.code);
-    addEventListener('keydown', d);
-    addEventListener('keyup', u);
-    return () => { removeEventListener('keydown', d); removeEventListener('keyup', u); };
-  }, []);
+  const user = useRef<KeyUser>({ down, up });
+  user.current = { down: (code, e) => { const used = down(code, e); if (used && !e.repeat) audio.unlock(); return used; }, up };
+  useEffect(() => listen(user), []);
 }
 
 /** Runs `fn` whenever a release could get lost: tab hidden, window left, widget gone. */

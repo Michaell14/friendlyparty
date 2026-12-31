@@ -16,10 +16,10 @@ export function hat(g: G, x: number, y: number, w: number, band: string, rot = 0
   g.restore();
 }
 
-/** Six-shooter held at the grip; the barrel points along `a`. */
-export function gun(g: G, x: number, y: number, a: number, size: number, color: string) {
+/** Six-shooter held at the grip; the barrel points along `a`. `rim` = the sun catches its edge, for guns in front of somebody dark. */
+export function gun(g: G, x: number, y: number, a: number, size: number, color: string, rim = false) {
   g.save(); g.translate(x, y); g.rotate(a); if (Math.cos(a) < 0) g.scale(1, -1); g.scale(size / 100, size / 100);
-  g.fillStyle = INKS.ink; g.beginPath(); g.moveTo(-14, 26); g.lineTo(-24, 20); g.quadraticCurveTo(-16, 0, -20, -14); g.lineTo(-28, -24); g.lineTo(-10, -26); g.lineTo(2, -28); g.lineTo(72, -28); g.lineTo(72, -14); g.lineTo(34, -13); g.lineTo(32, -4); g.lineTo(4, -4); g.quadraticCurveTo(-4, 8, -6, 24); g.closePath(); g.fill();
+  g.fillStyle = INKS.ink; g.beginPath(); g.moveTo(-14, 26); g.lineTo(-24, 20); g.quadraticCurveTo(-16, 0, -20, -14); g.lineTo(-28, -24); g.lineTo(-10, -26); g.lineTo(2, -28); g.lineTo(72, -28); g.lineTo(72, -14); g.lineTo(34, -13); g.lineTo(32, -4); g.lineTo(4, -4); g.quadraticCurveTo(-4, 8, -6, 24); g.closePath(); if (rim) { g.strokeStyle = INKS.gold; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke(); } g.fill();
   g.beginPath(); g.roundRect(4, -31, 26, 24, 6); g.fill(); g.lineWidth = 5; g.strokeStyle = INKS.ink; g.beginPath(); g.arc(12, 0, 9, 0, Math.PI); g.stroke();
   g.fillStyle = color; g.fillRect(-16, 6, 9, 9); g.restore();
 }

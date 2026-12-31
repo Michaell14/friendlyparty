@@ -6,15 +6,20 @@ import { calm } from '../lib';
 type G = CanvasRenderingContext2D;
 export const DISPLAY = '"Bagel Fat One", sans-serif', TEXT = 'Gabarito, sans-serif';
 
-export interface LabelOpts { size: number; max?: number; color?: string; outline?: number; font?: 'display' | 'text'; align?: CanvasTextAlign; weight?: number }
-/** One line of text, vertically centred on y, squeezed to `max` by shrinking. */
+export interface LabelOpts { size: number; max?: number; /** never smaller than this: what is still too long then ends in "…" */ min?: number; color?: string; outline?: number; font?: 'display' | 'text'; align?: CanvasTextAlign; weight?: number }
+/** One line of text, vertically centred on y, squeezed to `max` by shrinking. Returns the width it took. */
 export function label(g: G, text: string, x: number, y: number, o: LabelOpts) {
   const font = (px: number) => (o.font === 'text' ? `${o.weight ?? 800} ${px}px ${TEXT}` : `${px}px ${DISPLAY}`);
   g.font = font(o.size);
-  if (o.max) { const w = g.measureText(text).width; if (w > o.max) g.font = font((o.size * o.max) / w); }
+  if (o.max) {
+    const w = g.measureText(text).width, px = (o.size * o.max) / w;
+    if (px < o.size) g.font = font(Math.max(px, o.min ?? 0));
+    if (px < (o.min ?? 0)) { while (text.length > 1 && g.measureText(`${text}…`).width > o.max) text = text.slice(0, -1); text += '…'; }
+  }
   g.textAlign = o.align ?? 'center'; g.textBaseline = 'middle';
   if (o.outline) { g.strokeStyle = INK; g.lineWidth = o.outline; g.lineJoin = 'round'; g.strokeText(text, x, y); }
   g.fillStyle = o.color ?? INK; g.fillText(text, x, y);
+  return g.measureText(text).width;
 }
 
 /** Box with the house outline; its shadow is the darker front edge. */
@@ -35,10 +40,10 @@ export class Confetti {
       this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a: Math.random() * 6, va: (Math.random() - 0.5) * 14, c: colors[i % colors.length]!, s: 9 + Math.random() * 12, life: 3.4 + Math.random() });
     }
   }
-  /** A steady fall from above; `rate` pieces per second. */
-  rain(dt: number, colors: string[], rate: number, w: number) {
+  /** A steady fall from above; `rate` pieces per second, as wide as the frame and `beside` more on both sides, from `above` it. */
+  rain(dt: number, colors: string[], rate: number, w: number, beside = 0, above = 0) {
     if (calm.value) return;
-    for (let n = rate * dt + Math.random(); n >= 1; n--) this.bits.push({ x: Math.random() * w, y: -20, vx: (Math.random() - 0.5) * 120, vy: 160, a: Math.random() * 6, va: (Math.random() - 0.5) * 9, c: colors[Math.floor(Math.random() * colors.length)]!, s: 9 + Math.random() * 12, life: 7 });
+    for (let n = rate * dt + Math.random(); n >= 1; n--) this.bits.push({ x: Math.random() * (w + 2 * beside) - beside, y: -20 - above, vx: (Math.random() - 0.5) * 120, vy: 160, a: Math.random() * 6, va: (Math.random() - 0.5) * 9, c: colors[Math.floor(Math.random() * colors.length)]!, s: 9 + Math.random() * 12, life: 7 });
   }
   draw(g: G, dt: number, floor: number) {
     let n = 0;

@@ -1,6 +1,6 @@
 import { defineView2D, H, W } from '@/engine/view';
-import { font, keyed, makeCanvas, mix, Spring, stamp } from '@/engine/draw2d';
-import { paintBust, paintChar, warmChar, type Mood } from '@/characters/paint';
+import { displayText, font, keyed, makeCanvas, mix, Spring, stamp } from '@/engine/draw2d';
+import { paintBust, paintChar, warmChar, type BustOpts, type Mood, type PaintOpts } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { boomSprite, BUST, DEEP, deskProps, drywallSprite, HAND, HULL, K, LINE, noteSprite, pencilSprite, PROPS, RED, sheetImage, shellSprite, tankArt, TITLE } from './art';
@@ -21,7 +21,7 @@ export default defineView2D<State>((v) => {
   const booms = new Map(v.players.map((p) => [p.id, boomSprite(p.color)]));
   const soft = drywallSprite(), props = deskProps(), pencil = pencilSprite();
   const notes = Object.fromEntries(ITEMS.map((k) => [k, noteSprite(k)])) as Record<string, HTMLCanvasElement>;
-  for (const p of v.players) warmChar(p.char, { h: 210, style: 'blueprint', color: p.color }, ['dizzy', 'cheer']);
+  for (const p of v.players) warmChar(p.char, { h: 124, style: 'flat', color: p.color }, ['dizzy', 'hit']);
 
   const sheets = new Map<number, HTMLCanvasElement>();
   const sheetOf = (plan: number, n: number) => { let c = sheets.get(plan); if (!c) sheets.set(plan, (c = sheetImage(plan, n))); return c; };
@@ -36,7 +36,9 @@ export default defineView2D<State>((v) => {
 
   const looks = keyed((): Look => ({ px: 0, py: 0, tp: -1, roll: 0, born: 9, recoil: new Spring(0, 5, 0.45), hop: new Spring(1, 4, 0.35), face: 1, happy: 0, shown: 4, mark: 0 }));
   const wrecks: Wreck[] = [], bangs: { x: number; y: number; t: number; id: Pid; r: number }[] = [];
-  const legs: Leg[] = [];
+  const legs: Leg[] = [], row: Tank[] = [];
+  /** Where each shell has turned, so a hit off the wall can be drawn again. x, y, x, y ... */
+  const routes = new Map<number, number[]>(), shows: { pts: number[]; t: number; double: boolean; n: number; x: number; y: number }[] = [];
   let end: { t: number; winners: Pid[]; x: number; y: number } | null = null;
   const cam = { x: W / 2, y: H / 2, k: 1 };
 
@@ -48,13 +50,14 @@ export default defineView2D<State>((v) => {
     mg.stroke(); mg.globalAlpha = 1;
   }
 
+  const s4 = v.players.length < 6;
   function path(t: Tank) {
     // The pencilled line of fire: to the first wall and a little way off it.
-    const c = ink.get(t.id)!, n = trace(walls, t.x, t.y, t.ang, 520, 1, SHELL, legs), first = legs[0]!, d = Math.hypot(first.x2 - t.x, first.y2 - t.y);
+    const c = ink.get(t.id)!, n = trace(walls, t.x, t.y, t.ang, s4 ? 640 : 520, 1, SHELL, legs), first = legs[0]!, d = Math.hypot(first.x2 - t.x, first.y2 - t.y);
     if (d < MUZZLE) return;
     g.setLineDash([12, 11]); g.lineDashOffset = -v.clock * 30; g.strokeStyle = c; g.lineWidth = 3.5; g.globalAlpha = 0.7;
     g.beginPath(); g.moveTo(t.x + Math.cos(t.ang) * MUZZLE, t.y + Math.sin(t.ang) * MUZZLE); g.lineTo(first.x2, first.y2); g.stroke();
-    if (n > 1) { const l = legs[1]!, len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1) || 1, q = Math.min(1, 120 / len); g.globalAlpha = 0.4; g.beginPath(); g.moveTo(l.x1, l.y1); g.lineTo(lerp(l.x1, l.x2, q), lerp(l.y1, l.y2, q)); g.stroke(); }
+    if (n > 1) { const l = legs[1]!, len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1) || 1, q = Math.min(1, (s4 ? 260 : 150) / len); g.globalAlpha = 0.4; g.beginPath(); g.moveTo(l.x1, l.y1); g.lineTo(lerp(l.x1, l.x2, q), lerp(l.y1, l.y2, q)); g.stroke(); }
     g.setLineDash([]); g.globalAlpha = 1;
   }
 
@@ -93,8 +96,10 @@ export default defineView2D<State>((v) => {
     if (!win) {
       const near = s.shells.some((o) => o.o !== t.id && Math.hypot(o.x - t.x, o.y - t.y) < 170), mood: Mood = end ? 'sad' : l.happy > 0 ? 'happy' : near ? 'shock' : s.top === t.id ? 'smug' : 'focus';
       const bx = t.x - c * l.recoil.x * 5, by = t.y - 13 - (1 - sq) * 20 + Math.sin(v.clock * 22 + p.slot) * Math.min(1.6, moved);
-      g.save(); g.translate(bx, by); if (l.face < 0) g.scale(-1, 1); g.drawImage(a.back, -BUST / 2, -BUST / 2, BUST, BUST); g.restore();
-      paintBust(g, p.char, { x: bx, y: by, size: BUST, style: 'blueprint', color: p.color, mood, t: v.clock + p.slot * 0.4, face: l.face });
+      g.save(); g.translate(bx, by); if (l.face < 0) g.scale(-1, 1); g.drawImage(a.back, -BUST / 2 - 6, -BUST / 2 - 6, BUST + 12, BUST + 12); g.restore();
+      const o: BustOpts = { x: bx, y: by, size: BUST, color: p.color, mood, t: v.clock + p.slot * 0.4, face: l.face };
+      // Coloured in first, then inked: solid colours carry the figure across the room, white lines keep it on the drawing.
+      paintBust(g, p.char, { ...o, style: 'flat' }); g.globalAlpha = 0.28; paintBust(g, p.char, { ...o, style: 'blueprint' }); g.globalAlpha = 1;
       g.save(); g.translate(t.x, t.y + 33); blit(a.rim, 96, 48); g.restore();
     }
     g.restore();
@@ -118,26 +123,44 @@ export default defineView2D<State>((v) => {
     }
     const up = Math.sin(clamp01(w.t / 0.5) * Math.PI) * 92;
     g.fillStyle = DEEP; g.globalAlpha = fade * 0.5; g.beginPath(); g.ellipse(w.x, w.y + 4, 58, 54, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
-    v.char(w.id, { x: w.x, y: w.y + 48 - up, h: 118, pose: w.t < 0.5 ? 'hit' : 'dizzy', spin: w.t < 0.5 ? w.t * 12.5 : 0, t: v.clock, alpha: fade });
+    const o: PaintOpts = { x: w.x, y: w.y + 50 - up, h: 124, pose: w.t < 0.5 ? 'hit' : 'dizzy', spin: w.t < 0.5 ? w.t * 12.5 : 0, t: v.clock, alpha: fade };
+    v.char(w.id, { ...o, style: 'flat' }); v.char(w.id, { ...o, alpha: fade * 0.35 });
     g.globalAlpha = 1;
     if (w.own && w.t > 0.35) stamp(g, 'OWN GOAL', w.x, w.y - 84, { size: 40, color: RED, family: TITLE, rot: -0.14, pop: (w.t - 0.35) / 0.16, alpha: fade * 0.95 });
   }
 
-  const figure = makeCanvas(700, 640), sg = figure.getContext('2d')!;
-  /** The winner in full. Blueprint figures are see-through, so a solid copy is laid underneath first. */
+  /** A hit off the wall: the whole way in yellow pencil, with the angles, as if it had been planned. */
+  function replay(dt: number) {
+    for (let i = shows.length - 1; i >= 0; i--) {
+      const w = shows[i]!, p = w.pts; if ((w.t += dt) > 1.7) { shows.splice(i, 1); continue; }
+      const fade = clamp01((1.7 - w.t) / 0.35); let all = 0; for (let j = 2; j < p.length; j += 2) all += Math.hypot(p[j]! - p[j - 2]!, p[j + 1]! - p[j - 1]!);
+      let left = all * ease.outCubic(clamp01(w.t / 0.45));
+      g.globalAlpha = fade; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0]!, p[1]!);
+      for (let j = 2; j < p.length && left > 0; j += 2) { const d = Math.hypot(p[j]! - p[j - 2]!, p[j + 1]! - p[j - 1]!) || 1, q = Math.min(1, left / d); g.lineTo(lerp(p[j - 2]!, p[j]!, q), lerp(p[j - 1]!, p[j + 1]!, q)); left -= d; }
+      g.strokeStyle = DEEP; g.lineWidth = 17; g.stroke(); g.strokeStyle = '#ffe066'; g.lineWidth = 8; g.stroke();
+      for (let j = 2; j < p.length - 2; j += 2) { const k = ease.outBack(clamp01((w.t - 0.12 * j * 0.5) / 0.2)); if (k > 0) { g.beginPath(); g.arc(p[j]!, p[j + 1]!, 25 * k, 0, TAU); g.lineWidth = 6; g.stroke(); } }
+      g.globalAlpha = 1;
+      const k = clamp01((w.t - 0.2) / 0.16); if (k > 0) displayText(g, `${w.double ? 'DOUBLE BANK SHOT' : 'BANK SHOT'} +${w.n}`, w.x, w.y, { size: w.double ? 84 : 78, family: HAND, weight: 400, fill: '#ffe066', outline: DEEP, outlineW: 14, depth: 0, rot: -0.05, scale: ease.outBack(k), alpha: fade });
+    }
+  }
+
+  const figure = makeCanvas(700, 640), sg = figure.getContext('2d')!, edge = makeCanvas(700, 640), eg = edge.getContext('2d')!;
+  /** The winner in full: coloured in, inked over, with a white pencil edge around the lot. */
   function portrait(id: Pid, x: number, y: number, h: number) {
     const p = v.player(id), o = { x: 350, y: 580, h: 480, color: p.color, pose: 'cheer' as const, t: v.clock };
-    sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 700, 640); paintChar(sg, p.char, { ...o, style: 'flat' });
-    sg.globalCompositeOperation = 'source-in'; sg.fillStyle = mix(p.color, DEEP, 0.52); sg.fillRect(0, 0, 700, 640);
-    sg.globalCompositeOperation = 'source-over'; paintChar(sg, p.char, { ...o, style: 'blueprint' });
-    const k = h / 480; g.drawImage(figure, x - 350 * k, y - 580 * k, 700 * k, 640 * k);
+    sg.globalCompositeOperation = 'source-over'; sg.globalAlpha = 1; sg.clearRect(0, 0, 700, 640); paintChar(sg, p.char, { ...o, style: 'flat' });
+    // Around the edge: the same shape in white, shifted eight ways underneath.
+    eg.globalCompositeOperation = 'source-over'; eg.clearRect(0, 0, 700, 640); for (let i = 0; i < 8; i++) eg.drawImage(figure, Math.cos((i / 8) * TAU) * 6, Math.sin((i / 8) * TAU) * 6);
+    eg.globalCompositeOperation = 'source-in'; eg.fillStyle = LINE; eg.fillRect(0, 0, 700, 640);
+    sg.globalAlpha = 0.32; paintChar(sg, p.char, { ...o, style: 'blueprint' });
+    const k = h / 480; for (const c of [edge, figure]) g.drawImage(c, x - 350 * k, y - 580 * k, 700 * k, 640 * k);
   }
 
   /** The winner hops off the plan and is drawn full size, with measurements and a stamp of approval. */
   function winner(dt: number) {
     if (!end) return;
     end.t += dt;
-    const t = end.t, id = end.winners[0]!, c = ink.get(id)!, out = ease.inOutCubic(clamp01((t - 0.2) / 0.55)), X = 760, Y = 985, size = 640;
+    const t = end.t, id = end.winners[0]!, c = ink.get(id)!, out = ease.inOutCubic(clamp01((t - 0.2) / 0.55)), X = 600, Y = 985, size = 640;
     g.fillStyle = DEEP; g.globalAlpha = 0.62 * out; g.fillRect(0, 0, W, H);
     g.fillStyle = v.player(id).color; g.globalAlpha = 0.16 * out; g.beginPath();
     for (let i = 0; i < 14; i++) { const b = (i / 14) * TAU + v.clock * 0.2; g.moveTo(X, Y - 330); g.arc(X, Y - 330, 1500, b, b + 0.22); g.closePath(); }
@@ -153,9 +176,15 @@ export default defineView2D<State>((v) => {
     }
     g.fillStyle = DEEP; g.globalAlpha = 0.6 * out; g.beginPath(); g.ellipse(X, Y + 8, 210 - hop * 1.6, 22, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
     portrait(id, x, y - hop, lerp(110, size, out));
+    // The other designs, small and in a row.
+    const rest = v.players.filter((p) => p.id !== id), gap = Math.min(150, 690 / rest.length), h = rest.length > 4 ? 150 : 185, X2 = 1395 - ((rest.length - 1) / 2) * gap, on = clamp01((t - 1.5) / 0.3);
+    if (on > 0) {
+      g.font = font(38, HAND); g.textAlign = 'center'; g.fillStyle = LINE; g.globalAlpha = on; g.fillText('also submitted', 1395, 985 - h - 32); g.fillRect(1395 - 360 * on, 989, 720 * on, 4); g.globalAlpha = 1;
+      rest.forEach((p, i) => { const k = ease.outBack(clamp01((t - 1.55 - i * 0.07) / 0.3)); if (k > 0) v.char(p.id, { x: X2 + i * gap, y: 987, h: h * k, style: 'flat', pose: i % 3 === 1 ? 'shrug' : i % 3 ? 'sad' : 'cheer', t: v.clock + i * 0.4, face: -1 }); });
+    }
     if (t > 1) {
-      stamp(g, 'APPROVED', 1380, 430, { size: 118, color: RED, family: TITLE, rot: -0.15, pop: (t - 1) / 0.13, sub: 'build this one' });
-      g.font = font(52, HAND); g.textAlign = 'center'; g.fillStyle = c; g.globalAlpha = clamp01((t - 1.3) / 0.3); g.fillText(`signed, ${v.player(id).name}`, 1390, 640); g.globalAlpha = 1;
+      stamp(g, 'APPROVED', 1390, 390, { size: 118, color: RED, family: TITLE, rot: -0.15, pop: (t - 1) / 0.13, sub: 'build this one' });
+      g.font = font(52, HAND); g.textAlign = 'center'; g.fillStyle = c; g.globalAlpha = clamp01((t - 1.3) / 0.3); g.fillText(`signed, ${v.player(id).name}`, 1395, 590); g.globalAlpha = 1;
       if (t - dt <= 1.13 && t > 1.13) { fx.shake(0.5, 0.35); v.sfx('stamp'); }
     }
   }
@@ -188,14 +217,17 @@ export default defineView2D<State>((v) => {
       for (const w of wrecks) wreck(w, dt);
       while (wrecks.length && wrecks[0]!.t > 1.95) wrecks.shift();
       // Back to front, so heads overlap the way they should.
-      for (const t of [...s.tanks].sort((p, q) => p.y - q.y)) if (t.st !== 'dead') tank(s, t, dt);
+      row.length = 0; for (const t of s.tanks) row.push(t); row.sort((p, q) => p.y - q.y);
+      for (const t of row) if (t.st !== 'dead') tank(s, t, dt);
       for (const o of s.shells) {
+        if (!routes.has(o.id)) routes.set(o.id, [Math.round(o.x), Math.round(o.y)]);
         g.save(); g.translate(o.x, o.y); g.rotate(o.ang); const b = bullets.get(o.o)![o.big ? 1 : 0]!;
         g.strokeStyle = ink.get(o.o)!; g.lineWidth = o.big ? 9 : 5; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(o.big ? -36 : -18, 0); g.lineTo(o.big ? -96 : -58, 0); g.stroke(); g.globalAlpha = 1;
         blit(b); g.restore();
       }
       for (const b of bangs) { b.t += dt; const k = b.t < 0.09 ? 0.5 + b.t * 7 : 1.13 - (b.t - 0.09) * 0.5, a = clamp01((0.34 - b.t) / 0.12); g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.scale(k, k); g.globalAlpha = a; blit(booms.get(b.id)!, 300, 300); g.restore(); }
       while (bangs.length && bangs[0]!.t > 0.34) bangs.shift();
+      if (!end) replay(dt);
       fx.draw();
       if (!end) for (const t of s.tanks) if (t.st !== 'dead') { const l = looks(t.id); if (l.born >= 0) v.tag(t.id, t.x, t.y < OY + 90 ? t.y + 112 : t.y - 60, l.shown > 0 || s.sheet.n + s.tanks.length < 5 ? { size: 24 } : { size: 22, compact: true }); }
       if (s.top && !end) { const t = s.tanks.find((o) => o.id === s.top)!; if (t.st === 'on') { g.save(); g.translate(t.x + 74, t.y - 58); g.rotate(-0.1); g.font = font(30, HAND); g.lineWidth = 7; g.strokeStyle = DEEP; g.fillStyle = RED; g.textAlign = 'center'; g.strokeText('+1', 0, 0); g.fillText('+1', 0, 0); g.restore(); } }
@@ -214,6 +246,7 @@ export default defineView2D<State>((v) => {
         fx.burst({ x, y, n: d.big ? 12 : 6, kind: 'smoke', color: ['#ffffff', '#cfe0ff'], size: d.big ? 62 : 36, speed: 190, dir: t.ang, spread: 0.6, life: 0.42 });
         fx.burst({ x, y, n: 5, kind: 'spark', color: LINE, speed: 620, size: 30, dir: t.ang, spread: 0.35, life: 0.2, outline: null });
       } else if (name === 'ping') {
+        routes.get(d.s)?.push(d.x, d.y);
         fx.burst({ x: d.x, y: d.y, n: 5, kind: 'spark', color: LINE, speed: 380, size: 22, life: 0.22, outline: null });
         fx.text(d.x, d.y - 14, `${d.a}°`, { size: 30, color: LINE, life: 0.7, rise: 26 });
       } else if (name === 'fizz') fx.burst({ x: d.x, y: d.y, n: 5, kind: 'smoke', color: '#dbe8ff', size: 26, speed: 90, life: 0.4 });
@@ -226,12 +259,17 @@ export default defineView2D<State>((v) => {
       else if (name === 'boom') {
         scorch(d.x, d.y, 66);
         wrecks.push({ id: d.id, x: clamp(d.x, OX + 70, OX + COLS * CELL - 70), y: clamp(d.y, OY + 74, OY + ROWS * CELL - 84), t: 0, seed: v.rng.range(0, TAU), own: d.by === d.id, odd: v.rng.int(0, 1), labels: LABELS.map((l) => v.rng.pick(l)) });
+        if (d.b) {
+          const pts = routes.get(d.s) ?? [], y = d.y > OY + 230 ? d.y - 190 : d.y + 190;
+          if (shows.length > 2) shows.shift();
+          shows.push({ pts: [...pts, d.x, d.y], t: 0, double: d.b > 1, n: d.n, x: clamp(d.x, 390, W - 390), y });
+        }
         bangs.push({ x: d.x, y: d.y, t: 0, id: d.id, r: v.rng.range(-0.3, 0.3) });
         fx.burst({ x: d.x, y: d.y, n: 18, kind: 'spark', color: [LINE, ink.get(d.id)!], speed: 900, size: 40, life: 0.35, outline: null });
         fx.ring(d.x, d.y, { color: LINE, to: 170, width: 10, life: 0.4 });
         if (d.top) fx.shake(0.5, 0.35); else fx.shake(0.25, 0.22); fx.hitstop(d.top ? 0.1 : 0.05);
-        if (d.by !== d.id) { const k = s.tanks.find((o) => o.id === d.by)!; looks(d.by).happy = 1.3; fx.text(k.st === 'dead' ? d.x : k.x, (k.st === 'dead' ? d.y : k.y) - 116, `+${d.n}`, { size: d.n > 1 ? 82 : 64, color: d.n > 1 ? '#ffe066' : '#ffffff', life: 1.1 }); }
-        else fx.text(d.x, d.y - 120, '−1', { size: 64, color: RED, life: 1.1 });
+        if (d.by !== d.id) { const k = s.tanks.find((o) => o.id === d.by)!; looks(d.by).happy = 1.3; if (!d.b) fx.text(k.st === 'dead' ? d.x : k.x, Math.max(168, (k.st === 'dead' ? d.y : k.y) - 116), `+${d.n}`, { size: d.n > 1 ? 82 : 64, color: d.n > 1 ? '#ffe066' : '#ffffff', life: 1.1 }); }
+        else fx.text(d.x, Math.max(168, d.y - 120), '−1', { size: 64, color: RED, life: 1.1 });
       } else if (name === 'armour') { fx.ring(d.x, d.y, { color: LINE, to: 120, width: 14 }); fx.text(d.x, d.y - 70, 'nope', { size: 52, color: '#ffffff' }); fx.burst({ x: d.x, y: d.y, n: 10, kind: 'shard', color: LINE, size: 26, speed: 420, gravity: 0, drag: 3 }); looks(d.id).hop.kick(-4); }
       else if (name === 'take') { fx.burst({ x: d.x, y: d.y, n: 9, kind: 'square', color: ['#ffe066', '#ffffff'], size: 18, speed: 300, gravity: 0, drag: 3 }); looks(d.id).happy = 0.8; looks(d.id).hop.kick(3); }
       else if (name === 'note') fx.ring(d.x, d.y, { color: '#ffe066', to: 74, width: 8 });
@@ -239,7 +277,7 @@ export default defineView2D<State>((v) => {
       else if (name === 'flip') {
         og.drawImage(g.canvas, 0, 0, 1280, 720); pull = 0;
         mg.save(); mg.setTransform(1, 0, 0, 1, 0, 0); mg.clearRect(0, 0, 1280, 720); mg.restore();
-        wrecks.length = bangs.length = 0; fx.clear();
+        wrecks.length = bangs.length = shows.length = 0; routes.clear(); fx.clear();
       } else if (name === 'finish') {
         const id = d.winners[0] as Pid, t = s.tanks.find((o) => o.id === id)!, w = wrecks.find((o) => o.id === id);
         end = { t: 0, winners: d.winners, x: w && t.st === 'dead' ? w.x : t.x, y: w && t.st === 'dead' ? w.y : t.y };

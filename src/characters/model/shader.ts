@@ -93,14 +93,15 @@ const VERT = /* glsl */ `
     vec3 transformedNormal = normalize( normalMatrix * objectNormal );
     vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
     #ifdef PASS_LINE
-      // Constant world width, held between about 1.2 and 4.5 px of a 1080p picture.
+      // Constant world width, held between 2 and 4.5 px of a 1080p picture.
       float px = - mvPosition.z / ( projectionMatrix[ 1 ][ 1 ] * 540.0 );
       float s = length( modelMatrix[ 1 ].xyz );
-      mvPosition.xyz += transformedNormal * clamp( uLine * s, px * 1.2, px * 4.5 ) * aOut.w;
+      mvPosition.xyz += transformedNormal * clamp( uLine * s, px * 2.0, px * 4.5 ) * aOut.w;
     #endif
     gl_Position = projectionMatrix * mvPosition;
     #ifdef PASS_LINE
-      gl_Position.z += 0.0004 * gl_Position.w;
+      // A little behind the figure, measured in the world: a fixed step in depth would be metres for a camera far away, and the ink would sink into the floor.
+      { vec2 zw = projectionMatrix[ 2 ].zw * ( mvPosition.z - 0.05 * s ) + projectionMatrix[ 3 ].zw; gl_Position.z = zw.x / zw.y * gl_Position.w; }
     #endif
     vec3 c = pow( aCol.rgb, vec3( 2.2 ) );
     vCol = mix( c, uColor * c, aMat.x );
@@ -313,7 +314,8 @@ const FRAG = /* glsl */ `
       float glow = pow( fres, 1.6 );
       col = ( beam * ( 0.72 + 1.5 * glow + sweep ) + vec3( 0.02, 0.10, 0.14 ) * glow ) * scan * flick;
       if ( face ) col = ( lum > 0.4 ? vec3( 0.75, 1.0, 1.0 ) : beam * 0.05 ) * flick;
-      alpha *= face ? 0.95 : 0.62 + 0.38 * glow;
+      // Light that also covers what is behind it: figures that overlap stay separate instead of adding up to white.
+      alpha = min( 1.0, uAlpha * ( face ? 1.1 : 0.76 + 0.40 * glow ) );
     #elif STYLE == 6
       vec3 R = reflect( - V, geoN ); // plinth is black marble, everything else metal
       float sky = smoothstep( -0.10, 0.55, R.y );
@@ -325,7 +327,14 @@ const FRAG = /* glsl */ `
       float lum = dot( base, vec3( 0.3, 0.6, 0.1 ) );
       float tone = mix( 0.42, 1.06, smoothstep( 0.0, 0.45, lum ) );
       if ( face ) tone = lum < 0.12 ? 0.20 : 1.15;
-      col = metal * tone * env * ( 0.55 + 0.6 * light ) * ( 0.42 + 0.58 * vAo );
+      if ( vMat.x > 0.5 ) col = metal * tone * env * ( 0.55 + 0.6 * light ) * ( 0.42 + 0.58 * vAo );
+      else {
+        // Gold gets redder where it is dark, never greener: a plain dark yellow looks like khaki. Coloured light tints it only a little.
+        float bright = dot( light, vec3( 0.35, 0.5, 0.15 ) ), v = tone * env * ( 0.55 + 0.6 * bright ) * ( 0.42 + 0.58 * vAo );
+        vec3 deep = vec3( 0.95, 0.24, 0.02 ), warm = vec3( 1.0, 0.47, 0.045 ), pale = vec3( 1.0, 0.80, 0.36 );
+        metal = mix( mix( deep, warm, smoothstep( 0.0, 0.42, v ) ), pale, smoothstep( 0.45, 1.15, v ) );
+        col = metal * v * mix( vec3( 1.0 ), light / max( bright, 0.001 ), 0.25 );
+      }
       col += metal * pow( fres, 3.0 ) * 0.55 * sun + gSpec * RECIPROCAL_PI * vec3( 1.0, 0.93, 0.75 );
       if ( kind == 4 ) col = vec3( 0.035, 0.028, 0.045 ) * ( 0.7 + env ) + box1 * 0.12;
     #elif STYLE == 7
@@ -387,6 +396,9 @@ const FRAG = /* glsl */ `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
+    #if STYLE == 5
+      gl_FragColor.rgb *= min( 1.0, uAlpha );
+    #endif
   }
 `;
 
@@ -464,7 +476,8 @@ export function createMaterial(style: CharStyle3D, pass: 'body' | 'outline' | 'f
   });
   if (pass === 'outline') m.shadowSide = THREE.BackSide;
   if (pass === 'depth') { m.colorWrite = false; m.transparent = true; }
-  else if (info.seeThrough || pass === 'glass') { m.transparent = true; m.depthWrite = false; }
-  if (style === 'holo' && lit) m.blending = THREE.AdditiveBlending;
+  // The outline does write depth: otherwise a see-through floor drawn later would wipe it out.
+  else if (info.seeThrough || pass === 'glass') { m.transparent = true; m.depthWrite = pass === 'outline'; }
+  if (style === 'holo' && lit) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; }
   return m;
 }

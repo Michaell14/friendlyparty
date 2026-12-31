@@ -30,7 +30,10 @@ describe('pause and missing screens', () => {
     expect(screen.shell!.paused).toBeNull(); // not the VIP
     people[0]!.ui({ a: 'pause' });
     await screen.until(() => screen.shell!.paused, 'paused');
-    expect(screen.shell!.paused).toEqual({ by: 'Ann A', reason: 'vip' });
+    // `at` is where every clock of the party stands until it goes on: a screen that loads now shows the same moment.
+    const at = screen.shell!.paused!.at;
+    expect(screen.shell!.paused).toEqual({ by: 'Ann A', reason: 'vip', at });
+    expect(at).toBeGreaterThan(screen.shell!.startedAt); expect(at).toBeLessThanOrEqual(Date.now());
     const left = screen.shell!.endsAt! - Date.now();
     await sleep(700); // longer than the vote lasts
     expect(screen.phase).toBe('guide');

@@ -24,6 +24,7 @@ export function readMessage(text: string): ClientMsg | null {
     case 'photo': return typeof m.data === 'string' && m.data.length <= PHOTO_CHARS ? { t: 'photo', i: num(m.i), n: num(m.n), caption: str(m.caption, 90) ?? '', data: m.data } : null;
     case 'view': return { t: 'view', on: m.on === true };
     case 'sit': return { t: 'sit' };
+    case 'claim': return typeof m.pid === 'string' ? { t: 'claim', pid: m.pid.slice(0, 16) } : null;
     case 'create': return { t: 'create', view: true };
     case 'hello': return { t: 'hello', as: m.as === 'tv' ? 'tv' : 'player', code: str(m.code, 16), token: str(m.token, 64), view: m.view === true };
     default: return null;

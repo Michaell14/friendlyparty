@@ -52,6 +52,8 @@ void main() {
   // Distance to the nearest thing standing in the liquid.
   float shore = 1e3;
   for (int i = 0; i < ${MAX_SHORE}; i++) { if (i >= uShoreN) break; vec4 s = uShore[i]; vec2 q = vW.xz - s.xy; shore = min(shore, s.w > 0.0 ? length(max(abs(q) - vec2(s.z, s.w) + 0.35, 0.0)) - 0.35 : length(q) - s.z); }
+  // Everything around it is measured in the same units as the pattern.
+  shore *= uScale; px *= uScale;
   #if LIQUID == 0
     float big = texture2D(uDetail, g * 0.016 + warp * 0.05 + t * 0.002).r + vH * 0.1;
     float w = fwidth(big) + 0.004;
@@ -87,7 +89,7 @@ void main() {
     c *= mix(lit, vec3(1.0), 0.25);
     // Bubbles swell and pop, one per cell, each on its own clock.
     vec2 b = g * 0.42, id = floor(b); float h1 = fract(sin(dot(id, vec2(12.99, 78.23))) * 43758.5), h2 = fract(h1 * 57.3), ph = fract(t * (0.16 + 0.2 * h2) + h1);
-    vec2 f = b - id - 0.5 - (vec2(h1, h2) - 0.5) * 0.4; float r = (0.08 + 0.24 * h2) * smoothstep(0.0, 0.75, ph), l = length(f), e = px * uScale * 0.3 + 0.004, on = step(0.42, h1) * step(ph, 0.86) * line;
+    vec2 f = b - id - 0.5 - (vec2(h1, h2) - 0.5) * 0.4; float r = (0.08 + 0.24 * h2) * smoothstep(0.0, 0.75, ph), l = length(f), e = px * 0.3 + 0.004, on = step(0.42, h1) * step(ph, 0.86) * line;
     c = mix(c, uPale, on * 0.8 * (1.0 - smoothstep(r - e, r + e, l))); c = mix(c, uDeep, on * smoothstep(r - 0.035 - e, r - 0.035, l) * (1.0 - smoothstep(r - e, r + e, l)));
     c = mix(c, uFoam, on * (1.0 - smoothstep(r * 0.24, r * 0.24 + e, length(f - vec2(-r, -r) * 0.4))));
     float pop = (ph - 0.86) / 0.14; c = mix(c, uFoam, step(0.42, h1) * step(0.0, pop) * line * (1.0 - pop) * (1.0 - smoothstep(0.012, 0.012 + e, abs(l - r - pop * 0.12))));

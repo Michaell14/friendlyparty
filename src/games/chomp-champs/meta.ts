@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 50,
   does: 'Gobble the marbles',
   howTo: ['Chomp the most marbles. Gold counts five.', 'Black ones are chilli. Leave them alone.'],
-  tips: ['Bonk heads with somebody and you both see stars.'],
+  tips: ['Bonk heads with somebody and you both see stars.', 'Bonk the one with the crown and marbles fly out.'],
   controls: [{ icon: 'stick', label: 'Slide along the edge' }, { icon: 'a', label: 'Chomp' }],
 });

@@ -1,9 +1,9 @@
 import { defineView2D } from '@/engine/view';
 import { INK, keyed, ringGauge, Spring, sunburst, withAlpha } from '@/engine/draw2d';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
-import { clamp, clamp01, damp, dampAngle, ease, lerp } from '@/shared/math';
+import { blink, clamp, clamp01, damp, dampAngle, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { balloon, bolt, cloud, drop, foam, gift, page, parachute, put, rosette, shark, waves } from './art';
+import { balloon, bolt, cloud, crown, drop, foam, gift, page, parachute, put, rosette, shark, waves } from './art';
 import { REACH, sizeFor, STORM_SEC, TALL, W, type Flyer, type State } from './logic';
 
 /** Where each balloon sits in a bunch, by bunch size. */
@@ -20,13 +20,13 @@ export default defineView2D<State>((v) => {
   const day = page(false), night = page(true), sea = SEA.map((s) => waves(s.color, s.len, s.wave));
   const balloons = new Map(v.players.map((p) => [p.id, balloon(p)])), chutes = new Map(v.players.map((p) => [p.id, parachute(p)]));
   const wild = [shark(false), shark(true)] as const, tame = new Map(v.players.map((p) => [p.id, [shark(false, p.color), shark(true, p.color)] as const]));
-  const calm = cloud('calm'), ouch = cloud('ouch'), storm = cloud('storm'), box = gift(), flash = bolt(720), prize = rosette(), bead = drop(), froth = foam();
+  const calm = cloud('calm'), ouch = cloud('ouch'), storm = cloud('storm'), box = gift(), flash = bolt(720), prize = rosette(), hat = crown(), bead = drop(), froth = foam();
   for (const p of v.players) warmChar(p.char, { h: TALL * K, style: 'sticker', color: p.color }, ['climb', 'fall', 'hit', 'cheer', 'drive']);
 
   const actors = keyed((): Actor => ({ x: 0, y: 0, vx: 0, vy: 0, tp: -1, f: 0, flap: 0, hurt: 0, joy: 0, puff: new Spring(1, 4, 0.35), sway: new Spring(0, 1.6, 0.3), bunch: new Spring(1, 5, 0.3) }));
   const clouds = keyed(() => ({ squash: new Spring(1, 3.4, 0.28), ouch: 0 })), fins = keyed(() => ({ lift: 0, rot: 0 })), slaps = keyed(() => ({ t: 0 }));
   const strikes: { x: number; t: number }[] = [], rags: { id: Pid; x: number; y: number; t: number }[] = [], splashes: { x: number; t: number }[] = [];
-  let turn = 0, turning = false, champ: Pid | null = null, zoom = 0, prizeIn = 0, seaY = 948;
+  let turn = 0, turning = false, champ: Pid | null = null, zoom = 0, prizeIn = 0, seaY = 948, chomped = -9, hatIn = 9, worn: Pid | null = null;
 
   /** Anything near an edge is drawn on the other side as well: the page wraps around. */
   const around = (x: number, reach: number, draw: (x: number) => void) => { draw(x); if (x < reach) draw(x + W); else if (x > W - reach) draw(x - W); };
@@ -68,13 +68,15 @@ export default defineView2D<State>((v) => {
     let pose: Pose = 'climb', mood: Mood = 'focus', spin = 0;
     if (won) { pose = 'cheer'; mood = 'happy'; } else if (champ) { pose = 'climb'; mood = 'sad'; } else if (a.hurt > 0) { pose = 'hit'; mood = 'shock'; } else if (f.st === 'drop') { pose = 'fall'; mood = 'shock'; spin = Math.sin(v.clock * 9) * 0.35; } else if (f.st === 'chute') mood = f.prog > 0.6 ? 'focus' : 'shock';
     else if (a.joy > 0) mood = 'smug'; else if (a.vy > 170) mood = 'angry'; else if (f.n === 1) mood = 'shock';
-    v.char(f.id, { x, y: y + FEET * big, h: TALL * K * big, pose, mood, face: f.face, spin, legs: a.flap > 0 && pose === 'climb' ? 'run' : undefined, lean: clamp(a.vx / 1500, -0.3, 0.3), squash: a.puff.x, alpha: f.safe && !won && Math.sin(v.clock * 26) > 0.2 ? 0.45 : 1, look: a.vy > 170 ? { x: 0, y: 1 } : undefined });
+    v.char(f.id, { x, y: y + FEET * big, h: TALL * K * big, pose, mood, face: f.face, spin, legs: a.flap > 0 && pose === 'climb' ? 'run' : undefined, lean: clamp(a.vx / 1500, -0.3, 0.3), squash: a.puff.x, alpha: f.safe && !won && !blink(v.clock) ? 0.5 : 1, look: a.vy > 170 ? { x: 0, y: 1 } : undefined });
+    // The crown sits on the head, right where everybody wants to land.
+    if (worn === f.id) { const k = hatIn < 0.35 ? lerp(1.8, 0.8, ease.outCubic(hatIn / 0.35)) : 0.8; put(g, hat, x + clamp(a.vx / 1500, -0.3, 0.3) * TALL * K, y - 62 * K, k * K, clamp(a.vx / 1500, -0.3, 0.3) + Math.sin(v.clock * 2.6) * 0.06); }
     if (!champ) v.tag(f.id, x, y + FEET + 46, { size: many ? 24 : 27 });
   }
 
   return {
     frame(s, dt) {
-      seaY = s.sea.y;
+      seaY = s.sea.y; worn = s.crown; hatIn += dt;
       if (turning) turn = Math.min(1, turn + dt / 1.15);
       const target = champ ? s.flyers.find((f) => f.id === champ) : null;
       if (target) {
@@ -88,9 +90,10 @@ export default defineView2D<State>((v) => {
 
       // Warning column first, so nobody misses where the bolt will land.
       for (const q of s.storms) {
-        const hot = clamp01(q.prog), on = Math.sin(q.prog * STORM_SEC * (10 + hot * 26)) > 0;
+        // It fills from the cloud down: when the colour touches the water, it strikes.
+        const hot = clamp01(q.prog);
         around(q.x, 90, (x) => {
-          g.fillStyle = withAlpha('#ffd23f', on ? 0.4 : 0.16); g.fillRect(x - 58, STORM_Y, 116, seaY - STORM_Y);
+          g.fillStyle = withAlpha('#fff3b0', 0.22); g.fillRect(x - 58, STORM_Y, 116, seaY - STORM_Y); g.fillStyle = withAlpha('#ffe25e', 0.62); g.fillRect(x - 58, STORM_Y, 116, (seaY - STORM_Y) * hot);
           g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.setLineDash([24, 18]); g.lineDashOffset = -v.clock * 160; g.beginPath(); g.moveTo(x - 58, STORM_Y); g.lineTo(x - 58, seaY); g.moveTo(x + 58, STORM_Y); g.lineTo(x + 58, seaY); g.stroke(); g.setLineDash([]);
         });
       }
@@ -124,10 +127,11 @@ export default defineView2D<State>((v) => {
         around(q.x, 170, (x) => {
           g.save(); g.translate(x + shake, y); g.scale(q.dir, 1); g.rotate(a.rot);
           // The rider sits on the neck, in front of the fin, with the feet tucked behind the body.
-          if (riding) v.char(q.pid!, { x: 52, y: -26, h: TALL * K, pose: up ? 'cheer' : 'drive', mood: up ? 'angry' : 'smug' });
+          if (riding) v.char(q.pid!, { x: 52, y: -26, h: TALL * K, pose: up ? 'cheer' : 'drive', mood: champ ? 'happy' : up ? 'angry' : 'smug' });
+          if (riding && worn === q.pid) put(g, hat, 52, -26 - TALL * K + 6, K * 0.8);
           const art = set[up || q.st === 'warn' ? 1 : 0]; g.drawImage(art.c, (-art.w * k) / 2, (-art.h * k) / 2, art.w * k, art.h * k);
           g.restore();
-          if (riding) v.tag(q.pid!, x + q.dir * 40, y - 158 * K - 12, { size: many ? 24 : 27 });
+          if (riding && !champ) v.tag(q.pid!, x + q.dir * 40, y - 158 * K - (worn === q.pid ? 52 : 12), { size: many ? 24 : 27 });
         });
         if (q.st === 'warn') fx.burst({ x: q.x, y: seaY + 6, n: 34 * dt, kind: 'bubble', color: '#dff6ff', size: 26, speed: 260, dir: -Math.PI / 2, spread: 0.7, gravity: -120, life: 0.6 });
       }
@@ -156,13 +160,14 @@ export default defineView2D<State>((v) => {
       if (name === 'pop') {
         const c = v.player(d.id).color, a = at(d.id); a.hurt = 0.42; a.bunch.kick(-6); a.puff.kick(-4);
         fx.burst({ x: d.x, y: d.y, n: 18, kind: 'shard', color: [c, c, '#ffffff'], speed: 620, size: 30 });
-        fx.ring(d.x, d.y, { color: '#ffffff', to: 150, width: 20 });
+        fx.ring(d.x, d.y, { color: '#ffffff', to: 150, width: 11 });
         if (d.by) { const b = at(d.by); b.joy = 0.9; b.puff.kick(5); fx.shake(0.22, 0.25); fx.hitstop(0.045); }
       } else if (name === 'pts') fx.text(d.x, clamp(d.y, 240, 900), `+${d.n}`, { color: v.player(d.id).color, size: (many ? 46 : 60) + d.n * 5, rise: 90, life: 1.1 });
       else if (name === 'bonk') { fx.burst({ x: d.x, y: d.y, n: 6, kind: 'star', color: '#ffd23f', speed: 330, size: 28, life: 0.45 }); for (const id of [d.a, d.b]) at(id).puff.kick(-3.5); }
       else if (name === 'boing') { const c = clouds(d.c); c.squash.kick(-5); c.ouch = 0.34; at(d.id).puff.kick(4); }
       else if (name === 'cut') { rags.push({ id: d.id, x: d.x, y: d.y, t: 0 }); at(d.id).hurt = 0.3; fx.burst({ x: d.x, y: d.y - 40, n: 8, kind: 'confetti', color: ['#ffffff', v.player(d.id).color], speed: 380 }); }
-      else if (name === 'chomp') { splash(d.x); fx.shake(0.4, 0.35); fx.text(d.x, seaY - 170, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); }
+      else if (name === 'chomp') { splash(d.x); fx.shake(0.4, 0.35); if (v.clock - chomped > 0.7) fx.text(d.x, seaY - 170, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); chomped = v.clock; }
+      else if (name === 'crown') { const f = s.flyers.find((q) => q.id === d.id)!; hatIn = 0; fx.ring(f.x, f.y - UP, { color: '#ffd23f', to: 170, width: 16 }); }
       else if (name === 'spit') { splash(d.x); at(d.id).bunch.kick(9); at(d.id).puff.kick(6); fx.burst({ x: d.x, y: seaY - 40, n: 14, kind: 'bubble', color: '#dff6ff', speed: 420, dir: -Math.PI / 2, spread: 0.8 }); }
       else if (name === 'dunk' || name === 'plunge' || name === 'leap') splash(d.x);
       else if (name === 'pumped') { const a = at(d.id), f = s.flyers.find((q) => q.id === d.id)!; a.bunch.kick(8); a.joy = 1; fx.ring(f.x, f.y - UP, { color: '#ffffff', to: 130 }); fx.burst({ x: f.x, y: f.y - UP, n: 8, kind: 'heart', color: '#ff6f91' }); }

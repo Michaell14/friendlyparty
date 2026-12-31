@@ -297,7 +297,7 @@ const zorp: Cast = {
           p.k(p.ell(side ? 6 : 1, 6, 11, 7), x.l, 0.8);
           if (back) { p.kl(p.arc([-7, -14, 0, -11, 7, -14]), 1.7, x.d); return; }
           const ex = side ? 8 : 2.6;
-          eye(x, ex, -10.6, side ? 9.4 : 12, 12, 0, { lid: x.d, iris: x.e, pr: 0.62, w: 0.95, brow: null });
+          eye(x, ex, -10.6, side ? 9.4 : 12, 12, 0, { lid: x.d, iris: x.e, pr: 0.62, w: 0.95, brow: null, one: true });
           mouth(x, ex + (side ? 2 : 0), 5, side ? 4.6 : 6.6, { ticks: false });
           if (x.f.by !== 0 || x.f.ba !== 0) { const y = -24.6 - x.f.by * 1.6, a = x.f.ba * 3; p.l(p.arc([ex - 8, y + 2.4 - a * 0.6, ex, y + a * 0.4, ex + 8, y + 2.4 - a * 0.6]), 2.6, INK); }
         });

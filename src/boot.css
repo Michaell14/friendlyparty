@@ -1,0 +1,6 @@
+/* A screen whose code never arrived. Looks like the loading logo in index.html, because that is what it follows. */
+.broken { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; background: var(--ink); color: var(--phosphor); font-size: 20px; text-wrap: balance; }
+.broken img { width: 120px; height: 120px; padding: 10px; border-radius: 32px; background: var(--cyan); }
+.broken h1 { font-size: clamp(34px, 9vw, 52px); }
+.broken button { min-height: 64px; margin-top: 8px; padding: 14px 38px 18px; border-radius: 22px; background: var(--yellow); color: var(--ink); font-size: 28px; }
+.broken button:active { transform: scale(0.96); }

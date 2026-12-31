@@ -30,11 +30,13 @@ export interface EyeOpts {
   /** Upper lash flick length. */
   lash?: number;
   w?: number;
+  /** The only eye in the face: it stays open when happy, because one big closed arc looks like a frown. */
+  one?: boolean;
 }
 
 /** One eye. `s` is -1 for the eye away from the facing direction, 1 for the leading one, 0 for a single eye. */
 export function eye(x: Cx, cx: number, cy: number, rx: number, ry: number, s: number, o: EyeOpts) {
-  const { p, f } = x, ink = o.ink ?? INK, w = 2.5;
+  const { p } = x, f: Face = o.one && x.f.sp === 'arc' ? { ...x.f, sp: '', low: 0.16, lid: 0, pup: 1.14, ly: -0.2 } : x.f, ink = o.ink ?? INK, w = 2.5;
   rx *= f.wide; ry *= f.wide;
   if (f.sp === 'x') { const q = Math.min(rx, ry) * 0.72; p.l(p.arc([cx - q, cy - q, cx + q, cy + q]), w * 1.1, ink).eye = true; p.l(p.arc([cx + q, cy - q, cx - q, cy + q]), w * 1.1, ink).eye = true; }
   else if (f.sp === 'heart') { p.f(p.heart(cx, cy, Math.max(rx, ry) * 1.12), '#ff3b6b', { w: 0.8, eye: true }); p.h(p.ell(cx - rx * 0.45, cy - ry * 0.45, rx * 0.2, ry * 0.16, -0.5)); }

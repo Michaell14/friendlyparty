@@ -2,7 +2,7 @@ import { defineLogic, type ControllerSpec, type GameResult, type Pid } from '@/s
 import { clamp, damp, stick, TAU } from '@/shared/math';
 import { CX, CY, FACE, halfPad, R, R_BIG, reach, sides, WALL } from './rose';
 
-const LIVES = 4, TIME = 75, LAST_CHANCE = 63, SLIDE = 720, WINDOW = 0.2, LATE = 0.17, REST = 0.55, SAFE = 1.1, CHARGE = 1.1;
+const LIVES = 4, TIME = 75, LAST_CHANCE = 63, SLIDE = 720, WINDOW = 0.2, LATE = 0.17, REST = 0.65, SAFE = 1.2, CHARGE = 1.1;
 /** When another light joins in, and whether it is the big one. */
 const JOIN: readonly (readonly [number, boolean])[] = [[6, false], [14, false], [24, true], [34, false]];
 /** Four players see every light twice as often as eight do: slower lights and later company even that out. */
@@ -34,9 +34,13 @@ export default defineLogic<State>({
     const index = new Map(ctx.ids.map((id, i) => [id, i]));
     const alive = () => state.panes.filter((p) => !p.stone).length;
 
-    const where = (i: number) => { const { nx, ny } = walls[i]!; return Math.abs(nx) > 0.8 ? [nx < 0 ? 'on the left' : 'on the right', 'up and down'] : Math.abs(ny) > 0.8 ? [ny < 0 ? 'at the top' : 'at the bottom', 'left and right'] : [`${ny < 0 ? 'top' : 'bottom'} ${nx < 0 ? 'left' : 'right'}`, 'along it']; };
-    const guard = (i: number): ControllerSpec => { const [place, way] = where(i); return { kind: 'pad', note: `Your pane is ${place}. Push ${way}.`, stick: true, buttons: [{ id: 'a', label: 'PARRY' }] }; };
-    const HAUNT: ControllerSpec = { kind: 'pad', title: 'You haunt the wall', note: 'Every light you hit turns yours. Break a pane with it and you are back.', stick: true, buttons: [{ id: 'a', label: 'BITE' }] };
+    /** "On the left, upper pane": the longer half of the direction first. */
+    const where = (i: number) => {
+      const { nx, ny } = walls[i]!, h = nx < 0 ? 'left' : 'right', v = ny < 0 ? 'top' : 'bottom';
+      return Math.abs(ny) < 0.2 ? h : Math.abs(nx) < 0.2 ? v : Math.abs(nx) > 0.8 ? `${h}, ${ny < 0 ? 'upper' : 'lower'}` : `${v} ${h}`;
+    };
+    const guard = (i: number): ControllerSpec => ({ kind: 'pad', title: `Your pane: ${where(i)}`, note: Math.abs(walls[i]!.nx) > 0.8 ? 'Slide up and down' : 'Slide left and right', stick: true, buttons: [{ id: 'a', label: 'PARRY' }] });
+    const HAUNT: ControllerSpec = { kind: 'pad', title: 'You haunt the wall', note: 'Break a pane and you are back', stick: true, buttons: [{ id: 'a', label: 'BITE' }] };
     ctx.ids.forEach((id, i) => ctx.control(id, guard(i)));
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.panes.map((p) => [p.id, p.stone ? '✕' : p.lives])), out: state.panes.filter((p) => p.stone).map((p) => p.id) });
     hud(); ctx.hud({ timer: TIME });
@@ -45,7 +49,7 @@ export default defineLogic<State>({
 
     function light(big: boolean, quiet = false) {
       // Charges in the middle, pointing at whoever it is about to visit: the healthiest pane, not the same one twice.
-      const list = state.panes.map((p, i) => ({ i, w: p.stone ? -9 : p.lives + rng.range(0, 1.6) - (i === lastAim ? 3 : 0) })).sort((a, b) => b.w - a.w);
+      const list = state.panes.map((p, i) => ({ i, w: p.stone ? -9 : p.lives * 0.7 + rng.range(0, 1.6) - (i === lastAim ? 3 : 0) })).sort((a, b) => b.w - a.w);
       const to = list[0]!.i, ang = walls[to]!.a + rng.range(-0.3, 0.3);
       lastAim = to;
       const id = nextId++;
@@ -57,15 +61,15 @@ export default defineLogic<State>({
 
     /** Which wall a light reaches next, where and when. */
     function plot(l: Light, o: Orb) {
-      let best = { side: -1, u: 0, t: 99 };
+      let side = -1, u = 0, soon = 99;
       walls.forEach((w, i) => {
         const v = o.vx * w.nx + o.vy * w.ny;
         if (v <= 1) return;
         const s = (l.x - CX) * w.nx + (l.y - CY) * w.ny, t = (FACE - size(l) - s) / v;
-        if (t < best.t && t > -0.1) best = { side: i, u: (l.x - CX + o.vx * t) * w.tx + (l.y - CY + o.vy * t) * w.ty, t: ctx.time + t };
+        if (t < soon && t > -0.1) { soon = t; side = i; u = (l.x - CX + o.vx * t) * w.tx + (l.y - CY + o.vy * t) * w.ty; }
       });
-      if (best.side >= 0 && best.t === 99) best.side = -1;
-      o.next = best; o.course = course++;
+      o.next = { side, u, t: ctx.time + soon };
+      o.course = course++;
     }
     /** Send a light off in direction `a`. */
     function send(l: Light, o: Orb, a: number) { const v = Math.min(1250, pace() * o.boost * (l.big ? 0.8 : 1)); o.vx = Math.cos(a) * v; o.vy = Math.sin(a) * v; plot(l, o); }
@@ -126,7 +130,7 @@ export default defineLogic<State>({
       });
       return { scores, display, stats };
     }
-    function end() { ctx.sfx('cheer_big'); ctx.sfx('bell', { rate: 0.8 }); ctx.finish(result(), { outro: 4 }); }
+    function end() { ctx.sfx('cheer_big'); ctx.sfx('bell', { rate: 0.8 }); ctx.finish(result(), { outro: 4.8, banner: '' }); }
 
     function slide(i: number, dt: number) {
       const p = state.panes[i]!, q = bodies[i]!, w = walls[i]!, pad = ctx.pad(p.id), s = stick(pad);
@@ -159,7 +163,8 @@ export default defineLogic<State>({
         if (Math.abs(along) > w.len / 2 + r) continue;
         if (s + r >= FACE && s < WALL - 4 && Math.abs(along - p.u) < half + r * 0.7 + (q.par > 0 ? 8 : 0)) { strike(i, l, o, q.par > 0); return; }
         if (s + r * 0.4 >= WALL) {
-          if (p.stone || p.safe) {
+          // The last pane standing cannot fall any more, not even in the same instant as the last but one.
+          if (p.stone || p.safe || alive() <= 1) {
             // Plain wall: a clean bounce with a little grit in it, so nothing gets stuck between two walls.
             const vx = o.vx - 2 * v * w.nx, vy = o.vy - 2 * v * w.ny;
             send(l, o, Math.atan2(vy, vx) + rng.range(-0.14, 0.14)); ctx.sfx('ball_wall', { vol: 0.3, rate: 1.3 }); ctx.emit('wall', { x: Math.round(l.x), y: Math.round(l.y) });
@@ -173,11 +178,11 @@ export default defineLogic<State>({
 
     ctx.after(BELLS[n - 4]!, () => {
       if (ctx.finished) return;
-      state.bells = true; hush = 1.5;
+      state.bells = true; hush = 1.8;
       for (const p of state.panes) if (!p.stone && p.lives > 2) { p.cr = [...p.cr, ...[-0.7, 0.7].map((k) => Math.round(k * max)).slice(0, p.lives - 2)]; p.lives = 2; }
-      hud(); ctx.emit('bells', {}); ctx.banner('The bells!', { sub: 'Nobody has more than two cracks left', color: '#ffe39a', sec: 1.8 });
+      hud(); ctx.emit('bells', {}); ctx.banner('The bells!', { sub: 'Nobody has more than two cracks left', color: '#ffe39a', sec: 1.5 });
       for (let k = 0; k < 3; k++) ctx.after(k * 0.55, () => { ctx.sfx('gong', { rate: 0.8 }); ctx.sfx('bell', { rate: 0.6 }); });
-      ctx.after(1.6, () => light(true));
+      ctx.after(1.9, () => light(true));
     });
     light(false, true); if (n > 5) ctx.after(1.6, () => light(false));
 
@@ -198,16 +203,16 @@ export default defineLogic<State>({
       },
 
       bot(pid, pad, dt) {
-        const i = index.get(pid)!, p = state.panes[i]!, q = bodies[i]!, w = walls[i]!, skill = ctx.skill(pid), now = ctx.time;
+        const i = index.get(pid)!, p = state.panes[i]!, q = bodies[i]!, w = walls[i]!, skill = ctx.skill(pid), clumsy = 2 * (1 - skill) ** 1.9, now = ctx.time;
         // The light that arrives first is the one to worry about.
         let soon: Orb | null = null;
         for (const l of state.lights) { const o = orbs.get(l.id)!; if (hush <= 0 && l.prog === 0 && o.next.side === i && (!soon || o.next.t < soon.next.t)) soon = o; }
         q.sway += dt;
         if (soon && q.seen !== soon.course) {
-          q.seen = soon.course; q.at = now + 0.12 + (1 - skill) * rng.range(0.06, 0.4);
+          q.seen = soon.course; q.at = now + 0.12 + clumsy * rng.range(0.06, 0.4);
           // Aim with the edge of the paddle, some more than others; clumsy ones simply misjudge it.
-          q.plan = soon.next.u - rng.range(-0.6, 0.6) * half + rng.gauss() * (1 - skill) * half * 0.62;
-          q.late = rng.chance(0.4 + skill * 0.5) ? rng.gauss() * (1 - skill) * 0.11 : 9;
+          q.plan = soon.next.u - rng.range(-0.6, 0.6) * half + rng.gauss() * clumsy * half * 0.62;
+          q.late = rng.chance(0.4 + skill * 0.5) ? rng.gauss() * clumsy * 0.11 : 9;
         }
         if (soon && now >= q.at) q.goal = q.plan; else if (!soon) q.goal = Math.sin(q.sway * 0.8) * max * 0.35;
         const gap = clamp(q.goal, -max, max) - p.u, push = Math.abs(gap) < 9 ? 0 : clamp(gap / 44, -1, 1) * (soon ? 1 : 0.4);

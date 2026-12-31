@@ -8,8 +8,9 @@ import { createRng } from '@/shared/rng';
 import { paintChar } from '@/characters/paint';
 import type { CharStyle2D, CharStyle3D, HudState } from '@/shared/types';
 import { audio } from './audio';
+import { calmNow } from './calm';
 import { createFx2D } from './fx2d';
-import { drawTag } from './tag';
+import { Tags } from './tag';
 import { SnapshotBuffer } from './snapshots';
 import { Governor, MIN_GAP_MS } from './governor';
 import { H, W, type GameView, type Quality, type View2D, type View3D, type ViewFactory } from './view';
@@ -48,6 +49,7 @@ export class Stage {
   private base: HTMLCanvasElement;
   private over: HTMLCanvasElement | null = null;
   private view: GameView<any> | null = null;
+  private tags: Tags | null = null;
   private raf = 0;
   private last = 0;
   private clock = 0;
@@ -84,9 +86,10 @@ export class Stage {
   async start(): Promise<void> {
     const { meta, players, teams, solo, factory } = this.opts;
     const byId = new Map(players.map((p) => [p.id, p]));
-    const calm = this.opts.calm ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = this.opts.calm ?? calmNow();
+    const tags = this.tags = new Tags(calm);
     // Six or more people make enough sparks by themselves.
-    const density = players.length >= 6 ? 0.7 : 1;
+    const density = (players.length >= 6 ? 0.7 : 1) * (calm ? 0.5 : 1);
     const self = this;
     const common = {
       meta, players, teams, solo, calm,
@@ -106,7 +109,7 @@ export class Stage {
       const v: View2D = {
         ...common, g, fx,
         get time() { return self.buffer.time; }, get clock() { return self.clock; }, get quality() { return self.stats.quality; },
-        tag: (pid, x, y, o) => drawTag(g, byId.get(pid)!, x, y, o),
+        tag: (pid, x, y, o) => tags.draw(g, byId.get(pid)!, x, y, o),
         char: (pid, o) => { const p = byId.get(pid)!; paintChar(g, p.char, { style: meta.charStyle as CharStyle2D, color: p.color, t: self.clock + p.slot * 0.37, ...o }); },
       };
       this.view = await factory.create(v);
@@ -130,13 +133,14 @@ export class Stage {
       const fx = createFx2D(g, { calm, density, quality: () => self.stats.quality });
       const world = three.createWorld(this.base, { calm, density, quality: () => self.stats.quality });
       this.base = world.renderer.domElement; // it took the place of the plain canvas
+      const spot = { x: 0, y: 0, visible: false };
       const v: View3D = {
         ...common, g, fx, scene: world.scene, camera: world.camera, renderer: world.renderer, kit: world.kit,
         get time() { return self.buffer.time; }, get clock() { return self.clock; }, get quality() { return self.stats.quality; },
-        tag: (pid, x, y, o) => drawTag(g, byId.get(pid)!, x, y, o),
+        tag: (pid, x, y, o) => tags.draw(g, byId.get(pid)!, x, y, o),
         char: (pid, o) => { const p = byId.get(pid)!; return world.char(p.char, { style: meta.charStyle as CharStyle3D, color: p.color, ...o }); },
         project: (p) => world.project(p),
-        tag3: (pid, p, o) => { const q = world.project(p); if (q.visible) drawTag(g, byId.get(pid)!, q.x, q.y, o); },
+        tag3: (pid, p, o) => { const q = world.project(p, spot); if (q.visible) tags.draw(g, byId.get(pid)!, q.x, q.y, o); },
       };
       this.resizeGl = world.resize;
       this.disposers.push(() => { fx.clear(); world.dispose(); });
@@ -191,8 +195,9 @@ export class Stage {
       this.opts.shutter?.event(ev);
       if (ev.e === 'sfx') audio.sfx(ev.name, ev);
       else if (ev.e === 'banner') this.opts.onBanner?.(ev);
-      else this.safe(() => this.view!.event?.(ev.name, ev.data, state));
+      else { if (ev.name === 'finish') this.tags?.encore(); this.safe(() => this.view!.event?.(ev.name, ev.data, state)); }
     }
+    this.tags?.frame(dt, this.buffer.time);
     this.safe(() => this.renderFrame(dt, state));
     if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.governor.slowFor > 0.4 || dt > 0.05);
     this.stats.frameMs += (performance.now() - t0 - this.stats.frameMs) * 0.08;

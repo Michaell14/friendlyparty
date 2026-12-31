@@ -1,0 +1,25 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'signal-boost',
+  channel: 68,
+  title: 'Signal Boost',
+  tagline: 'Somebody turn the Wobbulator to four!',
+  mode: 'coop',
+  category: 'puzzle',
+  view: '2d',
+  look: 'Blueprint of a bad idea',
+  charStyle: 'blueprint',
+  color: '#1d4fa3',
+  color2: '#ffd34d',
+  music: 'space',
+  duration: 75,
+  maxTime: 150,
+  snapHz: 15,
+  countdown: false,
+  words: 2,
+  does: 'Shout at your friends',
+  howTo: ['Your phone shows an order for somebody else.', 'Shout it. Then do what they shout.'],
+  tips: ['Every gadget has a name. Know yours.', 'Late orders fill the screen with static.', 'Twelve parts and it flies. Probably.'],
+  controls: [{ icon: 'choose', label: 'Work your gadget' }, { icon: 'swipe', label: 'Dodge together' }],
+});

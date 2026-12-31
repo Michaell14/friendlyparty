@@ -19,7 +19,8 @@ const RULES: Record<Kind, { top: string; text: string; hint: string }> = {
   noon: { top: 'DOUBLE POINTS', text: 'HIGH NOON', hint: 'Shoot on DRAW. Double points.' },
 };
 const TYPOS = ['DROW!', 'DRAM!', 'WARD!', 'DRAG!', 'DRAWL', 'BRAW!', 'DRAWER', 'DAWN!', 'DRAT!'], NAMES = ['RED!', 'BLUE!', 'GREEN!', 'GOLD!'], TONES = ['blue', 'green', 'gold'] as const;
-const OPEN = 1.7;
+/** Seconds the draw stays open; a false shot fools those who follow it after FLINCH and before BLUFF. */
+const OPEN = 1.7, FLINCH = 0.16, BLUFF = 1;
 
 interface Hand { fouls: number; best: number; sum: number; shots: number; first: number; cue: number; fire: number; again: number }
 interface Beat { at: number; run(): void }
@@ -32,6 +33,8 @@ export default defineLogic<State>({
     const hands: Hand[] = ctx.ids.map(() => ({ fouls: 0, best: 9999, sum: 0, shots: 0, first: 0, cue: 0, fire: 0, again: 0 })), total = ctx.ids.map(() => 0);
     const index = new Map(ctx.ids.map((id, i) => [id, i]));
     let beats: Beat[] = [], stillAt = 0, signalAt = -1, bait = { text: '', at: -9 }, cue = { n: 0, at: 0, real: false, lure: 0 }, closing = 0;
+    /** The false shot everybody has just heard, and whose it was. */
+    let bluff = { i: -1, at: -9 };
 
     const board = (text: string, c: Sign['c'] = 'plain', top = '') => { state.sign = { top, text, c, n: state.sign.n + 1 }; };
     const button = (i: number, label: string, disabled: boolean) => ctx.control(ctx.ids[i]!, { kind: 'tap', label, note: RULES[state.kind].hint, disabled });
@@ -67,6 +70,9 @@ export default defineLogic<State>({
       t += rng.chance(0.3) ? rng.range(1, 2) : rng.range(0, 0.5);
       beats.push({ at: t, run: () => signal(kind) });
       beats.sort((a, b) => a.at - b.at);
+      // Whoever is far behind has little to lose: sometimes a bot shoots early on purpose.
+      const worst = Math.min(...total);
+      if (state.round > 1 && worst < Math.max(...total) - 5 && rng.chance(0.3)) { const i = total.indexOf(worst); if (ctx.isBot(ctx.ids[i]!)) hands[i]!.fire = ctx.time + rng.range(0.7, 2); }
     }
 
     function signal(kind: Kind) {
@@ -76,7 +82,7 @@ export default defineLogic<State>({
     }
 
     function begin(kind: Kind, round: number) {
-      state.kind = kind; state.round = round; state.bird = -1; signalAt = -1; bait = { text: '', at: -9 };
+      state.kind = kind; state.round = round; state.bird = -1; signalAt = -1; bait = { text: '', at: -9 }; bluff = { i: -1, at: -9 };
       state.p = state.p.map((p) => ({ ...p, st: 'ready', ms: 0, rank: 0, pts: 0, why: '' }));
       for (const h of hands) { h.first = 0; h.fire = 0; h.again = 0; h.cue = cue.n; }
       hud(); everyone('WAIT', true);
@@ -94,7 +100,11 @@ export default defineLogic<State>({
       const p = state.p[i]!, h = hands[i]!;
       if (signalAt < 0 || at < signalAt) {
         p.st = 'foul'; h.fouls++; p.why = ctx.time - bait.at < 1.3 ? bait.text : signalAt < 0 ? 'Nothing there' : 'A hair too soon';
-        ctx.emit('foul', { i }); ctx.sfx('shoot'); ctx.sfx('boing', { vol: 0.7 }); ctx.sfx(rng.chance(0.5) ? 'laugh' : 'gasp', { vol: 0.5 }); ctx.buzz(p.id, 'lose'); button(i, 'YOUR HAT', true); return;
+        // A shot is the best bait there is. The first to shoot gets a point for everybody who flinches.
+        const gap = ctx.time - bluff.at, by = bluff.i >= 0 && gap > FLINCH && gap < BLUFF && signalAt < 0 ? bluff.i : -1;
+        if (by >= 0) { p.why = `${ctx.player(ctx.ids[by]!).name} fooled you`; state.p[by]!.pts++; total[by]!++; ctx.buzz(ctx.ids[by]!, 'win'); hud(); }
+        else { bluff = { i, at: ctx.time }; cue = { n: cue.n + 1, at: ctx.time, real: false, lure: 0.4 }; for (const q of hands) if (q.fire) q.cue = cue.n; }
+        ctx.emit('foul', { i, by }); ctx.sfx('shoot'); ctx.sfx('boing', { vol: 0.7 }); ctx.sfx(rng.chance(0.5) ? 'laugh' : 'gasp', { vol: 0.5 }); ctx.buzz(p.id, 'lose'); button(i, 'YOUR HAT', true); return;
       }
       if (state.kind === 'double' && p.st === 'ready') { p.st = 'half'; h.first = at; ctx.emit('shot', { i, n: 1 }); ctx.sfx('shoot', { vol: 0.6, rate: 1.1 }); return; }
       p.st = 'shot'; p.ms = Math.max(1, Math.round((at - signalAt) * 1000)); h.best = Math.min(h.best, p.ms); h.sum += p.ms; h.shots++;

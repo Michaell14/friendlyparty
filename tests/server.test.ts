@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, host, sleep, tinyMeta, type Host } from './serverKit';
 import type { PartyOptions } from '../server/app';
+import { charById } from '@/characters/roster';
 
 let h: Host;
 const clients: Client[] = [];
@@ -16,6 +17,22 @@ async function gather(n: number) {
   return { screen, people };
 }
 afterEach(async () => { for (const c of clients.splice(0)) c.vanish(); await h.stop(); });
+
+describe('the instructions', () => {
+  it('show the keys people are about to get, also to somebody who comes in the middle', async () => {
+    await start({ timings: { intro: 30 } });
+    const { screen, people } = await gather(4);
+    people[0]!.ui({ a: 'start' });
+    await screen.inPhase('intro');
+    await screen.until(() => !!screen.shell!.game?.keys, 'keys');
+    expect(screen.shell!.game!.keys!.crew).toEqual({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'GO' }] });
+    expect(!!screen.shell!.game!.keys!.solo).toBe(!!screen.shell!.game!.solo);
+    // Only looking: nobody holds a controller yet.
+    expect(people.every((p) => p.ctl === null)).toBe(true);
+    const late = await tv(screen.code);
+    expect(late.shell!.game!.keys).toEqual(screen.shell!.game!.keys);
+  });
+});
 
 describe('a party', () => {
   it('runs a full tour with people and bots, and starts over', async () => {
@@ -172,7 +189,8 @@ describe('a party', () => {
 
 describe('seats', () => {
   it('come back with the token in every phase', async () => {
-    await start({ sec: 0.6, timings: { guide: 3, intro: 3, results: 0.6, standings: 0.6 } });
+    // While Ann is away the other one is "everybody", so the short waits for that must outlast her way back.
+    await start({ sec: 0.6, timings: { guide: 3, intro: 3, allVoted: 3, allReady: 3, results: 0.6, standings: 0.6 } });
     const { screen, people } = await gather(2);
     people[1]!.eager();
     let a = people[0]!;
@@ -255,11 +273,13 @@ describe('seats', () => {
     const late = await player(screen.code);
     expect(late.shell!.players).toHaveLength(4);
     expect(late.me).toMatchObject({ bot: false, entered: false });
-    expect(late.me!.name).toMatch(/^Player \d$/);
-    await late.until(() => late.ctl, 'plays right away');
-    await screen.until(() => screen.state?.bots && !screen.state.bots.includes(late.you), 'no bot any more');
+    const { name, char } = late.me!;
+    expect(charById(char).name).toContain(name); // the character's own name, until they type one
+    await late.until(() => late.ctl, 'the controller is there');
+    await screen.until(() => screen.state?.bots.includes(late.you), 'the bot plays on while they choose');
     late.ui({ a: 'profile', name: 'Late Larry', done: true });
     await screen.until(() => screen.player(late.you)!.name === 'Late Larry', 'renamed');
+    await screen.until(() => !screen.state.bots.includes(late.you), 'no bot any more');
   });
 
   it('newcomers without a bot to replace join the running instructions, or the next round', async () => {
@@ -318,7 +338,7 @@ describe('seats', () => {
     const tab = await player(screen.code, '', people[0]!.token!); // a second player tab does take over
     expect(tab.you).toBe(people[0]!.you);
     await people[0]!.closed();
-    expect(people[0]!.errors[0]!.code).toBe('closed');
+    expect(people[0]!.errors[0]!.code).toBe('tab');
     await sleep(30);
     expect(back.player(tab.you)!.connected).toBe(true); // the old tab closing does not count as leaving
   });

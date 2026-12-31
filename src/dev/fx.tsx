@@ -169,13 +169,13 @@ function text() {
 
 const NAMES = ['Bartholomew', 'Jo', 'Maximiliana', 'Tomás', 'Aisha', 'WWWWWWWWWWWW', 'Kenji', 'Priya B.'];
 
-/** ?players=8 &plates=top|bottom|sides &mode=ffa|teams|1vAll &label=Round 2/5 &timer=42 &scores=int|pips|text|none &banner=... &beat=3 &live */
+/** ?players=8 &plates=top|bottom|sides &mode=ffa|teams|1vAll &label=Round 2/5 &timer=42 &scores=int|pips|five|text|none &banner=... &beat=3 &live */
 function hud() {
   const n = Number(q.get('players') ?? 8), mode = (q.get('mode') ?? 'ffa') as 'ffa' | 'teams' | '1vAll', kind = q.get('scores') ?? 'int';
   const players: HudPlayer[] = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: NAMES[i]!, char: ROSTER[(i * 5) % ROSTER.length]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, connected: i !== 4 || !q.has('away') }));
   const ids = players.map((p) => p.id), half = Math.floor(n / 2);
   const teams = mode === 'teams' ? [ids.slice(0, half), ids.slice(half)] : mode === '1vAll' ? [[ids[2]!], ids.filter((_, i) => i !== 2)] : ids.map((p) => [p]);
-  const value = (i: number) => (kind === 'pips' ? '♥♥♥'.slice(0, 3 - (i % 4)) + '♡♡♡'.slice(0, i % 4) : kind === 'text' ? ['1st', '2nd', '$1,250', '12.4 m', '3/5', '100%', '88', '0:42'][i]! : [12, 7, 230, 4, 0, 19, 1040, 3][i]!);
+  const value = (i: number) => (kind === 'five' ? '●●●●●'.slice(i % 6) + '○○○○○'.slice(0, i % 6) : kind === 'pips' ? '♥♥♥'.slice(0, 3 - (i % 4)) + '♡♡♡'.slice(0, i % 4) : kind === 'text' ? ['1st', '2nd', '$1,250', '12.4 m', '3/5', '100%', '88', '0:42'][i]! : [12, 7, 230, 4, 0, 19, 1040, 3][i]!);
   const base: HudState = { timer: Number(q.get('timer') ?? 42), label: q.has('label') ? q.get('label') || null : 'Round 2/5', out: q.get('out')?.split(',') ?? ['p4'], plates: (q.get('plates') as any) ?? 'top', scores: kind === 'none' ? undefined : Object.fromEntries(ids.map((p, i) => [p, value(i)])), teamScores: mode !== 'ffa' && q.has('ts') ? [3, 12] : undefined, hidePlates: q.has('bare') };
   const state = signal<HudState>(base), banner = signal<BannerCall | null>(q.has('banner') ? { text: q.get('banner')!, sub: q.get('sub') ?? undefined, color: q.get('color') ?? undefined, sec: Number(q.get('sec') ?? 1.4) } : null);
   const g = canvas().getContext('2d')!; const k = g.canvas.width / W; g.scale(k, k);

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { feature } from 'topojson-client';
 import { ESTIMATES } from '@/content/estimates';
 import { HEADLINES } from '@/content/headlines';
+import { ORDERS } from '@/content/orders';
 import { PLACES } from '@/content/places';
 import { STATEMENTS } from '@/content/trueFalse';
 import { TRIVIA } from '@/content/trivia';
@@ -183,5 +184,71 @@ describe('places', () => {
     const OFFSHORE: Record<string, number> = { 'Great Barrier Reef': 200, Sealand: 20 };
     none(PLACES.filter((p) => !OPEN_SEA.has(p.country) && p.name !== 'South Pole').map((p) => [p, distance(p, p.name in ALIAS ? p.name : p.country)] as const)
       .filter(([p, km]) => !(km <= (OFFSHORE[p.name] ?? 8))).map(([p, km]) => `${p.name}, ${p.country}: ${km.toFixed(0)} km off`));
+  });
+});
+
+describe('things to put in order', () => {
+  const name = (o: (typeof ORDERS)[number]) => o.ask;
+  const pairs = ORDERS.flatMap((o) => o.items.slice(1).map((b, i) => ({ o, a: o.items[i], b })));
+  const isYear = (show: string) => /^\d{4}$| BC$|^AD /.test(show);
+  const TIME: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86_400, week: 604_800, month: 2_629_800, year: 31_557_600 };
+  const UNIT: Record<string, number> = {
+    ...TIME, ...Object.fromEntries(Object.entries(TIME).map(([k, v]) => [`${k}s`, v])),
+    mm: 0.001, cm: 0.01, m: 1, km: 1000, 'light years': 9.461e15, mg: 0.001, g: 1, kg: 1000, tonnes: 1e6, bytes: 1, KB: 1e3, MB: 1e6, GB: 1e9,
+  };
+  /** Reads the shown text back as a number in base units: "2.5 cm a year", "1 in 36", "up to 2,000", "600 BC". Without units, "80 days" is just 80. */
+  const amount = (show: string, units = true): number => {
+    if (show.endsWith(' BC')) return -Number(show.slice(0, -3).replace(/,/g, ''));
+    const m = /^([\d,.]+)( million| billion)?(?: ?(\D+?))?(?: an? (\w+))?$/.exec(show.replace(/^(up to|about|pH|AD|1 in) /, ''));
+    if (!m) return NaN;
+    const scale = m[2] === ' million' ? 1e6 : m[2] === ' billion' ? 1e9 : 1;
+    return Number(m[1].replace(/,/g, '')) * scale * (units ? (UNIT[m[3]] ?? 1) / (m[4] ? UNIT[m[4]] : 1) : 1);
+  };
+
+  it('is a big set, spread over categories and difficulties', () => {
+    expect(ORDERS.length).toBeGreaterThanOrEqual(90);
+    expect(ORDERS.every((o) => CATS.includes(o.cat))).toBe(true);
+    // The room votes for a category between rounds, so every one of them has to last for a few nights.
+    for (const cat of CATS) expect(ORDERS.filter((o) => o.cat === cat).length, cat).toBeGreaterThanOrEqual(8);
+    for (const [d, lo, hi] of [[1, 0.25, 0.4], [2, 0.4, 0.6], [3, 0.12, 0.3]]) {
+      const share = ORDERS.filter((o) => o.d === d).length / ORDERS.length;
+      expect(share, `difficulty ${d}`).toBeGreaterThan(lo); expect(share, `difficulty ${d}`).toBeLessThan(hi);
+    }
+  });
+  it('has five items in strict order', () => {
+    none(ORDERS.filter((o) => o.items.length !== 5 || o.items.some((i) => !Number.isFinite(i.value))).map(name));
+    none(ORDERS.filter((o) => { const s = o.items.slice(1).map((b, i) => Math.sign(b.value - o.items[i].value)); return s[0] === 0 || s.some((x) => x !== s[0]); }).map(name));
+  });
+  it('keeps neighbours clearly apart', () => {
+    none(pairs.filter(({ o, a, b }) => {
+      if (o.items.every((i) => isYear(i.show))) return Math.abs(a.value - b.value) < 4;
+      const lo = Math.min(a.value, b.value), hi = Math.max(a.value, b.value);
+      if (lo >= 0 && hi >= lo * 1.15) return false;
+      // Things that can be counted on the spot (legs, players, letters) may be a single one apart.
+      const counted = o.items.every((i) => Number.isInteger(i.value) && !(i.show.replace(/^[\d,.]+ /, '') in UNIT) && !/[%°²]|\/h$|watts|decibels|Hz|^pH/.test(i.show));
+      return !(counted && hi <= 104 && hi - lo >= 1);
+    }).map(({ o, a, b }) => `${o.ask} ${a.label} ${a.show} / ${b.label} ${b.show}`));
+  });
+  it('shows the very value it compares', () => {
+    /** The shown amounts and the values may differ by one common factor (grams or kilograms), never by more. */
+    const agree = (o: (typeof ORDERS)[number], units: boolean) => {
+      const factors = o.items.filter((i) => i.value !== 0).map((i) => amount(i.show, units) / i.value);
+      return factors.every((f) => Math.abs(f / factors[0] - 1) < 0.02) && o.items.every((i) => i.value !== 0 || amount(i.show) === 0);
+    };
+    none(ORDERS.filter((o) => !agree(o, true) && !agree(o, false)).map((o) => `${o.ask} ${o.items.map((i) => `${i.value} = ${i.show}`).join(', ')}`));
+  });
+  it('fits the hens and the phones', () => {
+    none(ORDERS.flatMap((o) => o.items).filter((i) => !i.label || len(i.label) > 16 || !i.show || len(i.show) > 20).map((i) => `${len(i.label)} ${i.label} / ${len(i.show)} ${i.show}`));
+    none(ORDERS.filter((o) => len(o.ask) > 64 || !o.from || len(o.from) > 16 || !o.to || len(o.to) > 16 || o.from === o.to).map((o) => `${len(o.ask)} ${o.ask} / ${o.from} / ${o.to}`));
+    none(ORDERS.flatMap((o) => [o.ask, o.from, o.to, ...o.items.flatMap((i) => [i.label, i.show])]).filter((s) => !PRINTABLE.test(s) || s !== s.trim() || / {2}|\.\.\.|["'—]/.test(s)));
+  });
+  it('says at once which end comes first, and gives nothing away', () => {
+    none(ORDERS.filter((o) => !norm(o.ask).startsWith(`${norm(o.from)} first `)).map((o) => `${o.ask} / ${o.from}`));
+    none(ORDERS.flatMap((o) => o.items.filter((i) => i.label.includes(i.show.split(' ')[0])).map((i) => `${i.label}: ${i.show}`)));
+  });
+  it('asks everything once', () => {
+    none(repeated(ORDERS.map((o) => norm(o.ask))));
+    none(ORDERS.filter((o) => new Set(o.items.map((i) => i.label.toLowerCase())).size !== 5).map(name));
+    none(ORDERS.flatMap((o, n) => ORDERS.slice(n + 1).filter((p) => p.items.filter((i) => o.items.some((j) => j.label === i.label)).length > 3).map((p) => `${o.ask}  <>  ${p.ask}`)));
   });
 });

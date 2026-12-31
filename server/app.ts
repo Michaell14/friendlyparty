@@ -13,6 +13,15 @@ import { loadLogic } from '../src/games/logics';
 
 // No vowels (no accidental words), no lookalikes (0/O, 1/I, 5/S, 8/B).
 const CODE_CHARS = 'CDFGHJKLMNPQRTVWXZ';
+/** People shout the code across the room, and these all rhyme. M and N sound alike too. */
+const RHYMES = /[CDGPTVZ].*[CDGPTVZ]/, HUMS = /M.*N|N.*M/;
+/** Four letters that survive being read out loud: 49,027 of them. */
+export function roomCode(): string {
+  for (;;) {
+    const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+    if (!RHYMES.test(code) && !HUMS.test(code)) return code;
+  }
+}
 const FAST_MS = 1000 / 60, SLEEPY_MS = 2000;
 /** Eight players plus a few extra screens. */
 const MAX_CONNS_PER_ROOM = 20;
@@ -22,7 +31,7 @@ const BYTES_PER_SEC = 64 * 1024, BYTES_BURST = 1024 * 1024;
 /** Messages shorter than this go out as they are: there is next to nothing to save. */
 const COMPRESS_FROM = 100;
 const HELLO_WITHIN_MS = 15_000;
-/** The client pings every 5 s, or once a minute from a browser tab that has been in the background for long. */
+/** The client pings every 2 s, or once a minute from a browser tab that has been in the background for long. */
 const SILENT_MS = 75_000;
 
 export interface PartyOptions {
@@ -104,7 +113,7 @@ export function attachParty(server: Server, overrides: Partial<PartyOptions> = {
   function newRoom(): Room | null {
     if (rooms.size >= opt.maxRooms || stopping || overloaded()) return null;
     for (let tries = 0; tries < 200; tries++) {
-      const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+      const code = roomCode();
       if (!rooms.has(code)) { const r = new Room(code, deps); rooms.set(code, r); return r; }
     }
     return null;

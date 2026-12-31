@@ -19,8 +19,15 @@
 .ct-head { flex: none; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.3rem; padding: 0 0.25rem; }
 .ct-title { font-size: 1.85rem; text-wrap: balance; }
 .ct-note { font-size: 1.1rem; font-weight: 600; line-height: 1.2; text-wrap: balance; }
+/* While thumbs play, a note is a strap that lies on top for a moment. It takes no room, so nothing moves when it comes or goes. */
+.ct-say { position: relative; z-index: 4; height: 0; margin-top: -0.5rem; pointer-events: none; display: flex; justify-content: center; align-items: flex-start; }
+.ct-say > p { flex: none; max-width: 100%; margin-top: 0.5rem; padding: 0.4rem 0.95rem 0.45rem; border-radius: 1.05rem; background: var(--ink); color: var(--phosphor); font-size: 1.1rem; font-weight: 700; line-height: 1.15; text-align: center; text-wrap: balance; opacity: 0; transition: opacity 260ms linear; }
+.ct-say > p.on { opacity: 1; animation: ct-say 260ms var(--out-back); }
+@keyframes ct-say { from { transform: translateY(-0.9rem) scale(0.94); opacity: 0; } }
 .ct.short .ct-title { font-size: 1.4rem; }
-.ct.short .ct-note { font-size: 1rem; }
+.ct.short .ct-note, .ct.short .ct-say > p { font-size: 1rem; }
+/* A flat phone has free room between the thumbs, so the strap may wrap there. */
+.ct.float .ct-say { height: auto; margin: 0; }
 .ct.short .ct-head { gap: 0.15rem; }
 .ct.float .ct-head { position: absolute; z-index: 3; top: 0.9rem; left: 50%; width: min(40%, 17rem); transform: translateX(-50%); pointer-events: none; }
 .ct.float.busy .ct-head { width: min(27%, 17rem); left: 45.5%; }
@@ -49,26 +56,22 @@
 .ct.short .ct-secret, .ct.short .ct-secret-under { min-height: 3rem; }
 .ct.float .ct-secret-cover { flex-direction: column; justify-content: center; gap: 0; align-items: flex-start; }
 
-/* key caps, only shown where there are keys */
-.ct-cap { display: inline-grid; place-items: center; min-width: 1.55em; height: 1.55em; padding: 0 0.4em 0.08em; font: 800 0.95rem/1 var(--text); color: var(--ink); background: var(--phosphor); border: 0.14rem solid var(--ink); border-bottom-width: 0.26rem; border-radius: 0.45em; white-space: nowrap; }
+/* Key caps, only shown where there are keys; drawn in look.css. */
+.ct .ct-cap { font-size: 0.95rem; }
 
 /* ------------------------------------------------------------------ gamepad */
 .ct-pad { position: relative; touch-action: none; cursor: pointer; }
 /* Thumbs also land in the margin around the widget. */
 .ct-pad::before, .ct-lanes::before, .ct-swipe::before, .ct-sling::before { content: ''; position: absolute; inset: 0 -0.8rem -0.8rem; }
 .ct-key { position: absolute; touch-action: none; border-radius: 50%; }
-.ct-key svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.ct-key-drop { position: absolute; inset: 0; transform: translateY(9%); }
-.ct-key-face { position: absolute; inset: 0; transition: transform 90ms var(--out); }
-.ct-key.on .ct-key-face { transform: translateY(8%); transition-duration: 0ms; }
-.ct-key.on .ct-key-face > svg { opacity: 0.94; }
-.ct-key-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--display); line-height: 0.95; text-align: center; pointer-events: none; }
-.ct-key-label .ct-icon { width: 1.75em; height: 1.75em; margin-bottom: 0.12em; }
-.ct-key-label .ct-glyph { font-size: 1.6em; width: auto; height: auto; }
+.ct-key .ct-art { pointer-events: none; }
+.ct-key .ct-art-face { transition: transform 90ms var(--out); }
+.ct-key.on .ct-art-face { transform: translateY(8px); transition-duration: 0ms; }
+.ct-key[aria-disabled] .ct-art-face { transform: translateY(5px); }
+/* Easy controls: this key is down, or hammering, although no thumb is on it. */
+.ct-key-runs { position: absolute; left: 50%; top: -0.55rem; transform: translateX(-50%) scale(0.6); opacity: 0; padding: 0.2rem 0.65rem 0.25rem; border-radius: 0.8rem; background: var(--green); color: var(--ink); border: 0.2rem solid var(--ink); font: 400 1.15rem/1 var(--display); pointer-events: none; transition: transform 140ms var(--out-back), opacity 60ms linear; }
+.ct-key.runs .ct-key-runs { transform: translateX(-50%); opacity: 1; }
 .ct-key-cap { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 72%); }
-.ct-cool { fill: var(--ink); opacity: 0.7; transition: transform 260ms linear; }
-.ct-key[aria-disabled] .ct-key-label { color: var(--phosphor); text-shadow: 0.1em 0 var(--ink), -0.1em 0 var(--ink), 0 0.1em var(--ink), 0 -0.1em var(--ink), 0.07em 0.07em var(--ink), -0.07em 0.07em var(--ink), 0.07em -0.07em var(--ink), -0.07em -0.07em var(--ink); }
-.ct-key[aria-disabled] .ct-key-face { transform: translateY(5%); }
 .ct-mate { position: absolute; pointer-events: none; transform-origin: 50% 100%; }
 .ct-mate canvas { width: 100%; height: 100%; }
 .ct-is-alternate .ct-key { transition: transform 110ms var(--out); }
@@ -122,7 +125,7 @@
 
 /* ------------------------------------------------------------------ choice */
 .ct-choice { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; }
-.ct-options { flex: 1; min-height: 0; display: grid; gap: 0.65rem; padding: 0.15rem 0.15rem 0.5rem; margin: 0 -0.15rem; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; align-content: start; }
+.ct-options { flex: 1; min-height: 0; display: grid; gap: 0.75rem; padding: 0.15rem 0.15rem 0.5rem; margin: 0 -0.15rem; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; align-content: start; }
 .ct-options.low { align-content: end; }
 .ct-options[data-over] { -webkit-mask: linear-gradient(transparent, #000 1rem calc(100% - 1.6rem), transparent); mask: linear-gradient(transparent, #000 1rem calc(100% - 1.6rem), transparent); padding-block: 0.8rem 1.4rem; }
 .ct-options::-webkit-scrollbar { display: none; }
@@ -133,7 +136,7 @@
 .wide .ct-choice[data-layout='grid'] .ct-options { grid-template-columns: repeat(4, 1fr); }
 .wide .ct-choice[data-layout='grid'][data-n='3'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='6'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='5'] .ct-options { grid-template-columns: repeat(3, 1fr); }
 .wide .ct-choice[data-layout='big'] .ct-options { grid-auto-flow: column; grid-auto-columns: 1fr; grid-auto-rows: 1fr; }
-.ct-opt { position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 3.6rem; padding-bottom: 0.32rem; border-radius: 1.25rem; background: var(--ink); color: var(--t); touch-action: inherit; transition: opacity 160ms linear; }
+.ct-opt { position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 3.75rem; padding-bottom: 0.32rem; border-radius: 1.25rem; background: var(--ink); color: var(--t); touch-action: inherit; transition: opacity 160ms linear; }
 .ct-opt-face { position: relative; display: flex; align-items: center; gap: 0.75rem; height: 100%; padding: 0.3rem 0.85rem 0.3rem 0.6rem; background: var(--c); border: 0.25rem solid var(--ink); border-radius: inherit; transition: transform 90ms var(--out); }
 .ct-opt:active:not(:disabled):not([aria-disabled]) .ct-opt-face { transform: translateY(0.28rem); transition-duration: 0ms; }
 .ct-opt-text { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 0.05rem; }
@@ -152,7 +155,7 @@
 .ct-opt-bust { width: auto; height: 100%; max-height: 6.4rem; aspect-ratio: 1; flex: none; }
 .ct-choice[data-layout='grid'] .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.35rem 0.5rem; }
 .ct-choice[data-layout='grid'] .ct-opt { min-height: 5rem; }
-.ct.short .ct-opt { min-height: 3.1rem !important; }
+.ct.short .ct-opt { min-height: 3.75rem !important; }
 .ct-choice[data-layout='grid']:not([data-n='5']):not([data-n='6']) .ct-badge { width: 3.4rem; height: 3.4rem; font-size: 1.9rem; }
 .ct-choice[data-layout='grid'] .ct-opt-text { flex: none; text-align: center; max-width: 100%; }
 .ct-choice[data-layout='grid'] .ct-opt-text b { font-size: 1.15rem; }
@@ -170,7 +173,7 @@
 .ct-choice[data-layout='big'] .ct-opt-bust { flex: 0 1 auto; min-height: 0; height: 60%; max-height: 9rem; }
 .ct-choice[data-layout='big'] .ct-tickmark { position: absolute; right: 0.6rem; top: 0.6rem; }
 .ct.short .ct-choice[data-layout='big'] .ct-opt-text b { font-size: 1.6rem; }
-.ct.short .ct-choice[data-layout='list'] .ct-options { gap: 0.45rem; }
+.ct.short .ct-choice[data-layout='list'] .ct-options { gap: 0.6rem 0.75rem; }
 .ct.short .ct-opt-text b { font-size: 1.12rem; }
 .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-face { flex-direction: row; justify-content: flex-start; gap: 0.6rem; padding: 0.2rem 0.6rem 0.2rem 0.45rem; }
 .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-badge { width: 2.2rem !important; height: 2.2rem !important; font-size: 1.2rem !important; }
@@ -220,7 +223,6 @@
 .ct-slider { display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; min-height: 0; }
 .ct-slide-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.7rem; min-height: 0; }
 .ct-slide-zone { position: relative; height: 10rem; touch-action: none; cursor: pointer; }
-.short .ct-slide-zone { height: 7.8rem; }
 /* Flat screens: the button moves into the line with the end labels. */
 .short .ct-slider { position: relative; gap: 0.2rem; }
 .short .ct-slide-main { justify-content: flex-end; gap: 0.95rem; }
@@ -241,6 +243,11 @@
 .ct-nudge:active { transform: translateY(0.12rem); }
 .ct-slider.locked .ct-slide-main { opacity: 0.75; }
 .ct-slider.locked .ct-slide-zone { cursor: default; }
+
+/* Flat screens: everything a little lower, so that the number never lies on the question. */
+.short .ct-slide-zone { height: 6.2rem; }
+.short .ct-thumb { height: 3.3rem; } .short .ct-track { bottom: 0.65rem; }
+.short .ct-thumb .ct-bubble { bottom: calc(100% + 0.45rem); padding: 0.25rem 0.75rem 0.3rem; font-size: 1.75rem; }
 
 /* ------------------------------------------------------------------ info */
 .ct-info { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; min-height: 0; }
@@ -274,7 +281,22 @@
 .ct-puck { position: absolute; left: 50%; top: 50%; width: clamp(6rem, 34vmin, 9rem); height: clamp(6rem, 34vmin, 9rem); margin: calc(clamp(6rem, 34vmin, 9rem) / -2); border-radius: 34%; background: var(--phosphor); border: 0.28rem solid var(--ink); box-shadow: 0 0.45rem 0 var(--ink); overflow: hidden; pointer-events: none; will-change: transform; }
 .ct-puck-bust { width: 100%; height: 100%; }
 .ct-swipe-label { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 1.1rem; font-weight: 700; pointer-events: none; display: flex; justify-content: center; align-items: center; gap: 0.5rem; }
+.narrow .ct-arrow.left b, .narrow .ct-arrow.right b { white-space: normal; width: min-content; text-align: center; line-height: 1.05; }
 .wide .ct-swipe-label { left: auto; right: 0; bottom: 0; }
+/* The word for "back to neutral" is a strap across the face, which is then a key. */
+.ct-puck-word { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.3rem 0.2rem 0.4rem; background: var(--yellow); color: var(--ink); border-top: 0.22rem solid var(--ink); font: 400 1.15rem/1 var(--display); }
+/* Easy controls: a key per direction instead of a swipe. */
+.ct-cross { display: grid; place-content: center; gap: 0.75rem; grid-template: repeat(3, minmax(6rem, 9.5rem)) / repeat(3, minmax(0, 9.5rem)); touch-action: none; }
+.ct-cross.flat { grid-template: minmax(6rem, 14rem) / repeat(2, minmax(0, 14rem)); }
+.ct-cross.flat:has(.rest) { grid-template-columns: minmax(0, 14rem) minmax(0, 8rem) minmax(0, 14rem); }
+.ct-tile { position: relative; min-width: 0; padding-bottom: 0.4rem; border-radius: 1.5rem; background: var(--ink); color: var(--ink); touch-action: none; }
+.ct-tile.up { grid-area: 1 / 2; } .ct-tile.left { grid-area: 2 / 1; } .ct-tile.rest { grid-area: 2 / 2; } .ct-tile.right { grid-area: 2 / 3; } .ct-tile.down { grid-area: 3 / 2; }
+.ct-cross.flat > * { grid-area: auto; } .ct-cross.flat .left { order: 0; } .ct-cross.flat .rest { order: 1; } .ct-cross.flat .right { order: 2; }
+.ct-tile-face { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; padding: 0.3rem; background: var(--c); border: 0.26rem solid var(--ink); border-radius: inherit; will-change: transform; }
+.ct-tile .ct-icon { width: 2.9rem; height: 2.9rem; }
+.ct-tile b { font: 400 1.2rem/0.98 var(--display); overflow-wrap: anywhere; }
+.wide .ct-cross:not(.flat) { grid-template: repeat(2, minmax(6rem, 9rem)) / repeat(3, minmax(0, 12rem)); }
+.wide .ct-cross:not(.flat) .down { grid-area: 2 / 2; } .wide .ct-cross:not(.flat) .rest { grid-area: 1 / 3; }
 
 /* ------------------------------------------------------------------ lanes */
 .ct-lanes { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.45rem; touch-action: none; cursor: pointer; }
@@ -292,10 +314,11 @@
 .ct-shaker { width: min(78vmin, 23rem); height: min(60vmin, 17rem); flex: 0 1 auto; min-height: 5rem; display: grid; place-items: center; will-change: transform; }
 .ct-shaker canvas { width: 100%; height: 100%; }
 .ct-shaker .ct-icon { width: 78%; height: 78%; font-size: 7rem; }
-.ct-shake-label { font-size: 2.2rem; }
+.ct-shake-label { font-size: 2.2rem; text-align: center; text-wrap: balance; padding-inline: 2.6rem; }
 .ct-meter { position: absolute; right: 0; top: 6%; bottom: 6%; width: 2.1rem; border: 0.25rem solid var(--ink); border-radius: 1.2rem; background: rgb(23 18 43 / 0.28); overflow: hidden; }
 .ct-meter i { position: absolute; inset: 0; background: var(--phosphor); transform: scaleY(0); transform-origin: bottom; transition: transform 110ms linear; }
 .ct-ask { min-height: 3rem; padding: 0 1.2rem; border-radius: 1rem; background: var(--ink); color: var(--phosphor); font-weight: 750; font-size: 1.1rem; }
+.ct-shake .ct-chip.stop { background: var(--phosphor); }
 .short .ct-shaker { width: 13rem; height: 8rem; } .short .ct-shake { gap: 0.3rem; } .short .ct-shake-label { font-size: 1.6rem; }
 
 /* ------------------------------------------------------------------ draw */
@@ -310,12 +333,15 @@
 .ct-paper.board .ct-stamp { color: #ff8f86; }
 @keyframes ct-stamp { from { transform: rotate(-20deg) scale(2.4); opacity: 0; } }
 .ct-draw-tools { width: 100%; display: flex; flex-direction: column; gap: 0.5rem; }
-.ct-inks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.35rem; }
-.ct-ink { height: 2.75rem; border-radius: 0.8rem; background: var(--c); color: var(--t); border: 0.2rem solid var(--ink); display: grid; place-items: center; }
+.ct-inks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.75rem; }
+/* Eight in one row on a small phone: the gaps belong to the inks, so a thumb never lands between two. */
+.ct-inks.tight { gap: 0.35rem; }
+.ct-ink { position: relative; height: 3.25rem; border-radius: 0.95rem; background: var(--c); color: var(--t); border: 0.2rem solid var(--ink); display: grid; place-items: center; }
+.ct-inks.tight .ct-ink::after { content: ''; position: absolute; inset: -0.4rem -0.38rem; }
 .ct-ink.on { box-shadow: 0 0 0 0.2rem var(--phosphor); }
 .ct-ink .ct-icon { width: 1.2rem; height: 1.2rem; }
-.ct-draw-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
-.ct-tool { height: 2.75rem; display: grid; place-items: center; background: var(--phosphor); color: var(--ink); border: 0.2rem solid var(--ink); border-radius: 0.9rem; font-weight: 800; font-size: 1rem; }
+.ct-draw-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.ct-tool { height: 3.25rem; display: grid; place-items: center; background: var(--phosphor); color: var(--ink); border: 0.2rem solid var(--ink); border-radius: 0.9rem; font-weight: 800; font-size: 1rem; }
 .ct-tool.on { background: var(--yellow); }
 .ct-tool.sure { background: var(--red); }
 .ct-tool:active { transform: scale(0.95); }
@@ -326,7 +352,7 @@
 .ct-draw.side .ct-paper { grid-row: 1 / 3; }
 .ct-draw.side .ct-draw-prompt { max-height: none; align-self: start; grid-column: 2; grid-row: 1; }
 .ct-draw.side .ct-draw-tools { grid-column: 2; align-self: end; }
-.ct-draw.side .ct-inks { grid-template-columns: repeat(var(--m), 1fr); }
+.ct-draw.side .ct-inks { grid-template-columns: repeat(var(--m), 1fr); gap: 0.5rem; }
 
 /* ------------------------------------------------------------------ cut */
 .ct-cut { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 0; }
@@ -385,34 +411,47 @@
 .ct-sling-tip { position: absolute; left: 0; right: 0; top: 0.2rem; text-align: center; font-size: 2rem; pointer-events: none; }
 .ct-sling-label { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 0.4rem; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; pointer-events: none; }
 .wide .ct-sling-label { right: auto; max-width: 11rem; text-align: left; }
+/* Waiting is a state, not an instruction: it looks like the straps with the news. */
+.ct .ct-sling.off .ct-sling-label { width: fit-content; max-width: 100%; margin-inline: auto; padding: 0.4rem 1rem 0.45rem; border-radius: 1.2rem; background: var(--ink); color: var(--phosphor); font-size: 1.25rem; } .wide .ct-sling.off .ct-sling-label { margin-inline: 0; }
 .short .ct-sling-token > span { width: 4.4rem; height: 4.4rem; left: -2.2rem; top: -2.2rem; }
 .wide .ct-sling-tip { right: auto; left: 0; text-align: left; }
 .ct-sling.off { cursor: default; } .ct-sling.off .ct-sling-token, .ct-sling.off .ct-sling-art { opacity: 0.45; }
 
 /* ------------------------------------------------------------------ laptop strip; sits on the player's colour, scales with its font size */
+/* The keys start at the left and each has a place of fixed width. Words that come and go stand behind them, so a key never moves. */
 .cs { position: relative; display: flex; flex-direction: column; gap: 0.3em; color: var(--ink); user-select: none; -webkit-user-select: none; }
 .cs .ct-clock { margin: 0; }
-.cs-row { display: flex; align-items: center; gap: 1.1em; min-height: 3.2em; }
-.cs-text { display: flex; flex-direction: column; max-width: 20em; line-height: 1.1; font-weight: 650; }
-.cs-text .display { font-size: 1.3em; }
-.cs-keys { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.1em 1em; }
-.cs .ct-cap { font-size: 1.15em; min-width: 1.75em; height: 1.75em; border-width: 0.13em; border-bottom-width: 0.28em; transition: transform 80ms var(--out); }
-.cs-key { position: relative; display: flex; align-items: center; gap: 0.5em; min-height: 2.75em; padding: 0 0.7em 0 0.4em; border-radius: 0.9em; overflow: hidden; }
+.cs-row { display: flex; align-items: center; gap: 1.1em; min-height: 3.4em; }
+.cs-text { order: 2; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; font-weight: 650; }
+.cs-text .display { font-size: 1.25em; line-height: 1.1; padding-bottom: 0.12em; }
+.cs-text > * { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cs-text > span { font-size: 1.05em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cs-text .display { transition: transform 260ms var(--out); } .cs-text:has(.cs-say:not(.on)) .display { transform: translateY(0.5em); }
+.cs-say { transition: opacity 260ms linear; } .cs-say:not(.on) { opacity: 0; }
+.cs-keys { order: 1; flex: none; max-width: 100%; display: flex; align-items: center; gap: 0.35em; }
+.cs-key { position: relative; flex: none; display: flex; align-items: center; gap: 0.45em; width: 8.8em; min-height: 3em; padding: 0 0.3em 0 0.4em; border-radius: 0.9em; overflow: hidden; }
 .cs-key:hover { background: rgb(23 18 43 / 0.12); }
-.cs-label { display: flex; align-items: center; gap: 0.35em; font: 400 1.25em/1 var(--display); }
+.cs .ct-cap { flex: none; font-size: 1.15em; min-width: 1.75em; height: 1.75em; transition: transform 80ms var(--out); }
+.cs-key.wide { width: 11.4em; }
+.cs-label { min-width: 0; display: flex; align-items: center; gap: 0.25em; text-align: left; font-family: var(--display); line-height: 0.98; }
+.cs-label > span > span { display: block; white-space: nowrap; }
 .cs-key.on .ct-cap { transform: translateY(0.12em); background: var(--c, var(--yellow)); border-bottom-width: 0.16em; }
 .cs-key.on { background: rgb(23 18 43 / 0.2); }
+.cs-key.runs { box-shadow: inset 0 0 0 0.18em var(--ink); }
 .cs-key[aria-disabled] > :not(.cs-cool) { opacity: 0.45; }
 .cs-cool { position: absolute; left: 0; right: 0; bottom: 0; height: 0.25em; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 260ms linear; }
-.cs-move, .cs-hint { display: flex; align-items: center; gap: 0.5em; font: 400 1.25em/1 var(--display); }
+.cs-move { flex: none; display: flex; align-items: center; gap: 0.5em; width: 11em; font: 400 1.2em/1 var(--display); }
+.cs-keys.many .cs-move { width: 7.4em; } .cs-keys.many .cs-move-word { display: none; }
+.cs-hint { display: flex; align-items: center; gap: 0.5em; font: 400 1.2em/1 var(--display); }
+.cs-hint { margin-right: 0.8em; }
 .cs-move .ct-cap, .cs-hint .ct-cap { font-size: 0.92em; }
-.cs-level { position: relative; width: 2.1em; height: 2.1em; border-radius: 50%; border: 0.17em solid var(--ink); background: rgb(23 18 43 / 0.2); font-size: 1em; }
+.cs-level { position: relative; flex: none; width: 2.1em; height: 2.1em; border-radius: 50%; border: 0.17em solid var(--ink); background: rgb(23 18 43 / 0.2); font-size: 1em; }
 .cs-dot { position: absolute; left: 50%; top: 50%; width: 0.8em; height: 0.8em; margin: -0.4em; border-radius: 50%; background: var(--phosphor); border: 0.14em solid var(--ink); }
 .cs-meter { position: relative; width: 12em; height: 1.4em; border: 0.17em solid var(--ink); border-radius: 0.8em; overflow: hidden; background: rgb(23 18 43 / 0.2); }
 .cs-meter i { position: absolute; inset: 0; background: var(--phosphor); transform: scaleX(0); transform-origin: left; transition: transform 110ms linear; }
-.cs .ct-secret { width: 13em; margin: 0; flex: none; align-self: center; min-height: 3em; }
+.cs .ct-secret { order: 3; width: 13em; margin: 0; flex: none; align-self: center; min-height: 3em; }
 .cs .ct-secret-under { min-height: 3em; padding-block: 0.2em; }
 .cs .ct-secret-cover { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; }
 .cs .ct-secret b { font-size: 1.05em; }
 
-@media (prefers-reduced-motion: reduce) { .ct-knob { transition: none !important; } }
+:root[data-calm] .ct-knob { transition: none !important; }

@@ -12,9 +12,12 @@ const RX = 800, RY = 486;
 
 export interface Side { /** outward direction */ a: number; nx: number; ny: number; /** along the wall */ tx: number; ty: number; /** length of the wall */ len: number }
 
-/** Walls clockwise, the first one on the left; there is always a flat one at the bottom. */
+/**
+ * Walls clockwise, the first one on the left. The oval is flattest at the top and at the bottom, so an even number of panes
+ * is turned by half a step: nobody has to squeeze in there, and with four players all panes are alike.
+ */
 export function sides(n: number): Side[] {
-  const len = 2 * WALL * Math.tan(Math.PI / n), first = Math.round((Math.PI / 2 / TAU) * n);
+  const len = 2 * WALL * Math.tan(Math.PI / n), turn = n % 2 ? 0 : 0.5, first = Math.round(n / 4 - turn) + turn;
   return Array.from({ length: n }, (_, i) => { const a = Math.PI / 2 + ((i + first) / n) * TAU, nx = Math.cos(a), ny = Math.sin(a); return { a, nx, ny, tx: -ny, ty: nx, len }; });
 }
 /** Half a paddle, in stage units. */
@@ -28,6 +31,8 @@ export const oval = (a: number, grow = 0) => 1 / Math.hypot(Math.cos(a) / (RX + 
 export interface Spot { /** middle of the figure */ x: number; y: number; h: number }
 /** Where the figure of a pane stands: in the middle of the glass, always upright. */
 export function spot(s: Side): Spot {
-  const depth = oval(s.a) - WALL, d = WALL + depth * (Math.abs(s.ny) > 0.95 ? 0.44 : 0.47);
-  return { x: CX + s.nx * d, y: CY + s.ny * d, h: Math.min(s.len > 400 ? 310 : 240, Math.max(142, depth * (Math.abs(s.ny) > 0.95 ? 0.78 : 0.74))) };
+  // Four panes are long and bent: the roomy part is further out than their middle.
+  if (s.len > 500) return { x: CX + Math.sign(s.nx) * 455, y: CY + Math.sign(s.ny) * 238, h: 300 };
+  const depth = oval(s.a) - WALL, flat = Math.abs(s.ny), d = WALL + depth * (flat > 0.95 ? 0.44 : 0.48);
+  return { x: CX + s.nx * d, y: CY + s.ny * d, h: Math.min(s.len > 300 ? 300 : 250, Math.max(146, depth * (flat > 0.6 ? 0.84 : 0.74))) };
 }

@@ -1,0 +1,10 @@
+/* A print lying on the desk, above the keys that were there before: nothing moves under a thumb. */
+.rm-album-key { flex: none; align-self: start; width: 100%; display: flex; align-items: center; gap: 0.6rem; min-height: 3rem; margin-bottom: 0.35rem; padding: 0.35rem 0.9rem 0.4rem; background: var(--cyan); border: var(--line) solid var(--ink); border-radius: 1rem; box-shadow: 0 var(--drop) 0 var(--ink); font-size: 1.1rem; text-align: left; animation: rm-pop 320ms var(--out-back) both; }
+.rm-album-key:active { translate: 0 var(--drop); box-shadow: none; }
+.rm-album-key b { flex: 1; font-weight: 800; }
+.rm-album-key span { font-weight: 700; }
+/* Small phones, upright or on their side: the album takes the place of the second row of reactions, not of the star. */
+@container rm (max-width: 23.39rem) and (max-height: 41rem) and (max-aspect-ratio: 5/4) { .rm-finale:has(.rm-album-key) .rm-react button:nth-child(n + 5) { display: none; } }
+@container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) and (max-width: 49rem) and (max-height: 26rem) { .rm-finale:has(.rm-album-key) .rm-react button:nth-child(n + 5) { display: none; } }
+/* Who can start a rematch stays the last line, also with the album above it. */
+.rm-finale-end > .rm-left { grid-row: auto; }

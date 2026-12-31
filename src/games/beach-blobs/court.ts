@@ -2,8 +2,10 @@
 import { clamp } from '@/shared/math';
 
 export const NET = 960, SAND = 908, LEFT = 104, RIGHT = 1816;
-/** Height of the net's upper edge above the sand: as built, and after the referee has had enough. */
-export const NET_HIGH = 316, NET_LOW = 206;
+/** Height of the net's upper edge above the sand: as built, after the referee has had enough, and after the last point. */
+export const NET_HIGH = 316, NET_LOW = 206, NET_DOWN = 34;
+/** Middle of the last picture, measured from the net into the losing side. */
+export const PHOTO = 350;
 /** Highest point any ball reaches (its centre), just under the scoreboard. */
 const CEIL = 152;
 

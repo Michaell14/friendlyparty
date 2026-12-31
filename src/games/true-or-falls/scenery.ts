@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import type { Kit3D } from '@/engine/kit3d';
 import { displayText, makeCanvas, starPath, sunburst, textBox } from '@/engine/draw2d';
-import { clamp01, ease } from '@/shared/math';
+import { clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Rng } from '@/shared/rng';
-import { HALF_D, HALF_W, PIT } from './stage';
+import { HALF_D, HALF_W, PIT, SPIN } from './stage';
 
 export const YES = '#0fb5a4', NO = '#f2385f', CREAM = '#fff4dc', DARK = '#33172e', SUN = '#ffc53a';
 const YES_DEEP = '#077a72', NO_DEEP = '#ab1c44';
@@ -34,20 +34,22 @@ function floorArt(yes: boolean): THREE.CanvasTexture {
   return t;
 }
 
+/** Pictures for the two floors. Either floor can carry either of them. */
+export function floorArts() { const maps = [floorArt(true), floorArt(false)] as const; return { maps, dispose() { for (const m of maps) m.dispose(); } }; }
+
 /** One floor made of two doors that drop open like a bomb bay. */
 export class Trapdoor {
-  private leaves: { hinge: THREE.Group; dir: number }[] = [];
-  private angle = 0; private vel = 0; private target = 0;
-  private map: THREE.CanvasTexture;
-  constructor(kit: Kit3D, scene: THREE.Object3D, yes: boolean) {
-    const s = yes ? -1 : 1, deep = yes ? YES_DEEP : NO_DEEP, w = HALF_W + 0.05, depth = HALF_D * 2 + 0.3, leaf = w / 2;
-    this.map = floorArt(yes);
-    const top = new THREE.MeshLambertMaterial({ map: this.map });
+  private leaves: { hinge: THREE.Group; dir: number }[] = []; private bodies: THREE.Mesh[] = [];
+  private angle = 0; private vel = 0; private target = 0; private lit = 1;
+  private top: THREE.MeshLambertMaterial;
+  constructor(private kit: Kit3D, scene: THREE.Object3D, left: boolean, private maps: readonly [THREE.CanvasTexture, THREE.CanvasTexture]) {
+    const s = left ? -1 : 1, w = HALF_W + 0.05, depth = HALF_D * 2 + 0.3, leaf = w / 2;
+    const top = this.top = new THREE.MeshLambertMaterial({ map: maps[left ? 0 : 1] });
     for (const side of [0, 1]) {
       // side 0 hangs from the middle of the stage, side 1 from the outer edge
       const hinge = new THREE.Group(); hinge.position.set(s * (side ? w + 0.14 : 0.14), 0, 0); scene.add(hinge);
       const off = (side ? -s : s) * leaf / 2, half = hinge.position.x + off < s * w / 2 ? 0 : 1;
-      kit.box(leaf - 0.04, 0.34, depth, deep, { parent: hinge, x: off, y: -0.2, outline: true });
+      this.bodies.push(kit.box(leaf - 0.04, 0.34, depth, left ? YES_DEEP : NO_DEEP, { parent: hinge, x: off, y: -0.2, outline: true }));
       const geo = new THREE.PlaneGeometry(leaf - 0.06, depth - 0.04).rotateX(-Math.PI / 2), uv = geo.getAttribute('uv');
       // Which half of the picture this door carries, counted from the left edge of the screen.
       for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + half) / 2);
@@ -55,14 +57,17 @@ export class Trapdoor {
       this.leaves.push({ hinge, dir: side ? s : -s });
     }
   }
+  /** ans: 0 = this is the TRUE floor now. */
+  show(ans: 0 | 1) { this.top.map = this.maps[ans]; for (const b of this.bodies) b.material = this.kit.mat(ans ? NO_DEEP : YES_DEEP); }
   open() { this.target = 1.62; this.vel = 5; }
   close() { this.target = 0; }
-  update(dt: number) {
+  /** While the signs are spinning no floor means anything, so both go dark. */
+  update(dt: number, dark: boolean) {
+    this.lit = damp(this.lit, dark ? 0.2 : 1, dark ? 9 : 16, dt); this.top.color.setScalar(this.lit);
     if (this.angle === this.target && this.vel === 0) return;
     if (this.target > 0) [this.angle, this.vel] = spring(this.angle, this.vel, this.target, 120, 6, dt); else { this.angle = Math.max(0, this.angle - dt * 9); this.vel = 0; }
     for (const l of this.leaves) l.hinge.rotation.z = l.dir * this.angle;
   }
-  dispose() { this.map.dispose(); }
 }
 
 /** The big television. Text is painted once per change. */
@@ -120,7 +125,7 @@ export class BigScreen {
     this.group.scale.set(1 + this.hop * 0.35, 1 - this.hop * 0.35, 1);
     const n = this.spots.length, hot = left < 0.4;
     this.spots.forEach(([x, y], i) => {
-      const on = mode === 'time' ? i / n < left : mode === 'chase' ? (i + Math.floor(t * 14)) % 4 < 2 : (i + Math.floor(t * 7)) % 2 === 0;
+      const on = mode === 'time' ? i / n < left : mode === 'chase' ? (i + Math.floor(t * 9)) % 4 < 2 : (i + Math.floor(t * 4.5)) % 2 === 0;
       this.bulbs.set(i, x, y, 0, { s: on ? 1.25 : 0.8, color: on ? (mode === 'time' && hot ? '#ff3b52' : mode === 'party' ? (i % 4 < 2 ? '#ffffff' : SUN) : '#fff3b0') : '#7c3a1c' });
     });
     this.bulbs.commit();
@@ -155,18 +160,43 @@ export class FoamPit {
 export function buildFrame(kit: Kit3D, scene: THREE.Object3D) {
   const set = new THREE.Group(); scene.add(set);
   const w = HALF_W + 0.35, front = HALF_D + 0.38;
-  for (const s of [-1, 1]) {
-    const deep = s < 0 ? YES_DEEP : NO_DEEP, col = s < 0 ? YES : NO;
-    kit.box(w, 1.0, 0.5, deep, { parent: set, x: s * w / 2, y: -0.42, z: front, outline: true, round: 0.12 });
-    kit.box(w, 0.6, 0.4, deep, { parent: set, x: s * w / 2, y: -0.24, z: -front, outline: true });
-    // Padded sides: nobody leaves the stage except downwards.
-    kit.box(0.55, 1.25, HALF_D * 2 + 1.2, col, { parent: set, x: s * (w + 0.2), y: 0.3, outline: true, round: 0.25 });
-    for (const z of [-front, front]) kit.tube(0.28, 0.34, 7, DARK, { parent: set, x: s * (w + 0.2), y: -3.9, z });
-  }
+  for (const s of [-1, 1]) for (const z of [-front, front]) kit.tube(0.28, 0.34, 7, DARK, { parent: set, x: s * (w + 0.2), y: -3.9, z });
   kit.box(0.3, 0.5, HALF_D * 2 + 1.1, CREAM, { parent: set, y: -0.27, outline: true });
   for (const z of [-front, front]) kit.tube(0.32, 0.4, 7, DARK, { parent: set, y: -3.9, z });
   kit.bake(set);
-  for (const [text, x] of [['TRUE', -w / 2], ['FALSE', w / 2]] as const) kit.sign(text, { size: 0.82, color: CREAM, x, y: -0.4, z: front + 0.3, billboard: false, outline: DARK });
+}
+
+/** What says which floor is which: the boards in front with the big words, and the padded sides. The boards can spin like a fruit machine. */
+export class Signs {
+  private sides: { board: THREE.Group; words: THREE.Object3D[]; deep: THREE.Mesh[]; pad: THREE.Mesh; turn: number }[];
+  private left = 0; private hop = 0; private hopV = 0;
+  spinning = false;
+  constructor(private kit: Kit3D, scene: THREE.Object3D) {
+    const w = HALF_W + 0.35, front = HALF_D + 0.38;
+    this.sides = [-1, 1].map((s) => {
+      const deep = s < 0 ? YES_DEEP : NO_DEEP, board = new THREE.Group(); board.position.set(s * w / 2, -0.42, front); scene.add(board);
+      const face = kit.box(w, 1.0, 0.5, deep, { parent: board, outline: true, round: 0.12 }), rear = kit.box(w, 0.6, 0.4, deep, { parent: scene, x: s * w / 2, y: -0.24, z: -front, outline: true });
+      // Padded sides: nobody leaves the stage except downwards.
+      const pad = kit.box(0.55, 1.25, HALF_D * 2 + 1.2, s < 0 ? YES : NO, { parent: scene, x: s * (w + 0.2), y: 0.3, outline: true, round: 0.25 });
+      const words = ['TRUE', 'FALSE'].map((t) => { const g = kit.sign(t, { size: 0.86, color: CREAM, y: 0.02, z: 0.3, parent: board, billboard: false, outline: DARK }); return g; });
+      return { board, words, deep: [face, rear], pad, turn: 0 };
+    });
+    this.show(false);
+  }
+  show(flip: boolean) {
+    this.sides.forEach((q, i) => { const ans = flip ? 1 - i : i; q.words.forEach((g, k) => { g.visible = k === ans; }); for (const m of q.deep) m.material = this.kit.mat(ans ? NO_DEEP : YES_DEEP); q.pad.material = this.kit.mat(ans ? NO : YES); });
+  }
+  spin() { this.spinning = true; this.left = SPIN; }
+  /** The boards slam to a halt with whatever they say now. */
+  stop(flip: boolean) { this.spinning = false; this.left = 0; this.show(flip); this.hopV = 5; }
+  update(dt: number) {
+    [this.hop, this.hopV] = spring(this.hop, this.hopV, 0, 240, 11, dt);
+    if (this.spinning) this.left = Math.max(0, this.left - dt);
+    this.sides.forEach((q, i) => {
+      if (this.spinning) { const was = Math.floor(q.turn / Math.PI + 0.5); q.turn += dt * TAU * 2.4; if (Math.floor(q.turn / Math.PI + 0.5) !== was) q.words.forEach((g) => { g.visible = !g.visible; }); } else q.turn = 0;
+      q.board.rotation.x = (i ? -1 : 1) * q.turn; q.board.scale.set(1 + this.hop * 0.12, 1 + this.hop * 0.9, 1);
+    });
+  }
 }
 
 /** Glass wall between the two floors; `k` 0..1 is how far it is up. */

@@ -3,9 +3,12 @@ import type { CSSProperties } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { act } from '@/engine/net';
 import { Bust, Figure } from '@/ui/Portrait';
-import { capture, clamp, feel, hasKeys, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { easy } from './comfort';
+import { accents, calm, capture, clamp, feel, hasKeys, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { HABIT_MS } from './easy';
 import { LANE_KEYS, laneCaps } from './hints';
 import { Icon } from './icons';
+import { StripKey } from './strip';
 
 /* ------------------------------------------------------------------ swipe */
 
@@ -15,24 +18,55 @@ const ALL: Dir[] = ['up', 'left', 'right', 'down'];
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 const words = (d: Dir) => d[0]!.toUpperCase() + d.slice(1);
 
-function useSwipe(spec: WidgetProps<'swipe'>['spec'], show: (d: Dir) => void) {
+function useSwipe(spec: WidgetProps<'swipe'>['spec'], show: (d: Dir | 'rest') => void) {
   const dirs = spec.dirs ?? ALL;
   const go = (d: Dir) => { if (!dirs.includes(d)) return false; feel('ui_move', 0.6, 1, 14); show(d); act({ k: 'swipe', v: d }); return true; };
-  useKeys((c, e) => { const d = KEYS[c]; return d ? (e.repeat ? true : go(d)) : false; });
-  return { dirs, go };
+  /** The key in the middle, if the game offers one. */
+  const rest = () => { if (!spec.rest) return false; feel('ui_tap', 0.5, 0.85, 10); show('rest'); act({ k: 'rest' }); return true; };
+  useKeys((c, e) => { const d = KEYS[c]; return d ? (e.repeat ? true : go(d)) : c === 'Space' ? (e.repeat ? !!spec.rest : rest()) : false; });
+  return { dirs, go, rest };
 }
 
-export function Swipe({ spec, player }: WidgetProps<'swipe'>) {
+/** Easy controls, and anybody who would rather press: one big key per direction. */
+function Cross({ spec, field }: WidgetProps<'swipe'>) {
+  const box = useRef<HTMLDivElement>(null);
+  useTouchBlock(box);
+  const { dirs, go, rest } = useSwipe(spec, (d) => {
+    const el = box.current?.querySelector(`[data-d=${d}] .ct-tile-face`);
+    el?.animate([{ transform: 'translateY(0.35rem)' }, { transform: 'translateY(0.35rem)', offset: 0.6 }, { transform: 'none' }], { duration: 200 });
+  });
+  const free = accents(field), flat = !dirs.includes('up') && !dirs.includes('down');
+  const Tile = ({ d, i }: { d: Dir | 'rest'; i: number }) => {
+    const word = d === 'rest' ? spec.rest! : spec.labels?.[d] ?? '';
+    return (
+      <button type="button" class={`ct-tile ${d}`} data-d={d} aria-label={d === 'rest' ? word : word ? `${words(d)}: ${word}` : words(d)} style={{ '--c': d === 'rest' ? 'var(--phosphor)' : free[i % free.length] } as CSSProperties}
+        onPointerDown={(e) => { if (e.pointerType !== 'mouse' || e.button === 0) { if (d === 'rest') rest(); else go(d); } }} onClick={(e) => { if (e.detail === 0) { if (d === 'rest') rest(); else go(d); } }}>
+        <span class="ct-tile-face">{d !== 'rest' && <Icon name={d} />}{word && <b>{word}</b>}</span>
+      </button>
+    );
+  };
+  return (
+    <div class={`ct-cross${flat ? ' flat' : ''}`} ref={box}>
+      {dirs.map((d) => <Tile key={d} d={d} i={ALL.indexOf(d)} />)}
+      {spec.rest && <Tile d="rest" i={0} />}
+    </div>
+  );
+}
+
+export const Swipe = (p: WidgetProps<'swipe'>) => (easy.value ? <Cross {...p} /> : <Zone {...p} />);
+
+function Zone({ spec, player }: WidgetProps<'swipe'>) {
   const [zone, w, h] = useSize<HTMLDivElement>();
   useTouchBlock(zone);
   const puck = useRef<HTMLDivElement>(null), arrows = useRef(new Map<Dir, HTMLElement>()).current;
   const reach = Math.min(w * 0.3, h * 0.3, 150);
-  const show = (d: Dir) => {
+  const show = (d: Dir | 'rest') => {
+    if (d === 'rest') { puck.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 220 }); return; }
     const [x, y] = VEC[d];
     puck.current?.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${x * reach}px, ${y * reach}px) scale(1.06)`, offset: 0.35, easing: 'cubic-bezier(.3,0,.2,1)' }, { transform: 'translate(0,0)' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' });
     arrows.get(d)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 320 });
   };
-  const { dirs, go } = useSwipe(spec, show);
+  const { dirs, go, rest } = useSwipe(spec, show);
   const touch = useRef({ id: -1, x: 0, y: 0, fired: false }).current;
 
   const fire = (dx: number, dy: number, min: number) => {
@@ -59,7 +93,8 @@ export function Swipe({ spec, player }: WidgetProps<'swipe'>) {
         if (touch.fired) return;
         // A plain tap on one of the arrows works too.
         const b = zone.current!.getBoundingClientRect(), x = e.clientX - b.left - w / 2, y = e.clientY - b.top - h / 2;
-        if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 14) fire(x / (w / 2), y / (h / 2), 0.36);
+        if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) >= 14) return;
+        if (spec.rest && puck.current && Math.hypot(x, y) < puck.current.offsetWidth * 0.62) rest(); else fire(x / (w / 2), y / (h / 2), 0.36);
       }}
       onPointerCancel={() => { touch.id = -1; if (puck.current) puck.current.style.transform = ''; }}>
       {dirs.map((d) => (
@@ -67,24 +102,30 @@ export function Swipe({ spec, player }: WidgetProps<'swipe'>) {
           <Icon name={d} />{spec.labels?.[d] && <b>{spec.labels[d]}</b>}
         </button>
       ))}
-      <div class="ct-puck" ref={puck} aria-hidden="true"><Bust char={player.char} color={player.color} class="ct-puck-bust" /></div>
-      <p class="ct-swipe-label">{spec.label ?? 'Swipe'}{hasKeys() && <kbd class="ct-cap">Arrows</kbd>}</p>
+      <div class={`ct-puck${spec.rest ? ' has-word' : ''}`} ref={puck}>
+        <Bust char={player.char} color={player.color} class="ct-puck-bust" />
+        {spec.rest && <button type="button" class="ct-puck-word" onClick={(e) => { if (e.detail === 0) rest(); }}>{spec.rest}</button>}
+      </div>
+      <p class="ct-swipe-label">{spec.label ?? 'Swipe'}{hasKeys() && <><kbd class="ct-cap">Arrows</kbd>{spec.rest && <kbd class="ct-cap">Space</kbd>}</>}</p>
     </div>
   );
 }
 
 export function StripSwipe({ spec }: WidgetProps<'swipe'>) {
   const box = useRef<HTMLDivElement>(null);
-  const { dirs, go } = useSwipe(spec, (d) => { box.current?.querySelector(`[data-d=${d}] .ct-cap`)?.animate([{ transform: 'translateY(.2em)', background: 'var(--field)' }, { transform: 'none' }], { duration: 220 }); });
+  const { dirs, go, rest } = useSwipe(spec, (d) => { box.current?.querySelector(`[data-d=${d}] .ct-cap`)?.animate([{ transform: 'translateY(.2em)', background: 'var(--field)' }, { transform: 'none' }], { duration: 220 }); });
   return (
     <div class="cs-keys" ref={box}>
-      {dirs.map((d) => <button type="button" key={d} class="cs-key" data-d={d} tabIndex={-1} aria-label={words(d)} onPointerDown={() => go(d)}><kbd class="ct-cap">{{ up: '↑', down: '↓', left: '←', right: '→' }[d]}</kbd><span class="cs-label">{spec.labels?.[d] ?? words(d)}</span></button>)}
+      {dirs.map((d) => <StripKey key={d} data-d={d} aria-label={words(d)} cap={{ up: '↑', down: '↓', left: '←', right: '→' }[d]} label={spec.labels?.[d] ?? words(d)} onPointerDown={() => go(d)} />)}
+      {spec.rest && <StripKey data-d="rest" cap="Space" label={spec.rest} onPointerDown={rest} />}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ lanes */
 
+/** Longer than any note lasts. */
+const LONG_MS = 4000;
 /** Presses per lane from any number of fingers and keys; tells the game only about real changes. */
 function useLanes(spec: WidgetProps<'lanes'>['spec'], show: (lane: number, on: boolean) => void) {
   const held = useRef(new Map<number | string, number>()).current;
@@ -105,11 +146,27 @@ function useLanes(spec: WidgetProps<'lanes'>['spec'], show: (lane: number, on: b
     if (!count(lane)) { act({ k: 'lane', v: lane, on: false }); show(lane, false); }
   };
   const at = (src: number | string) => held.get(src);
+  // Easy controls: a lane stays down by itself after the thumb has left, so a long note needs one press like a short one.
+  const later = useRef(new Map<number, ReturnType<typeof setTimeout>>()).current;
+  const lift = (src: number | string) => {
+    const lane = held.get(src);
+    if (!easy.value || lane === undefined) { up(src); return; }
+    held.delete(src);
+    if (count(lane)) return;
+    const own = `self${lane}`;
+    held.set(own, lane); show(lane, false);
+    later.set(lane, setTimeout(() => up(own), LONG_MS));
+  };
+  const hit = (src: number | string, lane: number) => {
+    if (held.has(`self${lane}`)) { clearTimeout(later.get(lane)); up(`self${lane}`); }
+    down(src, lane);
+  };
+  useEffect(() => () => later.forEach((t) => clearTimeout(t)), []);
   const codes = LANE_KEYS[spec.lanes.length] ?? [];
   const laneOf = (c: string) => { const n = /^Digit([1-5])$/.exec(c); return n ? Number(n[1]) - 1 : codes.indexOf(c); };
-  useKeys((c, e) => { const l = laneOf(c); if (l < 0 || l >= spec.lanes.length) return false; if (!e.repeat) down(c, l); return true; }, (c) => up(c));
+  useKeys((c, e) => { const l = laneOf(c); if (l < 0 || l >= spec.lanes.length) return false; if (!e.repeat) hit(c, l); return true; }, lift);
   useNeutral(() => { for (const src of [...held.keys()]) up(src); });
-  return { down, up, at };
+  return { down: hit, up: lift, at };
 }
 
 export function Lanes({ spec }: WidgetProps<'lanes'>) {
@@ -148,9 +205,7 @@ export function StripLanes({ spec }: WidgetProps<'lanes'>) {
   return (
     <div class="cs-keys" ref={box}>
       {spec.lanes.map((l, i) => (
-        <button type="button" key={i} class="cs-key" tabIndex={-1} style={{ '--c': l.color } as CSSProperties} onPointerDown={(e) => { capture(e); down(e.pointerId, i); }} onPointerUp={(e) => up(e.pointerId)} onPointerCancel={(e) => up(e.pointerId)}>
-          <kbd class="ct-cap">{caps[i]}</kbd><span class="cs-label">{l.label}</span>
-        </button>
+        <StripKey key={i} cap={caps[i] ?? ''} label={l.label} style={{ '--c': l.color } as CSSProperties} onPointerDown={(e) => { capture(e); down(e.pointerId, i); }} onPointerUp={(e) => up(e.pointerId)} onPointerCancel={(e) => up(e.pointerId)} />
       ))}
     </div>
   );
@@ -170,10 +225,16 @@ export async function askMotion(which: 'motion' | 'orientation'): Promise<boolea
 /** Whether there is a question to ask at all. Where the sensor talks without asking (Android), nobody is bothered with it. */
 export const canAsk = (which: 'motion' | 'orientation') => typeof ((which === 'motion' ? window.DeviceMotionEvent : window.DeviceOrientationEvent) as unknown as Ask | undefined)?.requestPermission === 'function';
 
+/** Shaking by itself (easy controls) is as strong as a steady arm, not as strong as a mad one. */
+const SELF_ENERGY = 0.72;
 /** Shake energy 0..1 from the motion sensor and from fast tapping, reported about ten times a second. */
 function useShake(show: (energy: number) => void) {
-  const s = useRef({ sensor: 0, taps: 0, quiet: true, heard: false }).current;
+  const s = useRef({ sensor: 0, taps: 0, self: 0, at: 0, quiet: true, heard: false }).current;
   const [heard, setHeard] = useState(false);
+  /** Easy controls: shaking goes on without a hand. */
+  const [runs, setRuns] = useState(false);
+  const going = useRef(runs);
+  going.current = runs && easy.value;
   useEffect(() => {
     const g = { x: 0, y: 0, z: 0, set: false };
     const onMotion = (e: DeviceMotionEvent) => {
@@ -193,7 +254,8 @@ function useShake(show: (energy: number) => void) {
     };
     addEventListener('devicemotion', onMotion);
     const id = setInterval(() => {
-      const v = Math.round(Math.max(s.sensor, Math.min(1, s.taps)) * 100) / 100;
+      s.self += ((going.current ? SELF_ENERGY : 0) - s.self) * 0.45;
+      const v = Math.round(Math.max(s.sensor, s.self, Math.min(1, s.taps)) * 100) / 100;
       s.sensor *= 0.25; s.taps = Math.max(0, s.taps * 0.72 - 0.01);
       if (v < 0.04) { if (!s.quiet) { s.quiet = true; act({ k: 'shake', v: 0 }); show(0); } return; }
       s.quiet = false;
@@ -203,9 +265,18 @@ function useShake(show: (energy: number) => void) {
     return () => { removeEventListener('devicemotion', onMotion); clearInterval(id); };
   }, []);
   // Eight taps a second hold the needle near the top.
-  const tap = () => { s.taps = Math.min(1.15, s.taps + 0.34); feel('ui_tap', 0.3, 0.9 + s.taps * 0.4, 8); };
+  const tap = () => {
+    if (!easy.peek()) { s.taps = Math.min(1.15, s.taps + 0.34); feel('ui_tap', 0.3, 0.9 + s.taps * 0.4, 8); return; }
+    // Somebody who hammers anyway keeps it going; one single press stops it.
+    const now = performance.now(), habit = now - s.at < HABIT_MS;
+    s.at = now;
+    if (going.current && habit) return;
+    feel('ui_toggle', 0.6, going.current ? 0.85 : 1.1, 14);
+    setRuns(!going.current);
+  };
+  useNeutral(() => setRuns(false));
   useKeys((c, e) => { if (c !== 'Space' && c !== 'KeyJ' && c !== 'Enter') return false; if (!e.repeat) tap(); return true; });
-  return { tap, heard };
+  return { tap, heard, runs: runs && easy.value };
 }
 
 export function Shake({ spec, player }: WidgetProps<'shake'>) {
@@ -214,18 +285,20 @@ export function Shake({ spec, player }: WidgetProps<'shake'>) {
   useTouchBlock(zone);
   const show = (v: number) => {
     if (bar.current) bar.current.style.transform = `scaleY(${v})`;
-    if (v > 0) thing.current?.animate([0, 1, -1, 0.7, -0.7, 0].map((k) => ({ transform: `translate(${k * 16 * v}px, ${-Math.abs(k) * 10 * v}px) rotate(${k * 13 * v}deg)` })), { duration: 150 });
+    if (v > 0 && !calm()) thing.current?.animate([0, 1, -1, 0.7, -0.7, 0].map((k) => ({ transform: `translate(${k * 16 * v}px, ${-Math.abs(k) * 10 * v}px) rotate(${k * 13 * v}deg)` })), { duration: 150 });
   };
-  const { tap, heard } = useShake(show);
+  const { tap, heard, runs } = useShake(show), once = easy.value;
   // iOS stays silent until permission is given, and shows its question only after a tap on a button.
   const [ask, setAsk] = useState(false);
-  useEffect(() => { if (heard || !canAsk('motion')) return; const id = setTimeout(() => setAsk(true), 900); return () => clearTimeout(id); }, [heard]);
+  useEffect(() => { if (heard || once || !canAsk('motion')) return; const id = setTimeout(() => setAsk(true), 900); return () => clearTimeout(id); }, [heard]);
   return (
     <div class="ct-shake" ref={zone} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.ct-ask')) { capture(e, zone.current!); tap(); } }}>
       <div class="ct-meter" aria-hidden="true"><i ref={bar} /></div>
       <div class="ct-shaker" ref={thing}>{spec.icon ? <Icon name={spec.icon} /> : <Figure char={player.char} color={player.color} pose="dizzy" mood="shock" live={false} fill={0.8} />}</div>
       <p class="ct-shake-label display">{spec.label ?? 'Shake it'}</p>
-      <p class="ct-hint">{heard ? 'Shake the phone, or tap fast.' : 'Tap as fast as you can.'}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</p>
+      {once
+        ? <button type="button" class={`ct-chip big${runs ? ' stop' : ''}`} aria-pressed={runs} onClick={(e) => { if (e.detail === 0) tap(); }}>{runs ? 'Stop shaking' : 'Shake for me'}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</button>
+        : <p class="ct-hint">{heard ? 'Shake the phone, or tap fast.' : 'Tap as fast as you can.'}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</p>}
       {ask && !heard && <button type="button" class="ct-ask" onClick={() => { void askMotion('motion').then(() => setAsk(false)); }} onTouchStart={(e) => e.stopPropagation()}>Use the motion sensor</button>}
     </div>
   );
@@ -233,10 +306,10 @@ export function Shake({ spec, player }: WidgetProps<'shake'>) {
 
 export function StripShake({ spec }: WidgetProps<'shake'>) {
   const bar = useRef<HTMLElement>(null);
-  const { tap } = useShake((v) => { if (bar.current) bar.current.style.transform = `scaleX(${v})`; });
+  const { tap, runs } = useShake((v) => { if (bar.current) bar.current.style.transform = `scaleX(${v})`; });
   return (
     <div class="cs-keys">
-      <button type="button" class="cs-key" tabIndex={-1} onPointerDown={tap}><kbd class="ct-cap">Space</kbd><span class="cs-label">{spec.label ?? 'Tap fast'}</span></button>
+      <StripKey cap="Space" label={spec.label ?? 'Tap fast'} class={runs ? 'on runs' : ''} onPointerDown={tap} />
       <span class="cs-meter" aria-hidden="true"><i ref={bar} /></span>
     </div>
   );

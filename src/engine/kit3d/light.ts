@@ -70,15 +70,17 @@ export class Beams {
       varying vec3 vC, vN2, vV; varying float vT;
       void main() { float f = abs(dot(normalize(vN2), normalize(vV))); float a = pow(f, 1.8) * pow(1.0 - vT, 1.3) * 0.42; gl_FragColor = vec4(vC * a, 1.0); }`);
     this.pools = make(pool, /* glsl */ `
-      attribute vec4 iFrom, iTo; attribute vec3 iTint; varying vec3 vC; varying vec2 vP;
+      attribute vec4 iFrom, iTo; attribute vec3 iTint; varying vec3 vC; varying vec2 vP; varying float vHard;
       void main() {
         // A tilted beam leaves an ellipse stretched away from the lamp.
         vec3 ax = normalize(iTo.xyz - iFrom.xyz); vec2 d = length(ax.xz) > 0.001 ? normalize(ax.xz) : vec2(1.0, 0.0); float st = min(3.0, 1.0 / max(0.25, abs(ax.y)));
-        vec2 q = d * position.x * st + vec2(-d.y, d.x) * position.y; vP = position.xy; vC = pow(iTint, vec3(0.4545));
+        vec2 q = d * position.x * st + vec2(-d.y, d.x) * position.y; vP = position.xy;
+        // Faint light has no edge: the pool only gets its rim, and its full brightness, with real power behind it.
+        float p = max(iTint.r, max(iTint.g, iTint.b)); vHard = smoothstep(0.3, 0.9, p); vC = pow(iTint, vec3(0.4545)) * smoothstep(-0.05, 0.5, p);
         gl_Position = projectionMatrix * viewMatrix * vec4(iTo.x + q.x * iTo.w, iTo.y + 0.035, iTo.z + q.y * iTo.w, 1.0);
       }`, /* glsl */ `
-      varying vec3 vC; varying vec2 vP;
-      void main() { float l = length(vP), w = fwidth(l), a = (1.0 - smoothstep(1.0 - w * 1.5, 1.0, l)) * 0.2 + (1.0 - smoothstep(0.2, 0.95, l)) * 0.16; if (a < 0.003) discard; gl_FragColor = vec4(vC * a, 1.0); }`, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      varying vec3 vC; varying vec2 vP; varying float vHard;
+      void main() { float l = length(vP), w = fwidth(l), a = (1.0 - smoothstep(mix(0.15, 1.0 - w * 1.5, vHard), 1.0, l)) * 0.2 + (1.0 - smoothstep(0.2, 0.95, l)) * 0.16; if (a < 0.003) discard; gl_FragColor = vec4(vC * a, 1.0); }`, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   }
 
   make(o: BeamOpts): Beam {

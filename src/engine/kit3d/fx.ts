@@ -101,11 +101,12 @@ void main() {
     float d = abs(p.x) * (1.2 + 1.4 * smoothstep(-0.2, 1.0, -p.y)) + abs(p.y) - 1.0;
     a = cut(d); c = mix(c, vec3(1.0, 0.98, 0.88), smoothstep(-0.35, -0.75, d) * 0.9); add = 0.35;
   } else if (vKind < 2.5) {
-    // Cartoon puff: lumpy edge, light top, shaded belly.
-    float ang = atan(p.y, p.x), r = 0.86 + 0.07 * sin(ang * 5.0 + vSeed * 30.0) + 0.05 * sin(ang * 3.0 - vSeed * 50.0);
-    a = cut(l - r); float sh = p.y * 0.8 - p.x * 0.45 + 0.16 * sin(p.x * 5.0 + vSeed * 20.0), w = fwidth(sh);
-    c *= mix(uHemiC * 1.25 + uKeyC * 0.25, lit, smoothstep(-0.18 - w, -0.18 + w, sh)); c = mix(c, vec3(1.0), 0.35 * smoothstep(0.42 - w, 0.42 + w, sh) * min(1.0, lit.g));
-    a *= smoothstep(1.0, 0.86, vK);
+    // Cartoon puff: a round ball with a crescent of shade below. Many of them together have to read as one cloud, and dust in light
+    // colours would look like popcorn with a dark belly and a lumpy edge on every ball: the lighter the colour, the fainter the shade.
+    float ang = atan(p.y, p.x), pale = smoothstep(0.25, 0.8, dot(vC, vec3(0.3, 0.6, 0.1))), r = 0.93 + 0.035 * sin(ang * 3.0 - vSeed * 50.0);
+    a = cut(l - r); float sh = 0.74 - length(p - vec2(-0.17, 0.24)), w = fwidth(sh) + 0.05;
+    c *= mix(mix(uHemiC * 1.25 + uKeyC * 0.25, lit, 0.15 + 0.5 * pale), lit, smoothstep(-w, w, sh)); c = mix(c, vec3(1.0), 0.3 * (1.0 - pale) * smoothstep(0.34 - w, 0.34 + w, sh) * min(1.0, lit.g));
+    a *= 0.96 * (1.0 - smoothstep(0.55, 1.0, vK));
   } else if (vKind < 3.5) {
     float ang = atan(p.x, p.y), sec = 1.2566371, m = abs(mod(ang + sec * 0.5, sec) - sec * 0.5), d = l * cos(m) * 0.62 + l * sin(m) * 1.02 - 0.56;
     a = cut(d - 0.0); c = mix(vec3(0.0086, 0.006, 0.024), mix(c, vec3(1.0), smoothstep(-0.3, -0.52, d) * 0.55), cut(d + 0.13));

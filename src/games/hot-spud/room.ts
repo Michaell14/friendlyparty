@@ -11,7 +11,7 @@ export function buildRoom(v: View3D) {
 
   kit.floor(90, 60, '#7d4a3a', { pattern: 'planks', pattern2: '#885241', repeat: [15, 10], parent: room });
   const rug = new THREE.Group();
-  room.add(rug); rug.scale.set(0.88, 1, 0.88);
+  room.add(rug); rug.scale.set(0.95, 1, 0.84);
   // Rug: deep teal, so every toy stands out on it.
   for (let i = -16; i <= 16; i++) for (const s of [-1, 1]) kit.box(0.22, 0.08, 1.5, '#e9dcc0', { x: s * 15.4, z: i * 0.52, ry: Math.PI / 2, y: 0.02, kind: 'soft', cast: false, parent: rug });
   kit.floor(30, 18.4, '#d7a240', { y: 0.05, round: 0.5, kind: 'cloth', parent: rug });
@@ -26,7 +26,7 @@ export function buildRoom(v: View3D) {
   const teddy = new THREE.Group();
   room.add(teddy);
   const fur = '#a8713f', pale = '#e0b27c';
-  const puff = (r: number, x: number, y: number, z: number, c = fur, sy = 1) => { const m = kit.ball(r, c, { x, y, z, parent: teddy, kind: 'soft', outline: 0.05 }); m.scale.y = sy; return m; };
+  const puff = (r: number, x: number, y: number, z: number, c = fur, sy = 1) => { const m = kit.ball(r, c, { x, y, z, parent: teddy, kind: 'soft', outline: 0.05, segments: r > 1.5 ? 16 : 12 }); m.scale.y = sy; return m; };
   puff(2.1, 0, 1.9, 0); puff(1.35, 0, 1.75, 1.05, pale); puff(1.65, 0, 4.6, 0.3); puff(0.7, -1.3, 5.9, 0.1); puff(0.7, 1.3, 5.9, 0.1); puff(0.72, 0, 4.25, 1.7, pale, 0.8);
   puff(0.95, -1.9, 0.9, 1.7); puff(0.95, 1.9, 0.9, 1.7); puff(0.75, -2.1, 2.6, 0.9); puff(0.75, 2.1, 2.6, 0.9);
   for (const s of [-1, 1]) kit.ball(0.2, '#1c1424', { x: s * 0.6, y: 5, z: 1.75, parent: teddy }); kit.ball(0.3, '#1c1424', { y: 4.55, z: 2.35, parent: teddy });
@@ -42,25 +42,26 @@ export function buildRoom(v: View3D) {
   kit.bake(room);
 
   // Glass coffee table. The toys run underneath, between its legs.
-  const table = new THREE.Group(), TOP = 4.1, w = 7.9, d = 5.3;
+  const table = new THREE.Group(), TOP = 5.7, w = 7.7, d = 5.1;
   scene.add(table);
   for (const [x, z] of LEGS) {
-    kit.tube(0.5, 0.34, TOP, '#a8623a', { x, z, y: TOP / 2, parent: table, outline: 0.05, kind: 'wood' });
+    kit.tube(0.42, 0.32, TOP, '#a8623a', { x, z, y: TOP / 2, parent: table, outline: 0.05, kind: 'wood', segments: 12 });
     kit.tube(0.52, 0.52, 0.3, '#e9c46a', { x, z, y: 0.2, parent: table, kind: 'metal', outline: true });
   }
-  for (const s of [-1, 1]) { kit.box(w, 0.26, 0.3, '#c98550', { y: TOP, z: s * d / 2, outline: 0.04, cast: false, parent: table }); kit.box(0.3, 0.26, d, '#c98550', { y: TOP, x: s * w / 2, outline: 0.04, cast: false, parent: table }); }
+  // A thin bright rim is enough to see the glass by: the game goes on underneath.
+  for (const s of [-1, 1]) { kit.box(w, 0.14, 0.12, '#9fd3e6', { y: TOP, z: s * d / 2, outline: 0.03, cast: false, parent: table }); kit.box(0.12, 0.14, d, '#9fd3e6', { y: TOP, x: s * w / 2, outline: 0.03, cast: false, parent: table }); }
   kit.bake(table);
-  kit.box(w - 0.2, 0.06, d - 0.2, '#cfeeff', { y: TOP, kind: 'glass', opacity: 0.13, cast: false, receive: false, parent: table });
-  for (const k of [0, 1]) kit.box(0.35 + k * 0.5, 0.02, 6.2, '#ffffff', { x: 1.4 + k * 0.85, y: TOP + 0.05, ry: 0.62, kind: 'glass', opacity: 0.16, cast: false, receive: false, parent: table });
+  kit.box(w - 0.2, 0.06, d - 0.2, '#cfeeff', { y: TOP, kind: 'glass', opacity: 0.07, cast: false, receive: false, parent: table });
+  for (const k of [0, 1]) kit.box(0.35 + k * 0.5, 0.02, 6.2, '#ffffff', { x: 1.4 + k * 0.85, y: TOP + 0.05, ry: 0.62, kind: 'glass', opacity: 0.12, cast: false, receive: false, parent: table });
 
   // Sofa: the back wall of the arena, and the stand for everybody who has blown up.
   const sofa = new THREE.Group();
   scene.add(sofa);
   const cloth = '#b5475c', dark = '#8e3349';
-  kit.box(20.4, 1.5, 3.6, dark, { y: 0.75, z: -1.8, parent: sofa, outline: 0.06, round: 0.4, kind: 'cloth' });
-  for (let i = 0; i < 4; i++) kit.box(4.65, 0.95, 3.5, cloth, { x: -7.2 + i * 4.8, y: 1.3, z: -1.75, parent: sofa, outline: 0.05, round: 0.42, kind: 'cloth' });
-  for (let i = 0; i < 4; i++) kit.box(4.65, 3.6, 1.3, cloth, { x: -7.2 + i * 4.8, y: 3, z: -3.9, rx: -0.14, parent: sofa, outline: 0.05, round: 0.5, kind: 'cloth' });
-  for (const s of [-1, 1]) kit.box(1.7, 2.9, 4.6, dark, { x: s * 10.5, y: 1.45, z: -2, parent: sofa, outline: 0.06, round: 0.7, kind: 'cloth' });
+  kit.box(20.4, 1.5, 3.6, dark, { y: 0.75, z: -1.8, parent: sofa, outline: 0.06, round: 0.39, kind: 'cloth' });
+  for (let i = 0; i < 4; i++) kit.box(4.65, 0.95, 3.5, cloth, { x: -7.2 + i * 4.8, y: 1.3, z: -1.75, parent: sofa, outline: 0.05, round: 0.39, kind: 'cloth' });
+  for (let i = 0; i < 4; i++) kit.box(4.65, 3.6, 1.3, cloth, { x: -7.2 + i * 4.8, y: 3, z: -3.9, rx: -0.14, parent: sofa, outline: 0.05, round: 0.39, kind: 'cloth' });
+  for (const s of [-1, 1]) kit.box(1.7, 2.9, 4.6, dark, { x: s * 10.5, y: 1.45, z: -2, parent: sofa, outline: 0.06, round: 0.39, kind: 'cloth' });
   kit.bake(sofa);
   const seat = (i: number) => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.5;
 
@@ -117,9 +118,9 @@ export function buildPotato(v: View3D): Potato {
   return { root, skin, tip, brows, glow, lids };
 }
 
-/** What is left on the rug after a bang: a soot star with ragged arms and a ring of mash dollops. */
+/** What is left on the rug after a bang: a soot star with ragged arms. The mash on top of it belongs to the vacuum. */
 export function buildMess(v: View3D, k: number) {
-  const { kit, scene } = v, g = new THREE.Group(), N = 22;
+  const g = new THREE.Group(), N = 22;
   const star = (r: number, wild: number, color: string, y: number, opacity: number) => {
     const pos = [0, 0, 0], idx: number[] = [];
     for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, q = r * (i % 2 ? 0.52 : 0.8 + (((i * 7 + k * 5) % 9) / 9) * wild); pos.push(Math.cos(a) * q, 0, Math.sin(a) * q); idx.push(0, 1 + ((i + 1) % N), 1 + i); }
@@ -129,14 +130,7 @@ export function buildMess(v: View3D, k: number) {
     m.position.y = y; m.renderOrder = 1; g.add(m);
   };
   star(2.3, 0.75, '#14202c', 0.145, 0.42); star(1.45, 0.6, '#0e161f', 0.15, 0.6);
-  const mash = new THREE.Group();
-  g.add(mash);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + k * 1.7, r = 1.35 + ((i * 7 + k) % 5) * 0.36, s = 0.75 + ((i * 3 + k) % 4) * 0.16, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    for (const [ox, oz, q] of [[0, 0, 0.5], [0.42, 0.12, 0.34], [-0.26, 0.36, 0.3]] as const) kit.ball(q * s, '#f7e3a4', { x: x + ox * s, z: z + oz * s, y: 0.14, parent: mash, cast: false, segments: 8, outline: ox ? undefined : 0.05 }).scale.y = 0.62;
-  }
-  kit.bake(mash);
-  g.visible = false; scene.add(g);
+  g.visible = false; v.scene.add(g);
   return g;
 }
 

@@ -1,0 +1,28 @@
+/* The sheet with tonight's photos. Everything fits without scrolling down; sideways is where the photos are. */
+.al { display: flex; flex-direction: column; gap: 0.5rem; }
+.al-strip { display: flex; margin: 0 -1rem; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+.al-strip::-webkit-scrollbar { display: none; }
+.al-page { flex: 0 0 100%; display: grid; place-items: center; padding: 1.1rem 1rem 0.7rem; scroll-snap-align: center; scroll-snap-stop: always; }
+.al-print { position: relative; width: 100%; max-width: 28rem; margin: 0; padding: 0.55rem 0.55rem 0; background: #fff; border: var(--line) solid var(--ink); border-radius: 0.6rem; box-shadow: 0.15rem 0.3rem 0 rgb(23 18 43 / 0.3); rotate: -0.7deg; }
+.al-page:nth-child(even) .al-print { rotate: 0.7deg; }
+.al-print img, .al-wait { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 0.16rem solid var(--ink); border-radius: 0.3rem; background: var(--ink); }
+.al-wait { display: grid; place-items: center; color: var(--phosphor); font-weight: 700; }
+.al-print figcaption { display: grid; align-content: center; justify-items: center; gap: 0.1rem; min-height: 4.6rem; padding: 0.4rem 0.2rem 0.55rem; text-align: center; }
+.al-print small { font-size: 0.95rem; font-weight: 700; color: #5d5680; }
+.al-print b { font-size: 1.15rem; line-height: 1.15; font-weight: 800; text-wrap: balance; }
+.al-print > i { position: absolute; left: 50%; top: -0.75rem; width: 5.2rem; height: 1.35rem; translate: -50%; rotate: -2deg; border: 0.14rem solid var(--ink); }
+.al-foot { display: grid; gap: 0.55rem; }
+.al-turn { display: flex; align-items: center; justify-content: center; gap: 1.1rem; font-size: 1.15rem; font-weight: 800; }
+.al-turn p { min-width: 4.5rem; text-align: center; }
+.al-turn .rm-key:disabled { opacity: 0.35; }
+.al-note { text-align: center; font-size: 0.98rem; font-weight: 600; text-wrap: balance; }
+/* Lying down: the photo on the left, everything to press on the right. */
+@container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
+  .rm-sheet:has(.al) { max-width: 46rem; }
+  .al { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 0.9rem; }
+  .al-strip { margin: 0; }
+  .al-page { padding: 1rem 0.5rem 0.6rem; }
+}
+@container rm (max-height: 26rem) {
+  .al-page { padding-top: 0.8rem; } .al-print { max-width: 20rem; } .al-print figcaption { min-height: 3.4rem; padding: 0.2rem; } .al-print b { font-size: 1.02rem; } .al-print small { font-size: 0.9rem; }
+}

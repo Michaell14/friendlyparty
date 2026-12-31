@@ -1,12 +1,15 @@
 /** The leaderboard: scores count up, then everybody climbs or slides to their new place. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { serverNow } from '@/engine/net';
+import { partyNow } from '@/engine/net';
+import { AWARD_POINTS, factorWord, lead, rivals } from '@/shared/between';
+import { breathers } from '@/shared/breaks';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
-import { calm, nameOf } from '../lib';
-import { line } from '../lines';
+import { byId, calm, nameOf } from '../lib';
+import { lastRound, line } from '../lines';
+import { Dial } from '../parts/Dial';
 import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
 import { Icon } from '../parts/icons';
@@ -16,7 +19,7 @@ import './standings.css';
 const GAINS = 0.7, COUNT = 1.2, MOVE = 2.35, CROWN = 3.0;
 
 export function Standings({ s }: { s: ShellState }) {
-  const skip = useRef(Math.max(0, (serverNow() - s.startedAt) / 1000));
+  const skip = useRef(Math.max(0, (partyNow() - s.startedAt) / 1000));
   const [stage, setStage] = useState(() => (calm.value || skip.current > CROWN ? 4 : 0));
   const { before, after } = useMemo(() => {
     const prev = (p: RoomPlayer) => p.score - p.gained;
@@ -29,7 +32,7 @@ export function Standings({ s }: { s: ShellState }) {
   const newLeader = s.round > 1 && !tied && leader.prevRank !== 1;
   const climber = s.players.slice().sort((a, b) => b.prevRank - b.rank - (a.prevRank - a.rank))[0]!;
   const last = s.round + 1 === s.rounds, over = s.round >= s.rounds;
-  const remark = useMemo(() => line(over ? 'scores' : last ? 'lastround' : newLeader ? 'leader' : s.round > 1 && climber.prevRank - climber.rank >= 3 ? 'comeback' : s.round > 1 && !tied && s.round % 2 === 0 ? 'hold' : 'scores', s.phaseId), [s.phaseId]);
+  const remark = useMemo(() => last ? lastRound(s.finaleFactor, s.phaseId) : line(over ? 'scores' : newLeader ? 'leader' : s.round > 1 && climber.prevRank - climber.rank >= 3 ? 'comeback' : s.round > 1 && !tied && s.round % 2 === 0 ? 'hold' : 'scores', s.phaseId), [s.phaseId]);
 
   useEffect(() => {
     if (stage === 4) return;
@@ -42,12 +45,14 @@ export function Standings({ s }: { s: ShellState }) {
     return () => timers.forEach(clearTimeout);
   }, []);
 
+  // One sentence, once the rows have found their place: the closest race, or who leads when it gets serious.
+  const race = last || over ? lead(s.players) : rivals(s.players);
   const n = s.players.length, rowH = Math.min(164, 848 / n);
   return (
-    <section class="st" aria-label="Standings">
+    <section class={`st${over ? ' is-over' : ''}`} aria-label="Standings">
       <header class="st-head">
-        <h1 class="display in">{over ? 'Final standings' : 'Standings'}</h1>
-        <ol class="st-dial in" style={{ '--i': 1 }} aria-label={`After show ${s.round} of ${s.rounds}`}>{Array.from({ length: s.rounds }, (_, i) => <li key={i} class={i < s.round ? 'is-done' : i === s.round ? 'is-next' : ''}>{i === s.rounds - 1 ? '×2' : ''}</li>)}</ol>
+        <h1 class="display in">{over ? 'Before the awards' : 'Standings'}</h1>
+        <div class="st-far in" style={{ '--i': 1 }}><b>{over ? `All ${s.rounds} games played` : `After game ${s.round} of ${s.rounds}`}</b><Dial s={s} /></div>
       </header>
       <ol class="st-rows" style={{ '--h': rowH }}>
         {s.players.map((p) => {
@@ -56,7 +61,7 @@ export function Standings({ s }: { s: ShellState }) {
             <li key={p.id} data-plate={p.id} class={`st-row${stage >= 3 && to < from ? ' is-up' : ''}${stage === 4 && p.rank === 1 ? ' is-top' : ''}`} style={{ transform: `translateY(calc(var(--u) * ${at * rowH}))`, '--me': p.color }} aria-label={`${p.rank}. ${nameOf(p)}, ${p.score} points`}>
               <div class="st-in in-left" style={{ '--i': from, '--wait': '120ms' }}>
                 <b class="st-rank display">{stage >= 3 ? p.rank : p.prevRank}</b>
-                <span class="st-face"><Bust char={p.char} color={p.color} mood={stage < 3 ? 'normal' : p.rank === 1 || up > 0 ? 'happy' : up < 0 ? 'shock' : 'normal'} /></span>
+                <span class="st-face"><Bust char={p.char} color={p.color} mood={stage >= 3 && (p.rank === 1 || up > 0) ? 'happy' : 'normal'} /></span>
                 <Fit text={nameOf(p)} class="st-name" /><Shape shape={p.shape} color={p.color} />
                 <span class="st-move" aria-hidden="true">{stage >= 3 && s.round > 1 && up !== 0 && <i class={up > 0 ? 'up' : 'down'}><Icon name="up" />{Math.abs(up)}</i>}</span>
                 <span class="st-wins" title="Games won">{p.wins > 0 && <><Icon name="trophy" />{p.wins}</>}</span>
@@ -68,12 +73,15 @@ export function Standings({ s }: { s: ShellState }) {
           );
         })}
       </ol>
-      {!over && (
-        <div class={`st-next card in${last ? ' is-last' : ''}`} style={{ '--i': 6 }}>
-          {last ? <><b class="display">Season finale</b><span>One show left. All points count double.</span></> : <><b class="display">Show {s.round + 1} of {s.rounds}</b><span>{s.settings.pick === 'vote' ? 'Get ready to vote' : s.settings.pick === 'vip' ? 'Last place gets the remote' : 'The TV picks the next one'}</span></>}
+      {stage === 4 && (
+        <div class={`st-next card in-pop${last ? ' is-last' : ''}`} style={{ '--wait': '0ms' }} role="status">
+          {race.who.length > 0 && race.who.length < 4 && <span class="st-who">{race.who.map((id) => { const p = byId(s, id)!; return <i key={id} style={{ '--me': p.color }}><Bust char={p.char} color={p.color} mood="happy" /></i>; })}</span>}
+          {last && s.finaleFactor > 1 && <b class="display">The last game counts {factorWord(s.finaleFactor)}</b>}
+          <p class={race.text.length > 34 || last ? 'is-long' : ''}>{race.text.replace(/(\d) /, '$1\u00a0')}</p>
+          {over ? <small>Each award brings {AWARD_POINTS} points</small> : breathers(s.rounds).includes(s.round) && <small>Next: a short break</small>}
         </div>
       )}
-      <Host line={remark} class="st-host" face={-1} delay={over ? 300 : (CROWN - skip.current) * 1000} side="top" pose={newLeader ? 'cheer' : 'present'} mood={newLeader ? 'shock' : 'happy'} />
+      <Host line={remark} class="st-host" face={-1} delay={Math.max(300, (CROWN + 0.4 - skip.current) * 1000)} side="top" pose={newLeader ? 'cheer' : 'present'} />
     </section>
   );
 }

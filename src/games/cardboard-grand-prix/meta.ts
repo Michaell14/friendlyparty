@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#e8543f',
   color2: '#ffd23f',
   music: 'race',
-  duration: 85,
+  duration: 68,
   does: 'Race cardboard karts',
   howTo: ['Be first over the line.', 'Hold DRIFT in corners, let go to boost.'],
-  tips: ['Tape boxes hold glue, planes and fans. Mind the cat.'],
+  tips: ['Tape rolls hold glue, planes and fans.', 'A tap on DRIFT hops over glue and paper planes.', 'Tap DRIFT in mid-air for a trick and a boost.'],
   controls: [{ icon: 'stick', label: 'Steer' }, { icon: 'hold', label: 'Drift, let go to boost' }, { icon: 'b', label: 'Use item' }],
 });

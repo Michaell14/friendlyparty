@@ -22,7 +22,8 @@ describe('what makes a picture', () => {
   it('quotes what the game itself said', () => {
     expect(callMoment('HOLE IN ONE!', 'Zoe', names)).toMatchObject({ who: ['a'], said: 'Hole in one, Zoe.' });
     expect(callMoment('OWN GOAL!', 'Marcus says it still counts', names)).toMatchObject({ who: ['b'], said: 'Own goal. Marcus says it still counts.' });
-    expect(callMoment('Faster!', undefined, names)).toMatchObject({ who: [], said: 'Faster.' });
+    expect(callMoment('Zoe or Marcus?', 'Level scores. This one decides.', names).said).toBe('Zoe or Marcus? Level scores. This one decides.');
+    expect(callMoment('Faster!', 'Mind the gap', names)).toMatchObject({ who: [], said: 'Faster' });
     expect(callMoment('JOKER', undefined, { d: 'Jo' }).who).toEqual([]);
   });
 });
@@ -55,6 +56,12 @@ describe('captions', () => {
   it('without a name they are about the game', () => {
     for (const kind of ['fell', 'hit', 'out', 'scene'] as ShotKind[]) for (let i = 0; i < 6; i++) expect(text(moment(kind), facts(), i)).not.toMatch(/Zoe|Marcus|Priya|\bJo\b/);
   });
+  it('never sell a rule on a banner as the story of the picture', () => {
+    const rule = callMoment('Double pops!', 'The tide is up. Get eaten and you stay a shark.', names)!;
+    const all = Array.from({ length: 12 }, (_, i) => text(rule, facts(), i));
+    for (const t of all) { expect(t).not.toMatch(/Get eaten|tide/); if (t.includes('Double pops')) expect(t).toMatch(/^“Double pops”/); }
+    expect(all.some((t) => t.includes('Double pops'))).toBe(true);
+  });
   it('come apart again', () => { expect(splitCaption(captionOf('Par-Tee', 'Well. · Hm.'))).toEqual(['Par-Tee', 'Well. · Hm.']); expect(splitCaption('Nothing')).toEqual(['', 'Nothing']); });
 });
 
@@ -62,8 +69,8 @@ describe('the choice', () => {
   const shot = (game: number, score: number, kind: ShotKind = 'scene', who: string[] = []): Rated => ({ game, score, kind, who });
   it('spreads over the games and keeps their order', () => {
     const shots = [shot(1, 90), shot(1, 85), shot(1, 80), shot(2, 40), shot(3, 60), shot(4, 58)];
-    expect(choose(shots, 4).map((s) => s.game)).toEqual([1, 2, 3, 4].filter((g) => choose(shots, 4).some((s) => s.game === g)));
-    expect(new Set(choose(shots, 4).map((s) => s.game)).size).toBeGreaterThanOrEqual(3);
+    const games = choose(shots, 4).map((s) => s.game);
+    expect(games).toEqual([...games].sort()); expect(new Set(games).size).toBeGreaterThanOrEqual(3);
     expect(choose(shots, 20)).toEqual(shots); expect(choose([], 8)).toEqual([]);
   });
   it('does not make it one person’s album', () => {

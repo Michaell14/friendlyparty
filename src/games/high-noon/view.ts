@@ -1,24 +1,24 @@
 import { defineView2D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import { handOf, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
-import { bake, displayText, fitSize, rand, Spring, sunburst } from '@/engine/draw2d';
+import { bake, displaySprite, displayText, fitSize, rand, Spring, sunburst } from '@/engine/draw2d';
 import { crow, duck, gun, hat, hatSpot, INKS, star, vulture, weed } from './props';
 import { bakeFront, bakeSky, bakeSun, bakeTown, bell, BOARD, FLOOR, HORIZON, SUN, tower } from './town';
 import { ROUNDS } from './logic';
 import type { Sign, State } from './logic';
 
-interface Actor { x: number; shot: number; foul: number; stance: number; gone: { x: number; y: number; vx: number; vy: number; a: number } | null; drop: number; sq: Spring; spots: Map<Pose, ReturnType<typeof hatSpot>> }
+interface Actor { x: number; /** place in the last picture */ side: number; shot: number; foul: number; stance: number; gone: { x: number; y: number; vx: number; vy: number; a: number } | null; drop: number; sq: Spring; spots: Map<Pose, ReturnType<typeof hatSpot>> }
 /** The poses of this town, each with the moment that is shown. */
 const POSES = { idle: 0, land: 0.3, aim: 0.2, hit: 0.1, sad: 0.4, cheer: 0.2, shrug: 0.3 } as const;
 const MOODS: Record<keyof typeof POSES, Mood | undefined> = { idle: undefined, land: 'focus', aim: 'focus', hit: 'shock', sad: undefined, cheer: 'happy', shrug: undefined };
 const TONE: Record<Sign['c'], [string, string]> = { plain: [INKS.wood, INKS.cream], red: ['#e0202c', '#fff6df'], blue: ['#1f4fc4', '#fff6df'], green: ['#14804a', '#fff6df'], gold: ['#ffc21f', INKS.ink] };
 
 export default defineView2D<State>((v) => {
-  const { g, fx } = v, n = v.players.length, h = n > 6 ? 232 : n > 4 ? 258 : 272, gap = Math.min(350, 1690 / n);
+  const { g, fx } = v, n = v.players.length, h = n > 6 ? 236 : n > 4 ? 284 : 314, gap = Math.min(350, 1690 / n);
   fx.style({ flat: true, font: 'Rye', textOutline: INKS.ink });
   const skies = [bakeSky(false), bakeSky(true)] as const, suns = [bakeSun(false), bakeSun(true)] as const, town = bakeTown(), front = bakeFront(), beams = bake(1040, 1040, (c) => sunburst(c, 520, 520, 520, 18, INKS.gold));
   const actors: Actor[] = v.players.map((p, i) => ({
-    x: 960 + (i - (n - 1) / 2) * gap, shot: 9, foul: 9, stance: 0, gone: null, drop: 1, sq: new Spring(1, 4.4, 0.4),
+    x: 960 + (i - (n - 1) / 2) * gap, side: 0, shot: 9, foul: 9, stance: 0, gone: null, drop: 1, sq: new Spring(1, 4.4, 0.4),
     spots: new Map((Object.keys(POSES) as (keyof typeof POSES)[]).map((k) => [k, hatSpot(p.char, k, POSES[k])])),
   }));
   // Every pose is drawn before the first bell: nobody waits for paint in a duel.
@@ -56,16 +56,16 @@ export default defineView2D<State>((v) => {
     const win = over && i === winner, k = win ? ease.outBack(clamp((ending - 0.25) / 0.9, 0, 1)) : 0;
     let pose: keyof typeof POSES = 'idle', x = a.x, y = FLOOR + (i % 2) * 8, size = h, lean = 0, armed = false, aim = 0;
     if (win) { x = lerp(a.x, 960, k); y = lerp(y, 1010, k); size = lerp(h, 640, k); pose = Math.floor(ending / 1.3) % 2 ? 'cheer' : 'aim'; armed = true; aim = -Math.PI / 2 + (pose === 'aim' ? 0 : -0.1); y -= Math.abs(Math.sin(v.clock * 5)) * 10 * k; if (ending < 1.6) aim += (twirl += dt * 17); }
-    else if (over) { pose = 'sad'; if (i % 2) pose = 'shrug'; }
+    else if (over) { pose = i % 2 ? 'shrug' : 'sad'; if (winner >= 0) { a.x = x = damp(a.x, a.side, 5, dt); size = h * lerp(1, 0.86, clamp(ending / 0.8, 0, 1)); } }
     else if (p.st === 'foul') { pose = a.foul < 0.7 ? 'hit' : 'sad'; armed = a.foul < 0.7; aim = -Math.PI / 2 - 0.35; }
     else if (p.st === 'shot' || p.st === 'half') { pose = s.phase === 'tally' && p.rank === 1 ? 'cheer' : 'aim'; armed = true; aim = -Math.PI / 2 - Math.max(0, 0.5 - a.shot * 2.4); lean = -Math.max(0, 0.12 - a.shot * 0.6); }
     else if (p.st === 'late') { pose = 'shrug'; }
     else if (still) { pose = 'land'; x += Math.sin(v.clock * 31 + i) * 0.8; }
     const spot = a.spots.get(pose)!, o: PaintOpts = { x, y, h: size, pose, mood: win ? 'happy' : MOODS[pose], t: POSES[pose], view: 'front', face: 1, lean, squash: a.sq.x };
     v.char(pl.id, o);
-    if (armed) { const q = handOf(pl.char, { ...o, style: 'shadow', color: pl.color }); gun(g, q.x, q.y, aim, size * 0.42, pl.color); if (a.shot < 0.09 || (p.st === 'foul' && a.foul < 0.09)) { const f = size * 0.36; star(g, q.x + Math.cos(aim) * f, q.y + Math.sin(aim) * f, size * 0.2, INKS.gold, v.clock * 9); star(g, q.x + Math.cos(aim) * f, q.y + Math.sin(aim) * f, size * 0.12, '#ffffff', v.clock * 7); } }
+    if (armed) { const q = handOf(pl.char, { ...o, style: 'shadow', color: pl.color }); gun(g, q.x, q.y, aim, size * 0.42, pl.color, win); if (a.shot < 0.09 || (p.st === 'foul' && a.foul < 0.09)) { const f = size * 0.36; star(g, q.x + Math.cos(aim) * f, q.y + Math.sin(aim) * f, size * 0.2, INKS.gold, v.clock * 9); star(g, q.x + Math.cos(aim) * f, q.y + Math.sin(aim) * f, size * 0.12, '#ffffff', v.clock * 7); } }
     else if (still && p.st === 'ready') { const q = handOf(pl.char, { ...o, style: 'shadow', color: pl.color }); g.fillStyle = pl.color; g.beginPath(); g.arc(q.x - 6, q.y + 2, 5, 0, TAU); g.fill(); }
-    if (!a.gone) { const up = (1 - ease.outBounce(a.drop)) * 560; hat(g, x + spot.x * size, y + spot.y * size * a.sq.x + size * 0.035 - up, spot.w * size, pl.color, lean + (a.drop < 1 ? Math.sin(a.drop * 9) * 0.2 : 0)); }
+    if (!a.gone) { const up = (1 - ease.outBounce(a.drop)) * 560; hat(g, x + spot.x * size, y + spot.y * size * a.sq.x + size * 0.05 - up, spot.w * size, pl.color, lean + (a.drop < 1 ? Math.sin(a.drop * 9) * 0.2 : 0)); }
     else { a.gone.vy += 1500 * dt; a.gone.x += a.gone.vx * dt; a.gone.y += a.gone.vy * dt; a.gone.a += dt * 9; if (a.gone.y < FLOOR + 60) hat(g, a.gone.x, a.gone.y, spot.w * h, pl.color, a.gone.a, true); }
     return { x: x + spot.x * size, y: y + spot.y * size };
   }
@@ -78,8 +78,8 @@ export default defineView2D<State>((v) => {
       g.fillStyle = INKS.ink; g.fillRect(x, y, w, H); g.save(); g.beginPath(); g.rect(x + 5, y + 5, w - 10, H - 10); g.clip(); g.fillStyle = ['#ff8a30', '#f0602a', '#ffb440', '#d23c2e'][(i + r) % 4]!; g.fillRect(x, y, w, H);
       const size = 760, spot = actors[i]!.spots.get('land')!, cx = x + w / 2 + Math.sin(t * 2) * 12, foot = y + H * 0.52 - spot.eye * size;
       g.save(); g.translate(cx, foot); g.scale(1.5, 1.5); v.char(p.id, { x: 0, y: 0, h: size / 1.5, pose: 'land', mood: s.round ? 'angry' : 'focus', t: POSES.land, view: 'front' }); g.restore();
-      hat(g, cx + spot.x * size, foot + spot.y * size + size * 0.035, spot.w * size, p.color); g.restore();
-      v.tag(p.id, x + 110, y + H - 14, { size: 26 });
+      hat(g, cx + spot.x * size, foot + spot.y * size + size * 0.05, spot.w * size, p.color); g.restore();
+      v.tag(p.id, x + 58 + p.name.length * 9.5, y + H - 14, { size: 26 });
     });
   }
 
@@ -128,18 +128,19 @@ export default defineView2D<State>((v) => {
       // What the hands were worth.
       if (s.phase === 'tally') s.p.forEach((p, i) => {
         const a = actors[i]!, k = ease.outBack(clamp((tallied - 0.1 - (p.rank || n) * 0.05) / 0.28, 0, 1)), y = 1038; if (k <= 0) return;
-        if (p.st !== 'shot') { displayText(g, p.st === 'late' ? 'Too slow' : p.why, a.x, y, { size: 34, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, maxW: gap - 12 }); return; }
-        const best = p.rank === 1, wide = gap > 240, big = best ? 58 : 46; displayText(g, `+${p.pts}`, a.x - (wide ? 74 : 60), y, { size: big, family: 'Rye', fill: v.players[i]!.color, outline: INKS.ink, depth: 0, scale: k }); displayText(g, `${p.ms} ms`, a.x + (wide ? 34 : 28), y, { size: wide ? 38 : 29, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k });
+        if (p.st !== 'shot') { displayText(g, p.pts ? `+${p.pts} Good bluff` : p.st === 'late' ? 'Too slow' : p.why, a.x, y, { size: 34, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, maxW: gap - 12 }); return; }
+        const best = p.rank === 1, one = { size: best ? 58 : 46, family: 'Rye', fill: v.players[i]!.color, outline: INKS.ink, depth: 0 } as const, two = { size: 36, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0 } as const, pts = `+${p.pts}`, ms = `${p.ms} ms`, w1 = displaySprite(pts, one).w - 8, w2 = displaySprite(ms, two).w - 8, fit = k * Math.min(1, (gap - 14) / (w1 + w2));
+        displayText(g, pts, a.x - (w2 / 2) * fit, y, { ...one, scale: fit }); displayText(g, ms, a.x + (w1 / 2) * fit, y, { ...two, scale: fit });
         if (best) star(g, a.x, Math.max(578, heads[i]!.y - h * 0.38) - Math.abs(Math.sin(t * 5)) * 8, 34 * k, INKS.gold, Math.sin(t * 3) * 0.2);
       });
-      else if (still || hot) s.p.forEach((p, i) => { if (p.st !== 'foul') return; const a = actors[i]!, k = ease.outBack(clamp(a.foul / 0.2, 0, 1)) * clamp((2.2 - a.foul) * 5, 0, 1); if (k > 0) displayText(g, p.why, a.x, heads[i]!.y - h * 0.16 - Math.min(20, a.foul * 40) - (n > 6 && i % 2 ? 50 : 0), { size: 40, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, rot: -0.05, maxW: gap + 20 }); });
+      else if (still || hot) s.p.forEach((p, i) => { if (p.st !== 'foul') return; const a = actors[i]!, k = ease.outBack(clamp(a.foul / 0.2, 0, 1)) * clamp((2.2 - a.foul) * 5, 0, 1); if (k > 0) displayText(g, p.pts ? 'Good bluff' : p.why, a.x, heads[i]!.y - h * 0.16 - Math.min(20, a.foul * 40) - (n > 6 && i % 2 ? 50 : 0), { size: 40, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, rot: -0.05, maxW: gap + 20 }); });
 
       // Letterbox.
       const bar = cam.bar * 26; g.fillStyle = INKS.ink; g.fillRect(0, 0, 1920, 96 + bar); g.fillRect(0, 1052 - bar, 1920, 40 + bar);
       if (s.phase === 'eyes') { eyes(look, s); g.fillStyle = INKS.ink; }
       else if (!over) s.p.forEach((_, i) => v.tag(v.players[i]!.id, actors[i]!.x, 1010, { size: n > 6 ? 22 : 26 }));
       else if (winner >= 0) {
-        const k = ease.outBack(clamp((ending - 1.1) / 0.4, 0, 1)), pl = v.players[winner]!; if (k > 0) { displayText(g, pl.name.toUpperCase(), 380, 560, { size: 92, maxW: 620, family: 'Rye', fill: pl.color, outline: INKS.ink, outlineW: 9, depth: 6, scale: k }); displayText(g, 'FASTEST HAND', 1540, 540, { size: 70, maxW: 600, family: 'Rye', fill: INKS.cream, outline: INKS.ink, outlineW: 8, depth: 6, scale: k }); displayText(g, records[winner]! < 9999 ? `Best draw: ${records[winner]} ms` : 'Never even drew', 1540, 616, { size: 42, family: 'Rye', fill: INKS.gold, outline: INKS.ink, outlineW: 6, depth: 4, scale: k }); star(g, 380, 430, 58 * k, INKS.gold, Math.sin(t * 2) * 0.2); }
+        const k = ease.outBack(clamp((ending - 1.1) / 0.4, 0, 1)), pl = v.players[winner]!; if (k > 0) { displayText(g, pl.name.toUpperCase(), 380, 470, { size: 92, maxW: 620, family: 'Rye', fill: pl.color, outline: INKS.ink, outlineW: 9, depth: 6, scale: k }); displayText(g, 'THE NEW SHERIFF', 1540, 440, { size: 70, maxW: 600, family: 'Rye', fill: INKS.cream, outline: INKS.ink, outlineW: 8, depth: 6, scale: k }); displayText(g, records[winner]! < 9999 ? `Best draw: ${records[winner]} ms` : 'Never even drew', 1540, 516, { size: 42, family: 'Rye', fill: INKS.gold, outline: INKS.ink, outlineW: 6, depth: 4, scale: k }); star(g, 380, 340, 58 * k, INKS.gold, Math.sin(t * 2) * 0.2); }
       }
       // Grit in the wind while nobody moves.
       if (still) { g.fillStyle = INKS.gold; for (let i = 0; i < 26; i++) { const x = (rand(i, 1) * 2100 + t * (420 + rand(i, 2) * 500)) % 2100 - 90, y = 640 + rand(i, 3) * 330 + Math.sin(t * 3 + i) * 12; g.globalAlpha = 0.25 + rand(i, 4) * 0.4; g.fillRect(x, y, 16 + rand(i, 5) * 26, 3); } g.globalAlpha = 1; }
@@ -152,12 +153,17 @@ export default defineView2D<State>((v) => {
         const x = a!.x + h * 0.42, y = FLOOR - h * 0.85; fx.burst({ x, y, n: 5, kind: 'smoke', color: INKS.cream, speed: 90, size: 38, life: 0.7, gravity: -120 }); fx.shake(0.22, 0.2);
       } else if (name === 'foul') {
         const spot = a!.spots.get('land')!; a!.foul = 0; a!.sq.kick(-5); a!.gone = { x: a!.x + spot.x * h, y: FLOOR + spot.y * h, vx: v.rng.range(-160, 160), vy: -900, a: 0 };
+        if (d.by >= 0) { const b = actors[d.by]!; b.sq.kick(4); fx.text(b.x - h * 0.46, FLOOR - h * 0.8, '+1', { color: v.players[d.by]!.color, size: 80, outline: INKS.ink }); }
         fx.burst({ x: a!.x, y: FLOOR + spot.y * h, n: 9, kind: 'smoke', color: INKS.cream, speed: 200, size: 40, life: 0.6 }); fx.shake(0.3, 0.25);
       } else if (name === 'dong') { swing.kick(swing.v >= 0 ? 3.4 : -3.4); rings.push(0); }
       else if (name === 'signal') { rays = 1; }
       else if (name === 'visitor') guest = { k: d.k, d: d.d, t: 0 };
       else if (name === 'tally') { tallied = 0; s.p.forEach((p, i) => { if (p.st === 'shot') records[i] = Math.min(records[i]!, p.ms); }); guest = null; }
-      else if (name === 'finish') { over = true; winner = d.winners.length === 1 ? v.players.findIndex((p) => p.id === d.winners[0]) : -1; for (const q of actors) if (q.gone) { q.gone = null; q.drop = 0; } }
+      else if (name === 'finish') { over = true; winner = d.winners.length === 1 ? v.players.findIndex((p) => p.id === d.winners[0]) : -1; for (const q of actors) if (q.gone) { q.gone = null; q.drop = 0; }
+        // Everybody else steps aside, half of them to the left.
+        const rest = actors.filter((_, i) => i !== winner), half = Math.ceil(rest.length / 2);
+        rest.forEach((q, i) => { const left = i < half, m = left ? half : rest.length - half, u = m > 1 ? (left ? i : i - half) / (m - 1) : 0.5; q.side = left ? lerp(130, 540, u) : lerp(1390, 1790, u); });
+      }
     },
   };
 }, { fonts: ['Rye'] });

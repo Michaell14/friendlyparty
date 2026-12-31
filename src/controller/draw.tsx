@@ -34,8 +34,11 @@ export function Draw(p: WidgetProps<'draw'>) {
   const back = useRef<HTMLCanvasElement | null>(null); // everything finished, to redraw without re-tracing it all
 
   const wide = w > h * 1.1;
-  const tools = wide ? 0 : colors.length > 8 ? 206 : 160;
-  const head = wide ? 0 : 44;
+  // Eight inks get two rows and real gaps as long as the paper stays as wide as the phone; on a small one they share a row.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, head = wide ? 0 : 2.75 * rem;
+  const rows = (perRow: number) => Math.ceil(colors.length / perRow), toolsFor = (perRow: number, gap: number) => (spec.live ? 2.1 : 4.6) * rem + 3.75 * rem + rows(perRow) * 3.25 * rem + (rows(perRow) - 1) * gap * rem + 0.5 * rem;
+  const roomy = colors.length <= 5 || h - head - toolsFor(4, 0.75) >= w, perRow = colors.length <= 5 ? colors.length : roomy ? 4 : 8;
+  const tools = wide ? 0 : toolsFor(perRow, roomy ? 0.75 : 0.35);
   const size = Math.max(120, Math.floor(wide ? Math.min(h - 4, w * 0.62) : Math.min(w, h - tools - head)));
   const dark = isLight(colors[0]!); // chalk colours need a dark sheet
   const res = Math.round(size * Math.min(2, window.devicePixelRatio || 1));
@@ -159,7 +162,7 @@ export function Draw(p: WidgetProps<'draw'>) {
       </div>
       {sent ? <div class="ct-draw-tools"><Done>Hung up. Eyes on the TV.</Done></div> : (
         <div class="ct-draw-tools">
-          <div class="ct-inks" role="group" aria-label="Colour" style={{ '--n': Math.min(8, colors.length), '--m': colors.length <= 5 ? colors.length : 4 } as CSSProperties}>
+          <div class={`ct-inks${roomy || wide ? '' : ' tight'}`} role="group" aria-label="Colour" style={{ '--n': perRow, '--m': colors.length <= 5 ? colors.length : 4 } as CSSProperties}>
             {colors.map((c, i) => <button type="button" key={c} class={`ct-ink${c === color ? ' on' : ''}`} aria-pressed={c === color} aria-label={COLOR_NAMES[c] ?? `Colour ${i + 1}`} style={{ '--c': c, '--t': textOn(c) } as CSSProperties} onClick={() => { feel('ui_tap', 0.4); setColor(c); }}>{c === color && <Icon name="check" />}</button>)}
           </div>
           <div class="ct-draw-row">

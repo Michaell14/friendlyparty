@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#27d3ff',
   color2: '#ffcf3f',
   music: 'neon',
-  duration: 70,
+  duration: 65,
   does: 'Hop across the glass',
   howTo: ['Cross the glass bridge first.', 'One pane per row holds. The others break.'],
-  tips: ['Your phone knows a safe pane or two. Share it, or do not.', 'Stand still too long and the glass goes.'],
+  tips: ['Your phones together know the whole way. If everybody is honest.', 'Glass tires. The more people on it, the sooner it goes.', 'Reach the steel in the middle and you restart from there.'],
   controls: [{ icon: 'swipe', label: 'Hop to the next row' }],
 });

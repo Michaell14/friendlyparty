@@ -118,14 +118,18 @@ export function buildGala(kit: Kit3D, scene: THREE.Scene, rng: Rng) {
   return { crowd, target, dispose: () => { maps.forEach((m) => m.dispose()); } };
 }
 
-/** A dinner trolley with a mind of its own. Origin on the bar top. */
-export function buildTrolley(kit: Kit3D, parent: THREE.Object3D): THREE.Group {
-  const g = new THREE.Group(); parent.add(g);
-  kit.tube(0.98, 1.06, 0.62, '#ffffff', { parent: g, y: 0.5, outline: 0.045, segments: 22 }); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; kit.ball(0.14, GOLD, { parent: g, kind: 'metal', x: Math.cos(a) * 1.04, y: 0.7, z: Math.sin(a) * 1.04, segments: 8 }); }
-  kit.tube(1.12, 1.12, 0.1, '#dfe6f2', { parent: g, kind: 'metal', y: 0.86, outline: 0.045, segments: 24 });
-  const dome = kit.mesh(new THREE.SphereGeometry(0.86, 22, 10, 0, TAU, 0, Math.PI / 2), '#eef3fb', { parent: g, kind: 'metal', y: 0.9, outline: 0.045 }); dome.scale.y = 0.95;
-  kit.tube(0.88, 0.88, 0.09, GOLD, { parent: g, kind: 'metal', y: 0.95, segments: 22 }); kit.ball(0.16, GOLD, { parent: g, kind: 'metal', y: 1.85, outline: 0.04, segments: 12 });
-  for (const [x, z] of [[-0.62, -0.62], [0.62, -0.62], [-0.62, 0.62], [0.62, 0.62]] as const) kit.ball(0.15, '#2a2140', { parent: g, x, y: 0.14, z, segments: 8 });
-  kit.bake(g);
-  return g;
+/** A dinner trolley with a mind of its own, and the silver lid that will not stay on it. Origin on the bar top. */
+export function buildTrolley(kit: Kit3D, parent: THREE.Object3D): { g: THREE.Group; lid: THREE.Group } {
+  const g = new THREE.Group(), lid = new THREE.Group(), body = new THREE.Group(); parent.add(g); g.add(body, lid);
+  kit.tube(0.98, 1.06, 0.62, '#ffffff', { parent: body, y: 0.5, outline: 0.045, segments: 22 }); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; kit.ball(0.14, GOLD, { parent: body, kind: 'metal', x: Math.cos(a) * 1.04, y: 0.7, z: Math.sin(a) * 1.04, segments: 8 }); }
+  kit.tube(1.12, 1.12, 0.1, '#dfe6f2', { parent: body, kind: 'metal', y: 0.86, outline: 0.045, segments: 24 });
+  for (const [x, z] of [[-0.62, -0.62], [0.62, -0.62], [-0.62, 0.62], [0.62, 0.62]] as const) kit.ball(0.15, '#2a2140', { parent: body, x, y: 0.14, z, segments: 8 });
+  // Tonight: roast bird on salad.
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; kit.ball(0.24, i % 2 ? '#7fc454' : '#a4d95e', { parent: body, x: Math.cos(a) * 0.62, y: 0.95, z: Math.sin(a) * 0.62, segments: 7 }).scale.y = 0.55; }
+  const bird = kit.ball(0.4, '#cf7a2e', { parent: body, y: 1.14, outline: 0.045, segments: 14 }); bird.scale.set(1.2, 0.86, 1);
+  for (const s of [-1, 1]) { const leg = kit.ball(0.19, '#b9632a', { parent: body, x: 0.22, y: 1.2, z: s * 0.32, outline: 0.04, segments: 10 }); leg.scale.set(1.25, 0.9, 0.9); kit.tube(0.05, 0.05, 0.24, '#fff4e2', { parent: body, x: 0.46, y: 1.29, z: s * 0.34, rz: -1.1, outline: 0.03, segments: 8 }); kit.ball(0.08, '#fff4e2', { parent: body, x: 0.58, y: 1.34, z: s * 0.34, outline: 0.03, segments: 8 }); }
+  const dome = kit.mesh(new THREE.SphereGeometry(0.9, 22, 10, 0, TAU, 0, Math.PI / 2), '#eef3fb', { parent: lid, kind: 'metal', outline: 0.045, doubleSide: true }); dome.scale.y = 0.95;
+  kit.tube(0.92, 0.92, 0.09, GOLD, { parent: lid, kind: 'metal', y: 0.05, segments: 22 }); kit.ball(0.16, GOLD, { parent: lid, kind: 'metal', y: 0.95, outline: 0.04, segments: 12 });
+  kit.bake(body); kit.bake(lid); lid.position.y = 0.9;
+  return { g, lid };
 }

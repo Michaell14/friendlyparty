@@ -65,6 +65,8 @@ const P: Record<string, string> = {
 };
 
 export const ICON_NAMES = Object.keys(P);
+/** The outline of an icon in a 24×24 box, for drawings that are one picture (look.tsx). */
+export const iconPath = (name: string): string | undefined => P[name];
 
 /** An icon by name, or the given text (letters, emoji) at the same size. Decorative: always pair it with a label. */
 export const Icon = ({ name, class: cls = 'ct-icon' }: { name: string; class?: string }) =>

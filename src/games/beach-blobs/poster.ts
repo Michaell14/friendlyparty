@@ -59,7 +59,7 @@ export const bakeBeach = () => bake(1920, 1080, (g) => {
   // Court: ropes pegged into the sand.
   const x0 = LEFT + 8, x1 = RIGHT - 8;
   g.strokeStyle = I.line; g.lineWidth = 9; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(x0 + 24, SAND - DEEP); g.lineTo(x1 - 24, SAND - DEEP); g.lineTo(x1 + 12, SAND + DEEP); g.lineTo(x0 - 12, SAND + DEEP); g.closePath(); g.stroke();
+  for (const [xa, xb, c] of [[x0 + 24, x0 - 12, I.coral], [x1 - 24, x1 + 12, I.teal]] as const) { g.strokeStyle = c; g.beginPath(); g.moveTo(NET, SAND - DEEP); g.lineTo(xa, SAND - DEEP); g.lineTo(xb, SAND + DEEP); g.lineTo(NET, SAND + DEEP); g.stroke(); }
   g.strokeStyle = I.shade; g.globalAlpha = 0.55; g.lineWidth = 3; g.beginPath(); g.moveTo(x0 - 12, SAND + DEEP + 6); g.lineTo(x1 + 12, SAND + DEEP + 6); g.stroke(); g.globalAlpha = 1;
   g.fillStyle = I.coral; for (const [x, y] of [[x0 + 24, SAND - DEEP], [x0 - 12, SAND + DEEP]] as const) peg(g, x, y);
   g.fillStyle = I.teal; for (const [x, y] of [[x1 - 24, SAND - DEEP], [x1 + 12, SAND + DEEP]] as const) peg(g, x, y);
@@ -209,9 +209,8 @@ export function net(g: G, h: number, push: number) {
   g.fillStyle = I.gold; g.beginPath(); g.arc(xf, f - h - 24, 12, 0, TAU); g.fill();
 }
 
-/** Seagull, flapping. */
-export function gull(g: G, x: number, y: number, f: number, t: number, spin = 0) {
-  const w = Math.sin(t * 9);
+/** Seagull. `w` is the stroke of its wings: 1 up, -1 down, a little below 0 folded. */
+export function gull(g: G, x: number, y: number, f: number, w: number, spin = 0) {
   g.save(); g.translate(x, y); g.rotate(spin); g.scale(f, 1);
   g.fillStyle = '#c9d6dc'; g.beginPath(); g.moveTo(-6, -4); g.quadraticCurveTo(-16, -36 * w - 12, -52, -58 * w - 8); g.quadraticCurveTo(-12, -20 * w - 18, 20, -4); g.closePath(); g.fill();
   g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(0, 0, 40, 18, 0, 0, TAU); g.fill(); g.beginPath(); g.arc(36, -12, 16, 0, TAU); g.fill();
@@ -246,3 +245,31 @@ export function dent(g: G, x: number, y: number, age: number, broken: boolean) {
 
 /** Little sunburn hearts over the winners. */
 export const heart = (g: G, x: number, y: number, r: number, a: number) => { g.globalAlpha = a; g.fillStyle = I.coral; g.beginPath(); heartPath(g, x, y, r); g.fill(); g.globalAlpha = 1; };
+
+/** The heap of sand somebody has been put into, seen from the front; the neck is at x,y. */
+export function heap(g: G, x: number, y: number, w: number, seed: number) {
+  g.fillStyle = I.shade; g.beginPath(); g.ellipse(x + 8, y + w * 0.17, w * 0.62, w * 0.15, 0, 0, TAU); g.fill();
+  g.fillStyle = I.sandLow; g.beginPath(); g.moveTo(x - w * 0.58, y + w * 0.17); g.bezierCurveTo(x - w * 0.42, y - w * 0.1, x - w * 0.2, y - w * 0.07, x, y - w * 0.045); g.bezierCurveTo(x + w * 0.2, y - w * 0.08, x + w * 0.42, y - w * 0.1, x + w * 0.58, y + w * 0.17); g.quadraticCurveTo(x, y + w * 0.34, x - w * 0.58, y + w * 0.17); g.fill();
+  g.fillStyle = I.sand; g.beginPath(); g.moveTo(x - w * 0.52, y + w * 0.13); g.bezierCurveTo(x - w * 0.4, y - w * 0.07, x - w * 0.2, y - w * 0.04, x - w * 0.02, y - w * 0.02); g.bezierCurveTo(x + w * 0.1, y + w * 0.06, x + w * 0.02, y + w * 0.2, x - w * 0.14, y + w * 0.24); g.quadraticCurveTo(x - w * 0.42, y + w * 0.23, x - w * 0.52, y + w * 0.13); g.fill();
+  g.fillStyle = I.shade; for (let i = 0; i < 7; i++) { g.beginPath(); g.ellipse(x + (rand(i, seed) - 0.5) * w * 0.86, y + w * (0.08 + rand(i, seed + 4) * 0.12), 4, 2.4, 0, 0, TAU); g.fill(); }
+}
+
+/** The finished picture becomes a postcard: paper edge with a hole for the live view, a line of print, a stamp. */
+export const CARD = { x: 74, y: 112, w: 1772, h: 940, edge: 30, foot: 112 } as const;
+export const bakeCard = () => bake(1920, 1080, (g) => {
+  const { x, y, w, h, edge, foot } = CARD;
+  g.fillStyle = I.paper; g.beginPath(); g.roundRect(x, y, w, h, 14); g.rect(x + edge, y + edge, w - edge * 2, h - edge - foot); g.fill('evenodd');
+  g.strokeStyle = I.coral; g.lineWidth = 5; g.strokeRect(x + edge + 9, y + edge + 9, w - edge * 2 - 18, h - edge - foot - 18);
+  const s = displaySprite('GREETINGS FROM BLOB BEACH', { size: 74, fill: I.coral, outline: null, depth: 6, depthColor: I.plum, spacing: 7 });
+  g.drawImage(s.c, NET - s.ax, y + h - foot / 2 - s.ay - 2, s.w, s.h);
+  g.save(); g.translate(1716, 236); g.rotate(0.07);
+  g.fillStyle = I.paper; g.beginPath(); g.rect(-86, -104, 172, 208); for (let i = 0; i < 8; i++) for (const k of [-1, 1]) { g.moveTo(-76 + i * 21.7 + 9, k * 104); g.arc(-76 + i * 21.7, k * 104, 9, 0, TAU); } g.fill();
+  g.fillStyle = I.teal; g.fillRect(-70, -88, 140, 176); g.fillStyle = I.sun; g.beginPath(); g.arc(0, 4, 58, 0, TAU); g.fill();
+  crab(g, 0, 58, 0.62, { lx: -0.6, ly: 0.4, point: 0, lift: 0, snip: 0, blow: 0, t: 0 }, [I.coral, I.teal]);
+  const p = displaySprite('1 SHELL', { size: 27, fill: I.paper, outline: null, depth: 0, spacing: 2 }); g.drawImage(p.c, -p.ax, 72 - p.ay, p.w, p.h);
+  g.restore();
+  // Postmark, a little careless.
+  g.strokeStyle = I.plum; g.globalAlpha = 0.7; g.lineWidth = 6; g.beginPath(); g.arc(1592, 246, 62, 0, TAU); g.moveTo(1638, 246); g.arc(1592, 246, 46, 0, TAU); g.stroke();
+  for (let i = 0; i < 4; i++) { g.beginPath(); for (let k = 0; k <= 16; k++) g.lineTo(1638 + k * 9, 212 + i * 22 + Math.sin(k * 0.9) * 6); g.stroke(); }
+  g.globalAlpha = 1;
+});

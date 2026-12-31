@@ -1,10 +1,13 @@
 /** Sheets that can cover any screen: menu, leave, end the party, a player's card, party settings. */
+import { Suspense } from 'preact/compat';
 import { useState } from 'preact/hooks';
+import { easy, leftHanded, setEasy, setLeftHanded } from '@/controller/comfort';
 import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
 import { navigate, route, showPicture } from '@/route';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
 import { LENGTHS, minutes } from '@/shell/season';
 import { Button } from '@/ui/Button';
+import { AlbumSheet } from './AlbumKey';
 import { buzzOn, canBuzz, canFull, isFull, setBuzz, setFull, setPicture, setSound, soundOn } from './device';
 import { Icon, type IconName } from './icons';
 import { closeSheet, openSheet, press, Sheet, sheet, Who } from './parts';
@@ -30,6 +33,42 @@ export function Pick<T extends string | number>({ label, value, options, set }: 
   );
 }
 
+/** For whoever needs a quieter picture or a slower clock. Allowed at any time, because people notice in the middle of a game. */
+function PartyComfort() {
+  const set = shell.value!.settings, patch = (p: Partial<PartySettings>) => ui({ a: 'settings', patch: p });
+  return <>
+    <Switch label="Calmer picture" sub="No shaking, no flashing. For everybody." on={set.calm} set={(calm) => patch({ calm })} />
+    <Switch label="More time" sub="For voting, reading and writing." on={set.moreTime} set={(moreTime) => patch({ moreTime })} />
+  </>;
+}
+
+/** A phone held sideways: where the stick is, and where the keys. */
+const Sides = ({ left }: { left: boolean }) => {
+  const go = (x: number) => ({ transform: `translateX(${left ? x : 0}px)`, transition: 'transform 220ms var(--out)' });
+  return (
+    <svg viewBox="0 0 200 92" width="200" height="92" style={{ display: 'block', margin: '0 auto', maxWidth: '70%' }} stroke="var(--ink)" stroke-width="4" aria-hidden="true">
+      <rect x="2" y="2" width="196" height="88" rx="16" fill="var(--blue)" />
+      <g style={go(100)}><circle cx="50" cy="46" r="25" fill="none" /><circle cx="50" cy="46" r="11" fill="var(--phosphor)" /></g>
+      <g style={go(-100)}><circle cx="150" cy="46" r="25" fill="var(--yellow)" /></g>
+    </svg>
+  );
+};
+/** How this player likes to hold things. Remembered on this device, and nobody else is told. */
+function ComfortSheet() {
+  const touch = matchMedia('(pointer: coarse)').matches;
+  return (
+    <Sheet title="Comfort">
+      {touch && <Sides left={leftHanded.value} />}
+      <div class="rm-rows">
+        {touch && <Switch label="Stick on the right" sub="Your keys move to the left." on={leftHanded.value} set={setLeftHanded} />}
+        <Switch label="Easy controls" sub="Press once. No holding, hammering, swiping or shaking." on={easy.value} set={setEasy} />
+      </div>
+      {isVip.value && shell.value && <div class="rm-rows"><PartyComfort /></div>}
+      <Button wide color="green" sound="ui_confirm" onPress={closeSheet}>Done</Button>
+    </Sheet>
+  );
+}
+
 /** Whether giving up the seat keeps this screen in the party (the computer that hosts it). */
 const isHostScreen = () => route.value.page === 'tv';
 export function leave() {
@@ -42,7 +81,7 @@ export function leave() {
 function MenuSheet() {
   const s = shell.value, vip = isVip.value;
   const code = s?.code ?? '';
-  const [shared, setShared] = useState(false);
+  const [shared, setShared] = useState(false), [comfort, setComfort] = useState(false);
   const invite = async () => {
     const url = `${location.origin}/${code}`;
     try {
@@ -50,20 +89,22 @@ function MenuSheet() {
       else { await navigator.clipboard.writeText(url); setShared(true); }
     } catch { /* closed the share sheet, or no clipboard: the code is on screen anyway */ }
   };
-  const skip = s?.phase === 'intro' ? 'Skip instructions' : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
+  const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? 'Skip instructions' : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
   const then = (fn: () => void) => () => { closeSheet(); fn(); };
+  if (comfort) return <ComfortSheet key="comfort" />;
   return (
-    <Sheet title="Menu">
+    <Sheet title="Menu" key="menu">
       {vip && s && s.phase !== 'lobby' && s.phase !== 'finale' && (
         <div class="rm-rows">
           {s.paused ? <Row icon="play" label="Carry on" onPress={then(() => ui({ a: 'resume' }))} /> : <Row icon="pause" label="Pause the party" onPress={then(() => ui({ a: 'pause' }))} />}
           {s.phase !== 'play' && !s.paused && <Row icon="skip" label={skip} onPress={then(() => ui({ a: 'skip' }))} />}
-          {s.phase === 'play' && <Row icon="swap" label="Drop this game" sub="No points. Back to the guide." onPress={then(() => ui({ a: 'quitGame' }))} />}
+          {s.phase === 'play' && <Row icon="swap" label={s.rounds <= 1 ? 'Stop this game' : 'Skip this game'} sub={s.rounds <= 1 ? 'Back to the lobby.' : 'Nobody gets points.'} onPress={then(() => ui({ a: 'quitGame' }))} />}
           <Row icon="end" label="End the party" sub="Straight to the final scores." onPress={() => openSheet('end')} />
         </div>
       )}
       {vip && s?.phase === 'finale' && <div class="rm-rows"><Row icon="swap" label="Back to the lobby" sub="Change characters or the schedule." onPress={then(() => ui({ a: 'again' }))} /></div>}
       <div class="rm-rows">
+        <Row icon="comfort" label="Comfort" sub={vip && s ? 'Easy controls, more time, calmer picture.' : matchMedia('(pointer: coarse)').matches ? 'Easy controls, stick on the right.' : 'Easy controls.'} onPress={() => setComfort(true)} />
         <Switch icon={soundOn.value ? 'sound' : 'mute'} label="Sound" on={soundOn.value} set={setSound} />
         {canBuzz && <Switch icon="buzz" label="Vibration" on={buzzOn.value} set={setBuzz} />}
         {!isHostScreen() && <Switch icon="tv" label="TV picture here" sub="For playing without the big screen." on={showPicture.value} set={(on) => { closeSheet(); setPicture(on); }} />}
@@ -98,16 +139,18 @@ function PlayerSheet({ pid }: { pid: string }) {
   const p = shell.value?.players.find((x) => x.id === pid);
   if (!p || pid === me.value?.id) return null;
   return (
-    <Sheet title={`Remove ${p.name || 'this player'}?`}>
+    <Sheet title={p.name || 'New player'}>
       <div class="rm-sheet-who"><Who p={p} /></div>
-      <p class="rm-sheet-text">{p.bot ? 'A computer player. It will not take it personally.' : 'They can join again with the code.'}</p>
+      <p class="rm-sheet-text">{p.bot ? 'A CPU player. It will not take it personally.' : 'Take them out of the party? They can join again with the code.'}</p>
       <div class="rm-two"><Button color="phosphor" sound="ui_back" onPress={closeSheet}>Keep</Button><Button color="red" sound="ui_back" onPress={() => { closeSheet(); ui({ a: 'kick', pid }); }}>Remove</Button></div>
     </Sheet>
   );
 }
 
-const PICKS: { v: PartySettings['pick']; name: string }[] = [{ v: 'vote', name: 'Everyone votes' }, { v: 'shuffle', name: 'Surprise us' }, { v: 'vip', name: 'Last place picks' }];
-export const settingsLine = (s: PartySettings) => `${s.rounds} games, ${PICKS.find((p) => p.v === s.pick)!.name.toLowerCase()}`;
+const SURPRISES = { off: 'none at all', some: 'about every third game', lots: 'more often than not' } as const;
+/** The same words as on the TV, see SettingsBar.tsx. */
+const PICKS: { v: PartySettings['pick']; name: string; line: string }[] = [{ v: 'vote', name: 'Everyone votes', line: 'everyone votes' }, { v: 'shuffle', name: 'Shuffle', line: 'shuffled' }, { v: 'vip', name: 'Fewest points', line: 'fewest points picks' }];
+export const settingsLine = (s: PartySettings) => `${s.rounds} games, ${PICKS.find((p) => p.v === s.pick)!.line}`;
 
 function SettingsSheet() {
   const set = shell.value!.settings;
@@ -126,8 +169,9 @@ function SettingsSheet() {
           </button>
         ))}</div>
       </div>
-      <Pick label="Computer players" value={set.bots} options={[{ v: 'easy', name: 'Gentle' }, { v: 'normal', name: 'Fair' }, { v: 'hard', name: 'Ruthless' }]} set={(bots) => patch({ bots })} />
-      <div class="rm-rows"><Switch label="Family filter" sub="Keeps rude words off the TV." on={set.family} set={(family) => patch({ family })} /></div>
+      <Pick label={`Surprises, ${SURPRISES[set.surprises]}`} value={set.surprises} options={[{ v: 'off', name: 'Off' }, { v: 'some', name: 'Some' }, { v: 'lots', name: 'Lots' }]} set={(surprises) => patch({ surprises })} />
+      <Pick label="CPU players" value={set.bots} options={[{ v: 'easy', name: 'Easy' }, { v: 'normal', name: 'Normal' }, { v: 'hard', name: 'Hard' }]} set={(bots) => patch({ bots })} />
+      <div class="rm-rows"><Switch label="Family filter" sub="Keeps rude words off the TV." on={set.family} set={(family) => patch({ family })} /><PartyComfort /></div>
       <Button wide color="green" sound="ui_confirm" onPress={closeSheet}>Looks good</Button>
     </Sheet>
   );
@@ -138,6 +182,7 @@ export function Sheets() {
   if (!which) return null;
   if (typeof which === 'object') return isVip.value ? <PlayerSheet pid={which.player} key={which.player} /> : null;
   if (which === 'settings') return isVip.value && shell.value?.phase === 'lobby' ? <SettingsSheet /> : null;
+  if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : null;
   if (which === 'leave') return <LeaveSheet key="leave" />;
   if (which === 'end') return <EndSheet key="end" />;
   return <MenuSheet key="menu" />;

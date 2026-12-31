@@ -3,7 +3,7 @@ import { clamp } from '@/shared/math';
 
 export const RUNS = 4;
 /** Rooms to the end of the tunnel. Whoever gets that far shares the hoard and walks out of the back door. */
-const DEPTH = 8;
+export const DEPTH = 8;
 export const CROWN = 10;
 /** Monster numbers used by the view for pictures and names. The dragon only lives in the last dungeon. */
 export const MONSTERS = ['Mimic', 'Slime', 'Spider', 'Bone Knight', 'Dragon'] as const;
@@ -11,7 +11,9 @@ export const DRAGON = 4;
 /** Seconds each phase lasts; the view times its animation with these. */
 export const SEC = { camp: 2.2, enter: 1.25, walk: 0.9, loot: 1, monster: 1.15, sign: 0.55, tell: 1.15, bust: 2.5, hoard: 2.8 } as const;
 /** Seconds to decide at the first question of each run; every further question is a little shorter. */
-const PICK = [5.5, 5, 4.6, 4.2], COPIES = 3, LOOT_CARDS = 5;
+const PICK = [5.5, 5, 4.6, 4.2], COPIES = 3, LOOT_CARDS = 5, LAST_LOOT = 8;
+/** An answer given at the last moment still counts, although it needs a moment to get here. */
+const GRACE = 0.2;
 
 export interface Goblin {
   id: Pid;
@@ -31,6 +33,8 @@ export interface State {
   /** Game time at which the phase began. */
   at: number;
   rooms: Room[];
+  /** Chance in percent that the next door ends the run, shown while people choose. */
+  risk: number;
   /** Monsters met on this run. Meeting one of them again ends it. */
   seen: number[];
   kinds: number[];
@@ -44,7 +48,7 @@ export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length;
     const state: State = {
-      run: 0, phase: 'camp', at: 0, rooms: [], seen: [], kinds: [],
+      run: 0, phase: 'camp', at: 0, rooms: [], risk: 0, seen: [], kinds: [],
       crew: ctx.ids.map((id) => ({ id, at: 'in', sack: 0, bank: 0, ready: false, sign: '', crown: false })),
     };
     const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { bold: clamp(ctx.rng.gauss() * 0.16, -0.3, 0.34), pace: ctx.rng.range(0.6, 1.25), at: 0, rooms: 0, slow: 0, want: null, choice: null, busts: 0, best: 0, bets: 0 }]));
@@ -62,14 +66,15 @@ export default defineLogic<State>({
     function info(who: Pid[], icon: string, title: string, body: string, tone: 'good' | 'bad' | 'calm' = 'calm') { ctx.control(who, { kind: 'info', icon, title, body, tone }); }
     function hud() { ctx.hud({ scores: Object.fromEntries(state.crew.map((c) => [c.id, c.bank])), label: `Run ${state.run + 1}/${RUNS}` }); }
 
-    /** Five treasures and three of each monster. The first room always pays, and by the third one something has moved in the dark. */
+    /** Five treasures and three of each monster. The first room always pays, and by the third one something has moved in the dark.
+     *  The dragon's lair is richer: more treasure, and two sure rooms, so that the last run is worth a fright. */
     function shuffleDeck() {
       const last = state.run === RUNS - 1;
       state.kinds = last ? [0, 1, 2, DRAGON] : [0, 1, 2, 3];
-      const loot: Card[] = Array.from({ length: LOOT_CARDS }, () => ({ k: 'loot', v: 0 }));
+      const loot: Card[] = Array.from({ length: last ? LAST_LOOT : LOOT_CARDS }, () => ({ k: 'loot', v: 0 }));
       const mon: Card[] = ctx.rng.shuffle(state.kinds.flatMap((v) => Array.from({ length: COPIES }, (): Card => ({ k: 'monster', v }))));
       deck = [loot.pop()!];
-      if (ctx.rng.chance(0.35)) deck.push(loot.pop()!);
+      if (last || ctx.rng.chance(0.35)) deck.push(loot.pop()!);
       deck.push(mon.pop()!);
       deck.push(...ctx.rng.shuffle([...loot, ...mon]));
       crownRoom = state.run ? ctx.rng.int(1, 4) : 0;
@@ -140,14 +145,14 @@ export default defineLogic<State>({
 
     function openPick() {
       const crew = inside(), sec = Math.max(3.2, PICK[state.run]! - 0.5 * asked++) * ctx.patience, crumbs = floor();
-      closing = false;
+      closing = false; state.risk = Math.round(risk() * 100);
       for (const c of state.crew) { const m = minds.get(c.id)!; c.ready = false; m.choice = null; m.want = null; m.at = ctx.time + m.pace * ctx.rng.range(0.7, 1.9); }
-      go('pick', sec);
+      go('pick', sec + GRACE);
       const key = `${state.run}.${state.rooms.length}`, endsAt = ctx.time + sec;
       for (const c of crew) ctx.control(c.id, {
         kind: 'choice', key, endsAt, layout: 'big', changeable: true, title: `${c.sack} ${c.sack === 1 ? 'coin' : 'coins'} in your sack`, note: 'No answer means you run home.',
         options: [
-          { id: 'go', label: 'Deeper', sub: 'Share the next room', icon: 'right', color: '#35d07f' },
+          { id: 'go', label: 'Deeper', sub: `Share the next room. Risk ${state.risk}%`, icon: 'right', color: '#35d07f' },
           { id: 'home', label: 'Run home', sub: crownHere() ? 'Keep it all. Alone: crown too' : crumbs ? `Keep it, plus ${crumbs} on the way` : 'Keep what you carry', icon: 'home', color: '#ffd60a' },
         ],
       });
@@ -225,7 +230,7 @@ export default defineLogic<State>({
         if (ctx.finished) return;
         const left = next - ctx.time;
         if (state.phase === 'pick') {
-          ctx.hud({ timer: Math.max(0, Math.ceil(left)) });
+          ctx.hud({ timer: Math.max(0, Math.ceil(left - GRACE)) });
           if (!closing && inside().every((c) => c.ready)) { closing = true; next = Math.min(next, ctx.time + 0.45); }
         } else ctx.hud({ timer: null });
         if (ctx.time < next) return;
@@ -235,7 +240,7 @@ export default defineLogic<State>({
           case 'show':
             if (room()!.k === 'hoard') runOver();
             // Nothing seen yet means nothing to lose: no question, just walk on.
-            else if (!state.seen.length) walk();
+            else if (!state.seen.length || state.rooms.length === DEPTH - 1) walk(); // the last door hides no teeth
             else openPick();
             break;
           case 'pick': closePick(); break;

@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
+import { blink, clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { BALL_FLY, catFront, CAT_WARN, DROP, HEAVE, RIDE, type Climber, type State } from './logic';
 import * as M from './models';
 import { dirOf, GAPS, HUTS, landY, LEGS, ledgeY, ledgeZ, LOG_R, RISE, rockAt, ROCK_R, spotAt, STEP, TOTAL, wideAt, WIDE } from './path';
 
-const TALL = 2.4, BOSS = 3.5, ROCKS = 8, LOGS = 5, WAVE = 54;
-interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; at: THREE.Vector3; from: THREE.Vector3; prog: number; tp: number; fly: number; face: number; roll: number; speed: number; seat: number; throwT: number }
+const TALL = 2.55, BOSS = 3.5, ROCKS = 8, LOGS = 5, WAVE = 54;
+interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; at: THREE.Vector3; from: THREE.Vector3; prog: number; tp: number; fly: number; face: number; roll: number; speed: number; seat: number; throwT: number; aside?: number }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, skin = { kind: 'toon' } as const;
   kit.env('sunset', { top: '#2f79b8', bottom: '#ffdcb0', low: '#e7a9c4', horizon: 'mountains', below: 'clouds', shadowArea: 17, fogNear: 44, fogFar: 150, sun: [0.6, 1, 0.8], sunColor: '#ffe9cf', ground: -20 });
-  kit.cam.set([0, 13.9, 25.5], [0, 6.75, -5.5], 35);
+  kit.cam.set([0, 13.9, 25.5], [0, 6.7, -5.5], 33.8);
   kit.cam.drift(0.3);
 
   /* ---------------------------------------------------------------- set */
@@ -42,7 +42,7 @@ export default defineView3D<State>((v) => {
   /* ---------------------------------------------------------------- cast */
   const crew = v.players.filter((p) => p.id !== v.solo);
   const actors = new Map<Pid, Actor>(crew.map((p) => {
-    const root = new THREE.Group(), rig = v.char(p.id), size = Math.min(1.45, TALL / rig.height);
+    const root = new THREE.Group(), rig = v.char(p.id), size = Math.min(1.55, TALL / rig.height);
     rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
     return [p.id, { id: p.id, root, rig, size, at: new THREE.Vector3(), from: new THREE.Vector3(), prog: 0, tp: -1, fly: 9, face: 1, roll: 0, speed: 0, seat: -1, throwT: 0 }];
   }));
@@ -57,10 +57,12 @@ export default defineView3D<State>((v) => {
   const cat = new THREE.Group(); scene.add(cat); cat.visible = false;
   const catBody = kit.mesh(M.catGeo(), '#ffffff', { ...skin, parent: cat }), pawG = M.pawGeo(), paws = [-1, 1].map((q) => kit.mesh(pawG, '#ffffff', { ...skin, parent: cat, x: q * 2.3, y: 0.7, z: 2.6 }));
   const wave = kit.pool(M.snowGeo(), '#ffffff', WAVE, { ...skin, cast: false });
+  // Snow that starts to blow once the mountain is cross.
+  const FLAKES = v.quality === 'high' ? 70 : 30, flakes = kit.pool(new THREE.OctahedronGeometry(0.1, 0).scale(2.4, 0.6, 0.6), '#ffffff', FLAKES, { kind: 'glow' });
   const balls = Array.from({ length: 6 }, () => { const m = kit.ball(0.3, '#ffffff', { ...skin, segments: 8 }); m.visible = false; return { m, t: 9, from: new THREE.Vector3() }; });
 
-  let over: 'crew' | 'solo' | null = null, bossX = 0, bossT = 0, bossFace = 0, goatId = -1, goatPop = 0, goatY = 0;
-  const kick = { t: 9, x: 0, y: 0, z: 0 }, tmp = new THREE.Vector3();
+  let over: 'crew' | 'solo' | null = null, bossX = 0, bossT = 0, bossFace = 0, goatId = -1, goatPop = 0, goatY = 0, gale = 0, blown = 0;
+  const phews = new Map<number, number>(), kick = { t: 9, x: 0, y: 0, z: 0 }, tmp = new THREE.Vector3();
   const seatAt = (n: number, out: THREE.Vector3) => out.set(-8.9 + (n % 4) * 1.75 + (n > 3 ? 0.8 : 0), RISE * LEGS, ledgeZ(LEGS) + (n % 2 ? 0.45 : -0.35));
 
   function drawClimber(c: Climber, a: Actor, s: State, dt: number, i: number) {
@@ -84,6 +86,11 @@ export default defineView3D<State>((v) => {
         const q = clamp(a.fly / ride, 0, 1);
         a.at.set(lerp(a.from.x, spot.x, q), lerp(a.from.y, spot.y, c.st === 'ride' ? ease.outQuad(q) : q * q) + (c.st === 'ride' ? Math.sin(q * Math.PI) * 2.6 : 0), lerp(a.from.z, spot.z, c.st === 'ride' ? q : Math.min(1, q * 2)));
       } else a.at.set(spot.x, spot.y + c.alt, spot.z);
+      // The summit photo belongs to those at the flag: whoever is just below steps aside and cheers from there.
+      if (over === 'crew' && spot.leg >= LEGS - 1 && spot.x < -1) {
+        a.aside = damp(a.aside ?? spot.x, -1.2 + i * 0.3, 5, dt);
+        a.at.set(a.aside, ledgeY(LEGS - 1, a.aside), ledgeZ(LEGS - 1));
+      }
       const move = Math.abs(a.speed) > 0.5, ahead = spotAt(Math.min(TOTAL, c.prog + 0.3 * Math.sign(a.speed || 1)));
       const want = move ? Math.atan2(ahead.x - spot.x, ahead.z - spot.z) : dirOf(spot.leg) * 0.45;
       // Turned a little toward the camera so faces stay visible.
@@ -96,7 +103,7 @@ export default defineView3D<State>((v) => {
         rig.mood(scared ? 'shock' : 'focus');
         if (c.alt > 0.02) rig.play('jump'); else if (move) rig.play('run', { speed: clamp(Math.abs(a.speed) / 3.9, 0.7, 1.5) }); else if (s.cat && HUTS.some((q) => q.leg === spot.leg && Math.abs(q.x - spot.x) < 1.2)) rig.play('crouchwide'); else rig.play('idle');
       }
-      rig.setAlpha(c.safe && !over && Math.sin(v.clock * 24) > 0.1 ? 0.45 : 1);
+      rig.setAlpha(c.safe && !over && !blink(v.clock) ? 0.45 : 1);
     }
     a.root.position.copy(a.at);
     // Tumbling spins about the middle of the body, not the feet.
@@ -117,7 +124,7 @@ export default defineView3D<State>((v) => {
       held.position.set(0, lerp(1.0, BOSS + 0.55, ease.outBack(q)), 0.7 - q * 1.0); held.scale.setScalar(0.6 + 0.4 * q); held.rotation.set(-q * 1.2, 0, 0);
       boss.play('armsup'); boss.mood('angry');
     } else if (b.st === 'log') { boss.play('point'); boss.mood('smug'); } else if (b.st === 'cat') { boss.play('cheer'); boss.mood('happy'); } else if (b.st === 'hit') { boss.play('hit'); boss.mood('shock'); } else {
-      boss.mood(bossT > 0 ? 'happy' : 'smug');
+      boss.mood(bossT > 0 ? 'happy' : s.cross ? 'angry' : 'smug');
       if (walk) boss.play('walk', { speed: 1.5 }); else boss.play(bossT > 0 ? 'cheer' : 'idle');
     }
     if (!over) v.tag3(v.solo!, { x: bossX, y: M.RIDGE_Y - 0.62, z: M.RIDGE_Z + 1.8 }, { size: 28 });
@@ -205,6 +212,12 @@ export default defineView3D<State>((v) => {
       p.needsUpdate = true;
       for (let i = 0; i < 16; i++) { const side = i % 2 ? 1 : -1, far = i % 4 > 1; clouds.set(i, ((((i * 7.3 + t * (0.25 + (i % 3) * 0.12)) % 52) + 52) % 52) - 26, far ? 1.5 + (i % 5) * 1.9 : -5.2 + (i % 3) * 0.5, far ? -24 - (i % 4) * 4 : 5.5 + side, { s: far ? 1.6 : 1.7 + (i % 3) * 0.4, ry: i }); }
       clouds.commit();
+      gale = damp(gale, s.cross && !over ? 1 : 0, 0.9, dt); blown += dt * gale * (v.calm ? 6 : 15);
+      for (let i = 0; i < FLAKES; i++) {
+        if (gale < 0.02) { flakes.hide(i); continue; }
+        const u = i * 0.618 % 1, x = 22 - ((i * 5.17 + blown * (0.8 + u * 0.5)) % 44); flakes.set(i, x, 15 - ((i * 3.31 + blown * 0.22) % 17) + Math.sin(x * 0.4 + i) * 0.4, 3.5 - (i * 2.13 % 13), { rz: 0.24, s: gale * (0.7 + u * 0.7) });
+      }
+      flakes.commit();
       for (const b of balls) { if (b.t > BALL_FLY) { b.m.visible = false; continue; } b.t += dt; const q = clamp(b.t / BALL_FLY, 0, 1); b.m.visible = q < 1; b.m.position.set(lerp(b.from.x, bossX, q), lerp(b.from.y, M.RIDGE_Y + BOSS * 0.7, q) + Math.sin(q * Math.PI) * 1.6, lerp(b.from.z, M.RIDGE_Z + 1, q)); }
     },
     event(name, d, s) {
@@ -213,7 +226,14 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: a.at.x, y: a.at.y + 1.2, z: a.at.z }, { n: 12, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 }); a.rig.flash(0.12); a.rig.squash(0.6); kit.cam.shake(0.4, 0.3); bossT = 0.9; if (d.why !== 'cat') v.fx.hitstop(0.05);
       } else if (name === 'crack') kit.fx.burst(d, { n: 8, kind: 'chunk', color: ['#7d72a0', '#a497bd', '#ffffff'], speed: 7, size: 0.26 });
       else if (name === 'jump' && a) { a.rig.squash(-0.4); kit.fx.dust({ x: a.at.x, y: a.at.y + 0.1, z: a.at.z }, { n: 4, color: '#ffffff', size: 0.4 }); } else if (name === 'land' && a) { a.rig.squash(0.5); kit.fx.dust({ x: a.at.x, y: a.at.y + 0.1, z: a.at.z }, { n: 4, color: '#ffffff', size: 0.4 }); } else if (name === 'hole' && a) say('WHOOPS!', { x: a.at.x, y: a.at.y + 1.6, z: a.at.z }, '#ffffff', 40);
-      else if (name === 'phew' && a) say('PHEW!', { x: a.at.x, y: a.at.y + 3.2, z: a.at.z }, '#ffffff', 42);
+      else if (name === 'phew' && a) {
+        // One word per hut, however many are squeezed in there.
+        const hut = HUTS.findIndex((h) => h.leg === spotAt(a.prog).leg && Math.abs(h.x - a.at.x) < 2);
+        if (v.clock - (phews.get(hut) ?? -9) > 2) {
+          const crowd = s.climbers.filter((c) => c.st === 'run' && spotAt(c.prog).leg === HUTS[hut]?.leg && Math.abs(spotAt(c.prog).x - HUTS[hut]!.x) < 1.6).length;
+          phews.set(hut, v.clock); say(crowd > 2 ? 'FULL HUT!' : 'PHEW!', { x: a.at.x, y: a.at.y + 3.2, z: a.at.z }, '#ffffff', crowd > 2 ? 56 : 42);
+        }
+      }
       else if (name === 'goat' && a) {
         kick.t = 0; kick.x = d.x; kick.y = ledgeY(d.leg, d.x); kick.z = ledgeZ(d.leg) + 0.15; goatId = d.leg; a.rig.squash(-0.9);
         kit.fx.ring({ x: d.x, y: kick.y + 0.1, z: kick.z }, { color: '#ffc52e', to: 2.6 }); kit.fx.burst({ x: d.x, y: kick.y + 1, z: kick.z }, { n: 12, kind: 'star', color: '#ffc52e', speed: 8, size: 0.4 }); say('GOAT LIFT!', { x: d.x, y: kick.y + 3.4, z: kick.z }, '#ffc52e', 52);
@@ -221,9 +241,9 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: a.at.x, y: a.at.y + 1.5, z: a.at.z }, { n: 40, kind: 'confetti', color: [v.player(a.id).color, '#ffffff', '#ffc52e'], speed: 9, size: 0.26 }); say(`${d.n}/${s.need}`, { x: a.at.x, y: a.at.y + 3.4, z: a.at.z }, v.player(a.id).color, 64);
       } else if (name === 'ball' && a) {
         a.throwT = 0.4; const b = balls.find((q) => q.t > BALL_FLY); if (b) { b.t = 0; b.from.set(a.at.x, a.at.y + 1.8, a.at.z); }
-      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') kit.cam.shake(0.9, 0.9);
+      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') { kit.cam.shake(0.9, 0.8); kit.dim(0.9, 1.6, '#d9c4ff'); }
       else if (name === 'finish') {
-        over = d.winner === 1 ? 'crew' : 'solo';
+        over = d.winner === 1 ? 'crew' : 'solo'; kit.dim(1, 1);
         if (over === 'crew') {
           kit.cam.to([-7.4, 11.2, 0.4], [-6.5, 10.75, -11], 1.3, 38);
           for (let k = 0; k < 3; k++) kit.fx.burst({ x: -10 + k * 2.4, y: RISE * LEGS + 1, z: ledgeZ(LEGS) + 0.5 }, { n: 34, kind: 'confetti', color: ['#ff3f4f', '#ffc52e', '#ffffff', '#2f8d80'], speed: 11, up: 1.6, size: 0.3 });

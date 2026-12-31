@@ -142,7 +142,7 @@ const blinks = (t: number, id: string) => { const p = 3.1 + (id.charCodeAt(1) % 
 
 /** Find (or draw) the bitmap for these options. `px` is the height on the real screen. */
 function frameFor(charId: string, o: { style?: CharStyle2D; color?: string; view?: PaintOpts['view']; pose?: Pose; t?: number; mood?: Mood; look?: { x: number; y: number }; legs?: 'walk' | 'run' }, px: number, bust: boolean): Frame {
-  const style = o.style ?? 'toon', color = o.color ?? '#ff4d4d', pose = o.pose ?? 'idle', view = o.view ?? 'front', t = Math.max(0, o.t ?? 0), pix = isPixel(style);
+  const style = o.style ?? 'toon', color = o.color ?? '#f92b41', pose = o.pose ?? 'idle', view = o.view ?? 'front', t = Math.max(0, o.t ?? 0), pix = isPixel(style);
   const size = pix ? (bust ? 40 : rowsFor(px)) * Math.min(8, Math.max(1, Math.ceil(px / (bust ? 40 : rowsFor(px)) - 0.06))) : sizeFor(px);
   const lx = o.look ? q5(o.look.x) : 0, ly = o.look ? q5(o.look.y) : 0, legs = o.legs && pose !== 'walk' && pose !== 'run' ? o.legs : undefined;
   const L = legs ? LOOPS[legs] : LOOPS[pose];

@@ -29,6 +29,9 @@ effect(() => {
 });
 addEventListener('popstate', () => { route.value = parse(location.pathname); });
 
+/** The server is a computer in this very home, not one on the internet. */
+export const atHome = /^(\[.*|(127|10)(\.\d+){3}|(192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))(\.\d+){2}|[^.]+)$|\.local$/i.test(location.hostname);
+
 /** Computers with a real keyboard and a wide window show the big picture next to the controls. */
 export const isLaptop = () => matchMedia('(pointer: fine) and (min-width: 860px)').matches && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 /** What this device was told to do; players can switch "show the TV on this device" on or off. */

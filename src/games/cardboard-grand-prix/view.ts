@@ -3,7 +3,7 @@ import { defineView3D, W, type View3D } from '@/engine/view';
 import { clamp, damp, ease, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildDesk, buildKart, buildPaw, planeGeo, rollGeo, type Desk } from './art';
-import { GLUE_R, PAW_R, type Item, type Kart, type State } from './logic';
+import { GLUE_R, nth, PAW_R, type Item, type Kart, type State } from './logic';
 import { getTrack, place, type Track } from './track';
 
 const FONT = 'Gochi Hand', LEVEL = ['#ffffff', '#19d3e0', '#ffd23f', '#ff5fb8'], TAPE = ['#ff5fb8', '#ffd23f', '#35d07f'];
@@ -14,7 +14,7 @@ interface Actor {
   id: Pid; root: THREE.Group; body: THREE.Group; rig: ReturnType<View3D['char']>;
   wheels: THREE.Object3D[]; flames: THREE.Mesh[]; fan: THREE.Group; blades: THREE.Object3D;
   x: number; z: number; yaw: number; turn: number; speed: number;
-  st: Kart['st']; since: number; trick: number; hop: number; land: number; knock: number; flat: number; happy: number; puff: number;
+  st: Kart['st']; since: number; trick: number; hop: number; side: number; face: number; land: number; knock: number; flat: number; happy: number; puff: number;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
 }
 
@@ -39,6 +39,8 @@ export default defineView3D<State>((v) => {
   kit.env('studio', { top: '#120d2e', bottom: '#4a2f5e', low: '#120d2e', horizon: 'none', below: 'none', clouds: false, stars: false, fogNear: 70, fogFar: 150, sun: [-0.42, 1, 0.3], sunColor: '#ffe0ac', sunPower: 1.12, ambient: 0.98, shadowArea: 25 });
   v.fx.style({ font: FONT, outline: '#17122b' });
   const cards = itemCards();
+  /** Few karts may be bigger; a full grid needs the room. */
+  const BIG = v.players.length > 6 ? 1 : v.players.length > 4 ? 1.06 : 1.15;
 
   // Bedroom beyond the desk, only seen when the camera comes down for the podium.
   const room = new THREE.Group(); scene.add(room);
@@ -55,9 +57,9 @@ export default defineView3D<State>((v) => {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body); scene.add(root);
     const parts = buildKart(kit, body, p.color, p.shape), rig = v.char(p.id);
     const wide = p.char === 'crabonara' ? 0.86 : 1;
-    rig.group.scale.setScalar(1.46 * wide); rig.group.position.set(0, 0.6, -0.3);
-    body.add(rig.group); body.scale.setScalar(1.06);
-    return { id: p.id, root, body, rig, ...parts, x: 0, z: 0, yaw: 0, turn: 0, speed: 0, st: 'go', since: 0, trick: -1, hop: 0, land: 0, knock: 0, flat: 0, happy: 0, puff: 0, trail: kit.fx.trail({ color: p.color, width: 0.95, life: 0.42, opacity: 0.7 }) };
+    rig.group.scale.setScalar(1.46 * wide); rig.group.position.set(0, 0.6, -0.3); rig.group.rotation.order = 'YXZ';
+    body.add(rig.group); body.scale.setScalar(BIG);
+    return { id: p.id, root, body, rig, ...parts, x: 0, z: 0, yaw: 0, turn: 0, speed: 0, st: 'go', since: 0, trick: -1, hop: 0, side: 1, face: 0, land: 0, knock: 0, flat: 0, happy: 0, puff: 0, trail: kit.fx.trail({ color: p.color, width: 0.95, life: 0.42, opacity: 0.7 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -89,13 +91,15 @@ export default defineView3D<State>((v) => {
         T = getTrack(s.track); desk = buildDesk(kit, scene, T, v.rng);
         // Opens on the grid, then climbs to the seat every race is watched from.
         place(T, -4.2, 0, where);
-        kit.cam.set([where.x + 2.2, 7.6, where.z + 13], [where.x + 0.9, 1.7, where.z - 0.6], 42);
+        // Filmed from just past the line, so the first thing everybody sees is their own face.
+        const { x, z, tx, tz } = where, full = v.players.length > 5, back = full ? 1.7 : -0.2, far = full ? 11.4 : 10.2, off = 1.3;
+        kit.cam.set([x + tx * far - tz * off, full ? 9.2 : 6.6, z + tz * far + tx * off], [x - tx * back, full ? 0.9 : 1.2, z - tz * back], full ? 40 : 36);
         kit.cam.drift(0.12);
       }
       if (intro && (t > 1.05 || v.time > 0)) { intro = false; kit.cam.to(CAM, LOOK, v.time > 0 ? 0.6 : 2.1, FOV); }
 
       // From up here drivers turn a little toward the camera, or half the field would be the backs of heads.
-      cheat = damp(cheat, over || intro ? 0 : 1, 2.5, dt);
+      cheat = damp(cheat, over ? 0 : intro ? 0.35 : 1, 2.5, dt);
       for (const k of s.karts) {
         const a = byId.get(k.id)!;
         a.since += dt; a.hop = Math.max(0, a.hop - dt); a.land = Math.max(0, a.land - dt); a.knock -= dt; a.happy -= dt;
@@ -103,20 +107,26 @@ export default defineView3D<State>((v) => {
         const dx = k.x - a.x, dz = k.z - a.z, step = Math.hypot(dx, dz), turn = wrapAngle(k.yaw - a.yaw) / Math.max(dt, 1e-3);
         a.x = k.x; a.z = k.z; a.yaw = k.yaw;
         a.turn = damp(a.turn, clamp(turn, -5, 5), 10, dt); a.speed = damp(a.speed, step < 3 ? step / Math.max(dt, 1e-3) : 0, 8, dt);
-        const { root, body } = a, hop = a.hop > 0 ? Math.sin((1 - a.hop / 0.24) * Math.PI) * 0.45 : 0;
+        const { root, body } = a, hop = a.hop > 0 ? Math.sin((1 - a.hop / 0.36) * Math.PI) * 0.85 : 0;
         root.position.set(k.x, k.y + hop, k.z);
         let yaw = k.yaw + clamp(a.turn * (k.dr ? 0.16 : 0.05), -0.55, 0.55);
         if (k.st === 'spin') yaw += ease.outCubic(Math.min(1, a.since / 0.95)) * TAU * 2;
         let roll = clamp(a.turn * -0.05, -0.2, 0.2), pitch = k.y > 0.05 && k.y < 1.2 && a.trick < 0 ? -0.2 : 0;
         if (a.trick >= 0) { a.trick += dt / 0.5; if (a.trick >= 1 || k.y <= 0) a.trick = -1; else { yaw += ease.inOutQuad(a.trick) * TAU; roll += Math.sin(a.trick * Math.PI) * 0.45; } }
         root.rotation.y = yaw;
-        if (!over) a.rig.group.rotation.set(-0.3 * cheat, clamp(wrapAngle(-yaw), -2.2, 2.2) * 0.5 * cheat, 0);
+        if (!over) {
+          // Straight away from us both shoulders are equally good: keep looking over the same one.
+          const d = wrapAngle(-yaw), far = Math.min(Math.abs(d), 2.5);
+          if (Math.abs(d) < 2.2) a.side = Math.sign(d) || 1;
+          a.face = damp(a.face, a.side * far * (0.45 + 0.16 * far), 9, dt);
+          a.rig.group.rotation.set(-0.5 * cheat, a.face * cheat, 0);
+        }
         const jig = k.st === 'go' ? Math.sin(t * 31 + a.turn) * 0.016 * Math.min(1, a.speed / 8) : 0;
         body.rotation.set(damp(body.rotation.x, pitch, 14, dt), 0, damp(body.rotation.z, roll, 12, dt) + jig);
         // Paper goes flat, then pops back into shape.
         a.flat = k.st === 'flat' ? (a.since < 1.05 ? 1 : Math.max(0, 1 - ease.outBack(Math.min(1, (a.since - 1.05) / 0.3)))) : 0;
         const dip = a.land > 0 ? Math.sin((a.land / 0.22) * Math.PI) * 0.22 : 0, sy = Math.max(0.07, 1 - a.flat * 0.93) * (1 - dip);
-        body.scale.set(1.06 * (1 + a.flat * 0.3 + dip * 0.5), 1.06 * sy, 1.06 * (1 + a.flat * 0.25 + dip * 0.4));
+        body.scale.set(BIG * (1 + a.flat * 0.3 + dip * 0.5), BIG * sy, BIG * (1 + a.flat * 0.25 + dip * 0.4));
         for (let i = 0; i < 4; i++) { const w = a.wheels[i]!; w.rotation.x += (step / 0.45) * 1; if (i < 2) w.rotation.y = damp(w.rotation.y, clamp(a.turn * 0.16, -0.5, 0.5), 14, dt); }
         const burn = k.bo ? 0.85 + Math.sin(t * 50) * 0.3 : 0;
         for (const f of a.flames) { f.visible = burn > 0; if (burn) { f.scale.set(1, k.bo === 2 ? burn * 1.4 : burn, 1); f.position.z = -1.8 - 0.5 * f.scale.y; } }
@@ -129,7 +139,7 @@ export default defineView3D<State>((v) => {
         }
         if (!over) pose(a, k);
         a.rig.look(clamp(a.turn * 0.35, -1, 1), 0);
-        if (k.pl === 1 && leader !== k.id && !over) { leader = k.id; crown.visible = true; a.rig.wear(crown); }
+        if (k.pl === 1 && leader !== k.id && !over && v.time > 1.2) { leader = k.id; crown.visible = true; a.rig.wear(crown); }
       }
 
       // ---- Things on the road ----
@@ -160,6 +170,7 @@ export default defineView3D<State>((v) => {
         g.save(); g.translate(q.x, q.y); g.rotate(t * 2.4); g.lineCap = 'round';
         for (const [c, w] of [['#17122b', 15], ['#ff4438', 8]] as const) { g.strokeStyle = c; g.lineWidth = w; for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(0, 0, r, j * Math.PI / 2 + 0.25, j * Math.PI / 2 + 1.05); g.stroke(); } }
         g.restore();
+        if (near < 8 && q.y < 930) { g.font = `50px "${FONT}"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 13; g.strokeStyle = '#17122b'; g.strokeText('tap DRIFT!', q.x, q.y + r + 30); g.fillStyle = '#ffffff'; g.fillText('tap DRIFT!', q.x, q.y + r + 30); }
       }
       darts.commit(); dartEdge.commit(); if (!aimed) target.hide();
 
@@ -178,9 +189,9 @@ export default defineView3D<State>((v) => {
       if (v.quality !== 'low' && !over && (bits -= dt) < 0) { bits = 0.35; kit.fx.burst({ x: v.rng.range(-20, 20), y: 9, z: v.rng.range(-12, 8) }, { n: 1, kind: 'snow', color: '#ffe2ae', speed: 0.5, size: 0.11, life: 6, gravity: 0.7 }); }
 
       if (!over) for (const k of s.karts) {
-        const a = byId.get(k.id)!, top = { x: k.x, y: k.y + 0.3 + a.rig.height * 1.42 * (1 - a.flat * 0.7), z: k.z }, many = v.players.length > 5;
+        const a = byId.get(k.id)!, top = { x: k.x, y: k.y + 0.3 + a.rig.height * 1.5 * BIG * (1 - a.flat * 0.7), z: k.z }, many = v.players.length > 5;
         v.tag3(k.id, top, { size: many ? 25 : 28, compact: many });
-        if (k.it) { const q = v.project(top), w = 50 + Math.sin(t * 5 + k.pl) * 2; v.g.drawImage(cards[k.it], q.x + (many ? 22 : -w / 2), q.y - (many ? 46 : 92), w, w); }
+        if (k.it) { const q = v.project(top), w = 50 + Math.sin(t * 5 + k.pl) * 2; const aside = many || q.y < 200; v.g.drawImage(cards[k.it], q.x + (many ? 22 : aside ? 92 : -w / 2), q.y - (aside ? 46 : 92), w, w); }
       }
     },
 
@@ -200,7 +211,8 @@ export default defineView3D<State>((v) => {
       } else if (name === 'box') { const b = T!.boxes[d.i]!; kit.fx.burst({ x: b.x, y: 1, z: b.z }, { n: 12, kind: 'confetti', color: [TAPE[d.i % 3]!, '#ffffff'], speed: 6, size: 0.22, life: 1 }); }
       else if (name === 'take') a!.happy = 0.6;
       else if (name === 'launch') a!.rig.squash(0.3);
-      else if (name === 'dodge') { a!.hop = 0.24; a!.happy = 0.8; say(d.id, 'dodged!', '#b8ff9a'); }
+      else if (name === 'hop') { a!.hop = 0.36; a!.rig.squash(-0.3); }
+      else if (name === 'dodge') { a!.happy = 0.8; say(d.id, 'dodged!', '#b8ff9a'); }
       else if (name === 'fizzle') kit.fx.burst({ x: d.x, y: 1.4, z: d.z }, { n: 8, kind: 'confetti', color: '#ffffff', speed: 4, size: 0.2, life: 0.9 });
       else if (name === 'hit') {
         a!.rig.flash(0.14);
@@ -211,11 +223,15 @@ export default defineView3D<State>((v) => {
         kit.cam.shake(0.75, 0.5); kit.cam.punch(0.5); kit.cheer(1, 1.4);
         kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#fff0d4', to: 4.6, width: 0.5 }); kit.fx.dust({ x: d.x, y: 0.2, z: d.z }, { n: 18, color: '#f3dcb4', size: 0.8 });
         kit.fx.burst({ x: d.x, y: 0.4, z: d.z }, { n: 16, kind: 'chunk', color: ['#dba765', '#b57f45'], speed: 9, size: 0.26 });
+      } else if (name === 'last') {
+        kit.cheer(1, 3); place(T!, 0, 0, where);
+        for (const f of [-1, 1]) kit.fx.burst({ x: where.x - where.tz * f * 3, y: 1.2, z: where.z + where.tx * f * 3 }, { n: 18, kind: 'star', color: '#ffd23f', speed: 8, size: 0.42 });
       } else if (name === 'done') {
         kit.cheer(1, 2.5);
         place(T!, 0, 0, where);
         for (const f of [-1, 1]) kit.fx.burst({ x: where.x - where.tz * f * 3, y: 3.6, z: where.z + where.tx * f * 3 }, { n: d.place === 1 ? 46 : 14, kind: 'confetti', speed: 10, size: 0.3 });
         if (d.place === 1) { kit.cam.punch(0.5); say(d.id, 'winner!', '#ffd23f', 84); }
+        else if (d.gap < 0.3) { say(d.id, `${d.gap.toFixed(2)} s behind!`, '#ffffff', 62); if (d.place === 2) v.fx.flash('#ffffff', 0.2, 0.4); } else say(d.id, nth(d.place), '#fff0d4', 60);
       } else if (name === 'podium') {
         over = true; crown.visible = false; target.hide(); shade.hide(); paw.visible = false;
         const [px, pz] = T!.podium;

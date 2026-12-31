@@ -22,7 +22,7 @@ simulation; people will differ. **Judgement**: our choice, to change when real e
 | Fast games | 40–90 s, one 110 s | 45–75 s; 90 s if split into rounds, or for chasing | Mario Party: mostly [30 s](https://www.mariowiki.com/Category:Mario_Party_Superstars_minigames). Fall Guys cut two chases [to 90 s](https://www.pcgamer.com/fall-guys-patch-notes/) | Fair |
 | Quiz, puzzle, luck | 45–120 s | Keep | Several short questions | Judgement |
 | Writing, drawing, talking | 70–170 s | Keep. Writing time 1.5 × the real need; ends when all are done | One team's [60 to 90 s test](https://blog.playstation.com/2017/02/02/use-your-words-is-a-party-game-for-funny-people-and-their-unfunny-friends/) | Fair |
-| Results | 8.5 s; 11.5 s with a surprise | Keep. Nothing new in the last 3 s | Time to gloat | Judgement |
+| Results | 8.5 s; 8.6 to 13 s with a surprise, as long as it takes to tell | Keep. Nothing new in the last 3 s | Time to gloat | Judgement |
 | Standings | 7 s | Keep. 5 s in long parties if nobody moved | All movement ends at 3 s | Judgement |
 | Breather | None | 90 s after game 7 (of 14), after 7 and 15 (of 22). Host can skip, extend or go to the finale | [Walking beat sitting](https://blogs.bmj.com/bmjopensem/2021/08/02/a-peek-behind-the-study-with-joanne-difrancisco-donoghue/) on one thinking test (21 people) | Judgement |
 | Finale show | 36 s, can be skipped | Keep | Principle 7 | Fair |

@@ -19,7 +19,7 @@ export { ANIM_INFO } from './model/anims';
 
 export type Anim =
   | 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land' | 'duck' | 'slide' | 'push' | 'carry' | 'throw' | 'punch' | 'hit' | 'dizzy' | 'ko'
-  | 'cheer' | 'sad' | 'dance' | 'dance2' | 'dance3' | 'sit' | 'drive' | 'fly' | 'skydive' | 'swim' | 'climb' | 'aim' | 'sleep' | 'point' | 'shrug' | 'tug' | 'swing' | 'balance' | 'roll' | 'tpose' | 'star' | 'crouchwide' | 'armsup';
+  | 'kick' | 'cheer' | 'sad' | 'dance' | 'dance2' | 'dance3' | 'sit' | 'drive' | 'fly' | 'skydive' | 'swim' | 'climb' | 'aim' | 'sleep' | 'point' | 'shrug' | 'tug' | 'swing' | 'balance' | 'roll' | 'tpose' | 'star' | 'crouchwide' | 'armsup';
 
 export interface CharRig {
   /** Add this to the scene. Origin at the feet, faces +z, about 1.6 units tall (hat included up to 2). */
@@ -56,7 +56,9 @@ export interface CharRig {
   readonly height: number;
 }
 
-export interface CharRigOpts { style?: CharStyle3D; color?: string; castShadow?: boolean; /** black inverted-hull outline, default true for toon3d */ outline?: boolean }
+export interface CharRigOpts { style?: CharStyle3D; color?: string; castShadow?: boolean; /** black inverted-hull outline, default true for toon3d */ outline?: boolean;
+  /** See-through styles only (jelly, ghost3d, holo): thicker and with an ink outline, for floors with strong colours or a busy pattern. */
+  firm?: boolean }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -111,6 +113,8 @@ class Rig implements CharRig {
   private wait = 0;
   private flashLeft = 0; private flashLen = 1;
   private alpha = 1;
+  /** Opacity of the substance itself, on top of fading in and out. */
+  private readonly dense: number;
   private sq = 0; private sqV = 0; private pressed = 0; private press_ = 0;
   private spin = 0;
   private readonly was = new THREE.Vector3();
@@ -121,14 +125,15 @@ class Rig implements CharRig {
 
   constructor(charId: string, o: CharRigOpts) {
     this.charId = charById(charId).id;
-    const style = this.style = o.style ?? 'toon3d', info = STYLE_INFO[style], outline = o.outline ?? info.second === 'outline';
+    const style = this.style = o.style ?? 'toon3d', info = STYLE_INFO[style], outline = o.outline ?? (info.second === 'outline' || (!!o.firm && info.seeThrough));
+    this.dense = o.firm && info.seeThrough ? 1.35 : 1;
     this.seed = (serial = (serial + 0x9e37) % 0x7fffff);
     this.time = this.rand() * ANIMS.idle.dur;
     this.clock = this.rand() * 10;
     this.blinkAt = 0.6 + this.rand() * 3;
     const model = this.model = takeModel(this.charId, style);
     const mats = this.mats = takeMaterials(style, outline), u = mats.uniforms;
-    u.uColor.value.set(o.color ?? '#ff4d4d'); u.uFlash.value = 0; u.uAlpha.value = 1; u.uTintAmt.value = 0; u.uWobble.value = 0;
+    u.uColor.value.set(o.color ?? '#f92b41'); u.uFlash.value = 0; u.uAlpha.value = this.dense; u.uTintAmt.value = 0; u.uWobble.value = 0;
     const f = model.frame, big = f.headSize ?? 1;
     this.height = f.headY + (model.peak - f.headY) * big;
 
@@ -224,9 +229,9 @@ class Rig implements CharRig {
     if (a === this.alpha) return;
     this.alpha = a;
     const see = STYLE_INFO[this.style].seeThrough, t = see || a < 1;
-    this.mats.uniforms.uAlpha.value = a;
+    this.mats.uniforms.uAlpha.value = a * this.dense;
     this.mats.body.transparent = t; this.mats.body.depthWrite = !t;
-    if (this.mats.second) { this.mats.second.transparent = t; this.mats.second.depthWrite = !t; }
+    if (this.mats.second) { this.mats.second.transparent = t; this.mats.second.depthWrite = see || !t; }
     const on = a > 0.004;
     this.body.visible = on; this.depth.visible = on && t; if (this.second) this.second.visible = on; if (this.glass) this.glass.visible = on;
   }
@@ -408,7 +413,8 @@ class Rig implements CharRig {
     const shut = this.blink > 0 ? 2 : 0, base = (this.model.frame.lid ?? 0) * (F.wide > 1.1 ? 0.15 : 1);
     const lid = Math.max(shut, F.lid >= 2 ? v.lid : Math.min(1.9, Math.max(v.lid, base + v.lid * 0.55)));
     for (const e of this.eyes) {
-      const alt = F.eye ? EYE_SHAPES.indexOf(F.eye) : -1;
+      // A lone eye stays open when happy: one big closed arc looks like a frown.
+      const lone = this.eyes.length === 1, alt = F.eye && !(lone && F.eye === 'arc') ? EYE_SHAPES.indexOf(F.eye) : -1;
       const open = alt < 0 ? 1 : 0;
       const w = v.wide * (0.9 + 0.1 * v.pop);
       e.eye.scale.setScalar(open ? w : 0.0001);
@@ -420,7 +426,7 @@ class Rig implements CharRig {
       if (e.lid) { if (lid < 0.04) e.lid.scale.setScalar(0.0001); else e.lid.scale.set(1, lid, 1); e.lid.rotation.z = v.tilt * e.q * 0.75 * Math.min(1, lid); }
       if (e.brow && e.browAt) {
         e.brow.position.set(e.browAt.x, e.browAt.y + v.browY + (e.q < 0 ? v.quirk : 0) - Math.min(1, Math.max(0, lid - base)) * 0.012, e.browAt.z);
-        e.brow.quaternion.copy(e.browRest!).multiply(QZ.setFromAxisAngle(AXIS_Z, v.browR * e.q));
+        e.brow.quaternion.copy(e.browRest!).multiply(QZ.setFromAxisAngle(AXIS_Z, lone && F.mouth === 'open' ? 0 : v.browR * e.q));
       }
     }
     for (let j = 0; j < this.mouths.length; j++) {

@@ -15,7 +15,18 @@ for (const { id, text } of script as Line[]) {
 
 export type Occasion =
   | 'welcome' | 'waiting' | 'join' | 'full' | 'leave' | 'ready' | 'vote' | 'picked' | 'win' | 'close' | 'blowout' | 'teamwin' | 'solowin' | 'crewwin' | 'coopwin' | 'cooplose'
-  | 'tie' | 'allbad' | 'leader' | 'hold' | 'comeback' | 'scores' | 'halfway' | 'lastround' | 'awards' | 'award' | 'third' | 'second' | 'first' | 'champion' | 'goodbye' | 'again' | 'pause' | 'resume' | 'idle';
+  | 'tie' | 'allbad' | 'leader' | 'hold' | 'comeback' | 'scores' | 'halfway' | 'lastround' | 'awards' | 'award' | 'third' | 'second' | 'first' | 'champion' | 'goodbye' | 'again' | 'pause' | 'resume' | 'idle'
+  // surprises
+  | 'pirate' | 'pirateoff' | 'envelope' | 'timesone' | 'timestwo' | 'timesthree' | 'mission' | 'missiondone' | 'missionfail' | 'allin' | 'allinwon' | 'allinlost' | 'antenna'
+  | 'duel' | 'duelsplit' | 'duelsteal' | 'duelboth'
+  // between the games
+  | 'votetie' | 'remote' | 'zapping' | 'breather' | 'breakover' | 'lastdouble' | 'lasttriple' | 'lastfour';
 
 /** One line for the occasion. The same `n` gives the same line on every screen in the room. */
 export const line = (o: Occasion, n: number): Line => pickBy(groups.get(o) ?? [{ id: o, text: '' }], n);
+
+/** The last game, with the factor it really has: 2, 3 or 4. The lines of 'lastround' name no number and suit them all. */
+export function lastRound(factor: number, n: number): Line {
+  const own = factor === 2 ? 'lastdouble' : factor === 3 ? 'lasttriple' : factor === 4 ? 'lastfour' : null;
+  return pickBy([...(own ? groups.get(own)! : []), ...groups.get('lastround')!], n);
+}
