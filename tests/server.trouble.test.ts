@@ -300,8 +300,40 @@ describe('the building', () => {
     clients.push(second);
     second.send({ t: 'create', view: true });
     await second.until(() => second.errors.length, 'an answer');
-    expect(second.errors[0]!.code).toBe('full');
+    expect(second.errors[0]).toMatchObject({ code: 'full', text: 'The studio is fully booked. Try again in a minute.' });
   });
+
+  it('protects the running party when it cannot keep up, and opens again afterwards', async () => {
+    const calm = tinyLogic(60);
+    let slow = true;
+    const heavy = defineLogic({ create(ctx) {
+      const run = calm.create(ctx);
+      // Every step takes longer than the time it stands for: a machine that can never catch up.
+      return { ...run, tick(dt: number) { if (slow) { const till = performance.now() + 20; while (performance.now() < till); } run.tick(dt); } };
+    } });
+    await start({ games: [tinyMeta('long', 'ffa', { duration: 60 })], loadLogic: async () => heavy });
+    const { screen, people } = await gather(4);
+    people[0]!.ui({ a: 'playGame', id: 'long' });
+    for (let i = 0; i < 200 && !h.party.stats().overloaded; i++) await sleep(50);
+    expect(h.party.stats().overloaded).toBe(true);
+
+    const turnedAway = await Client.open(h.port); clients.push(turnedAway);
+    turnedAway.send({ t: 'create', view: true });
+    await turnedAway.until(() => turnedAway.errors.length, 'an answer');
+    expect(turnedAway.errors[0]!.code).toBe('full');
+
+    // Nobody in the running party notices: pictures keep coming, and a phone that dropped out gets its seat back.
+    people[1]!.vanish();
+    const back = await player(screen.code, 'Ann B', people[1]!.token!);
+    expect(back.you).toBe(people[1]!.you);
+    const before = screen.snaps;
+    await screen.until(() => screen.snaps > before + 3, 'more pictures');
+    expect(screen.phase).toBe('play');
+
+    slow = false;
+    for (let i = 0; i < 100 && h.party.stats().overloaded; i++) await sleep(50);
+    expect((await tv()).code).not.toBe(screen.code);
+  }, 25_000);
 
   it('tells everyone to reconnect when it restarts', async () => {
     await start();
