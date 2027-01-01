@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp01, damp, dampAngle, ease } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { DECK_W, GOAL_X, laneZ, lanesFor, PITCH, PLATE, podiumX, PRIZE, ROWS, rowX, START_X } from './bridge';
+import { DECK_W, GOAL_X, laneZ, lanesFor, PITCH, PLATE, podiumX, PRIZE, ROWS, rowX, shared, START_X } from './bridge';
 import type { State } from './logic';
 import { ABYSS, buildDecks, buildVoid, DOOR, GlassBridge, GOLD, HOT, ICE, laneHints, MOODS, Podium, SAFE } from './void';
 
-interface Actor { id: Pid; n: number; color: string; rig: ReturnType<View3D['char']>; size: number; disc: THREE.Mesh; trail: { add(x: number, y: number, z: number): void; stop(): void } | null; tp: number; show: number; pose: number; move: number; back: number; /** smaller in a crowd */ fit: number; /** seconds on the far deck */ home: number; ice: number; tag: object }
+interface Actor { id: Pid; n: number; color: string; rig: ReturnType<View3D['char']>; size: number; disc: THREE.Mesh; trail: { add(x: number, y: number, z: number): void; stop(): void } | null; tp: number; show: number; pose: number; move: number; back: number; /** smaller in a crowd */ fit: number; /** seconds on the far deck */ home: number; /** place in a picture with several winners */ to: number | null; ice: number; tag: object }
 /** Name tags: in full, as a shape, and as a shape from the very first second when half the party shares one pane. */
 const NAME = { size: 32 }, SHAPE = { size: 32, compact: true }, HUDDLE = { size: 32, compact: true, fixed: true };
 const DANCES = ['dance', 'dance2', 'dance3'] as const;
@@ -24,7 +24,7 @@ export default defineView3D<State>((v) => {
     const rig = v.char(p.id), size = Math.min(1.95, (many ? 3.1 : 3.7) / rig.height);
     rig.group.scale.setScalar(size); scene.add(rig.group);
     const disc = kit.disc(0.8, p.color, { kind: 'flat' }); disc.visible = false;
-    return { id: p.id, n: i, color: p.color, rig, size, disc, trail: null, tp: -1, show: 1, pose: -1, move: i % 3, back: 0, fit: 1, home: 0, ice: 0, tag: NAME };
+    return { id: p.id, n: i, color: p.color, rig, size, disc, trail: null, tp: -1, show: 1, pose: -1, move: i % 3, back: 0, fit: 1, home: 0, to: null, ice: 0, tag: NAME };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -95,15 +95,17 @@ export default defineView3D<State>((v) => {
       for (const q of s.p) {
         const a = byId.get(q.id)!, { rig } = a;
         if (a.tp !== q.tp) { a.tp = q.tp; a.show = 0; rig.group.rotation.set(0, q.ang, 0); a.trail?.stop(); a.trail = null; a.disc.scale.setScalar(1); }
-        const won = final && winners.includes(q.id), rejoin = over && !won && since > 0.9, falling = q.st === 'fall' && !rejoin;
+        const won = final && winners.includes(q.id), rejoin = over && !won && since > 0.9, falling = q.st === 'fall' && !rejoin && !won;
         if (rejoin && !a.back) { a.back = 1; a.show = 0; rig.group.rotation.set(0, 0, 0); }
         a.show = Math.min(1, a.show + dt * 2.6); a.pose -= dt;
         const i = q.st === 'stand' && q.row >= 0 && q.row < ROWS && q.row !== PLATE ? q.row * lanes + q.lane : -1, danger = i >= 0 ? heat(i) : 0, company = i >= 0 ? glass.load[i]! : q.st === 'stand' && q.row === PLATE ? steelers * 0.7 : 1;
         a.home = q.st === 'goal' ? a.home + dt : 0; a.fit = damp(a.fit, final ? 1 : company > 5 ? 0.66 : company > 3 ? 0.76 : company > 1 ? 0.9 : 1, 8, dt);
         // Those who dropped out of the last picture come back on a lower level and applaud.
-        const step = over && won ? ease.outCubic(clamp01(since / 0.8)) : 0, y = rejoin ? -1.7 : q.y + (i >= 0 ? glass.dipAt(i) * 0.35 : 0) + step * 0.5, z = rejoin ? -0.6 : q.z + step * 3;
+        const step = over && won ? ease.outCubic(clamp01(since / 0.8)) : 0, y = rejoin ? -1.7 : (won ? 0 : q.y) + (i >= 0 ? glass.dipAt(i) * 0.35 : 0) + step * 0.5, z = rejoin ? -0.6 : q.z + step * 3;
         // The winner steps forward, a little towards the middle, and the neighbours make room.
         let x = q.x * (1 - step * 0.25); if (rejoin) for (const id of winners) x += Math.sign(q.x - podiumX(byId.get(id)!.n, count)) * 0.95;
+        if (a.to !== null && (won || rejoin)) x = rejoin ? a.to : q.x + (a.to - q.x) * step;
+        if (a.to !== null && won) podium.carry(a.n, x, y, z);
         rig.group.position.set(x, y, z); rig.group.scale.setScalar(a.size * a.fit);
         // Everybody travels to the right with the face half turned to the audience.
         const face = final || q.st === 'goal' || danger > 0.6 ? 0.15 : falling ? 0.4 : q.st === 'hop' ? Math.min(1.35, q.ang) : 0.72;
@@ -123,7 +125,7 @@ export default defineView3D<State>((v) => {
         a.disc.visible = !falling && a.show > 0.3; a.disc.position.set(x, (q.st === 'hop' ? 0 : y) + 0.075, z); a.disc.scale.setScalar((q.st === 'hop' ? 0.6 : 1) * a.fit);
         // In a crowd the shape has to do, and the last picture belongs to the winner, whose tag waits until the closing line is gone.
         if (q.st !== 'hop') a.tag = company > 3 ? HUDDLE : company > 2 || (q.row < 0 && count > 5 && !over) ? SHAPE : NAME; else if (v.time < 3.2 && many) a.tag = HUDDLE;
-        if (!falling && !rejoin && !(over && won && since < 1.5)) v.tag3(q.id, { x, y: y + rig.height * a.size * a.fit + (step ? 0.62 : 0.12), z }, a.tag);
+        if (!falling && !rejoin && !(over && won && since < 1.5)) v.tag3(q.id, { x, y: y + rig.height * a.size * a.fit + (step ? (a.to === null ? 0.62 : 1.05) : 0.12), z }, a.tag);
       }
     },
 
@@ -161,9 +163,12 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: podiumX(a!.n, count), y: 0, z: 0 }, { n: 26, kind: 'chunk', color: [ICE, '#ffffff', a!.color], speed: 7, size: 0.4, up: 0.9, life: 1.2 });
       } else if (name === 'finish') {
         over = true; since = 0; winners = e.winners; dash = 9; spot.power(1); kit.dim(1, 0.2);
-        const mid = winners.reduce((sum, id) => sum + podiumX(byId.get(id)!.n, count), 0) / winners.length; spot.aim(mid, 0, 0, 2.2);
-        kit.cam.to([0, 4.3, many ? 15.9 : count > 4 ? 14 : 12], [0, 1.45, 0], 1.4, 38);
-        for (const id of winners) { const w = byId.get(id)!, x = podiumX(w.n, count); w.rig.wear(kit.prop('crown', { scale: 0.62 })); w.rig.squash(1.4); for (let i = 0; i < 3; i++) kit.fx.burst({ x: x + (i - 1) * 2, y: 2 + i, z: 0 }, { n: 26, kind: 'confetti', color: [GOLD, ICE, SAFE, '#ffffff', w.color], speed: 11, up: 1.4, size: 0.28 }); kit.fx.ring({ x, y: 0.1, z: 0 }, { color: GOLD, to: 6, width: 0.4 }); }
+        if (winners.length > 1) {
+          const m = shared(winners.length, count); let i = 0, j = 0;
+          for (const o of actors) o.to = winners.includes(o.id) ? m.win(i++) : m.rest(j++);
+          spot.aim(0, 0, 2.4, Math.min(3, m.half)); kit.cam.to([0, 4.3, m.far], [0, 2.15, 0], 1.4, 38); // looks up a little: crowns and names stay clear of the score strip
+        } else { spot.aim(podiumX(byId.get(winners[0]!)!.n, count), 0, 0, 2.2); kit.cam.to([0, 4.3, many ? 15.9 : count > 4 ? 14 : 12], [0, 1.45, 0], 1.4, 38); }
+        for (const id of winners) { const w = byId.get(id)!, x = w.to ?? podiumX(w.n, count); w.rig.wear(kit.prop('crown', { scale: 0.62 })); w.rig.squash(1.4); for (let i = 0; i < 3; i++) kit.fx.burst({ x: x + (i - 1) * 2, y: 2 + i, z: 0 }, { n: 26, kind: 'confetti', color: [GOLD, ICE, SAFE, '#ffffff', w.color], speed: 11, up: 1.4, size: 0.28 }); kit.fx.ring({ x, y: 0.1, z: 0 }, { color: GOLD, to: 6, width: 0.4 }); }
       }
     },
     dispose() { glass.dispose(); },

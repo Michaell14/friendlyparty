@@ -186,23 +186,32 @@ export default defineView2D<State>((v) => {
     g.fillStyle = mix(win.color, INK, 0.38); g.fillRect(0, 0, 1920, 1080);
     g.globalAlpha = 0.18; sunburst(g, 960, 600, 1300, 24, '#ffffff', v.clock * 0.1); g.globalAlpha = 1;
     const others = v.players.filter((p) => !over!.includes(p.id));
+    // The poster grows with the people on it, never wider than the picture. The others share what is left beside it.
+    const many = over!.length, w = Math.min(1500, 640 + (many - 1) * 180);
     // Two on a side stand next to each other. In a crowd every second one is a head higher behind the others: tall people and claws.
-    const crowded = others.length > 4, slots = others.map((_, i) => i).sort((a, b) => ((a >> 1) % 2) - ((b >> 1) % 2) || a - b);
+    const crowded = others.length > 4, step = Math.min(crowded ? 128 : 190, (845 - w / 2 - 125) / Math.max(1, Math.ceil(others.length / 2) - 1)), slots = others.map((_, i) => i).sort((a, b) => ((a >> 1) % 2) - ((b >> 1) % 2) || a - b);
     if (crowded) others.sort((a, b) => LOW.indexOf(a.char) - LOW.indexOf(b.char));
     // The last place of seven is at the very edge: too narrow for claws.
     if (others.length === 7 && others[6]!.char === 'crabonara') others.splice(5, 0, others.pop()!);
     others.map((p, j) => ({ p, i: crowded ? slots[j]! : j })).sort((a, b) => (crowded ? ((b.i >> 1) % 2) - ((a.i >> 1) % 2) : 0)).forEach(({ p, i }) => {
-      const side = i % 2 ? 1 : -1, k = i >> 1, x = 960 + side * (445 + k * (crowded ? 128 : 190)), q = ease.outBack(clamp01((age - 0.5 - i * 0.09) / 0.4));
+      const side = i % 2 ? 1 : -1, k = i >> 1, x = 960 + side * (w / 2 + 125 + k * step), q = ease.outBack(clamp01((age - 0.5 - i * 0.09) / 0.4));
       v.char(p.id, { x, y: 1180 - 140 * q - (k % 2) * (crowded ? 125 : 30), h: 270, face: side > 0 ? -1 : 1, pose: k % 2 ? 'sad' : 'cheer', t: v.clock + i * 0.4, mood: k % 2 ? 'sad' : 'happy' });
     });
     g.save(); g.translate(960, 600 - (1 - u) * 900); g.rotate(-0.03 + Math.sin(v.clock * 1.6) * 0.012);
-    const many = over!.length, w = 640 + (many - 1) * 220;
+    // From five on they stand in two rows, low faces in front.
+    const back = many > 4 ? many >> 1 : 0, front = many - back, cell = (w - 84) / front, h = back ? 290 : Math.min(460, cell * 1.06);
+    const row = back ? over!.slice().sort((a, b) => LOW.indexOf(v.player(a).char) - LOW.indexOf(v.player(b).char)) : over!;
     panel(g, -w / 2, -440, w, 890, { fill: '#fff4d6', r: 34, lw: 13, shadow: 20 });
     displayText(g, 'MOST WANTED', 0, -346, { size: 128, fill: '#e23b36', outline: null, maxW: w - 70 });
     g.beginPath(); g.roundRect(-w / 2 + 42, -270, w - 84, 560, 22); g.fillStyle = '#ffd873'; g.fill();
-    g.save(); g.clip(); sunburst(g, 0, 60, 700, 20, '#ffe49a', -v.clock * 0.2); over!.forEach((id, i) => v.char(id, { x: (i - (many - 1) / 2) * 260, y: 276, h: (v.player(id).char === 'toastmaster' ? 415 : 460) / Math.max(1, many * 0.7), pose: 'cheer', t: v.clock, mood: 'happy' })); g.restore();
+    g.save(); g.clip(); sunburst(g, 0, 60, back ? 900 : 700, 20, '#ffe49a', -v.clock * 0.2);
+    for (let i = many; i--;) { // the back row first
+      const up = i >= front, m = up ? back : front, c = up ? i - front : i, shift = back === front ? (up ? 0.25 : -0.25) : 0, { id, char } = v.player(row[i]!);
+      v.char(id, { x: (c - (m - 1) / 2 + shift) * cell, y: up ? 46 : 276, h: char === 'toastmaster' ? h * 0.9 : h, pose: 'cheer', t: v.clock + i * 0.3, mood: 'happy' });
+    }
+    g.restore();
     g.beginPath(); g.roundRect(-w / 2 + 42, -270, w - 84, 560, 22); g.lineWidth = 9; g.strokeStyle = INK; g.stroke();
-    textBox(g, over!.map((id) => v.player(id).name).join(' & '), -w / 2 + 40, 306, w - 80, 120, { size: 100, family: 'Bagel Fat One', color: INK, maxLines: 1 });
+    textBox(g, many > 2 && !others.length ? 'Everybody!' : over!.map((id) => v.player(id).name).join(' & '), -w / 2 + 40, 306, w - 80, 120, { size: 100, family: 'Bagel Fat One', color: INK, maxLines: many > 3 ? 2 : 1 });
     pushPin(g, 0, -432, 24, '#19b8b0'); g.restore();
   }
 

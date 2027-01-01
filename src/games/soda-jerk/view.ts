@@ -19,17 +19,21 @@ interface Actor {
   up: number; foam: number; level: number; hurt: number;
   /** 1 right after the bottle next door has burst. */
   jolt: number;
+  /** Where everybody ends up in the finale. */
+  to: number;
 }
+/** A geyser of the finale: whose it is, how high it lifts them, how tall they are on it, how thick it is, and how large and how high their name hangs. */
+interface Geyser { i: number; lift: number; tall: number; k: number; size: number; name: number }
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length, k = n > 6 ? 0.92 : n > 4 ? 0.97 : 1.02, gap = Math.min(430, 1810 / n), seat = n > 6 ? 224 : 246, tall = n > 6 ? 296 : n > 4 ? 340 : 390;
   fx.style({ outline: INK, font: FONT, textOutline: INK });
   const posters = new Map<string, HTMLCanvasElement>(), poster = (f: number) => { const l = FLAVOURS[f]!.look; let c = posters.get(l); if (!c) posters.set(l, (c = bakePoster(LOOK[l]))); return c; };
   const glass = bakeGlass(), fronts = v.players.map(bakeFront), cork = bakeCork(), cap = bakeCap(), rim = bakeRim(), puff = bakePuff(), inside = new Path2D(); bottlePath(inside, -4);
-  const actors: Actor[] = v.players.map((_, i) => ({ x: 960 + (i - (n - 1) / 2) * gap, tilt: new Spring(0, 3, 0.35), sq: new Spring(1, 4.5, 0.4), popped: -1, air: null, up: 1, foam: 0, level: 0, hurt: 0, jolt: 0 }));
+  const actors: Actor[] = v.players.map((_, i) => ({ x: 960 + (i - (n - 1) / 2) * gap, tilt: new Spring(0, 3, 0.35), sq: new Spring(1, 4.5, 0.4), popped: -1, air: null, up: 1, foam: 0, level: 0, hurt: 0, jolt: 0, to: 960 }));
   for (const p of v.players) { const px = (h: number) => (h * g.canvas.width) / 1920, o = { style: 'print', color: p.color, view: 'front' } as const; warmChar(p.char, { ...o, h: px(seat) }, ['sit', 'drive', 'cheer', 'fall']); warmChar(p.char, { ...o, h: px(tall) }, ['aim', 'hit', 'sad']); }
 
-  let round = 0, turn = 1, old = -1, duel = 0, line = 0, judged = 0, phase = '', over = 0, winner = -1, title = new Spring(1, 2.6, 0.45), jets: Jet[] = [], purse: number[] = [], jetT = -1, shout: { text: string; fill: string; t: number; sec: number; y: number } | null = null;
+  let round = 0, turn = 1, old = -1, duel = 0, line = 0, judged = 0, phase = '', over = 0, geysers: Geyser[] = [], losers: number[] = [], honours = { head: '', small: '' }, title = new Spring(1, 2.6, 0.45), jets: Jet[] = [], purse: number[] = [], jetT = -1, shout: { text: string; fill: string; t: number; sec: number; y: number } | null = null;
   const foamList: Puff[] = [];
   /** Words burst over the headline once its hint has done its work, or small on the bottles, clear of the hint and the riders. */
   const say = (text: string, fill: string, sec: number, y = 232) => { shout = { text, fill, t: 0, sec, y }; };
@@ -143,11 +147,11 @@ export default defineView2D<State>((v) => {
   function headline(s: State, dt: number) {
     const f = FLAVOURS[round]!, c = inks(), big = s.phase === 'ready', y = 178, z = title.step(big ? 1.08 : 0.9, dt), last = s.round.n === 2 && s.phase !== 'ready';
     let head = f.name, small = f.mood; if (s.phase === 'judge') small = 'The burst line!'; if (s.phase === 'aim' || s.phase === 'spray') { head = s.phase === 'aim' ? 'Spray somebody!' : 'Crossfire'; small = s.phase === 'aim' ? 'Pick who loses caps to you' : 'Hold on to your caps'; }
-    if (over && winner >= 0) { head = v.players[winner]!.name + '!'; small = `${s.b[winner]!.caps} bottle ${s.b[winner]!.caps === 1 ? 'cap' : 'caps'}`; }
-    const size = fitSize(head.toUpperCase(), 1080, 142, FONT), up = over ? ease.outBack(clamp((over - 0.5) / 0.5, 0, 1)) : 1; if (up <= 0) return;
+    const one = geysers.length === 1; if (over) ({ head, small } = honours);
+    const size = fitSize(head.toUpperCase(), over && !one ? 1300 : 1080, 142, FONT), up = over ? ease.outBack(clamp((over - 0.5) / 0.5, 0, 1)) : 1; if (up <= 0) return;
     g.save(); g.translate(960, y); g.scale(z * up, z * up); g.rotate(-0.025 + Math.sin(v.clock * 1.3) * 0.006);
     displayText(g, head.toUpperCase(), 5, 6, { size, family: FONT, fill: INK, outline: INK, outlineW: size * 0.16, depth: 0, spacing: 4 });
-    displayText(g, head.toUpperCase(), 0, 0, { size, family: FONT, fill: over ? v.players[winner]!.color : c.title, outline: CREAM, outlineW: size * 0.055, depth: 10, depthColor: INK, spacing: 4 });
+    displayText(g, head.toUpperCase(), 0, 0, { size, family: FONT, fill: !over ? c.title : one ? v.players[geysers[0]!.i]!.color : GOLD, outline: CREAM, outlineW: size * 0.055, depth: 10, depthColor: INK, spacing: 4 });
     const w = textWidth(small, 50, 'Gabarito') + 60; ribbon(g, 0, 92, w, 62, last ? GOLD : CREAM); displayText(g, small, 0, 92, { size: 50, fill: INK, outline: null, depth: 0 }); g.restore();
   }
 
@@ -167,21 +171,50 @@ export default defineView2D<State>((v) => {
     for (const d of [0, 1]) { g.beginPath(); const x = d ? 1920 : 0, q = d ? -1 : 1; g.moveTo(x, y - 40); g.lineTo(x + q * 62, y); g.lineTo(x, y + 40); g.closePath(); g.fillStyle = RED; g.fill(); g.strokeStyle = INK; g.lineWidth = 7; g.stroke(); }
   }
 
+  /** Who goes where once it is over: whoever won in the middle, the others to both sides of them. */
+  function places(ids: string[], s: State) {
+    const won = v.players.map((_, i) => i).filter((i) => ids.includes(v.players[i]!.id)), rest = v.players.map((_, i) => i).filter((i) => !won.includes(i)), w = won.length, one = w < 2;
+    // Several geysers move together until everybody is in the picture. Where it gets narrow every other one is lower, and nobody hides a neighbour.
+    const first = one ? 400 : 320, next = one ? 146 : clamp((1500 - w * 420) / Math.max(1, rest.length - 2), 128, 146), side = (m: number) => (m ? first + (m - 1) * next + 80 : 180), left = side(Math.ceil(rest.length / 2)), gap = one ? 0 : Math.min(420, (1880 - left - side(rest.length >> 1)) / (w - 1));
+    const half = ((w - 1) * gap) / 2, mid = one ? 960 : 960 + Math.max(0, half + left - 940), low = !one && gap < 300;
+    const tall = one ? 350 : low ? Math.min(290, gap * 1.15) : Math.min(350, gap * 0.95), size = tall > 340 ? 36 : 30, wide = won.map((i) => textWidth(v.players[i]!.name, size, 'Gabarito', 800) / 2 + size * 1.1), tight = wide.some((q, j) => j > 0 && q + wide[j - 1]! > gap);
+    geysers = won.map((i, j) => {
+      actors[i]!.to = mid - half + j * gap; const lift = !low ? 236 : j % 2 ? 150 : 340;
+      // The name hangs under the feet. One that would touch the next name hangs lower, and one that would reach the lower neighbour's face goes down to the foot of the mountain.
+      const name = low ? (lift > 300 && wide[j]! > gap - 70 ? COUNTER - 12 : COUNTER + 88 - lift) : COUNTER + 88 - lift + (tight && j % 2 ? size * 1.65 : 0);
+      return { i, lift, tall, k: one ? 1 : Math.min(1, gap / 330), size, name };
+    });
+    // The high ones stand further back.
+    geysers.sort((p, q) => q.lift - p.lift);
+    rest.forEach((i, c) => { actors[i]!.to = mid + (c % 2 ? 1 : -1) * (half + first + (c >> 1) * next); });
+    // From the outside in, and whoever dances first of all: waving hands stay behind the faces next to them.
+    const depth = (i: number) => (i % 3 === 2 ? 9 : 0) + (rest.indexOf(i) >> 1); losers = [...rest].sort((p, q) => depth(q) - depth(p));
+    const names = won.map((i) => v.players[i]!.name), { caps } = s.b[won[0]!]!;
+    honours = { head: one ? `${names[0]}!` : w < 4 ? `${names.slice(0, -1).join(', ')} & ${names.at(-1)}!` : w === n ? 'Everybody!' : `${w} winners!`, small: `${caps} bottle ${caps === 1 ? 'cap' : 'caps'}${one ? '' : ' each'}` };
+  }
+
   function finale(dt: number) {
-    // A geyser lifts the winner over the counter; the others stand in what is left of their soda.
-    const u = ease.outCubic(clamp((over - 0.15) / 0.9, 0, 1)), h = 236 * u;
+    // A geyser lifts everybody who won over the counter; the others stand in what is left of their soda.
+    const u = ease.outCubic(clamp((over - 0.15) / 0.9, 0, 1)), slide = ease.inOutCubic(clamp(over / 0.7, 0, 1)), one = geysers.length === 1;
     // It rains bottle caps, behind everybody: no face gets one in front of it.
     if (over > 0.5) for (let j = 0; j < 16; j++) { const q = (over * (0.42 + rand(j, 2) * 0.25) + rand(j, 1)) % 1, x = 960 + (rand(j, 3) - 0.5) * 1500; g.save(); g.translate(x, 100 + q * 960); g.rotate(over * (2 + rand(j, 4) * 4) * (j % 2 ? 1 : -1)); g.scale(1, 0.4 + 0.6 * Math.abs(Math.cos(over * 5 + j))); put(g, cap); g.restore(); }
-    // From the outside in, and whoever dances first of all: waving hands stay behind the faces next to them.
-    const rest = v.players.map((_, i) => i).filter((i) => i !== winner), depth = (i: number) => (i % 3 === 2 ? 9 : 0) + (rest.indexOf(i) >> 1);
-    for (const i of [...rest].sort((a, b) => depth(b) - depth(a))) { const c = rest.indexOf(i), left = c % 2 === 0, m = Math.floor(c / 2), tx = 960 + (left ? -1 : 1) * (400 + m * 146), a = actors[i]!, x = lerp(a.x, tx, ease.inOutCubic(clamp(over / 0.7, 0, 1))); a.foam = damp(a.foam, 0.8, 2, dt); v.char(v.players[i]!.id, { x, y: COUNTER + 32, h: 240, pose: i % 3 === 0 ? 'sad' : i % 3 === 1 ? 'shrug' : 'dance', t: v.clock + i, face: left ? 1 : -1 }); wet(x, COUNTER + 32 - 240 * crown(i), a.foam * 0.9, 120); }
+    const size = one ? 240 : 220;
+    for (const i of losers) { const a = actors[i]!, x = lerp(a.x, a.to, slide); a.foam = damp(a.foam, 0.8, 2, dt); v.char(v.players[i]!.id, { x, y: COUNTER + 32, h: size, pose: i % 3 === 0 ? 'sad' : i % 3 === 1 ? 'shrug' : 'dance', t: v.clock + i, face: a.to < 960 ? 1 : -1 }); wet(x, COUNTER + 32 - size * crown(i), a.foam * 0.9, 120); }
     cloud(foamList);
-    for (let j = 0; j < 26; j++) { const q = j / 25, w = 90 + Math.sin(q * Math.PI) * 40; foamList.push({ x: 960 + Math.sin(j * 2.4 + v.clock * 7) * w * (0.5 + q * 0.6), y: COUNTER + 40 - q * h, r: 54 + rand(j, 6) * 26 }); }
-    for (let j = 0; j < 9; j++) { const a = Math.PI * (j / 8); foamList.push({ x: 960 + Math.cos(a) * 220 * u, y: COUNTER + 52 - Math.sin(a) * 30, r: 50 + rand(j, 8) * 26 }); }
-    cloud(foamList);
-    g.save(); g.lineCap = 'round'; g.strokeStyle = inks().soda; g.lineWidth = 13; g.setLineDash([70, 54]); for (let j = 0; j < 5; j++) { g.lineDashOffset = over * 420 + j * 47; g.beginPath(); for (let q = 0; q <= 8; q++) g.lineTo(960 + (j - 2) * 44 + Math.sin(q * 1.1 - over * 5 + j) * 9, COUNTER + 34 - (h - 40) * (q / 8)); g.stroke(); } g.restore();
-    if (winner < 0) return; const p = v.players[winner]!, top = COUNTER + 14 - h + Math.sin(v.clock * 6) * 8;
-    v.char(p.id, { x: lerp(actors[winner]!.x, 960, u), y: top, h: lerp(tall, 350, u), pose: 'cheer', t: v.clock, mood: 'happy' });
+    geysers.forEach((q, m) => {
+      const x = actors[q.i]!.to, h = q.lift * u, many = q.lift > 300 ? 40 : 26;
+      for (let j = 0; j < many; j++) { const p = j / (many - 1), w = 90 + Math.sin(p * Math.PI) * 40; foamList.push({ x: x + Math.sin(j * 2.4 + m + v.clock * 7) * w * (0.5 + p * 0.6) * q.k, y: COUNTER + 40 - p * h, r: (54 + rand(j, 6) * 26) * q.k }); }
+      for (let j = 0; j < 9; j++) { const a = Math.PI * (j / 8); foamList.push({ x: x + Math.cos(a) * (one ? 220 : 160) * u, y: COUNTER + 52 - Math.sin(a) * 30, r: 50 + rand(j, 8) * 26 }); }
+      // One cloud for all that are equally high.
+      if (geysers[m + 1]?.lift !== q.lift) cloud(foamList);
+    });
+    g.save(); g.lineCap = 'round'; g.strokeStyle = inks().soda; g.lineWidth = 13; g.setLineDash([70, 54]); for (const e of geysers) for (let j = 0; j < 5; j++) { g.lineDashOffset = over * 420 + j * 47; g.beginPath(); for (let q = 0; q <= 8; q++) g.lineTo(actors[e.i]!.to + ((j - 2) * 44 + Math.sin(q * 1.1 - over * 5 + j) * 9) * e.k, COUNTER + 34 - (e.lift * u - 40) * (q / 8)); g.stroke(); } g.restore();
+    geysers.forEach((q, m) => {
+      const a = actors[q.i]!, x = lerp(a.x, a.to, u), top = COUNTER + 14 - q.lift * u + Math.sin(v.clock * 6 + m) * 8;
+      v.char(v.players[q.i]!.id, { x, y: top, h: lerp(tall, q.tall, u), pose: 'cheer', t: v.clock + m * 0.3, mood: 'happy' });
+    });
+    // One winner is the headline. Several have their names on the foam, so that everybody can tell who is who.
+    if (!one && over > 0.9) for (const q of geysers) v.tag(v.players[q.i]!.id, actors[q.i]!.to, q.name, { size: q.size, fixed: true });
   }
 
   return {
@@ -226,7 +259,7 @@ export default defineView2D<State>((v) => {
         fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); if (d.chain === (n > 5 ? 4 : 3)) say('CHAIN REACTION!', '#2380a8', 1.4); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
       } else if (name === 'jolt') {
         for (const id of d.ids) { const q = actors[index(id)]!; q.jolt = 1; q.sq.kick(-3.4); q.tilt.kick(v.rng.range(0.7, 1.1) * v.rng.sign()); fx.ring(q.x, COUNTER + 6, { color: CREAM, to: 130, width: 10, flat: 0.22 }); }
-      } else if (name === 'finish') { over = 0.001; winner = v.players.findIndex((p) => p.id === d.winners[0]); fx.burst({ x: 960, y: 700, n: 40, kind: 'bubble', color: '#ffffff', speed: 1000, size: 40, life: 1 }); }
+      } else if (name === 'finish') { over = 0.001; places(d.winners, s); for (const q of geysers) fx.burst({ x: actors[q.i]!.to, y: 700, n: Math.ceil(40 / Math.sqrt(geysers.length)), kind: 'bubble', color: '#ffffff', speed: 1000, size: 40, life: 1 }); }
     },
   };
 }, { fonts: [FONT] });

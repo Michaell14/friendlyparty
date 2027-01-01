@@ -18,6 +18,7 @@ interface Actor {
   id: Pid; i: number; rig: ReturnType<View3D['char']>; root: THREE.Group; shoes: THREE.Group; size: number; tall: number;
   px: number; pz: number; speed: number; face: number; tp: number; hat: number; hats: Map<number, THREE.Group>; joy: number; hurt: number; pose: number; soot: number; fuse: number; gulp: { a: Act; at: number } | null; st: Guest['st'];
   /** The balloon on a string: middle, how big it is, and what is painted on it. */ bx: number; by: number; br: number; vr: number; free: boolean; signs: Act[]; did: number; /** tried most recently */ last: Act | null;
+  /** The last picture: who stands where, turned how far, how much bigger, and how far down the name hangs and half its width. */ won: boolean; ex: number; ez: number; turn: number; grow: number; drop: number; half: number;
 }
 interface Flight { pid: Pid; x: number; y: number; at: number; bend: number; size: number }
 interface Coin { from: THREE.Vector3; at: number; seen: boolean }
@@ -26,14 +27,14 @@ interface Bubble { id: Pid; text: string; pic: Act | null; about: Pid | null; at
 export default defineView3D<State>((v) => {
   const { kit, scene, g } = v, n = v.players.length;
   kit.env('day', { top: '#3fb4ea', bottom: '#ffe9c9', low: '#8fdc6a', fog: '#ffeccb', fogNear: 80, fogFar: 260, horizon: 'none', below: 'none', clouds: false, shadowArea: 17, sun: [-0.6, 1, 0.62], sunColor: '#fff0cf', sunPower: 1.12, ambient: 1.08 });
-  const garden = buildGarden(kit, scene);
+  const garden = buildGarden(kit, scene, n);
 
   const actors: Actor[] = v.players.map((p, i) => {
     const rig = v.char(p.id, { castShadow: true }), root = new THREE.Group(), shoes = new THREE.Group(), size = SIZE * Math.min(1, 1.9 / rig.height);
     rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root, shoes); kit.blob(0.62).follow(root, 0.03);
     for (const s of [-1, 1]) { kit.box(0.3, 0.24, 0.52, p.color, { x: s * 0.26, y: 0.12, z: 0.06, ry: s * 0.25, round: 0, parent: shoes }); kit.box(0.3, 0.08, 0.56, '#ffffff', { x: s * 0.26, y: 0.03, z: 0.07, ry: s * 0.25, round: 0, parent: shoes }); }
     kit.bake(shoes); shoes.visible = false;
-    return { id: p.id, i, rig, root, shoes, size, tall: rig.height * size, px: 0, pz: 0, speed: 0, face: 0, tp: -1, hat: 0, hats: new Map(), joy: 0, hurt: 0, pose: 0, soot: 0, fuse: 0, gulp: null, st: 'row', bx: 0, by: 0, br: 0, vr: 0, free: false, signs: [], did: 0, last: null };
+    return { id: p.id, i, rig, root, shoes, size, tall: rig.height * size, px: 0, pz: 0, speed: 0, face: 0, tp: -1, hat: 0, hats: new Map(), joy: 0, hurt: 0, pose: 0, soot: 0, fuse: 0, gulp: null, st: 'row', bx: 0, by: 0, br: 0, vr: 0, free: false, signs: [], did: 0, last: null, won: false, ex: 0, ez: 0, turn: 0, grow: 1, drop: 0, half: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const pool = kit.pool(kit.geo.box(0.46, 0.46, 0.13, 0), GOLD, 72), inner = kit.pool(kit.geo.box(0.22, 0.22, 0.17, 0), '#fff0b8', 72);
@@ -43,7 +44,7 @@ export default defineView3D<State>((v) => {
   const far = clamp(20 + n * 2.4, 29, 39), ALL = shot(0, 1.3, -2.25, 48.5), ROW = shot(0, far * 0.1, ROW_Z, far, 0.17);
   // First the whole garden with everything there is to do, then the guests.
   kit.cam.set(...ALL, FOV); kit.cam.drift(0.25);
-  let phase: State['phase'] = 'brief', since = 0, over = -1, shutter = false, met = false, champ: Actor | null = null, snap = 0, metAt = 0, stats = '';
+  let phase: State['phase'] = 'brief', since = 0, over = -1, shutter = false, met = false, snap = 0, metAt = 0, title = '', stats = '', champs = 0;
 
   const say = (id: Pid, text: string, o: Partial<Bubble> & { sec?: number } = {}) => {
     for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i]!.id === id) bubbles.splice(i, 1);
@@ -179,8 +180,8 @@ export default defineView3D<State>((v) => {
       snap = Math.max(0, snap - dt * 5);
       if (!met && (t > 1.8 || v.time > 0.05)) { met = true; metAt = t + 1.1; kit.cam.to(...(s.phase === 'party' ? ALL : ROW), 1.2, FOV); }
 
-      for (const q of s.guests) { const a = byId.get(q.id)!; if (over < 0 || !champ) person(a, q, s, dt); else party(a, dt); }
-      if (over >= 0) over += dt;
+      for (const q of s.guests) { const a = byId.get(q.id)!; if (over < 0) person(a, q, s, dt); else party(a, dt); }
+      if (over >= 0) { const up = (risen() - 1) * (STAND + 0.05); for (let j = 0; j < champs; j++) garden.stands[j]!.position.y = up; over += dt; }
 
       // Lamps, band, photographer, ducks.
       garden.lamps.forEach((l, i) => {
@@ -258,9 +259,10 @@ export default defineView3D<State>((v) => {
       else if (name === 'after') {
         bubbles.length = 0; kit.cam.to(...ROW, 1.1, FOV); kit.cheer(0.5, 1);
       } else if (name === 'finish') {
-        over = 0; bubbles.length = 0; champ = byId.get(d.winners[0]) ?? null;
-        const c = s.guests.find((q) => q.id === champ?.id); stats = c?.free ? 'popped, and worth it' : 'still in one piece';
-        garden.stand.visible = true; kit.dim(0.5, 0.8); purse.length = 0; kit.cam.to(...shot(0, 2.8, ROW_Z, clamp(25 + n * 1.9, 35, 39.5), 0.13), 1, FOV);
+        over = 0; bubbles.length = 0; const far = clamp(25 + n * 1.9, 35, 39.5), names = line(d.winners, far);
+        const popped = s.guests.filter((q) => q.free && d.winners.includes(q.id)).length; stats = !popped ? 'still in one piece' : popped === champs ? 'popped, and worth it' : 'popped or not, it was worth it';
+        title = champs === 1 ? `${names[0]} wins the party!` : champs < 4 ? `${names.slice(0, -1).join(', ')} & ${names.at(-1)} win the party!` : champs === n ? 'Everybody wins the party!' : `${champs} winners, one party!`;
+        kit.dim(0.5, 0.8); purse.length = 0; kit.cam.to(...shot(0, 2.8, ROW_Z, far, 0.13), 1, FOV);
       }
     },
   };
@@ -270,25 +272,45 @@ export default defineView3D<State>((v) => {
     const wait = v.clock < 0.5 ? 0.1 : 0.9; // a screen that has only just come on has no bang to wait for
     s.fuses.forEach((f, i) => bubbles.push({ id: f.id, text: WORD[f.act], pic: f.act, about: null, at: v.clock + wait + i * 0.09, until: v.clock + AFTER + 0.2, color: f.free ? '#ffb3a6' : PAPER, big: false, n: 1, ...(f.knew ? { sub: `${v.player(f.knew).name} knew` } : {}) }));
   }
-  /** One last picture: the winner on a present in the middle, everybody else around. */
+  /** One last picture: whoever won on a present in the middle, everybody else around. Returns the winners' names. */
+  function line(ids: Pid[], far: number): string[] {
+    const won = actors.filter((a) => ids.includes(a.id)), rest = actors.filter((a) => !won.includes(a)), near = n > 5 ? 1.85 : 2.9, alone = won.length < 2;
+    // One winner has the middle alone. Several move together until the whole line fits, and it shifts if one side is longer.
+    const room = far * 0.48, wide = Math.min(3.4, (room - rest.length * near) / won.length), edge = (won.length * wide) / 2, off = alone ? 0 : Math.max(0, edge + Math.ceil(rest.length / 2) * near - room / 2);
+    champs = won.length; for (const a of actors) { a.won = won.includes(a); a.half = (textWidth(v.player(a.id).name, nameSize(a), 'Gabarito', 800) + nameSize(a) * 2.2) / 2; }
+    // As big as the neighbours and the upper edge allow; names that would touch hang at two heights.
+    const tight = won.some((a) => a.half * 2 > (wide / far) * 3780), high = far * 0.097 + 0.8;
+    won.forEach((a, j) => { a.ex = off + (j - (champs - 1) / 2) * wide; a.ez = ROW_FRONT; a.grow = alone ? 1.5 : Math.min(1.5, wide / 2.25, high / (a.tall + 0.55)); a.drop = tight && j % 2 ? 0.55 : 1.25; const g = garden.stands[j]!; g.visible = true; g.position.x = a.ex; g.scale.x = Math.min(1, (wide - 0.12) / 2.8); });
+    rest.forEach((a, k) => {
+      const side = k % 2 ? 1 : -1, m = k >> 1;
+      a.ex = off + side * (alone ? (n > 5 ? 2.6 : 3) + m * near : edge + (m + 0.5) * near); a.ez = ROW_Z - 0.5 + m * 0.1; a.turn = -side * 0.18; a.grow = 1;
+      a.drop = n < 6 ? 66 : alone ? (Math.round(Math.abs(a.ex) / 2) % 2 ? 38 : 84) : m % 2 ? 84 : 38; // both rows clear of the white frame
+    });
+    return won.map((a) => v.player(a.id).name);
+  }
+  function nameSize(a: Actor) { return a.won && champs < 4 ? 36 : 30; }
+  /** How far the last picture has come together. */
+  function risen() { return ease.inOutCubic(clamp((over - 0.1) / 0.7, 0, 1)); }
   function party(a: Actor, dt: number) {
-    const me = a === champ, rest = actors.filter((b) => b !== champ), k = rest.indexOf(a), side = k % 2 ? 1 : -1, u = ease.inOutCubic(clamp((over - 0.1) / 0.7, 0, 1));
-    const x = me ? 0 : side * (n > 5 ? 2.6 + (k >> 1) * 1.85 : 3 + (k >> 1) * 2.9), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = a.px;
+    const me = a.won, u = risen();
     a.root.visible = true; dress(a, me ? 4 : [1, 2, 3, 5][a.i % 4]!); a.soot = damp(a.soot, 0, 2, dt); a.rig.tint('#2b2230', a.soot);
-    garden.stand.position.y = (u - 1) * (STAND + 0.05);
-    a.root.position.set(fx + (x - fx) * u, me ? Math.sin(u * Math.PI) * 2.2 + STAND * u : 0, ROW_Z + (z - ROW_Z) * u);
-    a.face = dampAngle(a.face, me ? 0 : -side * 0.18, 8, dt); a.rig.group.rotation.y = a.face; a.rig.group.scale.setScalar(a.size * (me ? 1 + 0.5 * u : 1));
+    a.root.position.set(a.px + (a.ex - a.px) * u, me ? Math.sin(u * Math.PI) * 2.2 + STAND * u : 0, ROW_Z + (a.ez - ROW_Z) * u);
+    a.face = dampAngle(a.face, a.turn, 8, dt); a.rig.group.rotation.y = a.face; a.rig.group.scale.setScalar(a.size * (1 + (a.grow - 1) * u));
     a.rig.play(u < 1 && me ? 'jump' : me ? 'cheer' : (['star', 'cheer', 'armsup', 'point'] as const)[a.i % 4]!); a.rig.mood('happy');
   }
   function ending() {
-    if (!champ) return;
     if (over > 1.5 && snap === 0 && !shutter) { shutter = true; snap = 1; v.sfx('camera'); v.sfx('cheer_big', { vol: 0.6 }); for (const s of [-1, 1]) kit.fx.burst({ x: s * (n > 5 ? 8.5 : 6.5), y: 4.5, z: ROW_Z }, { n: 34, kind: 'confetti', speed: 5, up: 1.2, size: 0.28, life: 3 }); }
-    for (const a of actors) { const q = v.project({ x: a.root.position.x, y: a === champ ? 0.1 : -0.1, z: a.root.position.z }); if (over > 0.9 && a !== champ) v.tag(a.id, q.x, q.y + 66 + (n > 5 && Math.round(Math.abs(a.root.position.x) / 2) % 2 === 0 ? 46 : 0), { size: 30, fixed: true }); }
+    // One winner is named in the caption; several have their names on the presents, so that everybody can tell who is who.
+    if (over > 0.9) for (const a of actors) {
+      if (a.won && champs < 2) continue;
+      const q = v.project(a.won ? { x: a.ex, y: a.drop, z: ROW_FRONT + 0.97 } : { x: a.root.position.x, y: -0.1, z: a.root.position.z });
+      v.tag(a.id, clamp(q.x, 42 + a.half, 1878 - a.half), q.y + (a.won ? 27 : a.drop), { size: nameSize(a), fixed: true });
+    }
     if (!shutter) return;
     // The print: a white frame slides in around the party.
     const u = ease.outCubic(clamp((over - 1.55) / 0.4, 0, 1)), e = 34 * u, foot = 168 * u;
     g.fillStyle = PAPER; g.fillRect(0, 90, e, 990); g.fillRect(1920 - e, 90, e, 990); g.fillRect(0, 90, 1920, e); g.fillRect(0, 1080 - foot, 1920, foot);
-    displayText(g, `${v.player(champ.id).name} wins the party!`, 960, 1080 - foot + 66, { size: 88, fill: INK, outline: null, depth: 0, maxW: 1700 });
+    displayText(g, title, 960, 1080 - foot + 66, { size: 88, fill: INK, outline: null, depth: 0, maxW: 1700 });
     g.fillStyle = '#8a5a6a'; g.font = font(42); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(stats, 960, 1080 - foot + 132);
   }
 });

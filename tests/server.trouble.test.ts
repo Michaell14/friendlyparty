@@ -373,17 +373,19 @@ describe('the building', () => {
   });
 
   it('hangs up on a device that has stopped reading, and on nobody else', async () => {
-    // A new key layout on every tick, far more than any device gets, so that the pipes fill up quickly.
+    // One phone gets a huge new key layout on every tick, so that its pipe fills up quickly. The other one gets a small one:
+    // flooded as well, it would fall behind on a busy machine and be hung up on too, and rightly so.
+    let deaf = '';
     const chatty = defineLogic({ create(ctx) {
       const state = { t: 0 };
-      return { state, tick() { state.t = ctx.time; for (const id of ctx.ids) ctx.control(id, { kind: 'info', body: randomBytes(150_000).toString('base64') }); } };
+      return { state, tick() { state.t = ctx.time; for (const id of ctx.ids) ctx.control(id, { kind: 'info', body: randomBytes(id === deaf ? 150_000 : 60).toString('base64') }); } };
     } });
     await start({ games: [tinyMeta('long', 'ffa', { duration: 60 })], loadLogic: async () => chatty });
     const { screen, people } = await gather(2);
     people[0]!.ui({ a: 'playGame', id: 'long' });
     await screen.until(() => screen.state?.t > 0, 'running');
     expect(h.party.stats().connections).toBe(3);
-    people[1]!.ws.pause();
+    people[1]!.ws.pause(); deaf = people[1]!.you!;
     await eventually(() => h.party.stats().connections === 2, 'hung up');
     const before = people[0]!.ctls;
     await people[0]!.until(() => people[0]!.ctls > before + 5, 'the other phone still gets its mail');

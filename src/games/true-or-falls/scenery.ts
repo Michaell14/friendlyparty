@@ -119,13 +119,17 @@ export class BigScreen {
     if (fact) textBox(g, fact, 70, 250, c.width - 140, 180, { size: 72, min: 36, weight: 700, color: '#ffffff', lineHeight: 1.08 });
     this.flush();
   }
-  /** The last thing it says. `side` is the half the winner stands in front of (-1 left): the words keep clear of that corner. */
-  winner(name: string, line: string, side: number, crowd = false) {
-    // A whole row of winners carries name tags up to the board: the words move out of their way.
-    const { g, c } = this, mid = c.width / 2 - side * (crowd ? 286 : 96), room = c.width - (crowd ? 700 : 330), k = crowd ? 0.74 : 1;
+  /** The last thing it says. `side` is the half the winners stand in front of (-1 left): the words keep clear of that corner. */
+  winner(names: string[], all: boolean, side: number) {
+    // The more winners, the further they reach in front of the board, with name tags from three on: the words move out of their way.
+    const { g, c } = this, n = names.length, mid = c.width / 2 - side * [96, 210, 286, 366][Math.min(n, 4) - 1]!, room = c.width - [330, 480, 700, 812][Math.min(n, 4) - 1]!, k = n > 2 ? 0.74 : 1, /** two long names get a line each */ two = n === 2 && names.join('').length > 13;
     this.back(SUN, '#ffd766');
-    g.fillStyle = '#ffffff'; for (const [x, y, q] of [[room / 2 - 20, 70, 30], [room / 2 - 70, 380, 22], [-room / 2 + 30, 380, 26]] as const) { g.beginPath(); starPath(g, mid - side * x, y, q); g.fill(); }
-    displayText(g, name, mid, 196, { size: 210 * k, maxW: room, fill: '#ffffff', outline: DARK, depthColor: '#c4511a' }); displayText(g, line, mid, 362, { size: 140 * k, maxW: room, fill: CREAM, outline: DARK, depthColor: '#c4511a' });
+    // Stars only where there are no words.
+    g.fillStyle = '#ffffff'; for (const [x, y, q] of ([[room / 2 - 20, 70, 30], [room / 2 - 70, 380, 22], [-room / 2 + 30, 380, 26]] as const).slice(two ? 1 : 0, n > 2 && !all ? 1 : 3)) { g.beginPath(); starPath(g, mid - side * x, y, q); g.fill(); }
+    const say = (text: string, y: number, size: number, fill: string) => displayText(g, text, mid, y, { size, maxW: room, fill, outline: DARK, depthColor: '#c4511a' });
+    if (two) { say(`${names[0]} &`, 120, 122, '#ffffff'); say(names[1]!, 246, 122, '#ffffff'); say('win!', 374, 108, CREAM); } else {
+      say(all ? 'Everybody' : n > 2 ? 'Well stood!' : names.join(' & '), 196, 210 * k, '#ffffff'); say(all ? 'wins!' : n > 2 ? 'A shared win' : n > 1 ? 'win!' : 'wins!', 362, 140 * k, CREAM);
+    }
     this.flush();
   }
   /** left: share of thinking time still there, 0..1. The ring of bulbs goes out one by one. */

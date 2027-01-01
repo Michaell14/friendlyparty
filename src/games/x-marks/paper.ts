@@ -127,8 +127,11 @@ export const scuffle = (seed: number) => bake(460, 380, (g) => {
   g.fillStyle = CRIMSON; g.beginPath(); starPath(g, 205 + Math.cos(seed * 2) * 40, 160, 30, 5, 0.5, seed); g.fill();
 }, 1);
 
-/** Heap of gold for the last picture, 900 × 380, top at y = 40. */
-export const heap = () => bake(1000, 420, (g) => {
-  cut(g, '#dba765', () => { g.ellipse(500, 390, 480, 92, 0, 0, TAU); }); cut(g, SAND, () => { g.ellipse(500, 372, 440, 82, 0, 0, TAU); }); cut(g, '#e89a1c', () => { g.moveTo(130, 376); g.quadraticCurveTo(300, 90, 500, 60); g.quadraticCurveTo(700, 90, 870, 376); g.closePath(); }); cut(g, GOLD, () => { g.moveTo(190, 372); g.quadraticCurveTo(330, 130, 490, 74); g.quadraticCurveTo(660, 120, 790, 372); g.closePath(); });
-  for (let i = 0; i < 150; i++) { const q = rand(i, 1), x = 500 + (rand(i, 2) - 0.5) * 660 * q, y = 80 + q * 286; g.save(); g.translate(x, y); g.rotate((rand(i, 3) - 0.5) * 0.7); g.fillStyle = withAlpha('#a05a10', 0.4); g.beginPath(); g.ellipse(0, 4, 21, 13, 0, 0, TAU); g.fill(); g.fillStyle = ['#ffe07a', '#fff0b0', '#ffb928'][i % 3]!; g.beginPath(); g.ellipse(0, 0, 21, 13, 0, 0, TAU); g.fill(); g.restore(); }
+/** Heap of gold for the last picture, 900 × 380, top at y = 40. `flat` is half the width of a level top, `high` makes it taller: room for more than one. */
+export const heap = (flat = 0, high = 0) => bake(1000 + flat * 2, 420 + high, (g) => {
+  const c = 500 + flat, r = (x: number) => x + flat * 2, y = (v: number) => (v > 200 ? v + high : v), many = Math.round(150 * (1 + flat / 330) * (1 + high / 320));
+  cut(g, '#dba765', () => { g.ellipse(c, y(390), 480 + flat, 92, 0, 0, TAU); }); cut(g, SAND, () => { g.ellipse(c, y(372), 440 + flat, 82, 0, 0, TAU); });
+  cut(g, '#e89a1c', () => { g.moveTo(130, y(376)); g.quadraticCurveTo(300, 90, 500, 60); if (flat) g.lineTo(r(500), 60); g.quadraticCurveTo(r(700), 90, r(870), y(376)); g.closePath(); });
+  cut(g, GOLD, () => { g.moveTo(190, y(372)); g.quadraticCurveTo(330, 130, 490, 74); if (flat) g.lineTo(r(490), 74); g.quadraticCurveTo(r(660), 120, r(790), y(372)); g.closePath(); });
+  for (let i = 0; i < many; i++) { const q = rand(i, 1), x = c + (rand(i, 2) - 0.5) * (660 * q + flat * 2), yy = 80 + q * (286 + high); g.save(); g.translate(x, yy); g.rotate((rand(i, 3) - 0.5) * 0.7); g.fillStyle = withAlpha('#a05a10', 0.4); g.beginPath(); g.ellipse(0, 4, 21, 13, 0, 0, TAU); g.fill(); g.fillStyle = ['#ffe07a', '#fff0b0', '#ffb928'][i % 3]!; g.beginPath(); g.ellipse(0, 0, 21, 13, 0, 0, TAU); g.fill(); g.restore(); }
 }, 1.25);

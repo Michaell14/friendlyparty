@@ -93,6 +93,16 @@ export function knotGeo(): THREE.BufferGeometry {
   return fuse([0, 1, 2, 3].map((i): Part => ({ g: torusGeo(0.26 - i * 0.03, 0.045, 14, TAU), c: '#ffffff', rx: i * 0.9, ry: i * 1.3, rz: i * 0.5 })));
 }
 
+/** One length of raft with its deck at y = 0. Side by side they carry everybody who won. */
+export function buildRaft(kit: Kit3D, scene: THREE.Scene, wide: number): THREE.Group {
+  const g = new THREE.Group(); scene.add(g);
+  for (let k = 0; k < 6; k++) kit.box(wide, 0.12, 0.36, k % 2 ? '#c08a58' : '#b07c4e', { parent: g, y: -0.06, z: -1 + k * 0.4, kind: 'wood', round: 0.03 });
+  for (const s of [-1, 1]) kit.tube(0.24, 0.24, 2.5, '#8a5f46', { parent: g, x: s * wide * 0.3, y: -0.34, rx: Math.PI / 2, segments: 9, kind: 'wood' });
+  kit.box(0.2, 0.24, 0.2, '#ffcf7a', { parent: g, x: 0.24 - wide / 2, y: 0.13, z: 0.98, kind: 'glow', round: 0.04, cast: false }); kit.cone(0.19, 0.13, '#4a3f5c', { parent: g, x: 0.24 - wide / 2, y: 0.31, z: 0.98, segments: 6, cast: false });
+  kit.bake(g); g.visible = false;
+  return g;
+}
+
 /** Everything that stands still: bank, forest, cabin, jetties, lanterns, lily pads. */
 export function buildLake(kit: Kit3D, scene: THREE.Scene, colors: string[], size: number, low: boolean) {
   const n = colors.length, set = new THREE.Group(), big = size / 2.1;

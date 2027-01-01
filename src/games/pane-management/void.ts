@@ -171,6 +171,8 @@ export class Podium {
   }
   wobble(i: number) { this.panes[i]!.heat = 1; }
   drop(i: number) { const p = this.panes[i]!; p.on = false; p.group.visible = false; }
+  /** Takes the pane along under somebody's feet. */
+  carry(i: number, x: number, y: number, z: number) { const g = this.panes[i]!.group; g.visible = true; g.position.set(x, y, z); }
   update(dt: number, t: number) { for (const p of this.panes) { p.heat = damp(p.heat, 0, 2, dt); p.group.rotation.z = Math.sin(t * 38) * 0.045 * p.heat; } }
 }
 

@@ -3,6 +3,7 @@
  *   /dev/harness.html?game=<id>&players=6&seed=1            live, all bots (keyboard drives player 1 with &me=1)
  *   scripts/shot.mjs drives it step by step for fast, repeatable screenshots.
  *   &from=20   the screen is switched on 20 s into the game, like a page that was reloaded (scripts/late.mjs)
+ *   &tie=3     the three best end level on points, to see the winner scene with more than one winner (scripts/ties.mjs)
  */
 import '@/styles/fonts.css';
 import '@/styles/base.css';
@@ -28,7 +29,7 @@ const n = Number(q.get('players') ?? 6);
 const seed = Number(q.get('seed') ?? 1);
 const manual = q.has('manual');
 const human = q.has('me');
-const from = Number(q.get('from') ?? 0);
+const from = Number(q.get('from') ?? 0), tie = Number(q.get('tie') ?? 0);
 // Steps of game time without display frames in between: no drawing may wait for the next one.
 if (manual) bakeFreely(true);
 
@@ -41,7 +42,12 @@ const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i +
 async function main() {
   const meta = gameMeta(id);
   if (!meta) throw new Error(`Unknown game "${id}". Known: ${GAMES.map((g) => g.id).join(', ')}`);
-  const [logic, factory] = await Promise.all([loadLogic(id), loadView(id)]);
+  const [rules, factory] = await Promise.all([loadLogic(id), loadView(id)]);
+  const logic: typeof rules = tie < 2 ? rules : { ...rules, create(ctx) {
+    const finish = ctx.finish.bind(ctx);
+    ctx.finish = (r, o) => { const best = Object.entries(r.scores).sort((a, b) => b[1] - a[1]); for (const [pid] of best.slice(0, tie)) r.scores[pid] = best[0]![1]; finish(r, o); };
+    return rules.create(ctx);
+  } };
   const { teams, solo } = makeTeams(meta.mode, players.map((p) => p.id), rng);
   // The real HUD, so views are judged with what players will see on top of them. Banners follow game time instead of the clock.
   const hud = signal<HudState>({});

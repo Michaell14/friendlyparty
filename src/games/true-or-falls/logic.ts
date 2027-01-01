@@ -1,7 +1,7 @@
 import { STATEMENTS } from '@/content/trueFalse';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, dampAngle, separateCircles, stick } from '@/shared/math';
-import { CLOSE, GRAVITY, HALF_D, HALF_W, LOCK, OPEN, PIT, SPIN, SPRING, SPRING_V } from './stage';
+import { CLOSE, GRAVITY, HALF_D, HALF_W, LOCK, OPEN, PIT, ROW, SPIN, SPRING, SPRING_V, winnerSpot } from './stage';
 
 const THINK = [7.5, 7, 6.5, 7.6, 5.4, 6.4, 6.2], ROUNDS = THINK.length;
 /** Level at the top after the last one? Then only those players get one more, with this long to think. */
@@ -60,7 +60,7 @@ export default defineLogic<State>({
     const minds = new Map<Pid, Mind>();
     /** Who is playing: everybody, or in the decider only the leaders. */
     /** Where the winners step to for their picture. */
-    const marks = new Map<Contestant, number>();
+    const marks = new Map<Contestant, { x: number; z: number }>();
     let on = state.p, opened = 0, closed = false, sprung = false, lastTick = 99, noise = 0;
 
     const pads = new Map<string, ControllerSpec>();
@@ -163,9 +163,9 @@ export default defineLogic<State>({
     function last() {
       const best = Math.max(...ctx.ids.map(rank)), win = state.p.filter((q) => rank(q.id) === best), rest = state.p.filter((q) => rank(q.id) !== best);
       const names = win.map((q) => ctx.players.find((p) => p.id === q.id)!.name);
-      Object.assign(state, { phase: 'last', n: ROUNDS + 2, text: `${names.length > 2 ? 'Several of you' : names.join(' and ')} won this game.`, ans: null, fact: '' });
+      Object.assign(state, { phase: 'last', n: ROUNDS + 2, text: `${!rest.length ? 'All of you' : names.length > 2 ? 'Several of you' : names.join(' and ')} won this game.`, ans: null, fact: '' });
       const sgn = state.flip ? -1 : 1;
-      win.forEach((q, i) => Object.assign(q, { x: sgn * (-HALF_W / 2 - (win.length < 3 ? 1.3 : 0)) + (i - (win.length - 1) / 2) * Math.min(1.8, 6.2 / win.length), z: 0.6 }));
+      win.forEach((q, i) => { const s = winnerSpot(i, win.length, -sgn); Object.assign(q, win.length > ROW ? { x: s.x, z: s.z } : { x: sgn * (-HALF_W / 2 - (win.length < 3 ? 1.3 : 0)) + (i - (win.length - 1) / 2) * Math.min(1.8, 6.2 / win.length), z: 0.6 }); });
       rest.forEach((q, i) => { const row = rest.length > 4 ? i % 2 : 0, col = rest.length > 4 ? i >> 1 : i, cols = rest.length > 4 ? Math.ceil(rest.length / 2) : rest.length; Object.assign(q, { x: sgn * HALF_W / 2 + (col - (cols - 1) / 2) * 1.75 + row * 0.6 * sgn, z: row ? -0.9 : 1.1 }); });
       // Everybody can read where this is going. Running does not help, but it has to be tried.
       on = state.p;
@@ -176,15 +176,20 @@ export default defineLogic<State>({
       ctx.sfx('sting_suspense'); ctx.after(1, () => ctx.sfx('drumroll'));
       ctx.after(2.9, () => {
         state.ans = 0; opened = ctx.time; closed = true; sprung = true;
-        win.forEach((q, i) => { q.st = 'pose'; marks.set(q, sgn * -(win.length < 3 ? 4.6 : 3.8) + (i - (win.length - 1) / 2) * Math.min(2.3, 6.4 / win.length)); });
-        for (const q of rest) { q.st = 'fall'; bodies.get(q.id)!.vy = 2.5; bodies.get(q.id)!.vx = bodies.get(q.id)!.vz = 0; }
         ctx.control(win.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Well stood.', tone: 'good' }); ctx.control(rest.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Enjoy the foam.', tone: 'calm' });
         ctx.sfx('cymbal'); ctx.sfx('cheer_big'); if (rest.length) ctx.sfx('fall_scream');
+        const scores = Object.fromEntries(ctx.ids.map((id) => [id, rank(id)]));
         ctx.finish({
-          scores: Object.fromEntries(ctx.ids.map((id) => [id, rank(id)])),
+          scores,
           display: Object.fromEntries(ctx.ids.map((id) => [id, `${bodies.get(id)!.pts} ${bodies.get(id)!.pts === 1 ? 'pt' : 'pts'}`])),
           stats: Object.fromEntries(ctx.ids.map((id) => { const b = bodies.get(id)!; return [id, { correct: b.correct, falls: b.falls, hits: b.shoves }]; })),
         }, { outro: 4.4, /** it stands on the big screen */ banner: '' });
+        // The floor reads the final scores, and nothing else.
+        const high = Math.max(...Object.values(scores)), dry = state.p.filter((q) => scores[q.id] === high);
+        for (const q of state.p) {
+          const i = dry.indexOf(q), b = bodies.get(q.id)!;
+          if (i < 0) { q.st = 'fall'; b.vy = 2.5; b.vx = b.vz = 0; } else { q.st = 'pose'; marks.set(q, winnerSpot(i, dry.length, -sgn)); }
+        }
       });
     }
     /** What everybody can read on the screen, nothing else. Level scores win together. */
@@ -245,7 +250,7 @@ export default defineLogic<State>({
 
     function falling(dt: number) {
       const since = ctx.time - opened, e = 1 - Math.exp(-5 * dt);
-      for (const [q, x] of marks) { q.x += (x - q.x) * e; q.z += (1 - q.z) * e; }
+      for (const [q, to] of marks) { q.x += (to.x - q.x) * e; q.z += (to.z - q.z) * e; }
       for (const q of state.p) {
         const b = bodies.get(q.id)!;
         if (q.st === 'fall') {

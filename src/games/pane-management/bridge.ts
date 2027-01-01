@@ -21,3 +21,15 @@ export const rowName = (row: number) => (row < PLATE ? row + 1 : row);
 export const PRIZE = [10, 8, 7, 6, 5, 4, 3, 2] as const;
 /** The reveal: everybody on a pane of their own, side by side. */
 export const podiumX = (i: number, n: number) => (i - (n - 1) / 2) * (n > 6 ? 1.95 : 2.4);
+/**
+ * The last picture when k of n people win: the winners side by side in the middle, the others further back to the left and right of them.
+ * Gives the place of the i-th winner or loser, half the width of the winners, and how far away the camera has to be to see everybody.
+ */
+export function shared(k: number, n: number) {
+  const big = n > 6 ? 1 : 1.12, gap = [3, 3, 3, 2.7, 2.5, 2.3, 2.1, 2, 1.95][k]! * big, half = ((k - 1) / 2) * gap + 1.4 * big, rest = n - k, left = Math.ceil(rest / 2), pitch = 1.9 * big, /** as far as the claws of a crab at the end of the row reach */ edge = ((k - 1) / 2) * gap + 2.1 * big;
+  // The winners stand 3 in front of the panes and the others 0.6 behind them, so the others have to keep further out to be seen.
+  const clear = (d: number) => (half * (d + 0.6)) / (d - 3);
+  let far = n > 6 ? 15.9 : n > 4 ? 14.4 : 13.4;
+  while (clear(far) + left * pitch > (far + 0.6) * 0.59 || edge > (far - 3) * 0.59) far += 0.2;
+  return { half, far, win: (i: number) => (i - (k - 1) / 2) * gap, rest: (i: number) => (i < left ? -clear(far) - (left - i - 0.5) * pitch : clear(far) + (i - left + 0.5) * pitch) };
+}

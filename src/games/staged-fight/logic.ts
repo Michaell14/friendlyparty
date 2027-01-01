@@ -3,6 +3,22 @@ import { approach, clamp, damp, dampAngle, stick, TAU, wrapAngle } from '@/share
 
 /** Half width and half depth of the canvas inside the ropes. */
 export const ring = (n: number) => { const k = [0.8, 0.86, 0.92, 0.96][n - 4] ?? 1; return { x: 6.5 * k, z: 4.1 * k }; };
+interface Mark { x: number; z: number }
+/**
+ * Marks for the last picture when k of n people win: the winners in front, from left to right (from five on in two rows, everybody in the gap between two others),
+ * the referee between the middle two or at the left end, where he comes from, and the others further back on both sides, nearest places first.
+ */
+export function marks(k: number, n: number): { win: Mark[]; rest: Mark[]; ref: Mark; /** the referee has a winner on either side */ between: boolean } {
+  const rows = k > 4, side = ring(n).x - 0.6, gap = [0, 0, 4.3, 2.55, 2.25][k] ?? 2.3, between = !rows && k % 2 === 0;
+  const win = Array.from({ length: k }, (_, i) => {
+    if (!rows) return { x: (i - (k - 1) / 2) * gap, z: 0.9 };
+    const back = (i + k) % 2 === 0, cols = back ? k >> 1 : (k + 1) >> 1;
+    return { x: ((i >> 1) - (cols - 1) / 2) * gap + (k % 2 ? 0 : back ? -gap / 4 : gap / 4), z: back ? -1.7 : 2 };
+  });
+  const first = Math.min(...win.map((q) => q.x)), last = Math.max(...win.map((q) => q.x)), ref = between ? { x: 0, z: k === 2 ? 0.35 : -0.75 } : { x: Math.max(-side, first - 1.95), z: 0.35 };
+  const edge = [last, between ? -first : -ref.x - 0.3];
+  return { win, ref, between, rest: Array.from({ length: n - k }, (_, i) => { const j = i >> 1, s = i % 2; return { x: (s ? -1 : 1) * Math.min(side, edge[s]! + 1.95 + j * 0.95), z: j % 2 ? -0.35 : -1.65 }; }) };
+}
 /** Seconds from the first twitch to the fist on the nose. The referee is slower and easier to read. */
 const WIND = 0.7;
 export const REF_WIND = 0.95;
@@ -61,7 +77,7 @@ export default defineLogic<State>({
     const man = (id: Pid) => men.find((m) => m.id === id)!, mind = (id: Pid) => minds.get(id)!;
     const pressed = new Map<number, number>();
     const ref = { ...state.ref, left: 0, tx: 0, tz: -R.z + 1, target: null as Pid | null, idle: 2 };
-    let serial = 0, hits: Hit[] = [], stage: 'fight' | 'gather' | 'ready' | 'swing' | 'over' = 'fight', readyAt = 0, /** how many sold the hammer */ flown = 0;
+    let serial = 0, hits: Hit[] = [], stage: 'fight' | 'gather' | 'ready' | 'swing' | 'over' = 'fight', readyAt = 0, /** how many sold the hammer */ flown = 0, /** where the referee stands at the end */ refMark = { x: 1.95, z: 0.35 };
     ctx.control('all', PAD);
 
     const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, mind(id).score])) });
@@ -219,11 +235,18 @@ export default defineLogic<State>({
       }
       ctx.sfx('cheer_big'); ctx.sfx('bell'); ctx.hud({ label: null });
       ctx.finish({ scores, display, stats }, { outro: 4.6 });
-      const top = ctx.ids.slice().sort((a, b) => scores[b]! - scores[a]!), rest = top.slice(1);
-      const w = mind(top[0]!); w.gx = 0; w.gz = 0.9;
+      const top = ctx.ids.slice().sort((a, b) => scores[b]! - scores[a]!), level = top.filter((id) => scores[id] === scores[top[0]!]), rest = top.slice(level.length), go = (id: Pid, x: number, z: number) => { const b = mind(id); b.gx = x; b.gz = z; };
+      if (level.length > 1) {
+        const q = marks(level.length, n);
+        // In the order in which they stand, so that nobody has to walk through anybody.
+        level.sort((a, b) => man(a).x - man(b).x).forEach((id, i) => go(id, q.win[i]!.x, q.win[i]!.z));
+        rest.forEach((id, i) => go(id, q.rest[i]!.x, q.rest[i]!.z));
+        refMark = q.ref; return;
+      }
+      go(top[0]!, 0, 0.9);
       // Two staggered rows left and right of the winner, the best ones nearest. The referee needs a gap on the right.
       const wide = n > 6 ? 0.95 : 1.3;
-      rest.forEach((id, i) => { const b = mind(id), j = i >> 1; b.gx = i % 2 ? 3.35 + j * wide : -2.45 - j * wide; b.gz = j % 2 ? -1.65 : -0.35; });
+      rest.forEach((id, i) => { const j = i >> 1; go(id, i % 2 ? 3.35 + j * wide : -2.45 - j * wide, j % 2 ? -1.65 : -0.35); });
     }
 
     /** Walks somebody to their mark without a stick. */
@@ -297,7 +320,7 @@ export default defineLogic<State>({
           else if (Math.hypot(t.x - ref.x, t.z - ref.z) < 2.7) { ref.st = 'wind'; hits.push({ id: ++serial, by: 'ref', on: t.id, from: r2(ctx.time), at: r2(ctx.time + REF_WIND), again: false }); ctx.buzz(t.id, 'tick'); return; }
           ref.tx = t.x; ref.tz = t.z;
         } else if ((ref.idle -= dt) <= 0) { ref.idle = rng.range(1.5, 3.5); ref.tx = rng.range(-0.8, 0.8) * R.x; ref.tz = rng.range(-0.95, -0.4) * R.z; }
-      } else { ref.tx = stage === 'over' ? 1.95 : -R.x + 1.1; ref.tz = stage === 'over' ? 0.35 : -R.z + 1; }
+      } else { ref.tx = stage === 'over' ? refMark.x : -R.x + 1.1; ref.tz = stage === 'over' ? refMark.z : -R.z + 1; }
       const dx = ref.tx - ref.x, dz = ref.tz - ref.z, d = Math.hypot(dx, dz), v = Math.min(ref.target || stage !== 'fight' ? 4.6 : 1.9, d * 4);
       if (d > 0.1) { ref.x += (dx / d) * v * dt; ref.z += (dz / d) * v * dt; }
       ref.yaw = dampAngle(ref.yaw, d > 0.4 ? Math.atan2(dx, dz) : 0, 7, dt);

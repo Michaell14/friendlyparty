@@ -10,6 +10,9 @@ import { chestsFor, CURSE, SHOW, type Kind } from './tide';
 const RULE: Record<Kind, string> = { plain: '', hidden: 'Surprise', share: 'Split it', curse: `Cursed −${CURSE}`, steal: 'Steal', hoard: 'Jackpot' };
 const PERCH = { x: W / 2, y: 238 };
 interface Place { x: number; y: number; k: number }
+/** Somebody on the heap at the end. */
+interface Rich { id: Pid; x: number; y: number; h: number }
+const COUNT = ['', '', '', '', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, px = g.getTransform().a, n = v.players.length, m = chestsFor(n), tall = n <= 4 ? 240 : n <= 6 ? 222 : 194, gap = Math.min(400, 1790 / n), HOME = n <= 4 ? 948 : 916, isle = Math.min(350, 1830 / m), ck = m > 5 ? 0.86 : 1, bk = Math.min(1, (gap - 14) / 250) * (n <= 4 ? 1.1 : 1);
@@ -19,9 +22,9 @@ export default defineView2D<State>((v) => {
   const sky = backdrop(Math.min(px, 1.4)), rock = skull(Math.min(px, 1.4)), seas = SEA.map((_, i) => water(i, Math.min(px, 1.2))), isles = Array.from({ length: m }, (_, i) => islet(i + 1)), dust = [scuffle(1), scuffle(2), scuffle(3)], hulls = keyed((id) => hull(v.player(String(id)).color, v.player(String(id)).shape));
   const boxes = keyed((k) => { const [kind, open] = String(k).split('|'); return chest(kind as Kind, open === '1'); }), signs = keyed((k) => { const [value, kind, rule] = String(k).split('|') as [string, Kind, string]; return sign(value, kind, rule); });
   const berth = new Map<Pid, number>(v.players.map((p, i) => [p.id, W / 2 + (i - (n - 1) / 2) * gap])), isleX = (i: number) => W / 2 + (i - (m - 1) / 2) * isle, setAt = new Map<Pid, number>(), hop = keyed(() => new Spring(0, 3, 0.45));
-  let tellW = 0, news: HTMLCanvasElement | null = null, newsOf = -1, talkOf = -1, landed = false, opened = false, end: { t: number; id: Pid; art: HTMLCanvasElement; gold: HTMLCanvasElement; berth: Map<Pid, Place> } | null = null;
+  let tellW = 0, news: HTMLCanvasElement | null = null, newsOf = -1, talkOf = -1, landed = false, opened = false, end: { t: number; rich: Rich[]; coins: number; art: HTMLCanvasElement; gold: HTMLCanvasElement; top: number; berth: Map<Pid, Place> } | null = null;
 
-  const strip = (text: string, paper = CREAM, color = INK) => { const s = fitSize(text, 1500, 56, 'Bagel Fat One'), w = textWidth(text, s, 'Bagel Fat One') + 100; return bake(w + 40, 120, (q) => { q.translate(20, 14); q.beginPath(); tornPath(q, 0, 0, w, 82, 5, 3, 'lr'); dropShadow(q, () => { q.fillStyle = paper; q.fill(); }, { y: 6, blur: 12, alpha: 0.45 }); q.fillStyle = color; q.font = font(s, 'Bagel Fat One'); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, w / 2, 44); }, 1.25); };
+  const strip = (text: string, paper = CREAM, color = INK, room = 1500) => { const s = fitSize(text, room, 56, 'Bagel Fat One'), w = textWidth(text, s, 'Bagel Fat One') + 100; return bake(w + 40, 120, (q) => { q.translate(20, 14); q.beginPath(); tornPath(q, 0, 0, w, 82, 5, 3, 'lr'); dropShadow(q, () => { q.fillStyle = paper; q.fill(); }, { y: 6, blur: 12, alpha: 0.45 }); q.fillStyle = color; q.font = font(s, 'Bagel Fat One'); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, w / 2, 44); }, 1.25); };
 
   /** Where this boat moors: alone in front of the chest, or in rows with the rest of the crowd. */
   function mooring(s: State, p: Landing): Place {
@@ -109,7 +112,7 @@ export default defineView2D<State>((v) => {
 
   function bird(s: State, t: number, dt: number) {
     const f = s.phase.st === 'show' ? flight(s, t) : null, beat = Math.sin(v.clock * 17);
-    if (end && end.t > 1.2) { const k = ease.inOutQuad(clamp01((end.t - 1.2) / 0.9)), x = lerp(PERCH.x, W / 2 + 236, k), y = lerp(PERCH.y, 874, k) - Math.sin(k * Math.PI) * 130; parrot(g, x, y, lerp(0.82, 1.3, k), k < 1 ? 1 : -1, k < 1 ? beat : null, k >= 1 && end.t > 2.2 && Math.sin(v.clock * 12) > 0, k >= 1 ? Math.sin(v.clock * 4) * 3 : 0); return; }
+    if (end && end.t > 1.2 && end.rich.length < 2) { const k = ease.inOutQuad(clamp01((end.t - 1.2) / 0.9)), x = lerp(PERCH.x, W / 2 + 236, k), y = lerp(PERCH.y, 874, k) - Math.sin(k * Math.PI) * 130; parrot(g, x, y, lerp(0.82, 1.3, k), k < 1 ? 1 : -1, k < 1 ? beat : null, k >= 1 && end.t > 2.2 && Math.sin(v.clock * 12) > 0, k >= 1 ? Math.sin(v.clock * 4) * 3 : 0); return; }
     const said = s.phase.st === 'talk' ? ease.inOutQuad(clamp01(t / 0.45)) : s.phase.st === 'show' && talkOf === s.round.n ? 1 - ease.inOutQuad(clamp01(t / 0.6)) : 0;
     if (!f && said > 0) { const x = lerp(PERCH.x, W / 2 - tellW / 2 + 74, said), y = lerp(PERCH.y + 6, 584, said) - Math.sin(said * Math.PI) * 70, sits = said >= 1; parrot(g, x, y, lerp(0.82, 1.04, said), sits ? 1 : s.phase.st === 'talk' ? -1 : 1, sits ? null : beat, sits && t < 2 && Math.sin(v.clock * 15) > -0.2, sits ? Math.sin(v.clock * 6) * 4 : 0); return; }
     if (!f) { const watch = s.phase.st === 'pick' ? Math.sin(v.clock * 0.9) > 0 : true; parrot(g, PERCH.x, PERCH.y + 6, 0.82, watch ? 1 : -1, null, s.phase.st === 'show' && t > SHOW.arrive && t < SHOW.open && beat > 0, Math.sin(v.clock * 2.4) * 3); return; }
@@ -121,19 +124,33 @@ export default defineView2D<State>((v) => {
     const text = String(s.parrot), w = text.length > 2 ? 256 : 214; g.save(); g.translate(PERCH.x + 89 + w / 2, 214); g.rotate(0.05); g.fillStyle = 'rgba(40,16,40,.4)'; g.fillRect(-w / 2 + 3, -34 + 7, w, 72); g.fillStyle = '#a8683f'; g.beginPath(); g.roundRect(-w / 2, -36, w, 72, 8); g.fill(); g.lineWidth = 3; g.strokeStyle = withAlpha('#ffffff', 0.4); g.stroke(); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = CREAM; g.font = font(34, 'Bagel Fat One'); g.fillText('Parrot', -w / 2 + 14, 2); g.textAlign = 'right'; g.fillStyle = '#ffe07a'; g.font = font(50, 'Bagel Fat One'); g.fillText(text, w / 2 - 14, 2); g.restore();
   }
 
+  /** Who stands where on the heap: one in the middle, a few side by side, from five on in two rows. */
+  function summit(ids: Pid[]): Rich[] {
+    const many = ids.length; if (many < 2) return ids.map((id) => ({ id, x: W / 2 - 20, y: 762, h: 430 }));
+    const list = ids.slice().sort((a, b) => berth.get(a)! - berth.get(b)!), back = many > 4 ? many >> 1 : 0, front = many - back, apart = [0, 0, 420, 350, 300][many] ?? (front > 3 ? 292 : 320), h = [0, 0, 380, 330, 276][many] ?? 218;
+    return list.map((id, i) => { const up = back > 0 && i % 2 === 1, m = up ? back : front, c = back ? i >> 1 : i, side = back === front ? (up ? 0.25 : -0.25) : 0; return { id, x: W / 2 + (c - (m - 1) / 2 + side) * apart, y: up ? 578 : back ? 888 : 800, h }; }).sort((a, b) => a.y - b.y);
+  }
   /** Everybody else makes room for the heap, left and right of it. */
-  function stands(winner: Pid) {
-    const rest = v.players.map((p) => p.id).filter((id) => id !== winner).sort((a, b) => berth.get(a)! - berth.get(b)!), half = Math.ceil(rest.length / 2), out = new Map<Pid, Place>();
-    rest.forEach((id, i) => { const left = i < half, j = left ? i : rest.length - 1 - i, back = j > 1, x = back ? 285 + (j - 2) * 245 : (left ? half : rest.length - half) < 2 ? 250 : 150 + j * 270; out.set(id, { x: left ? x : W - x, y: back ? 800 : HOME, k: back ? 0.86 : 1 }); });
+  function stands(won: Pid[], edge: number) {
+    const rest = v.players.map((p) => p.id).filter((id) => !won.includes(id)).sort((a, b) => berth.get(a)! - berth.get(b)!), half = Math.ceil(rest.length / 2), out = new Map<Pid, Place>();
+    rest.forEach((id, i) => {
+      const left = i < half, j = left ? i : rest.length - 1 - i;
+      if (won.length > 1) { const far = j > 1 || (j > 0 && edge < 330), x = far ? 150 : j ? edge - (won.length === 3 ? 75 : 110) : n < 5 ? 172 : 142; out.set(id, { x: left ? x : W - x, y: far ? 682 : j ? 800 : Math.min(HOME, 916), k: far ? 0.76 : j ? 0.86 : 1 }); return; }
+      const back = j > 1, x = back ? 285 + (j - 2) * 245 : (left ? half : rest.length - half) < 2 ? 250 : 150 + j * 270; out.set(id, { x: left ? x : W - x, y: back ? 800 : HOME, k: back ? 0.86 : 1 });
+    });
     return out;
   }
   function finale(s: State) {
-    if (!end) return; const t = end.t - 0.3, k = ease.outBack(clamp01(t / 0.7)); if (t <= 0) return;
-    const y = lerp(900, 0, k), p = v.player(end.id), bob = Math.abs(Math.sin(v.clock * 5.5)) * 14;
-    g.save(); g.translate(0, y); g.drawImage(end.gold, W / 2 - 500, 662, end.gold.width / 1.25, end.gold.height / 1.25); v.char(end.id, { x: W / 2 - 20, y: 762 - bob, h: 430, pose: 'cheer', mood: 'happy', t: v.clock, squash: 1 + bob * 0.002 }); g.restore();
-    const q = ease.outBack(clamp01((t - 0.7) / 0.35)); if (q > 0) { const w = end.art.width / 1.25, h = end.art.height / 1.25; g.save(); g.translate(W / 2, 962); g.rotate(-0.02); g.scale(q, q); g.drawImage(end.art, -w / 2, -h / 2, w, h); g.restore(); }
-    if (end.t > 2.2) speech(g, s.parrot > s.seats.find((o) => o.id === end!.id)!.coins ? `Cute. I have ${s.parrot}.` : 'I want a cut.', W / 2 + 300, 690, { size: 60, family: 'Bagel Fat One', maxW: 660, stroke: INK, lw: 6, pop: ease.outBack(clamp01((end.t - 2.2) / 0.25)), lift: 26, dx: 170, bounds: { x: 20, y: 130, w: W - 40, h: 800 } });
-    if (t < 2.8) fx.burst({ x: rand(Math.floor(v.clock * 60), 3) * W, y: 88, n: 0.5, kind: Math.floor(v.clock * 20) % 3 ? 'confetti' : 'coin', color: [GOLD, CRIMSON, CREAM, p.color], size: 34, speed: 110, gravity: 280, life: 2.3 });
+    if (!end) return; const t = end.t - 0.3, k = ease.outBack(clamp01(t / 0.7)), many = end.rich.length; if (t <= 0) return;
+    const y = lerp(900, 0, k), gw = end.gold.width / 1.25;
+    g.save(); g.translate(0, y); g.drawImage(end.gold, W / 2 - gw / 2, end.top, gw, end.gold.height / 1.25);
+    end.rich.forEach((o, i) => { const bob = Math.abs(Math.sin(v.clock * 5.5 + i * 1.1)) * 14 * Math.min(1, o.h / 380); v.char(o.id, { x: o.x, y: o.y - bob, h: o.h, pose: 'cheer', mood: 'happy', t: v.clock + i * 0.37, squash: 1 + bob * 0.002 }); if (many > 3) v.tag(o.id, o.x, o.y + 46, { size: 30 }); });
+    g.restore();
+    const q = ease.outBack(clamp01((t - 0.7) / 0.35)); if (q > 0) { const w = end.art.width / 1.25, h = end.art.height / 1.25; g.save(); g.translate(W / 2, many > 1 ? 1012 : 962); g.rotate(many > 1 ? -0.008 : -0.02); g.scale(q, q); g.drawImage(end.art, -w / 2, -h / 2, w, h); g.restore(); }
+    // With a crowd on the heap the parrot keeps its rock and shouts across.
+    const says = s.parrot > end.coins ? `Cute. I have ${s.parrot}.` : 'I want a cut.', pop = ease.outBack(clamp01((end.t - 2.2) / 0.25));
+    if (end.t > 2.2) { if (many > 1) speech(g, says, PERCH.x - 52, PERCH.y - 62, { size: 54, family: 'Bagel Fat One', maxW: 620, stroke: INK, lw: 6, pop, r: 26, lift: -34, dx: -290, bounds: { x: 20, y: 112, w: W - 40, h: 300 } }); else speech(g, says, W / 2 + 300, 690, { size: 60, family: 'Bagel Fat One', maxW: 660, stroke: INK, lw: 6, pop, lift: 26, dx: 170, bounds: { x: 20, y: 130, w: W - 40, h: 800 } }); }
+    if (t < 2.8) fx.burst({ x: rand(Math.floor(v.clock * 60), 3) * W, y: 88, n: 0.5, kind: Math.floor(v.clock * 20) % 3 ? 'confetti' : 'coin', color: [GOLD, CRIMSON, CREAM, v.player(end.rich[0]!.id).color], size: 34, speed: 110, gravity: 280, life: 2.3 });
   }
 
   return {
@@ -145,8 +162,8 @@ export default defineView2D<State>((v) => {
       for (const p of v.players) hop(p.id).step(0, dt);
       g.drawImage(sky, 0, 0, W, SKY_H); if (end) sunburst(g, W / 2, 372, 1300, 16, withAlpha('#fff6d8', 0.35 * clamp01(end.t)), v.clock * 0.08);
       g.drawImage(rock, W / 2 - 440, 170, 880, SKY_H - 170); savings(s);
-      const spots = v.players.filter((p) => !end || end.t < 0.5 || p.id !== end.id).map((p) => ({ id: p.id, at: boatAt(s, p.id, t) })).sort((a, b) => a.at.y - b.at.y), f = st === 'show' ? flight(s, t) : null; let b = 0;
-      if (!f && st !== 'talk' && !(st === 'show' && t < 0.6) && !(end && end.t > 1.2)) bird(s, t, dt);
+      const spots = v.players.filter((p) => !end || end.t < 0.5 || !end.rich.some((o) => o.id === p.id)).map((p) => ({ id: p.id, at: boatAt(s, p.id, t) })).sort((a, b) => a.at.y - b.at.y), f = st === 'show' ? flight(s, t) : null; let b = 0;
+      if (!f && st !== 'talk' && !(st === 'show' && t < 0.6) && !(end && end.t > 1.2 && end.rich.length < 2)) bird(s, t, dt);
       seas.forEach((c, i) => {
         // Boats behind this sheet of water are drawn before it.
         while (b < spots.length && spots[b]!.at.y < TIDE[i]! + 20) { boat(s, spots[b]!.id, t, spots[b]!.at); b++; }
@@ -165,11 +182,15 @@ export default defineView2D<State>((v) => {
         if (k > 0) { g.save(); g.translate(W / 2, st !== 'show' ? 612 : 1006); g.rotate(-0.008); g.scale(k, k); g.drawImage(news, -w / 2, -h / 2, w, h); g.restore(); }
       }
       const front = !!f || st === 'talk' || (st === 'show' && t < 0.6); if (front) bird(s, t, dt);
-      finale(s); if (end && end.t > 1.2) bird(s, t, dt);
+      finale(s); if (end && end.t > 1.2 && end.rich.length < 2) bird(s, t, dt);
     },
     event(name, d, s) {
       if (name === 'set') { setAt.set(d.id, v.clock); hop(d.id).kick(7); }
-      if (name === 'finish') { const id = (d.winners[0] as Pid | undefined) ?? s.seats[0]!.id, coins = s.seats.find((o) => o.id === id)!.coins; end = { t: 0, id, berth: stands(id), art: strip(`${v.player(id).name}: ${coins} coins, shared with nobody`), gold: heap() }; }
+      if (name === 'finish') {
+        const won: Pid[] = d.winners.length ? d.winners : [s.seats[0]!.id], rich = summit(won), many = rich.length, two = many > 4, coins = s.seats.find((o) => o.id === won[0])!.coins, names = rich.map((o) => v.player(o.id).name), wide = Math.max(...rich.map((o) => o.x)) - W / 2;
+        const text = many < 2 ? `${names[0]}: ${coins} coins, shared with nobody` : `${many > 3 ? (many === n ? 'Everybody' : `${COUNT[many]} winners`) : `${names.slice(0, -1).join(', ')} & ${names[many - 1]}`}: ${coins} coins each, shared in peace`;
+        end = { t: 0, rich, coins, art: strip(text, CREAM, INK, many > 1 ? 1700 : 1500), gold: many < 2 ? heap() : heap(wide, two ? 148 : 0), top: many < 2 ? 662 : two ? 502 : 712, berth: stands(won, W / 2 - wide - 250) };
+      }
     },
   };
 });

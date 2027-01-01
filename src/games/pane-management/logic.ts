@@ -198,7 +198,7 @@ export default defineLogic<State>({
       const best = Math.max(...ctx.ids.map(rank)), win = ctx.ids.filter((id) => rank(id) === best), rest = state.p.filter((q) => rank(q.id) !== best).sort((a, b) => rank(a.id) - rank(b.id));
       state.p.forEach((q, i) => {
         Object.assign(q, { x: podiumX(i, n), y: 0, z: 0, ang: 0, st: 'goal', row: ROWS, tp: q.tp + 1 });
-        ctx.control(q.id, { kind: 'info', title: 'Hold still', body: 'One pane holds. Look up.', tone: 'calm' });
+        ctx.control(q.id, { kind: 'info', title: 'Hold still', body: `${win.length > 1 ? 'Some panes hold' : 'One pane holds'}. Look up.`, tone: 'calm' });
       });
       state.phase = 'podium'; ctx.hud({ label: null });
       ctx.sfx('drumroll', { vol: 0.8 });

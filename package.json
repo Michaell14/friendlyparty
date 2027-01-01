@@ -16,6 +16,7 @@
     "test": "vitest run",
     "shot": "node scripts/shot.mjs",
     "late": "node scripts/late.mjs",
+    "ties": "node scripts/ties.mjs",
     "sim": "node scripts/sim.mjs",
     "load": "node scripts/load.mjs",
     "soak": "node scripts/soak.mjs",

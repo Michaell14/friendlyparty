@@ -3,7 +3,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, damp, ease, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { paperCrowd, type Seat } from './crowd';
-import { LIGHT_R, ring, type Fighter, type Hit, type State } from './logic';
+import { LIGHT_R, marks, ring, type Fighter, type Hit, type State } from './logic';
 
 const INK = '#2c1428', RED = '#d8344a', GOLD = '#ffcf5c', CREAM = '#f6e3c1', FLOOR = -1.7;
 
@@ -115,15 +115,15 @@ export default defineView3D<State>((v) => {
   for (const s of [-1, 1]) { kit.tube(1.02, 1.02, 0.34, GOLD, { rx: Math.PI / 2, z: s * 0.72, kind: 'soft', outline: true, round: 0.12, segments: 26, parent: head }); }
   kit.bake(head);
 
-  const belt = new THREE.Group(); belt.visible = false; scene.add(belt);
+  const belt = new THREE.Group(), wires = new THREE.Group(); belt.visible = false; scene.add(belt);
   { const strap = Array.from({ length: 9 }, (_, i): [number, number] => [(i / 8 - 0.5) * 3.3, -0.26 - (i / 8 - 0.5) ** 2 * -1.1]), band = [...strap, ...strap.slice().reverse().map(([x, y]): [number, number] => [x, y + 0.52])];
     kit.extrude(band, 0.14, '#7b2140', { kind: 'cloth', outline: true, parent: belt });
     kit.tube(0.72, 0.72, 0.2, GOLD, { rx: Math.PI / 2, z: 0.08, kind: 'metal', outline: true, segments: 32, parent: belt });
     kit.tube(0.52, 0.52, 0.12, '#fff0b8', { rx: Math.PI / 2, z: 0.2, kind: 'metal', segments: 32, parent: belt });
     kit.extrude(star(0.42, 0.5).map(([x, y]): [number, number] => [x, -y]), 0.1, RED, { z: 0.26, round: 0.05, outline: true, parent: belt });
     for (const s of [-1, 1]) kit.tube(0.34, 0.34, 0.16, GOLD, { rx: Math.PI / 2, x: s * 1.12, y: 0.1, z: 0.08, kind: 'metal', outline: true, segments: 24, parent: belt });
-    for (const s of [-1, 1]) kit.tube(0.03, 0.03, 9, '#fff3df', { x: s * 1.12, y: 4.8, kind: 'flat', cast: false, parent: belt });
-    kit.bake(belt); }
+    for (const s of [-1, 1]) kit.tube(0.03, 0.03, 9, '#fff3df', { x: s * 1.12, y: 4.8, kind: 'flat', cast: false, parent: wires });
+    kit.bake(belt); kit.bake(wires); belt.add(wires); }
 
   // ---- The referee: a zebra, because the shirt was already on --------------------------------------------------------
   const ref = new THREE.Group(); ref.scale.setScalar(1.22); scene.add(ref);
@@ -181,9 +181,9 @@ export default defineView3D<State>((v) => {
   const main = shot(R.x + 0.35, -R.z + 0.5, D - 0.1, 0.54);
   kit.cam.set(main.pos, main.look, FOV); kit.cam.drift(0.3);
 
-  /** How much bigger the winner gets for the picture with the belt. */
-  const CROWN = 1.32;
-  let over = false, overAt = 0, champ: Actor | null = null, finaleAt = 0, lightOn = false;
+  /** How much bigger the winners get for the picture with the belt, and how big the belts are, by number of winners. */
+  const CROWN = [1.32, 1.32, 1.25, 1.12, 1.02, 0.95], BELT = [1, 1, 0.9, 0.7, 0.6, 0.5], NAME = [52, 52, 48, 42, 38, 32];
+  let over = false, overAt = 0, champs: Actor[] = [], belts: THREE.Object3D[] = [], /** where the referee stands: right of the one winner, left of all, or between two */ post: 'right' | 'left' | 'between' = 'right', finaleAt = 0, lightOn = false;
   const tmp = new THREE.Vector3();
   const screen = (x: number, y: number, z: number) => v.project(tmp.set(x, y, z));
 
@@ -286,12 +286,16 @@ export default defineView3D<State>((v) => {
     a.cape.rotation.x = 0.1 + a.flap + Math.sin(t * (3 + a.speed) + a.px) * (0.04 + a.flap * 0.1);
   }
 
-  /** Centre of the ring, one arm up, and the belt comes down from the ceiling. */
-  function crown(a: Actor, t: number) {
-    const since = t - overAt, k = ease.outBounce(clamp((since - 0.9) / 0.9, 0, 1)), p = a.root.position;
-    belt.visible = since > 0.8; belt.position.set(p.x, a.tall * CROWN + 0.95 + (1 - k) * 7, p.z + 0.35); belt.rotation.z = Math.sin(t * 2.4) * 0.05;
+  const by = (list: number[]) => list[Math.min(champs.length, 5)]!;
+  /** Centre of the ring, one arm up, and the belt comes down from the ceiling. Whoever shares the win has a belt too; in two rows they wear it, so that it hides no face behind them. */
+  function crown(a: Actor, i: number, t: number) {
+    const since = t - overAt, late = i * 0.12, p = a.root.position, belt = belts[i]!, size = by(BELT), rows = champs.length > 4, head = a.tall * by(CROWN);
+    belt.visible = since > 0.8 + late;
+    if (rows) { belt.position.set(p.x, head * 0.27, p.z + 0.85); belt.scale.setScalar(size * ease.outBack(clamp((since - 0.8 - late) / 0.4, 0.01, 1))); } else {
+      belt.position.set(p.x, head + 0.35 + 0.6 * size + (1 - ease.outBounce(clamp((since - 0.9 - late) / 0.9, 0, 1))) * 7, p.z + 0.35); belt.rotation.z = Math.sin(t * 2.4 + i) * 0.05;
+    }
     a.rig.mood('happy'); a.rig.play(since < 0.55 ? 'run' : since > 1.7 && since < 3 ? 'armsup' : 'cheer');
-    if (since > 0.4) v.tag3(a.id, { x: p.x, y: -0.35, z: p.z + 1.4 }, { size: 52 });
+    if (since > 0.4) v.tag3(a.id, rows && p.z < 0.35 ? { x: p.x, y: head + 0.1, z: p.z } : { x: p.x, y: -0.35, z: p.z + 1.4 }, { size: by(NAME) });
   }
 
   return {
@@ -320,7 +324,8 @@ export default defineView3D<State>((v) => {
         const a = byId.get(m.id)!;
         const d = Math.hypot(m.x - a.px, m.z - a.pz); a.speed = damp(a.speed, d > 2 ? 0 : d / Math.max(dt, 1e-3), 12, dt); a.px = m.x; a.pz = m.z;
         a.root.position.set(m.x, m.y + 0.04, m.z); a.root.rotation.y = m.yaw;
-        if (over && a === champ) { a.pivot.rotation.set(0, 0, 0); a.swell = 1; a.glove.scale.setScalar(1.2); a.arrow.visible = false; crown(a, t); a.root.scale.setScalar(damp(a.root.scale.x, CROWN, 3, dt)); a.cape.rotation.x = 0.15 + Math.sin(t * 3) * 0.05; continue; }
+        const place = over ? champs.indexOf(a) : -1;
+        if (place >= 0) { a.pivot.rotation.set(0, 0, 0); a.swell = 1; a.glove.scale.setScalar(1.2); a.arrow.visible = false; crown(a, place, t); a.root.scale.setScalar(damp(a.root.scale.x, by(CROWN), 3, dt)); a.cape.rotation.x = 0.15 + Math.sin(t * 3) * 0.05; continue; }
         pose(a, m, s, t, dt);
         a.arrow.visible = !over && !s.hammer && (m.st === 'up' || m.st === 'pose' || m.st === 'whiff');
         if (over) { if (m.st === 'up' && a.speed < 1) { a.rig.play(a.px < 0 ? 'cheer' : 'dizzy', { speed: 0.8 }); a.rig.mood(a.px < 0 ? 'happy' : 'normal'); } continue; }
@@ -331,9 +336,9 @@ export default defineView3D<State>((v) => {
         refStep += Math.min(sp, 6) * dt * 2.6;
         ref.position.set(r.x, 0.04 + Math.abs(Math.sin(refStep)) * 0.13, r.z); ref.rotation.y = r.yaw; ref.rotation.z = Math.sin(refStep) * 0.07;
         const h = s.hits.find((q) => q.by === 'ref'), left = h ? h.at - v.time : 9, up = over && t - overAt > 0.6;
-        const want = up ? 2.9 : r.st === 'wind' ? (left > 0.12 ? -1.9 : 1.6) : r.st === 'pose' ? 1.6 : r.st === 'sore' ? 0.9 + Math.sin(t * 24) * 0.25 : Math.sin(refStep) * 0.6;
-        refSwing = damp(refSwing, want, r.st === 'wind' && left > 0.12 ? 6 : 22, dt); refSwing2 = damp(refSwing2, up ? 0.3 : -Math.sin(refStep) * 0.6, 12, dt);
-        refArm.rotation.x = -refSwing; refArm2.rotation.x = -refSwing2; refArm.rotation.z = up ? 0.35 : 0; }
+        const want = up ? (post === 'left' ? 0.3 : 2.9) : r.st === 'wind' ? (left > 0.12 ? -1.9 : 1.6) : r.st === 'pose' ? 1.6 : r.st === 'sore' ? 0.9 + Math.sin(t * 24) * 0.25 : Math.sin(refStep) * 0.6;
+        refSwing = damp(refSwing, want, r.st === 'wind' && left > 0.12 ? 6 : 22, dt); refSwing2 = damp(refSwing2, up ? (post === 'right' ? 0.3 : 2.9) : -Math.sin(refStep) * 0.6, 12, dt);
+        refArm.rotation.x = -refSwing; refArm2.rotation.x = -refSwing2; refArm.rotation.z = up ? 0.35 : 0; refArm2.rotation.z = up && post !== 'right' ? -0.35 : 0; }
 
       scenes(s, t);
       if (!over) for (const h of s.hits) { const a = byId.get(h.on)!, m = s.men.find((q) => q.id === h.on)!, p = s.men.find((q) => q.id === h.by); aimRing(h, a, v.time, !!p?.chair || (s.light.on && h.by !== 'ref' && Math.hypot(m.x - s.light.x, m.z - s.light.z) < LIGHT_R)); }
@@ -349,7 +354,7 @@ export default defineView3D<State>((v) => {
         const k = hm.to ? clamp((v.time - hm.from) / (hm.to - hm.from), 0, 1.06) : 0, back = hm.to && v.time < hm.from ? Math.sin(clamp((hm.from - v.time) / 0.9, 0, 1) * Math.PI) * 0.55 : 0;
         const a = hm.a + k * TAU - back, len = 1 / Math.hypot(Math.cos(a) / (R.x * 0.6), Math.sin(a) / (R.z * 0.66)), by = byId.get(hm.by)!, grow = ease.outBack(clamp((t - finaleAt - 0.7) / 0.6, 0.01, 1));
         hammer.position.set(by.px, 1.15, by.pz); hammer.rotation.y = -a; hammer.scale.setScalar(grow);
-        handle.position.x = len / 2; handle.scale.y = len; head.position.x = len; by.root.rotation.y = Math.PI / 2 - a;
+        handle.position.x = len / 2; handle.scale.y = len; head.position.x = len; if (!over) by.root.rotation.y = Math.PI / 2 - a; // afterwards everybody looks at the camera
       }
     },
 
@@ -397,10 +402,17 @@ export default defineView3D<State>((v) => {
       else if (name === 'hammer') { finaleAt = v.clock; crowd.cheer(1); }
       else if (name === 'swing') { kit.cam.shake(0.4); crowd.cheer(1); }
       else if (name === 'finish') {
-        over = true; overAt = v.clock; champ = byId.get(d.winners[0]) ?? null; crowd.cheer(1);
+        over = true; overAt = v.clock; champs = d.winners.map((id: Pid) => byId.get(id)!); crowd.cheer(1);
+        wires.visible = champs.length < 5; belt.scale.setScalar(by(BELT)); belts = champs.map((_, i) => { if (!i) return belt; const b = belt.clone(); scene.add(b); return b; });
         // The belt hangs above the winner, and the winner may be a yeti: step back until both fit under the score plates.
-        const top = (champ?.tall ?? 2.4) * CROWN + 0.95 + 0.72 + 0.6, half = (top + 0.95) / 2, mid = top - half, far = Math.max(14.4, half / Math.tan((FOV / 2) * (Math.PI / 180)) + 0.6);
-        kit.cam.to([0, mid + 2.9, far + 1], [0, mid - 0.15, 0.9], 1.3); kit.dim(0.8, 0.8); crowd.dim(0.75); spot.power(1); spot.aim(0, 0.1, 0.9, 2.4); spot.move(0, 14, -3); for (const l of lamps) l.power(0.12);
+        const k = champs.length, top = Math.max(...champs.map((a) => a.tall)) * by(CROWN) + 0.95 + 0.72 + 0.6, half = (top + 0.95) / 2, mid = top - half; let far = Math.max(14.4, half / Math.tan((FOV / 2) * (Math.PI / 180)) + 0.6), wide = 2.4;
+        if (k > 1) {
+          // And until everybody fits between the sides.
+          const q = marks(k, n), out = (list: { x: number; z: number }[], body: number) => Math.max(0, ...list.map((p) => (Math.abs(p.x) + body) / 0.385 + p.z - 0.9));
+          post = q.between ? 'between' : 'left'; far = Math.max(far, out(q.win, 1.25), out([q.ref], 0.7), out(q.rest, 0.8)); wide = Math.max(...q.win.map((p) => Math.abs(p.x))) + 1.3;
+        }
+        const rise = k > 4 ? far * 0.42 : 2.9;
+        kit.cam.to([0, mid + rise, far + 1], [0, mid - 0.15, 0.9], 1.3); kit.dim(0.8, 0.8); crowd.dim(0.75); spot.power(1); spot.aim(0, 0.1, 0.9, wide); spot.move(0, 14, -3); for (const l of lamps) l.power(0.12);
         for (const c of [-1, 1]) for (let i = 0; i < 2; i++) kit.fx.burst({ x: c * 3.4, y: 0.6, z: 0.5 }, { n: 34, kind: 'confetti', speed: 11, up: 1.8, size: 0.26, color: [GOLD, RED, '#fff3df', '#35b7ff'] });
       }
     },

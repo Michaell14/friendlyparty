@@ -14,6 +14,9 @@ interface Piece { code: string; x: number; y: number; at: number; sq: Spring; /*
 /** A thing in somebody's living room, or on its way there. */
 interface Own { code: string; x: number; y: number; fx: number; fy: number; at: number; tilt: number; slot: number }
 interface House { id: Pid; x: number; own: Own[]; hop: number; cross: number; react: number; honk: number; tag: Spring; sack: number; pet: Spring; goose: HTMLCanvasElement }
+/** Where a customer of the night stands. Whoever is in the back row stands on parcels. */
+interface Star { id: Pid; x: number; y: number; h: number; box: boolean }
+const COUNT = ['', '', '', '', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 /** A goose on its way to the stage, or back. */
 interface Bird { id: Pid; at: number; sec: number; x: number; y: number; home: boolean }
 
@@ -32,7 +35,7 @@ export default defineView2D<State>(async (v) => {
   let birds: Bird[] = [], from: Pid | null = null, loveAt = -9, prizeAt = -9, prizes = 0;
   let pieces: Piece[] = [], offer = -1, phase = '', phaseAt = 0, landAt = -9, shown = 0, price = '1', pop = new Spring(1, 4, 0.35), lift = 0, veil = 0, unveiledAt = -9;
   let gain = { sum: 0, at: -9, from: -9 };
-  let mallet = -0.55, gongAt = -99, swing = new Spring(0, 1.4, 0.06), tieAt = -9, tieText = '', stock = n - 1, hostSays = '', hostAt = -9, over = false, overAt = 0, champ: Pid | null = null;
+  let mallet = -0.55, gongAt = -99, swing = new Spring(0, 1.4, 0.06), tieAt = -9, tieText = '', stock = n - 1, hostSays = '', hostAt = -9, over = false, overAt = 0, stars: Star[] = [], prizesWon: { code: string; x: number; y: number }[] = [], plate = '', wide = 760, mid = TABLE.x;
   const drape = Array.from({ length: 23 }, () => new Spring(0, 3.2, 0.32));
 
   const heapSpot = (i: number) => { const p = PLACES[i % PLACES.length]!; return { x: TABLE.x + p[0], y: TABLE.y + p[1] }; };
@@ -182,7 +185,7 @@ export default defineView2D<State>(async (v) => {
   function drawCaption(s: State, t: number) {
     let text = '', num = '', low = false;
     const last = pieces[shown - 1];
-    if (over) { if (champ) text = `Customer of the night: ${v.player(champ).name}`; }
+    if (over) text = plate;
     else if (t - tieAt < 1.8) text = tieText;
     else if (t - loveAt < 1.5 && from && s.ph === 'sell') { text = `With love from ${v.player(from).name}`; num = `−${4 * (OFFERS[s.offer]!.double ? 2 : 1)}`; low = true; }
     else if (prizes === 1 && t - prizeAt < 2.6 && s.ph === 'over') text = 'No heap? Have a goose.';
@@ -192,7 +195,7 @@ export default defineView2D<State>(async (v) => {
       else { const q = THINGS[last.code]!; text = q.name; num = `${q.worth > 0 ? '+' : '−'}${Math.abs(q.worth)}`; low = q.worth < 0; }
     }
     if (!text) return;
-    const size = 50, l = layoutText(text, 1200, 80, { size, maxLines: 1 }), wide = l.w + 80 + (num ? 118 : 0), x = 960 - wide / 2, y = EDGE - 38;
+    const size = 50, l = layoutText(text, over ? 1720 : 1200, 80, { size, maxLines: 1 }), wide = l.w + 80 + (num ? 118 : 0), x = 960 - wide / 2, y = EDGE - 38;
     panel(g, x, y, wide, 78, { fill: C.plum, stroke: C.gold, lw: 6, r: 39, shadow: 6, shadowColor: 'rgba(44,18,51,.4)' });
     textBox(g, text, x + 36, y, l.w + 8, 78, { size, color: C.cream, align: 'left', maxLines: 1 });
     if (num) { g.beginPath(); g.roundRect(x + wide - 132, y + 11, 118, 56, 28); g.fillStyle = low ? C.red : C.gold; g.fill(); textBox(g, num, x + wide - 132, y + 11, 118, 56, { size: 48, color: low ? '#ffffff' : C.plum }); }
@@ -223,7 +226,7 @@ export default defineView2D<State>(async (v) => {
     g.drawImage(couch, h.x - cw / 2, 1062 - cw * 0.567, cw, cw * 0.567);
     if (h.sack > 0 && t - h.sack > 0.55 && home.got === null) g.drawImage(sack, h.x + (big ? 100 : 38), 966, 84, 79);
     g.restore();
-    if (over && h.id === champ) { g.fillStyle = 'rgba(255,224,170,.12)'; g.fillRect(left, ROOM.top, w, 356); return; }
+    if (over && stars.some((q) => q.id === h.id)) { g.fillStyle = 'rgba(255,224,170,.12)'; g.fillRect(left, ROOM.top, w, 356); return; }
     // Who sits there, and how the evening is going.
     const hop = t - h.hop, honk = t - h.honk;
     let pose: Pose = 'sit', mood: Mood = s.heap.length > 3 && h.x % 3 < 2 ? 'focus' : 'normal';
@@ -256,18 +259,41 @@ export default defineView2D<State>(async (v) => {
     }
   }
 
-  /** The best customer comes to the studio and stands in front of everything they bought. */
-  function drawChamp(t: number) {
-    if (!champ) return;
-    const k = t - overAt, all = houseOf.get(champ)!.own, m = Math.min(all.length, 44), jump = clamp01((k - 0.35) / 0.55);
-    for (let i = 0; i < m; i++) {
+  /** The best customers get the stage between the host and the curtain: side by side, and from five on in two rows. */
+  function crown(ids: Pid[], s: State) {
+    const k = ids.length, order = ids.slice().sort((a, b) => houseOf.get(a)!.x - houseOf.get(b)!.x), back = k > 4 ? k >> 1 : 0, front = k - back;
+    const gap = [0, 0, 400, 345, 298][k] ?? (front > 3 ? 290 : 350), h = [0, 420, 350, 320, 268][k] ?? 205, cx = [0, 960, 1000, 1145, 1245][k] ?? (front > 3 ? 1262 : 1200);
+    // Names fit into the caption up to three; from four on everybody has a tag of their own under the feet.
+    stars = order.map((id, i) => { const up = back > 0 && i % 2 === 1, m = up ? back : front, c = back ? i >> 1 : i, side = back === front ? (up ? 0.25 : -0.25) : 0; return { id, x: cx + (c - (m - 1) / 2 + side) * gap, y: up ? 350 : k > 3 ? 604 : 640, h, box: up }; }).sort((a, b) => a.y - b.y);
+    const names = order.map((id) => v.player(id).name);
+    plate = k > 3 ? (k === n ? 'Customers of the night: everybody!' : `${COUNT[k]} customers of the night!`) : k > 1 ? `Customers of the night: ${names.slice(0, -1).join(', ')} & ${names[k - 1]}` : k ? `Customer of the night: ${names[0]}` : '';
+    if (k > 1) { mid = cx; wide = (front - 1) * gap + (back === front ? gap / 2 : 0) + 400; }
+    const all: string[] = [], own = order.map((id) => s.homes[id]!.all), most = Math.max(0, ...own.map((o) => o.length));
+    for (let i = 0; i < most; i++) for (const o of own) if (o[i]) all.push(o[i]!);
+    if (k === 1) prizesWon = all.slice(0, 44).map((code, i) => {
       // Two slopes, one on each side, so that nothing hides behind the winner.
-      const row = i < 10 ? 0 : i < 20 ? 1 : i < 28 ? 2 : i < 36 ? 3 : 4, q = i - [0, 10, 20, 28, 36][row]!, side = q % 2 ? 1 : -1, in1 = clamp01((k - 0.2 - i * 0.022) / 0.45);
-      if (in1 > 0) stand(g, art[all[i]!.code]!, 960 + side * (158 + (q >> 1) * 78 - row * 6), lerp(1100, 612 - row * 68, ease.outBack(in1)), 116, 1, 1, Math.sin(i * 4.1) * 0.12);
+      const row = i < 10 ? 0 : i < 20 ? 1 : i < 28 ? 2 : i < 36 ? 3 : 4, q = i - [0, 10, 20, 28, 36][row]!, side = q % 2 ? 1 : -1;
+      return { code, x: 960 + side * (158 + (q >> 1) * 78 - row * 6), y: 612 - row * 68 };
+    });
+    else if (k && !back) {
+      // A tower in every gap, and a slope on both sides.
+      const towers = [...Array.from({ length: k - 1 }, (_, i) => [stars[i]!.x + gap / 2, 5]), ...[0, 1, 2, 3].flatMap((i) => [-1, 1].map((d) => [cx + d * (((k - 1) * gap) / 2 + h * 0.44 + i * 78), 4 - i]))].filter((q) => q[0]! < 1870) as [number, number][];
+      const places = [0, 1, 2, 3, 4].flatMap((row) => towers.filter((q) => q[1] > row).map((q) => ({ x: q[0] + (row % 2) * 8, y: (k > 3 ? 590 : 612) - row * 68 })));
+      prizesWon = places.slice(0, all.length).map((q, i) => ({ code: all[i]!, ...q }));
     }
-    const x = lerp(houseOf.get(champ)!.x, 960, smoothstep(jump)), y = lerp(1050, 640, jump) - Math.sin(jump * Math.PI) * 420, h = lerp(CH, 420, jump), land = clamp01((k - 0.9) / 0.25);
-    v.char(champ, { x, y, h, pose: jump < 1 ? 'jump' : 'cheer', mood: 'happy', t, squash: jump === 1 && land < 1 ? 0.8 + land * 0.2 : 1 });
-    if (jump === 1 && !v.calm && v.quality !== 'low') fx.burst({ x: 960 + v.rng.range(-620, 620), y: 60, n: 0.5, kind: 'coin', color: C.gold, size: 38, speed: 60, gravity: 620, life: 1.6 });
+  }
+  /** They come to the studio and stand in front of everything they bought. */
+  function drawStars(t: number) {
+    if (!stars.length) return;
+    const k = t - overAt, many = stars.length;
+    prizesWon.forEach((o, i) => { const in1 = clamp01((k - 0.2 - i * 0.022) / 0.45); if (in1 > 0) stand(g, art[o.code]!, o.x, lerp(1100, o.y, ease.outBack(in1)), 116, 1, 1, Math.sin(i * 4.1) * 0.12); });
+    for (const q of stars) if (q.box) { const in1 = ease.outBack(clamp01((k - 0.1) / 0.45)); for (const y of [q.y + 122, q.y - 26]) g.drawImage(box, q.x - 102, lerp(1100, y, in1), 204, 177); }
+    stars.forEach((q, i) => {
+      const from = houseOf.get(q.id)!.x, jump = clamp01((k - 0.35 - (many - 1 - i) * 0.05) / 0.55), x = lerp(from, q.x, smoothstep(jump)), y = lerp(1050, q.y, jump) - Math.sin(jump * Math.PI) * (q.box ? 200 : 420), h = lerp(CH, q.h, jump), land = clamp01((k - 0.9 - (many - 1 - i) * 0.05) / 0.25);
+      v.char(q.id, { x, y, h, pose: jump < 1 ? 'jump' : 'cheer', mood: 'happy', t: t + i * 0.23, squash: jump === 1 && land < 1 ? 0.8 + land * 0.2 : 1 });
+      if (many > 3 && jump === 1) v.tag(q.id, q.x, q.y + 42, { size: 30 });
+    });
+    if (clamp01((k - 0.35) / 0.55) === 1 && !v.calm && v.quality !== 'low') fx.burst({ x: 960 + v.rng.range(-620, 620), y: 60, n: 0.5, kind: 'coin', color: C.gold, size: 38, speed: 60, gravity: 620, life: 1.6 });
   }
 
   function hostNow(s: State, t: number): HostOpts {
@@ -291,7 +317,7 @@ export default defineView2D<State>(async (v) => {
       // Bulbs in the arch, running round slowly.
       for (let i = 0; i < 25; i++) { const a = Math.PI + (i / 24) * Math.PI, on = (i + Math.floor(t * 2)) % 3; g.beginPath(); g.arc(960 + Math.cos(a) * 469, 560 + Math.sin(a) * 469, 11, 0, TAU); g.fillStyle = on ? '#fff6dc' : '#c9782a'; g.fill(); }
       drawGong(s, t, dt);
-      if (over) { g.drawImage(table, TABLE.x - 380, TABLE.y - 58, 760, 130); drawChamp(t); }
+      if (over) { g.drawImage(table, mid - wide / 2, TABLE.y - 58, wide, 130); drawStars(t); }
       paintHost(g, hostNow(s, t));
       if (!over) drawHeap(s, t, dt);
       drawStock(s, t);
@@ -320,7 +346,7 @@ export default defineView2D<State>(async (v) => {
       else if (name === 'gong') { gongAt = t; swing.kick(9); fx.shake(0.45, 0.4); }
       else if (name === 'unveil') { for (const h of houseOf.values()) { if (s.homes[h.id]!.got !== null) { h.hop = t; h.tag.kick(14); } } }
       else if (name === 'finish') {
-        over = true; overAt = t; champ = d.winners[0] ?? null;
+        over = true; overAt = t; crown(d.winners, s);
         for (let i = 0; i < 2; i++) fx.burst({ x: i ? 1500 : 420, y: 620, n: 46, kind: 'confetti', color: [C.gold, C.coral, C.cream, C.teal], speed: 1100, dir: -Math.PI / 2, spread: 0.6, size: 24, life: 2.2, gravity: 700 });
       }
     },

@@ -1,7 +1,7 @@
 # Testing
 
-Seven tools, from fast to real. Use the cheapest one that can answer your question. `shot`, `late` and `party-bot` talk to `npm run dev:tools`, which has to be running;
-`shot`, `late` and `soak` also need a browser and ffmpeg, installed once as the [README](../README.md#for-developers) says.
+Eight tools, from fast to real. Use the cheapest one that can answer your question. `shot`, `late`, `ties` and `party-bot` talk to `npm run dev:tools`, which has to be running;
+`shot`, `late`, `ties` and `soak` also need a browser and ffmpeg, installed once as the [README](../README.md#for-developers) says.
 
 | Question | Tool | Takes |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Seven tools, from fast to real. Use the cheapest one that can answer your questi
 | Does every seat win equally often? | `npm run sim -- <id> --n 500 --players 8 --seats` | a minute |
 | How does it look? | `npm run shot -- <id> --players 8 --at 0,4,12,25` | seconds |
 | Does a TV that is reloaded in the middle show the same? | `npm run late -- <id>`, then look at `.shots/late/<id>.jpg` | 15 s a game |
+| Is everybody celebrated when two or three win together? | `npm run ties -- <id>`, then look at `.shots/ties/<id>.jpg` | 10 s a game |
 | How does it feel? | `node scripts/party-bot.mjs KRTX --n 5`, and your own phone in the sixth seat | an evening |
 | Does it survive a real party? | `node scripts/soak.mjs --games <id>` | 90 s a game, 20 s in a full run |
 | What does a party cost to host? | `npm run load -- --rooms 20` | 3 minutes |

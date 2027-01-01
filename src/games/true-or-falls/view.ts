@@ -4,7 +4,7 @@ import { clamp, clamp01, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
 import { backdrop, BigScreen, buildFrame, CREAM, DARK, floorArts, FoamPit, glassWall, NO, Signs, SUN, Trapdoor, YES } from './scenery';
-import { CLOSE, HALF_D, HALF_W, LOCK, PIT } from './stage';
+import { CLOSE, HALF_D, HALF_W, LOCK, PIT, ROW, STEP } from './stage';
 
 interface Actor { id: Pid; rig: ReturnType<View3D['char']>; size: number; px: number; pz: number; speed: number; tp: number; hurt: number; good: boolean; seed: number }
 
@@ -30,7 +30,7 @@ export default defineView3D<State>((v) => {
   kit.cam.set([...PLAY[0]], [...PLAY[1]], PLAY[2]);
   kit.cam.drift(0.3);
 
-  let shown = '', up = 0, light = 1, wantLight = 1, over = false, /** seconds since the last floor opened */ done = 0, winners: Pid[] = [], party = 0, flip = false, odd = 0, shoved: { by: Pid; id: Pid; pts: number }[] = [], shovedIn = 0, calls: { x: number; low: boolean; t: number }[] = [];
+  let shown = '', up = 0, light = 1, wantLight = 1, over = false, /** seconds since the last floor opened */ done = 0, winners: Pid[] = [], party = 0, flip = false, odd = 0, shoved: { by: Pid; id: Pid; pts: number }[] = [], shovedIn = 0, calls: { x: number; low: boolean; t: number }[] = [], /** what the second row of winners stands on */ step: THREE.Mesh | null = null;
   const at = new THREE.Vector3();
 
   /** Both floors, the boards and the padding take on their new meaning. */
@@ -58,7 +58,9 @@ export default defineView3D<State>((v) => {
         if (s.ans === null) screen.ask(s.text, s.phase === 'last' ? 'One more thing' : `Statement ${s.n}`, s.phase === 'ask' && s.n === 7); else screen.answer(s.ans === 0, s.fact);
       }
       // First the truth, then who it was about.
-      if (over && done < 0.8 && (done += dt) >= 0.8) { const names = winners.map((id) => v.player(id).name); screen.winner(names.length > 2 ? 'Well stood!' : names.join(' + '), names.length > 2 ? 'All of you win' : names.length > 1 ? 'win!' : 'wins!', flip ? 1 : -1, names.length > 2); v.sfx('reveal', { vol: 0.5 }); }
+      if (over && done < 0.8 && (done += dt) >= 0.8) { screen.winner(winners.map((id) => v.player(id).name), winners.length === v.players.length, flip ? 1 : -1); v.sfx('reveal', { vol: 0.5 }); }
+      const u = over ? clamp01(done / 0.6) : 0, grown = u * u * (3 - 2 * u);
+      if (step) { step.visible = u > 0; step.scale.y = Math.max(0.01, grown); step.position.y = (grown * STEP) / 2; }
       party -= dt;
       screen.update(dt, t, s.phase === 'ask' ? left : 0, over || party > 0 ? 'party' : s.phase === 'ask' ? 'time' : 'chase');
       light = damp(light, wantLight, 7, dt); back.spin(dt * (over ? 6 : 1), light);
@@ -76,10 +78,10 @@ export default defineView3D<State>((v) => {
         const a = byId.get(q.id)!, { rig } = a;
         if (a.tp !== q.tp) { a.tp = q.tp; a.px = q.x; a.pz = q.z; a.speed = 0; rig.group.rotation.set(0, q.ang, 0); }
         a.speed = damp(a.speed, Math.hypot(q.x - a.px, q.z - a.pz) / Math.max(dt, 1e-3), 14, dt); a.px = q.x; a.pz = q.z; a.hurt -= dt;
-        const low = q.st === 'foam', star = over && winners.includes(q.id) ? clamp01(done / 0.6) : 0;
+        const low = q.st === 'foam', nth = over ? winners.indexOf(q.id) : -1, star = nth < 0 ? 0 : grown, /** in two rows, this is the one in front */ front = !!step && nth >= 0 && nth % 2 === 0, lift = step && star && !front ? grown * STEP : 0;
         // Bigger for the picture: this is who it was all about.
-        if (star) rig.group.scale.setScalar(a.size * (1 + star * star * (3 - 2 * star) * (winners.length > 2 ? 0.1 : 0.35)));
-        rig.group.position.set(q.x, q.y - (low ? 0.55 : 0) + (low ? Math.sin(t * 5 + a.seed) * 0.12 : 0), q.z);
+        if (star) rig.group.scale.setScalar(a.size * (1 + star * (winners.length > 2 ? 0.1 : 0.35)));
+        rig.group.position.set(q.x, q.y + lift - (low ? 0.55 : 0) + (low ? Math.sin(t * 5 + a.seed) * 0.12 : 0), q.z);
         // Between runs people turn round to the audience, not to the wall.
         const still = a.speed < 0.6 && q.st === 'run', face = q.st === 'pose' || low || q.st === 'up' || (still && (s.phase === 'lock' || s.phase === 'last')) ? 0 : still && s.phase === 'ask' ? (Math.sin(q.ang) > 0 ? 1 : -1) * Math.min(1, Math.abs(q.ang)) : q.ang;
         rig.group.rotation.y = dampAngle(rig.group.rotation.y, face, still ? 6 : 16, dt);
@@ -92,14 +94,15 @@ export default defineView3D<State>((v) => {
         else if (q.st === 'shove') { rig.play('punch', { speed: 1.6, legs: 'run' }); rig.mood('angry'); }
         else if (q.st === 'pose') {
           if (s.phase === 'last') {
-            const won = winners.includes(q.id);
+            const won = nth >= 0;
             rig.play(over ? (won ? 'dance2' : 'idle') : 'balance', { speed: over ? 1.2 : 0.8 }); rig.mood(over && won ? 'happy' : 'shock'); rig.look(over ? 0 : Math.sin(t * 5 + a.seed) * 0.8, over ? 0 : -0.6);
           } else { rig.play(a.good ? (a.seed % 3 < 1.5 ? 'cheer' : 'dance') : 'shrug'); rig.mood(a.good ? 'happy' : 'sad'); rig.look(0, 0); }
         } else if (a.speed > 0.9) { rig.play('run', { speed: clamp(a.speed / 5.4, 0.6, 1.6) }); rig.mood(left < 0.35 ? 'shock' : 'focus'); rig.look(0, 0); }
         else if (s.phase === 'lock' || s.phase === 'last') { rig.play('balance', { speed: 0.9 }); rig.mood('shock'); rig.look(0, -0.7); }
         else { rig.play('idle'); rig.mood('focus'); rig.look(clamp(-q.x * 0.12, -1, 1), 1); }
 
-        if (!(over && (winners.length < 3 || !winners.includes(q.id))) && (q.y > PIT + 0.4 || (low && (s.phase === 'ask' || s.phase === 'lock')))) v.tag3(q.id, { x: q.x, y: q.y + rig.height * rig.group.scale.y + (low ? -0.5 : star ? 0.9 : 0.14), z: q.z }, { size: many ? 27 : 30 });
+        // In two rows the front one has its names under the boards, where they hide nobody.
+        if (front) { const x = v.project(at.set(q.x, 0, q.z)).x; v.tag(q.id, x, v.project(at.set(0, -1.85, HALF_D + 0.6)).y, { size: 30 }); } else if (!(over && (winners.length < 3 || nth < 0)) && (q.y > PIT + 0.4 || (low && (s.phase === 'ask' || s.phase === 'lock')))) v.tag3(q.id, { x: q.x, y: q.y + lift + rig.height * rig.group.scale.y + (low ? -0.5 : star ? 0.9 : 0.14), z: q.z }, { size: many ? 27 : 30 });
       }
     },
 
@@ -159,11 +162,13 @@ export default defineView3D<State>((v) => {
         v.fx.flash(DARK, 0.4, 1); wantLight = 0.42; kit.dim(0.66, 0.1); spot.power(0);
         kit.cam.set([0, 6.6, 17.2], [0, 2.8, -1], 40); go(LAST, 2.8);
       } else if (name === 'finish') {
-        over = staged = true; if (!winners.length) winners = e.winners; // a screen that came on during the last statement was not told
+        over = staged = true; winners = e.winners; if (flip !== s.flip) relabel(s.flip); // a screen that comes on now was not told
         wantLight = 1; kit.dim(1, 0.15); doors[flip ? 0 : 1].open(); kit.cam.shake(0.5); kit.cheer(1, 4);
         // Low and close: the winner fills one side from the floor to the screen, the others paddle through the lower third.
-        kit.cam.to([flip ? 0.3 : -0.3, 0.7, 13.4], [flip ? 0.2 : -0.2, 1.2, 1], 1, 43);
-        const wide = winners.length > 2, mid = (flip ? 1 : -1) * (wide ? 3.8 : 4.6); spot.aim(mid, 0, 1, wide ? 3.4 : 2.4); spot.power(1);
+        const k = winners.length, wide = k > 2, rows = k > ROW, mid = (flip ? 1 : -1) * (wide ? 3.9 : 4.6);
+        kit.cam.to([flip ? 0.3 : -0.3, rows ? 1.1 : 0.7, rows ? 15.2 : 13.4], [flip ? 0.2 : -0.2, rows ? 1.9 : 1.2, 1], 1, 43);
+        spot.aim(mid, 0, 1, rows ? 3.9 : wide ? 3.4 : k > 1 ? 3 : 2.4); spot.power(1);
+        if (rows && !step) step = kit.box(HALF_W - 0.3, STEP, 1.2, SUN, { parent: scene, x: mid, z: -0.5, outline: true });
         for (const id of winners) { const a = byId.get(id)!, crown = kit.prop('crown', { scale: 0.62 }); a.rig.wear(crown); a.rig.squash(1.4); }
         for (const s2 of [-1, 1]) kit.fx.burst({ x: mid + s2 * (wide ? 4.5 : 2.8), y: 1, z: 1 }, { n: 34, kind: 'confetti', color: [SUN, CREAM, YES, '#ffffff'], speed: 11, up: 1.6, size: 0.28 });
       }

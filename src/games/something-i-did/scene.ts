@@ -12,10 +12,10 @@ export interface Garden {
   /** Lamps swing when somebody hits them. */
   lamps: { hang: THREE.Group; on: THREE.Mesh; off: THREE.Mesh; glow: THREE.Mesh }[];
   band: { g: THREE.Group; x: number; y: number; z: number }[];
-  bulb: THREE.Mesh; photographer: THREE.Group; ducks: THREE.Group[]; cake: THREE.Mesh[][]; cakeAt: THREE.Group; stand: THREE.Group; /** The words over the stalls. */ boards: THREE.Group;
+  bulb: THREE.Mesh; photographer: THREE.Group; ducks: THREE.Group[]; cake: THREE.Mesh[][]; cakeAt: THREE.Group; /** One present for each who may win. */ stands: THREE.Group[]; /** The words over the stalls. */ boards: THREE.Group;
 }
 
-export function buildGarden(kit: Kit3D, scene: THREE.Scene): Garden {
+export function buildGarden(kit: Kit3D, scene: THREE.Scene, guests: number): Garden {
   const set = new THREE.Group(); scene.add(set);
   const group = (x = 0, y = 0, z = 0, parent: THREE.Object3D = scene) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, parent: THREE.Object3D = set, o: object = {}) => kit.box(w, h, d, c, { x, y, z, round: 0, parent, ...o });
@@ -136,9 +136,9 @@ export function buildGarden(kit: Kit3D, scene: THREE.Scene): Garden {
   for (let i = 0; i < 4; i++) piece((i & 1 ? 1 : -1) * 0.2, 1.5, (i & 2 ? 1 : -1) * 0.2, 0.38, 0.42);
   if (cake.length !== BITES) throw new Error('cake');
 
-  // A present as high as a guest: whoever won stands on it.
-  const H = STAND, stand = group(0, -2, ROW_FRONT); box(2.6, H, 1.7, '#8f5bd6', 0, H / 2, 0, stand); box(2.8, 0.34, 1.9, '#a474e6', 0, H - 0.17, 0, stand); box(0.44, H + 0.02, 1.94, GOLD, 0, H / 2, 0, stand); box(2.84, H + 0.02, 0.3, GOLD, 0, H / 2, 0, stand); kit.bake(stand); stand.visible = false;
-  return { lamps, band, bulb, photographer, ducks, cake, cakeAt, stand, boards };
+  // Presents as high as a guest: whoever won stands on one.
+  const H = STAND, stands = Array.from({ length: guests }, () => { const stand = group(0, -2, ROW_FRONT); box(2.6, H, 1.7, '#8f5bd6', 0, H / 2, 0, stand); box(2.8, 0.34, 1.9, '#a474e6', 0, H - 0.17, 0, stand); box(0.44, H + 0.02, 1.94, GOLD, 0, H / 2, 0, stand); box(2.84, H + 0.02, 0.3, GOLD, 0, H / 2, 0, stand); kit.bake(stand); stand.visible = false; return stand; });
+  return { lamps, band, bulb, photographer, ducks, cake, cakeAt, stands, boards };
 }
 export const ROW_FRONT = 5.4, STAND = 1.8;
 

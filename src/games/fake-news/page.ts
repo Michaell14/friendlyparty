@@ -7,6 +7,9 @@ export const SHEET = '#f7f0de', NEWS = '#e6dabd', INKY = '#18222f', SPOT = '#e84
 export const PAGE_W = 1400, PAGE_H = 566;
 /** Picture box on every front page, in page units. */
 export const PHOTO = { x: 1000, y: 120, w: 352, h: 400 } as const;
+type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+/** The picture on the last page by the number of winners, and how they fit into it. From four on everybody has a poster of their own instead. */
+export const GROUP: readonly (Box & { tall: number; apart: number })[] = [{ ...PHOTO, tall: 430, apart: 0 }, { ...PHOTO, tall: 430, apart: 0 }, { x: 712, y: 120, w: 640, h: 400, tall: 352, apart: 312 }, { x: 312, y: 120, w: 1040, h: 306, tall: 342, apart: 326 }];
 const HEAVY = 'Gabarito', NARROW = 0.88;
 
 interface Word { t: string; w: number; mark: 'ink' | 'fill' | 'gap'; /** no space in front */ glue: boolean }
@@ -54,10 +57,10 @@ function masthead(g: G, title: string, left: string, right: string) {
   g.font = font(27, 'Special Elite'); g.textAlign = 'left'; g.fillText(left, 48, 56); g.textAlign = 'right'; g.fillText(right, PAGE_W - 48, 56);
   g.fillRect(40, 90, PAGE_W - 80, 6); g.fillRect(40, 101, PAGE_W - 80, 2);
 }
-function frame(g: G, tone: 'ask' | 'glory' | 'true') {
-  const { x, y, w, h } = PHOTO; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+function frame(g: G, tone: 'ask' | 'glory' | 'true', { x, y, w, h }: Box = PHOTO) {
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = tone === 'glory' ? SPOT : tone === 'true' ? TRUE : NEWS; g.fillRect(x, y, w, h);
-  if (tone !== 'ask') { sunburst(g, x + w / 2, y + h * (tone === 'true' ? 0.5 : 0.66), 520, 22, tone === 'true' ? '#3b7ccc' : '#f26a50'); halftoneFade(g, x, y + h * 0.5, w, h * 0.5, INKY, { gap: 14, dir: Math.PI / 2, from: 0, to: 0.55 }); } else {
+  if (tone !== 'ask') { sunburst(g, x + w / 2, y + h * (tone === 'true' ? 0.5 : 0.66), Math.max(520, w * 0.7), 22, tone === 'true' ? '#3b7ccc' : '#f26a50'); halftoneFade(g, x, y + h * 0.5, w, h * 0.5, INKY, { gap: 14, dir: Math.PI / 2, from: 0, to: 0.55 }); } else {
     halftoneFade(g, x, y, w, h, INKY, { gap: 13, dir: Math.PI / 2, from: 0.05, to: 0.62 });
     g.fillStyle = SHEET; g.strokeStyle = INKY; g.lineWidth = 14; g.lineJoin = 'round'; g.font = font(300, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('?', x + w / 2, y + h / 2 + 14); g.fillText('?', x + w / 2, y + h / 2 + 14);
   }
@@ -88,6 +91,24 @@ export const winnerPage = (name: string, points: string, fame: string) => bake(P
   textBox(g, fame.toUpperCase(), 48, 278, 912, 112, { size: 66, min: 40, weight: 900, color: INKY, maxLines: 2, align: 'left', lineHeight: 0.98 });
   g.fillStyle = INKY; g.fillRect(48, 396, 912, 5); textBox(g, points, 48, 404, 912, 72, { size: 56, min: 34, family: 'Special Elite', color: INKY, align: 'left', maxLines: 1 }); for (let i = 0; i < 3; i++) small(g, 48 + i * 312, 484, 288, 46, 40 + i); frame(g, 'glory');
 });
+const COUNT = ['', '', '', '', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+/** The same page for several who ended level. `all` = nobody else was playing. */
+export const sharedPage = (names: readonly string[], points: string, all: boolean) => bake(PAGE_W, PAGE_H, (g) => {
+  const k = names.length, line = (k > 3 ? (all ? 'Everybody wins!' : `${COUNT[k]} win at once!`) : `${names.slice(0, -1).join(', ')} & ${names[k - 1]} win!`).toUpperCase(), each = `${points} each`;
+  sheet(g, PAGE_W, PAGE_H, 5); masthead(g, 'The Morning After', 'Last edition', 'Sold out');
+  if (k === 3) {
+    const b = GROUP[3]!; frame(g, 'glory', b); textBox(g, line, 48, 432, PAGE_W - 96, 96, { size: 104, min: 34, weight: 900, color: SPOT, maxLines: 1, lineHeight: 0.98 });
+    textBox(g, 'ALL THREE DENY IT', 48, 116, 216, 176, { size: 50, min: 34, weight: 900, color: INKY, align: 'left', lineHeight: 0.98 }); g.fillStyle = INKY; g.fillRect(48, 300, 216, 5); textBox(g, each, 48, 308, 216, 118, { size: 42, min: 34, family: 'Special Elite', color: INKY, align: 'left', maxLines: 3, lineHeight: 0.9 }); return;
+  }
+  const w = k > 3 ? 912 : 596; textBox(g, line, 48, 112, w, k > 3 ? 164 : 190, { size: k > 3 ? 176 : 112, min: 46, weight: 900, color: SPOT, maxLines: k > 3 ? 1 : 3, align: 'left', lineHeight: 0.98 });
+  textBox(g, (k > 3 ? 'The photo was too small' : 'Both deny everything').toUpperCase(), 48, k > 3 ? 278 : 306, w, k > 3 ? 112 : 84, { size: 66, min: 40, weight: 900, color: INKY, maxLines: k > 3 ? 2 : 1, align: 'left', lineHeight: 0.98 });
+  g.fillStyle = INKY; g.fillRect(48, 396, w, 5); textBox(g, each, 48, 404, w, 72, { size: 56, min: 34, family: 'Special Elite', color: INKY, align: 'left', maxLines: 1 });
+  const cols = k > 3 ? 3 : 2, step = (w + 24) / cols; for (let i = 0; i < cols; i++) small(g, 48 + i * step, 484, step - 24, 46, 40 + i);
+  const b = k > 3 ? PHOTO : GROUP[2]!; frame(g, 'glory', b);
+  if (k > 3) { const x = b.x + b.w / 2, y = b.y + b.h / 2; g.fillStyle = SHEET; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(84, 'Rye'); g.fillText('See', x, y - 112); g.fillText('below', x, y - 28); g.beginPath(); for (const [dx, dy] of [[-28, 36], [28, 36], [28, 92], [72, 92], [0, 166], [-72, 92], [-28, 92]] as const) g.lineTo(x + dx, y + dy); g.closePath(); g.fill(); }
+});
+/** Behind each of four or more winners. */
+export const poster = (w: number, h: number) => bake(w, h, (g) => { frame(g, 'glory', { x: 4, y: 4, w: w - 8, h: h - 8 }); });
 /** The headline as a strip above the clippings. */
 export const banner = (line: string) => bake(1640, 164, (g) => { paper(g, 12, 12, 1616, 140, { fill: SHEET, seed: 4, shadow: 0, grain: true, edge: 'torn', sides: 'b', lines: null }); headline(g, line, null, 44, 16, 1552, 128, { size: 66, min: 44, align: 'center' }); });
 /** One answer, cut out of the paper. */

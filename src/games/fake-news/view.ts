@@ -5,7 +5,7 @@ import { clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { createHall, DESK, TOP, type Seat } from './hall';
 import type { Card, State } from './logic';
-import { banner, clipping, extraPage, frontPage, hole, INKY, note, PAGE_H, PAGE_W, paperBall, PHOTO, SHEET, SPOT, titlePage, TRUE, winnerPage } from './page';
+import { banner, clipping, extraPage, frontPage, GROUP, hole, INKY, note, PAGE_H, PAGE_W, paperBall, PHOTO, poster, sharedPage, SHEET, SPOT, titlePage, TRUE, winnerPage } from './page';
 import { LETTERS, readers, ROUNDS } from './press';
 
 /** Everybody stands behind the desk. */
@@ -17,7 +17,7 @@ interface Ball { from: Seat; to: Seat; at: number; hit: boolean; side: 1 | -1 }
 interface Flyer { x: number; y: number; at: number; seed: number; side: 1 | -1 }
 
 export default defineView2D<State>((v) => {
-  const { g, fx } = v, n = v.players.length, tall = n <= 4 ? 325 : n <= 6 ? 312 : 294, gap = Math.min(400, 1800 / n);
+  const { g, fx } = v, n = v.players.length, tall = n <= 4 ? 325 : n <= 6 ? 312 : 294, gap = Math.min(400, 1800 / n), /** height of one of many winners */ STAR = Math.min(282, gap * 1.03);
   const seats: Seat[] = v.players.map((p, i) => ({ id: p.id, x: 960 + (i - (n - 1) / 2) * gap, h: tall })), seatOf = (id: Pid) => seats.find((s) => s.id === id)!;
   const hall = createHall(v, seats), sheets = v.players.map((_, i) => note(i)), wad = paperBall();
   fx.style({ outline: INKY, font: 'Bagel Fat One', textOutline: INKY, textDepth: 5 });
@@ -26,7 +26,7 @@ export default defineView2D<State>((v) => {
   let clips: Clip[] = [], board = '', strip: HTMLCanvasElement | null = null, stripAt = 0, printAt = -9, n0 = 1, line = '', opened = -1, votes: Pid[] = [], verdict: Verdict | null = null, over = 0, winners: Pid[] = [], /** the clippings are out of sight */ covered = false;
   /** Front pages of this round, painted one by one while people vote. */
   let ready: (HTMLCanvasElement | null)[] = [], nextBake = 0, speed = 60, night = 0, done: Record<Pid, number> = {}, source = '', sourceAt = 0;
-  const flyers: Flyer[] = [], balls: Ball[] = [], threwAt: Record<Pid, number> = {}, bonkAt: Record<Pid, number> = {}; let fame = '', met = false;
+  const flyers: Flyer[] = [], balls: Ball[] = [], threwAt: Record<Pid, number> = {}, bonkAt: Record<Pid, number> = {}; let met = false, posters: HTMLCanvasElement | null = null;
 
   const turn = (c: HTMLCanvasElement) => { leaving = shown ? { c: page, at: v.clock, stamp: verdict } : null; page = c; pageAt = v.clock; shown = true; verdict = null; v.sfx('whoosh', { vol: 0.5 }); };
 
@@ -89,7 +89,7 @@ export default defineView2D<State>((v) => {
     g.fillStyle = INKY; g.globalAlpha = 0.3; g.fillRect(-PAGE_W / 2 + 26, -PAGE_H / 2 + 28, PAGE_W - 30, PAGE_H - 30); g.globalAlpha = 1; g.drawImage(page, -PAGE_W / 2, -PAGE_H / 2, PAGE_W, PAGE_H);
     g.translate(-LEFT, -MID);
     if (verdict) { stamped(verdict, t); culprit(verdict, t); }
-    if (over) { g.save(); g.beginPath(); g.rect(PX + PHOTO.x - 60, 60, PHOTO.w + 120, PY + PHOTO.y + PHOTO.h - 63); g.clip(); winners.slice(0, 2).forEach((w, i, l) => v.char(w, { x: PICX + (i - (l.length - 1) / 2) * 170, y: PY + PHOTO.y + PHOTO.h - 4, h: l.length > 1 ? 330 : 430, pose: 'dance', mood: 'happy', t: t - over })); g.restore(); }
+    if (over && winners.length < 4) { const b = GROUP[winners.length]!, low = PY + b.y + b.h; g.save(); g.beginPath(); g.rect(PX + b.x - 60, 60, b.w + 120, low - 63); g.clip(); winners.forEach((w, i, l) => v.char(w, { x: PX + b.x + b.w / 2 + (i - (l.length - 1) / 2) * b.apart, y: low - 4, h: b.tall, pose: 'dance', mood: 'happy', t: t - over + i * 0.4 })); g.restore(); }
     g.restore();
     if (verdict && !verdict.real) { const pop = ease.outBack(clamp01((t - verdict.at - 0.5) / 0.3)); const low = PY + PHOTO.y + PHOTO.h - 14, by = verdict.by;
       if (by.length > 1) { ribbon(PICX, low - 66, by.map((id) => v.player(id).name).join(', '), INKY, pop, 42, 440); ribbon(PICX, low, `+${readers(verdict.gain[by[0]!] ?? 0)} each`, SPOT, pop); } else ribbon(PICX, low, by.length ? `${v.player(by[0]!).name} +${readers(verdict.gain[by[0]!] ?? 0)}` : 'Nobody to thank', by.length ? SPOT : INKY, pop);
@@ -135,20 +135,27 @@ export default defineView2D<State>((v) => {
   }
   const rollerY = (since: number) => (since < 1.7 ? -90 + ease.outBack(clamp01(since / 0.34)) * 262 : 172 - ease.inQuad(clamp01((since - 1.7) / 0.35)) * 270);
 
+  /** One of many winners: on the desk, in front of a poster of their own, with the name on the plate below. */
+  function star(seat: Seat, t: number, i: number) {
+    const u = ease.outBack(clamp01((t - over - 0.35 - i * 0.07) / 0.45)), hop = Math.abs(Math.sin((t - over) * 4 + i * 0.9)) * 10; if (!posters || u <= 0) return;
+    g.drawImage(posters, seat.x - posters.width / 2, DESK - 14 - posters.height * u);
+    v.char(seat.id, { x: seat.x, y: DESK - 16 - hop + (1 - u) * 260, h: STAR, pose: 'dance', mood: 'happy', t: t - over + i * 0.4 });
+  }
+
   /** Players at their typewriters. */
   function staff(s: State, t: number, dt: number) {
     const voting = s.phase === 'vote', suspense = s.phase === 'reveal' && opened >= 0 && !verdict, said: (() => void)[] = [];
     s.p.forEach((p, i) => {
       const seat = seats[i]!, off = i * 1.37, side = Math.sign(960 - seat.x) || 1, o: PaintOpts = { x: seat.x, y: FEET, h: seat.h, t: t + off, face: side as 1 | -1, look: { x: side * 0.4, y: -0.6 }, pose: 'idle', mood: 'normal' };
       const busy = s.phase === 'write' && !p.done, away = !!verdict && !verdict.real && t - verdict.at > 0.05 && verdict.by.includes(p.id); let jig = 0;
-      if (over && winners.includes(p.id)) { hall.typewriter(i, 0); return; }
+      if (over && winners.includes(p.id)) { if (winners.length < 4) hall.typewriter(i, 0); return; }
       if (busy) { const beat = Math.sin((t + off) * 11) * (Math.sin((t + off) * 0.9) > -0.55 ? 1 : 0); o.pose = 'drive'; o.mood = 'focus'; o.look = { x: 0, y: 0.8 }; o.lean = beat * 0.012; o.y += Math.abs(beat) * 4; jig = beat * 2.4; if (v.rng.chance(dt * 1.6)) { v.sfx('ui_type', { vol: 0.12, rate: 0.8 + v.rng.next() * 0.5, pan: (seat.x - 960) / 1200 }); fx.text(seat.x + (v.rng.chance(0.5) ? 1 : -1) * v.rng.range(76, 108), DESK - 60, v.rng.pick(['A', 'E', 'K', 'O', 'R', 'S', '!', '?']), { color: SHEET, size: 34, life: 0.7, rise: 90 }); } }
       else if (s.phase === 'write' || s.phase === 'print') { const j = Math.min(t - (done[p.id] ?? -9), t - (threwAt[p.id] ?? -9)); o.pose = j < 0.6 ? 'throw' : 'idle'; if (j < 0.6) o.t = j; o.mood = 'smug'; }
-      else if (voting && t - (threwAt[p.id] ?? -9) < 0.6) { o.pose = 'throw'; o.t = t - threwAt[p.id]!; o.mood = 'smug'; }
+      else if (!suspense && !verdict && !over && t - (threwAt[p.id] ?? -9) < 0.6) { o.pose = 'throw'; o.t = t - threwAt[p.id]!; o.mood = 'smug'; }
       else if (voting) { o.pose = p.done ? 'idle' : 'think'; o.mood = p.done ? 'smug' : 'focus'; if (!p.done) o.look = { x: Math.sin(t * 0.8 + off) * 0.8, y: -0.8 }; }
       else if (suspense) { const yes = votes.includes(p.id); o.pose = yes ? 'point' : 'think'; o.mood = yes ? 'happy' : 'normal'; }
       else if (verdict) { const yes = verdict.votes.includes(p.id), since = t - verdict.at; o.pose = verdict.real ? (yes ? 'cheer' : 'shrug') : yes ? (since < 1.1 ? 'dizzy' : 'sad') : 'idle'; o.mood = verdict.real ? (yes ? 'happy' : 'sad') : yes ? 'shock' : 'happy'; if (yes && since < 0.3) o.squash = verdict.real ? 1.1 : 0.86; }
-      else if (over) { const calm = t - over > 1.6; o.pose = calm ? 'cheer' : 'sad'; o.mood = calm ? 'happy' : 'sad'; }
+      else if (over) { const calm = t - over > 1.6; /* Out of the way of the posters, or of a headline at the foot of the page. */ if (winners.length > 2) o.h *= winners.length > 3 ? 0.74 : 0.84; o.pose = calm ? 'cheer' : 'sad'; o.mood = calm ? 'happy' : 'sad'; }
       else if (s.phase === 'intro') { o.pose = 'cheer'; o.mood = 'happy'; }
       if (t - (bonkAt[p.id] ?? -9) < 0.35) { o.squash = 0.92; o.mood = 'shock'; }
       if (!away) v.char(p.id, o);
@@ -160,6 +167,7 @@ export default defineView2D<State>((v) => {
         const pop = ease.outBack(clamp01((t - pageAt - 0.45 - i * 0.05) / 0.25)), wrong = verdict && !verdict.real; if (pop > 0) said.push(() => speech(g, wrong ? 'Oh.' : 'True!', wrong ? seat.x + (i === n - 1 ? -1 : 1) * (n > 6 ? 78 : 96) : seat.x + 20 * side, FEET - seat.h * (wrong ? 0.52 : 0.9), { kind: wrong ? 'say' : 'shout', size: n > 6 ? 40 : 46, maxW: 220, fill: SHEET, stroke: INKY, color: INKY, pop, lift: 34, shadow: 0 }));
       }
     });
+    if (over && winners.length > 3) seats.forEach((seat, i) => { if (winners.includes(seat.id)) star(seat, t, i); });
     // Bubbles last, or the neighbour's hat eats the word.
     for (const f of said) f();
     hall.desk();
@@ -203,7 +211,6 @@ export default defineView2D<State>((v) => {
       if (name === 'write') { n0 = d.n; line = d.line; clips = []; strip = null; opened = -1; votes = []; done = {}; source = ''; sourceAt = 0; turn(frontPage(d.n, d.line, null)); }
       else if (name === 'extra') { n0 = ROUNDS; clips = []; strip = null; opened = -1; votes = []; done = {}; source = ''; sourceAt = 0; turn(extraPage()); fx.shake(0.3); }
       else if (name === 'ball') { const from = seatOf(d.from), to = seatOf(d.to); balls.push({ from, to, at: t + 0.12, hit: false, side: to.x < from.x ? 1 : -1 }); if (balls.length > 14) balls.shift(); threwAt[d.from] = t; }
-      else if (name === 'fame') fame = d.text;
       else if (name === 'filed') { done[d.id] = t; const q = seatOf(d.id), i = seats.indexOf(q); flyers.push({ x: q.x, y: DESK - 130, at: t, seed: i, side: q.x < 960 ? -1 : 1 }); fx.burst({ x: q.x, y: DESK - 120, n: 5, kind: 'spark', color: SPOT, speed: 260, size: 14 }); }
       else if (name === 'print') { printAt = t; opened = -1; done = {}; fx.shake(0.3); v.sfx('thud', { vol: 0.6 }); }
       else if (name === 'vote') { strip = banner(line); stripAt = t; v.sfx('page', { vol: 0.6 }); }
@@ -217,7 +224,9 @@ export default defineView2D<State>((v) => {
         else { fx.burst({ x: PICX, y: PICY, n: 26, kind: 'shard', color: [SHEET, SPOT, INKY], speed: 760, size: 30 }); v.sfx('punch', { vol: 0.5 }); }
       } else if (name === 'finish') {
         winners = d.winners; over = t; opened = -1; clips = []; strip = null; source = ''; done = {};
-        turn(winnerPage(winners.map((w) => v.player(w).name).join(' & '), `${readers(s.p.find((p) => p.id === winners[0])!.readers)} readers`, fame));
+        const names = winners.map((w) => v.player(w).name), points = `${readers(s.p.find((p) => p.id === winners[0])!.readers)} readers`;
+        if (names.length > 3) posters = poster(Math.min(290, gap - 14), STAR - 6);
+        turn(names.length > 1 ? sharedPage(names, points, names.length === n) : winnerPage(names[0]!, points, s.fame));
         for (let i = 0; i < 3; i++) fx.burst({ x: 480 + i * 480, y: 120, n: 34, kind: 'confetti', color: [SHEET, SPOT, TRUE, INKY], speed: 760, gravity: 500, life: 3 });
       }
     },
