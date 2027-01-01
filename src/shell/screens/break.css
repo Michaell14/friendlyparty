@@ -29,7 +29,8 @@
 .br-table { position: absolute; right: calc(var(--u) * 80); top: calc(var(--u) * 262); width: calc(var(--u) * 520); display: grid; gap: calc(var(--u) * 6); }
 .br-table li { display: grid; grid-template-columns: calc(var(--u) * 56) calc(var(--u) * 74) minmax(0, 1fr) auto; align-items: center; gap: calc(var(--u) * 12); height: calc(var(--u) * 78); padding-right: calc(var(--u) * 24); background: var(--phosphor); color: var(--ink); border: calc(var(--u) * 5) solid var(--ink); border-radius: calc(var(--u) * 24); overflow: hidden; }
 .br-table b { text-align: center; font-size: calc(var(--u) * 44); }
-.br-table i { align-self: stretch; display: grid; place-items: center; background: var(--me); border: solid var(--ink); border-width: 0 calc(var(--u) * 5); overflow: hidden; }
+.br-table i { position: relative; align-self: stretch; display: grid; place-items: center; background: var(--me); border: solid var(--ink); border-width: 0 calc(var(--u) * 5); overflow: hidden; }
+.br-table .mark { left: 0; bottom: 0; width: calc(var(--u) * 30); height: calc(var(--u) * 30); padding: calc(var(--u) * 5); border-radius: 0 calc(var(--u) * 12) 0 0; }
 .br-table canvas { width: calc(var(--u) * 74); height: calc(var(--u) * 74); }
 .br-table span { font-size: calc(var(--u) * 42); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-table .is-long { font-size: calc(var(--u) * 38); }

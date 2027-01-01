@@ -63,11 +63,12 @@ export default defineView3D<State>((v) => {
   const flash = (many = 1) => { for (let k = 0; k < many; k++) { const f = flashes[flashNo++ % flashes.length]!; f.at = v.clock + k * 0.16; } v.sfx('camera', { vol: 0.25, rate: 0.95 + v.rng.range(0, 0.15) }); };
 
   // ---- The band ----------------------------------------------------------------------------------------------------
-  let playing = false, hushed = -9, heard = -1, song = 0, belt = 0, rod = 0, baton = 0, raiseAt = -9, drop = 0, over = -1, champ: Actor | null = null, endX = 0, endZ = 0, running = 0, called = '', callAt = -9, callFor = 1.15, callSize = 118;
+  let playing = false, hushed = -9, heard = -1, song = 0, belt = 0, rod = 0, baton = 0, raiseAt = -9, drop = 0, over = -1, champ: Actor | null = null, endX = 0, endZ = 0, running = 0, called = '', callAt = -9, callFor = 1.15, callSize = 118, callY = 235;
   const tugs = set.line.map(() => -9);
   const music = (on: boolean) => { if (on === playing) return; playing = on; audio.music(on ? 'disco' : null, { fade: on ? 0.05 : 0.03 }); };
   const say = (a: { x: number; y: number; z: number }, text: string, size: number, color: string, life = 0.9) => { const p = v.project(a); v.fx.text(p.x, Math.max(165, p.y), text, { size, color, life, rise: 50 }); };
-  const call = (text: string, sec = 1.15) => { called = text; callAt = v.clock; callFor = sec; v.g.save(); v.g.font = "118px 'Bagel Fat One'"; callSize = Math.min(118, (118 * 1380) / v.g.measureText(text).width); v.g.restore(); };
+  /** In the final it hangs higher and smaller, right under the strip: one of the two may stand at the back, and their name has to stay readable. */
+  const call = (text: string, sec = 1.15, high = false) => { called = text; callAt = v.clock; callFor = sec; callY = high ? 182 : 235; v.g.save(); v.g.font = "118px 'Bagel Fat One'"; callSize = Math.min(high ? 96 : 118, (118 * 1380) / v.g.measureText(text).width); v.g.restore(); };
   const named = (ids: Pid[], and: string) => ids.map((id) => v.player(id).name).join(` ${and} `);
   /** The finalists of this frame: their names are drawn after everybody else. */
   const stars: Actor[] = [];
@@ -210,7 +211,7 @@ export default defineView3D<State>((v) => {
       // The one word that matters, over the bandstand where nobody runs
       const age = t - callAt;
       if (called && age < callFor && over < 0) {
-        const k = age < 0.18 ? ease.outBack(age / 0.18) : 1, g = v.g; g.save(); g.globalAlpha = clamp01((callFor - age) / 0.25); g.translate(960, 235); g.scale(k, k); g.rotate(-0.03);
+        const k = age < 0.18 ? ease.outBack(age / 0.18) : 1, g = v.g; g.save(); g.globalAlpha = clamp01((callFor - age) / 0.25); g.translate(960, callY); g.scale(k, k); g.rotate(callY < 200 ? -0.012 : -0.03);
         g.font = `${callSize}px 'Bagel Fat One'`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#17122b'; g.lineWidth = 30; g.strokeText(called, 0, 6); g.fillStyle = '#ffffff'; g.fillText(called, 0, 0); g.restore();
       }
     },
@@ -219,7 +220,7 @@ export default defineView3D<State>((v) => {
       const a = d?.id ? byId.get(d.id) : undefined, t = v.clock;
       switch (name) {
         case 'stop':
-          music(false); v.sfx('record_scratch'); v.sfx('wood', { vol: 0.7 }); v.sfx('gasp', { vol: 0.5 }); call(s.final ? 'The throne!' : 'Sit!'); flash(2); kit.cam.punch(0.5);
+          music(false); v.sfx('record_scratch'); v.sfx('wood', { vol: 0.7 }); v.sfx('gasp', { vol: 0.5 }); call(s.final ? 'The throne!' : 'Sit!', 1.15, s.final); flash(2); kit.cam.punch(0.5);
           for (const g of s.folk) { const q = byId.get(g.id)!; q.trail?.stop(); q.trail = g.st !== 'out' && g.hot > 0.3 ? kit.fx.trail({ color: g.hot >= 1 ? '#fff0a0' : '#ffb04a', width: 0.5 + g.hot * 0.5, life: 0.4, opacity: 0.8 }) : null; }
           break;
         case 'fake': {
@@ -252,7 +253,7 @@ export default defineView3D<State>((v) => {
         case 'round': {
           v.sfx('aww', { vol: 0.7 }); v.sfx('applause', { vol: 0.35 }); const many = d.out.length; if (over < 0 && !s.final) call(many > 2 ? 'No seats!' : `No seat for ${named(d.out, 'and')}`, 1.5); break;
         }
-        case 'swap': v.sfx('reel', { vol: 0.45 }); if (d.final) { call(`${named(s.folk.filter((g) => g.st !== 'out').map((g) => g.id), 'or')}?`, 2.1); v.sfx('sting_reveal', { vol: 0.7 }); } break;
+        case 'swap': v.sfx('reel', { vol: 0.45 }); if (d.final) { call(`${named(s.folk.filter((g) => g.st !== 'out').map((g) => g.id), 'or')}?`, 2.1, true); v.sfx('sting_reveal', { vol: 0.7 }); } break;
         case 'take': v.sfx('pickup', { vol: 0.6 }); break;
         case 'put': v.sfx('place', { vol: 0.7 }); kit.fx.dust({ x: d.x, y: 0.25, z: d.z }, { n: 6, color: NAVY }); break;
         case 'shove': if (a) { a.hipAt = t; v.sfx(d.hit ? 'bump_car' : 'whoosh', { vol: d.hit ? 0.6 : 0.25 }); if (d.hit) kit.fx.burst({ x: d.x, y: 0.9, z: d.z }, { n: 8, kind: 'star', color: GOLD, speed: 4, size: 0.24 }); } break;

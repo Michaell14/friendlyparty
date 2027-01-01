@@ -4,7 +4,7 @@ import { audio } from '@/engine/audio';
 import { isVip, partyNow, ui } from '@/engine/net';
 import { ahead, CALL_BACK, clockText, freeSeats } from '@/shared/between';
 import type { ShellState } from '@/shared/protocol';
-import { useCountdown } from '@/ui/bits';
+import { Shape, useCountdown } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
 import { useBeside } from '../beside';
@@ -63,7 +63,7 @@ export function Break({ s }: { s: ShellState }) {
       <ol class="br-table in" style={{ '--i': 4 }} aria-label="Standings">
         {table.map((p) => (
           <li key={p.id} data-plate={p.id} style={{ '--me': p.color }}>
-            <b class="display">{p.rank}</b><i><Bust char={p.char} color={p.color} mood="happy" /></i><span class={nameOf(p).length > 9 ? 'is-long' : ''}>{nameOf(p)}</span><em class="display">{p.score}</em>
+            <b class="display">{p.rank}</b><i><Bust char={p.char} color={p.color} mood="happy" /><Shape shape={p.shape} color={p.color} class="mark" /></i><span class={nameOf(p).length > 9 ? 'is-long' : ''}>{nameOf(p)}</span><em class="display">{p.score}</em>
           </li>
         ))}
       </ol>

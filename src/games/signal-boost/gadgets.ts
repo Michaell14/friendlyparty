@@ -38,9 +38,11 @@ export function wish(rng: Rng, g: Gadget): Wish {
 }
 
 /** The gadget as it lies in somebody's hand, with what they have to shout written on top. */
-export function pad(g: Gadget, order: string | null, key: string, jam = false): ControllerSpec {
+export function pad(g: Gadget, order: string | null, key: number, jam = false): ControllerSpec {
   const top = { title: order ? `Shout: ${order}!` : 'Get to know your gadget', key }, yours = jam ? 'Jammed. Hands off!' : `Your ${g.name}`;
   if (g.kind === 'dial' || g.kind === 'mode') return { kind: 'choice', ...top, prompt: yours, layout: 'big', changeable: true, picked: [String(g.opts.indexOf(g.val))], options: g.opts.map((label, i) => ({ id: String(i), label, disabled: jam })) };
+  // A jammed fader is taken away: it would still move, and nobody would listen.
+  if (g.kind === 'fader' && jam) return { kind: 'info', title: top.title, body: yours, tone: 'bad' };
   if (g.kind === 'fader') return { kind: 'slider', ...top, prompt: yours, min: 0, max: 10, step: 1, value: Number(g.val), live: true };
   if (g.kind === 'lever') return { kind: 'swipe', ...top, label: g.name, note: yours, dirs: ['up', 'down', 'left', 'right'] };
   if (g.kind === 'tap') return { kind: 'tap', ...top, label: g.name, note: yours };

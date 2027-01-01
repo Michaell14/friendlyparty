@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { PadStrip, Secret } from '@/controller';
 import { Caps } from '@/controller/look';
 import { teach } from '@/controller/teach';
+import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
 import { controller, me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
@@ -93,7 +94,7 @@ function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
   if (pirate) return <Say title="No keys yet">They turn up here with the game.</Say>;
   return <>
     {role && <Say title={role.name}>{solo ? 'That is you.' : 'You are one of them.'}</Say>}
-    {keys.length > 0 && <ul class="lap-learn" aria-label="Your keys">{keys.map((t) => <li key={t.icon + t.label}><Caps keys={t.caps} /><span>{t.label}</span></li>)}</ul>}
+    {keys.length > 0 && <ul class="lap-learn" aria-label="Your keys">{keys.map((t) => <li key={t.icon + t.label}><Caps keys={t.caps} /><span>{fits(t.label, { keys: true, picture: false }, t.icon !== 'choose')}</span></li>)}</ul>}
     {mission && <div class="cs lap-secret"><Secret label={`Secret mission, +${mission.points}`} text={mission.text} /></div>}
     {bets ? <Picks label="Play safe or go all in" open={!s.paused} value={note.value.bet} pick={(v) => ui({ a: 'bet', v: v as 'safe' | 'all' })} list={[{ id: 'safe', name: 'Play safe', color: 'var(--cyan)' }, { id: 'all', name: 'All in', color: 'var(--magenta)' }]} /> : m.ready ? <p class="lap-ok display" role="status"><Icon name="check" />Ready</p>
       : <Button class="lap-ready" color="yellow" sound={null} onPress={ready}>Ready<kbd class="ct-cap">Enter</kbd></Button>}
@@ -143,7 +144,7 @@ function Watching({ s, m }: { s: ShellState; m: RoomPlayer }) {
 function Now({ s, m, edit }: { s: ShellState; m: RoomPlayer; edit: () => void }) {
   const spec = controller.value.spec;
   switch (s.phase) {
-    case 'lobby': return <button type="button" class="lap-next" onClick={press(edit)}><Icon name="edit" />Change character</button>;
+    case 'lobby': return <><button type="button" class="lap-next" onClick={press(edit)}><Icon name="edit" />Change character</button><button type="button" class="lap-next" aria-haspopup="dialog" onClick={() => openSheet('comfort')}><Icon name="comfort" />Comfort</button></>;
     case 'guide': return s.guide ? <Vote s={s} m={m} /> : null;
     case 'intro': return s.game ? <Learn s={s} m={m} /> : null;
     case 'play': return spec ? <div class="lap-play"><PadStrip spec={spec} player={m} /></div> : <Watching s={s} m={m} />;

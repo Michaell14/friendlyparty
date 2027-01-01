@@ -1,491 +1,486 @@
-# The channels
+# The games
 
-67 minigames: 47 free-for-all, 9 team, 9 one-versus-all and 2 co-op.
+Every minigame is a folder in `src/games/`. The table and the headings below are made from those folders by `npm run games -- --write`; the notes
+are written by hand. They say what is special about a game and must not get lost when somebody changes it: the joke, the twist, what those who are
+out can do. The rules are on the card (`meta.ts`), the numbers in `logic.ts`, and how to build a new one is in [GAME_GUIDE.md](GAME_GUIDE.md).
 
-Design specs. `mode` / `view` / `charStyle` / `music` / `duration` go straight into `meta.ts`; the channel number is the heading.
-The spec is the floor, not the ceiling: keep the hook, improve everything else.
+Length is the usual one with six players. Channels 1, 50 and 51 are free.
 
----
-## Batch A
+<!-- table: npm run games -- --write -->
+94 games: 59 free-for-all, 16 two teams, 14 one against all, 5 all together.
+
+| CH | Game | Folder | Who plays | Players | Kind | Controls | Length |
+| ---: | --- | --- | --- | --- | --- | --- | ---: |
+| 2 | Globe Trotters | `globe-trotters` | free-for-all | 4 to 8 | action | stick: Roll; key: Dash | 55 s |
+| 3 | The Floor Is Cancelled | `floor-is-cancelled` | free-for-all | 4 to 8 | action | stick: Run; key: Jump | 60 s |
+| 4 | Hot Spud | `hot-spud` | free-for-all | 4 to 8 | action | stick: Run; key: Lunge | 54 s |
+| 5 | Rope Burn | `rope-burn` | free-for-all | 4 to 8 | reflex | key: Jump the red rope; second key: Hold to duck the blue one | 55 s |
+| 6 | Cardboard Grand Prix | `cardboard-grand-prix` | free-for-all | 4 to 8 | race | stick: Steer; hold: Drift, let go to boost; second key: Use item | 68 s |
+| 7 | Snowmageddon | `snowmageddon` | two teams | 4 to 8 | action | stick: Run and aim; hold: Hold to aim, let go to throw; second key: Duck, patch walls | 75 s |
+| 8 | Rocket Boots FC | `rocket-boots` | two teams | 4 to 8 | sport | stick: Run; key: Kick (hold for power); second key: Rocket | 74 s |
+| 9 | Bigfoot Is Real | `big-foot` | one against all | 4 to 8 | action | stick: Move; key: Dive / Stomp | 60 s |
+| 10 | Landslide | `landslide` | one against all | 4 to 8 | action | stick, left and right: Move; key: Jump / Boulder | 60 s |
+| 11 | Tug of Roar | `tug-of-roar` | two teams | 4 to 8 | rhythm | tap: Heave on the ring | 45 s |
+| 12 | Free Fallin’ Ratings | `free-fallin` | free-for-all | 4 to 8 | action | stick: Steer; hold: Dive | 56 s |
+| 13 | Stack Attack | `stack-attack` | free-for-all | 4 to 8 | reflex | tap: Drop | 55 s |
+| 14 | Par-Tee | `par-tee` | free-for-all | 4 to 8 | sport | sling: Pull back, let go | 68 s |
+| 15 | Golden Slide | `golden-slide` | free-for-all | 4 to 8 | sport | sling: Pull back, let go | 56 s |
+| 16 | Gone Fishin’ | `gone-fishin` | free-for-all | 4 to 8 | luck | stick: Aim; hold: Cast, then press to hook | 75 s |
+| 17 | Splat Squad | `splat-squad` | two teams | 4 to 8 | action | stick: Run and paint; key: Splat bomb; second key: Belly slide | 72 s |
+| 18 | Chomp Champs | `chomp-champs` | free-for-all | 4 to 8 | action | stick: Slide along the edge; key: Chomp | 50 s |
+| 19 | Bounce House of Cards | `bounce-house` | free-for-all | 4 to 8 | luck | choose: Claim, then judge | 60 s |
+| 20 | Claw & Disorder | `claw-and-disorder` | one against all | 4 to 8 | action | stick: Move; key: Jump / Drop the claw | 58 s |
+| 21 | Wall to Wall | `wall-to-wall` | free-for-all | 4 to 8 | reflex | swipe: Up star, down crouch, sides lean | 65 s |
+| 22 | True or Falls | `true-or-falls` | free-for-all | 4 to 8 | trivia | stick: Run; key: Shove | 85 s |
+| 23 | Raft Riot | `raft-riot` | two teams | 4 to 8 | race | key: Paddle; second key: Bonk | 76 s |
+| 24 | The Static King | `the-static-king` | all together | 4 to 8 | action | stick: Move; key: Jump; second key: Throw | 85 s |
+| 25 | Pane Management | `pane-management` | free-for-all | 4 to 8 | luck | swipe: Hop to the next row | 65 s |
+| 26 | Haunt & Seek | `haunt-and-seek` | one against all | 4 to 8 | action | stick: Move; key: Beam or boo | 55 s |
+| 27 | Balloon Brawl | `balloon-brawl` | free-for-all | 4 to 8 | action | stick, left and right: Drift; tap: Flap | 60 s |
+| 28 | Flip Side | `flip-side` | free-for-all | 4 to 8 | reflex | tap: Flip gravity | 55 s |
+| 29 | Neon Noodles | `neon-noodles` | free-for-all | 4 to 8 | action | stick, left and right: Steer | 54 s |
+| 30 | Tin Tanks | `tin-tanks` | free-for-all | 4 to 8 | action | stick: Drive and aim; key: Fire; second key: Drop a mine | 75 s |
+| 31 | Boom Boxes | `boom-boxes` | free-for-all | 4 to 8 | action | stick: Move; key: Drop a boombox | 80 s |
+| 32 | Ghost Shift | `ghost-shift` | one against all | 4 to 8 | action | stick: Move; key: Sprint or dash | 54 s |
+| 33 | Couch Clash | `couch-clash` | free-for-all | 4 to 8 | action | stick: Move and aim; key: Jump, twice; second key: Hit, hold for more | 80 s |
+| 34 | Cat Burglars | `cat-burglars` | two teams | 4 to 8 | action | stick: Sneak; key: Pounce; second key: Whistle | 75 s |
+| 35 | Margin of Error | `margin-of-error` | free-for-all | 4 to 8 | race | stick, left and right: Steer; key: Slam | 60 s |
+| 36 | Beach Blobs | `beach-blobs` | two teams | 4 to 8 | sport | stick, left and right: Run and aim; key: Jump; second key: Spike in the air, dive on the sand | 65 s |
+| 37 | Glass Act | `glass-act` | free-for-all | 4 to 8 | reflex | stick: Slide along your wall; key: Parry on impact | 58 s |
+| 38 | High Noon | `high-noon` | free-for-all | 4 to 8 | reflex | tap: Shoot | 63 s |
+| 39 | Statue of Limitations | `statue-of-limitations` | free-for-all | 4 to 8 | race | hold: Sneak; second key: Strike a pose; tap: Psst! Once | 55 s |
+| 40 | Lost in Transmission | `head-hunters` | free-for-all | 4 to 8 | puzzle | stick: Move your lens; key: Catch, later jam | 70 s |
+| 41 | Bullet Ballet | `bullet-ballet` | one against all | 4 to 8 | action | stick: Dance; key: Bomb | 60 s |
+| 42 | Sling Kingdoms | `sling-kingdoms` | two teams | 4 to 8 | action | sling: Pull back, let go | 60 s |
+| 43 | Loot Goblins | `loot-goblins` | free-for-all | 4 to 8 | luck | choose: Deeper or run home | 97 s |
+| 44 | Chalk Dash | `chalk-dash` | free-for-all | 4 to 8 | race | hammer: Left, right, left, right; tap: Jump | 40 s |
+| 45 | Whack-a-Pal | `whack-a-pal` | one against all | 4 to 8 | reflex | stick: Pick a hole; hold: Pop up or whack | 60 s |
+| 46 | Crowd Control | `crowd-control` | one against all | 4 to 8 | social | stick: Move; key: Dance or peel | 60 s |
+| 47 | Slice of Life | `slice-of-life` | free-for-all | 4 to 8 | puzzle | cut: Draw a line, then Cut | 66 s |
+| 48 | Perfect Toast | `perfect-toast` | free-for-all | 4 to 8 | reflex | hold: Hold PUSH, let go in time | 67 s |
+| 49 | Sheep Census | `sheep-census` | free-for-all | 4 to 8 | puzzle | watch: Count; tap: Sneak in; slider: Answer | 72 s |
+| 52 | Order Up! | `order-up` | free-for-all | 4 to 8 | action | stick: Move; key: Shove or fling | 65 s |
+| 53 | Dance Floor Emergency | `dance-floor` | free-for-all | 4 to 8 | rhythm | tap: Tap or hold a lane | 65 s |
+| 54 | Shadow Puppets | `shadow-puppets` | free-for-all | 4 to 8 | puzzle | swipe: Dance the move | 72 s |
+| 55 | Soda Jerk | `soda-jerk` | free-for-all | 4 to 8 | luck | shake: Shake it | 45 s |
+| 56 | Tilt Trip | `tilt-trip` | free-for-all | 4 to 8 | race | tilt: Roll | 56 s |
+| 57 | Prime Time Trivia | `prime-time-trivia` | free-for-all | 4 to 8 | trivia | choose: Answer; tap: Stop the wheel | 115 s |
+| 58 | Fake News | `fake-news` | free-for-all | 4 to 8 | words | type: Write; choose: Vote; tap: Throw paper | 145 s |
+| 59 | Punch Line | `punch-line` | free-for-all | 4 to 8 | words | type: Write; choose: Vote; tap: Shadow box | 125 s |
+| 60 | Bad Art Gallery | `bad-art-gallery` | free-for-all | 4 to 8 | drawing | draw: Draw; type: Fake a title; choose: Spot the real one | 170 s |
+| 61 | Quick on the Draw | `quick-on-the-draw` | free-for-all | 4 to 8 | drawing | draw: Draw live; type: Type guesses | 140 s |
+| 62 | Undercover | `undercover` | one against all | 4 to 8 | social | choose: Answer, then accuse | 140 s |
+| 63 | Yearbook | `yearbook` | free-for-all | 4 to 8 | social | choose: Vote; choose: Me or not me | 100 s |
+| 64 | On the Dial | `on-the-dial` | two teams | 4 to 8 | social | type: Write a clue; slider: Tune; choose: Left or right | 105 s |
+| 65 | Ballpark Figures | `ballpark` | free-for-all | 4 to 8 | trivia | type: Guess a number; choose: Place your chips | 125 s |
+| 66 | Pin Drop | `pin-drop` | free-for-all | 4 to 8 | trivia | pin: Drop a pin | 100 s |
+| 67 | Word Bomb | `word-bomb` | free-for-all | 4 to 8 | words | type: Type a word | 90 s |
+| 68 | Signal Boost | `signal-boost` | all together | 4 to 8 | puzzle | choose: Work your gadget; swipe: Dodge together | 75 s |
+| 69 | X Marks the Clot | `x-marks` | free-for-all | 4 to 8 | luck | choose: Pick a chest | 85 s |
+| 70 | Plinkopolis | `plinkopolis` | free-for-all | 4 to 8 | luck | stick, left and right: Pick a spot, steer the fall; key: Drop, hop, tilt | 65 s |
+| 71 | Pivot! | `pivot` | two teams | 4 to 8 | race | stick: Push your corner; hold: Heave the sofa up; second key: Let go, grab again | 55 s |
+| 72 | Too Many Cooks | `too-many-cooks` | two teams | 4 to 8 | action | stick: Run; key: Grab, put down, hand over; hold: Work, or throw | 90 s |
+| 73 | Spelling Bees | `spelling-bees` | two teams | 4 to 8 | words | tap: Tap your letters in order | 80 s |
+| 74 | Garage Banned | `garage-banned` | two teams | 4 to 8 | rhythm | tap: Hit the lane | 67 s |
+| 75 | Pin Pals | `pin-pals` | one against all | 4 to 8 | sport | swipe: Hop; sling: Bowl | 49 s |
+| 76 | Health & Safety | `health-and-safety` | free-for-all | 4 to 8 | action | choose: Pick a prop; stick: Move; key: Place / Jump | 77 s |
+| 77 | Part of the Furniture | `part-of-the-furniture` | one against all | 4 to 8 | puzzle | choose: Pick a disguise; hold: Hold your breath | 72 s |
+| 78 | Dish Duty | `dish-duty` | all together | 4 to 8 | action | stick: Move; key: Shove | 70 s |
+| 79 | Pass It On | `pass-it-on` | free-for-all | 4 to 8 | drawing | draw: Draw; type: Say what you see; choose: Send hearts | 160 s |
+| 80 | Ducks in a Row | `ducks-in-a-row` | free-for-all | 4 to 8 | action | stick: Swim; key: Splash | 60 s |
+| 81 | Standing Room Only | `standing-room-only` | free-for-all | 4 to 8 | rhythm | stick: Walk; key: Dance / slide; second key: Bump | 58 s |
+| 82 | On Thin Lines | `on-thin-lines` | free-for-all | 4 to 8 | drawing | watch: Remember; draw: One line | 80 s |
+| 83 | Pecking Order | `pecking-order` | free-for-all | 4 to 8 | trivia | choose: Sort and send; tap: Peck a rival | 89 s |
+| 84 | Excess Baggage | `excess-baggage` | free-for-all | 4 to 8 | puzzle | stick: Move; key: Turn; second key: Drop in; hold: Zip it shut | 80 s |
+| 85 | Sew Fast, Sew Furious | `sew-fast` | free-for-all | 4 to 8 | race | stick: Steer; hold: Pedal down; hammer: Thread again | 52 s |
+| 86 | Staged Fight | `staged-fight` | free-for-all | 4 to 8 | reflex | stick: Walk; key: Punch; second key: Fly | 65 s |
+| 87 | Get Your Story Straight | `story-straight` | one against all | 4 to 8 | social | choose: Decide, then answer | 80 s |
+| 88 | No Offence | `no-offence` | two teams | 4 to 8 | action | stick: Stretch the fence; key: Whistle | 75 s |
+| 89 | But Wait, There’s More! | `but-wait` | free-for-all | 4 to 8 | luck | key: Buy the heap | 70 s |
+| 90 | Half-Baked | `half-baked` | one against all | 4 to 8 | action | stick: Run; key: Jump the gap | 75 s |
+| 91 | Rock the Boat | `rock-the-boat` | all together | 4 to 8 | rhythm | tilt: Lean left and right | 65 s |
+| 92 | Hold Your Horses | `hold-your-horses` | two teams | 4 to 8 | race | tap: Jump | 65 s |
+| 93 | Was It Something I Did? | `something-i-did` | free-for-all | 4 to 8 | social | stick: Walk, and bump into guests; key: Jump at lamps; second key: Honk at the band | 92 s |
+| 94 | After You | `after-you` | all together | 4 to 8 | social | tap: Go. Hold it to lean first; hammer: Through? Point, or pull them loose | 70 s |
+| 95 | Mow Problems | `mow-problems` | two teams | 4 to 8 | action | hold: Hold your arrow | 82 s |
+| 96 | Who Started It? | `who-started-it` | one against all | 4 to 8 | social | swipe: Dance the move | 70 s |
+| 97 | Piece of Cake | `piece-of-cake` | free-for-all | 4 to 8 | social | key: Hold, or tap to switch | 70 s |
+<!-- /table -->
+
+## Notes
 
 ### 2 · globe-trotters — "Globe Trotters"
-ffa · action · 3d · toon3d · music `action_b` · 60 s
-Everyone is sealed in a snow globe on a frozen shelf that keeps cracking off at the edges. Roll (stick, heavy momentum) and dash (A, 1.6 s cooldown) to bash others off. Bash force scales with closing speed. Shelf shrinks in 4 telegraphed cracks. Two lives each; falling globes smash on the floor far below and the character climbs out dizzy. Score = survival order, then knock-offs. Look: cosy winter shop window at night, fairy lights, snow swirling inside each globe reacting to motion.
-
-### 5 · rope-burn — "Rope Burn"
-ffa · reflex · 3d · clay · music `disco` · 55 s
-Players stand on pedestals in a ring around a clay disco machine sweeping two arms: a low bar (JUMP, A) and later a high bar (DUCK, B hold). It speeds up, reverses with a telegraphed wind-up, fakes. Three hearts; a hit flattens the clay character for a second, then it pops back up. Score = survival time, hearts left. Look: stop-motion clay (animate on twos: hold poses at 12 fps), fingerprints, pastel set.
-
-### 11 · tug-of-roar — "Tug of Roar"
-teams · rhythm · 3d · plush · music `epic` · 50 s
-Two teams on a rope across a pit with a hungry plush monster. A pulse ring closes on each team's anchor; tap A in time to heave (Perfect / Good / Miss), team-mates in sync multiply. Best of three pulls; the rhythm changes each pull (steady, syncopated, accelerating). Surprise: the monster sneezes and everyone must stop pulling (tapping = slip). Smaller team gets a strength factor. Look: toy theatre, felt mountains, button eyes, stitched rope.
-
----
-## Batch B
+*Shop-window snow globes. 3D, characters: toon3d, music: action_b.*
+Everybody is sealed in a snow globe on a shelf that breaks off ring by ring, until the last piece wobbles and nobody can hold on for ever. A star makes one player huge for a while, and a snowflake in the middle blows away whoever hides in the safest spot. Whoever is out throws snowballs from beside the ice and can earn a way back.
 
 ### 3 · floor-is-cancelled — "The Floor Is Cancelled"
-ffa · action · 3d · toon3d · music `action_a` · 70 s
-Three stacked decks of hex studio tiles. A tile you step on flashes, then drops 0.55 s later. Run and jump (A). Fall through all three and you are out (land in the props department). Bonus: tiles marked with a star give a springy super jump once. Score = survival order. Look: TV studio during demolition, tiles in test-card colours per deck, scaffolding, crew signs reading ON AIR. Camera looks down at ~55° and follows the lowest survivors.
+*TV studio on demolition day. 3D, characters: toon3d, music: action_a.*
+Three decks, one act each, with sirens before a deck goes and a wrecking ball dropping by. In the first two acts a net throws everybody back up; in the last one the tiles stop coming back and the deck closes from the rim to the middle. Star tiles appear mostly on the deck where help is needed.
 
 ### 4 · hot-spud — "Hot Spud"
-ffa · action · 3d · plush · music `cartoon` · 65 s
-Someone holds a baked potato with a lit fuse. Touch another player to pass it (0.6 s immunity); the holder is slightly faster. When it blows, the holder is out (sooty, sits on the sofa heckling). Then a new spud, shorter fuse; with 6+ players start with two spuds. A = dash/lunge. Fuse length is hidden but audible and visible (spark speed, music rate). Last one standing. Look: giant living-room floor seen from the ceiling, plush toys, rug, table legs and cushions as obstacles.
+*Plush toys on a living-room rug. 3D, characters: plush, music: cartoon.*
+The fuse can be heard and seen, never read. Every round drops as many potatoes as it takes to keep the game short. From the sofa you throw cushions, and if the one you hit blows up in the same round, you take that place. The first round costs nobody anything.
 
-### 8 · rocket-boots — "Rocket Boots FC"
-teams · sport · 3d · toon3d · music `sport` · 80 s
-Football with one enormous ball and rocket boots. Stick to run, A = kick (hold to charge), B = rocket dash (bump opponents, launch the ball). Walls bounce the ball. Goals reset with a slow-motion replay-style zoom. Last 20 s: second ball. Golden goal on a draw. Look: toy stadium with bouncing crowd, floodlights, striped grass, big scoreboard. Bots play positions: keeper / striker / mid.
-
----
-## Batch C
+### 5 · rope-burn — "Rope Burn"
+*Stop-motion clay disco. 3D, characters: clay, music: disco.*
+Every tempo is counted in beats of the song, so the jumping lands in the groove. Jump in the last moment and you kick the rope on, which is bad news for the next in line. Everybody who is out fills one hype meter together; when it is full, the one who has waited longest comes back.
 
 ### 6 · cardboard-grand-prix — "Cardboard Grand Prix"
-ffa · race · 3d · cardboard · music `race` · 85 s
-Three laps in cardboard box karts around a desk-top track of tape, books and pencils, all visible from one fixed high camera. Auto-accelerate; stick-x steers, A = drift/boost (drifting charges, release boosts), B = use item. Items from tape-dispenser boxes: glue puddle, paper plane (homing, telegraphed), fan boost. Rubber-banding is gentle. Score = finish order, then distance. Two or three track layouts picked by rng. Look: kid's desk, everything corrugated cardboard, felt-tip markings, desk lamp light. Karts must read from above: big, coloured, head sticking out.
+*Cardboard on a kid’s desk. 3D, characters: cardboard, music: race.*
+One drift key does three things: hold for a boost, tap to hop over glue and paper planes, tap in the air for a trick. Leaders get things to drop, the back of the field gets things to catch up with, and the house cat takes an interest in whoever is first.
 
 ### 7 · snowmageddon — "Snowmageddon"
-teams · action · 3d · lowpoly · music `action_b` · 75 s
-Snowball fight between two forts. Stick to run, hold A to charge a throw (arc shown), release to throw toward the facing direction with light aim assist; B = duck behind walls (snow walls erode when hit). Three hits freeze you into a snowman for 4 s; team-mates thaw you faster by touching. Team score = freezes; a giant snowball rolls through mid-match and flattens whoever is in the way. Look: crisp low-poly winter village at golden hour, long shadows, breath puffs.
+*Low-poly winter village at golden hour. 3D, characters: lowpoly, music: action_b.*
+Snow walls wear down and can be patched from behind. Giant snowballs come three times: one down the street, two through both forts, then everything at once. The smaller team packs snow faster and thaws sooner.
 
-### 15 · golden-slide — "Golden Slide"
-ffa · sport · 3d · gold · music `results` · 60 s
-Everyone is their own golden award statue, sliding down a polished bar toward a target. Four rounds: all aim at once with the sling controller, all launch together, statues collide and knock each other. Ring points 1/3/5/10, falling off = 0, last round double. Score = total. Look: black-tie award gala, velvet, reflective dark floor (fake reflection with a mirrored, darkened copy or a gradient), spotlights, champagne tower that topples if hit.
-
----
-## Batch D
+### 8 · rocket-boots — "Rocket Boots FC"
+*Toy stadium under floodlights. 3D, characters: toon3d, music: sport.*
+Football with help you do not notice: near misses bend just inside the post, and wild shots in front of your own goal turn away from it. No goal for a while brings a second ball, the last stretch a golden one. The smaller team gets quicker legs and a harder kick.
 
 ### 9 · big-foot — "Bigfoot Is Real"
-1vAll · action · 3d · clay · music `sneaky` · 60 s
-Solo steers the shadow of a colossal foot (stick) and stomps (A; 0.5 s telegraph, then slam). Crew run about a picnic blanket collecting crumbs and carrying them to the anthill (touch = pick up, carrying slows). Being stomped flattens you for 3 s and drops the loot; three flattenings and you are out. Crew wins by banking the target number of crumbs in time. B for solo = shake (slow quake that makes carriers drop, long cooldown). Look: ant's-eye picnic in clay: giant sandwich, juice box, gingham.
+*Clay picnic, ant’s-eye view. 3D, characters: clay, music: sneaky.*
+One player is a shadow with a foot in it, the others steal a picnic. Big food is slow alone and quick together. Later the other foot joins in. Flattened three times, you throw crumbs from the sandwich and climb back down with one heart. What is in the air at the bell still counts.
 
 ### 10 · landslide — "Landslide"
-1vAll · action · 3d · lowpoly · music `epic` · 60 s
-Crew climb a zig-zag mountain path toward a flag; Solo sits on top choosing what to roll down: boulder (A, aimed with stick-x), log (B, wide, jumpable, longer cooldown), and one snow-cat avalanche per match (C). Crew: stick + A jump. Hit = tumble down a stretch. Crew wins when the needed number of climbers (ceil(crew/2)) reach the flag; Solo wins on time. Look: low-poly alpine, whole mountain visible, goats on ledges.
+*Low-poly alps at sunrise. 3D, characters: lowpoly, music: epic.*
+The climbers run a zigzag path while the one at the top picks what to roll down: boulders fall straight, logs follow the path, the snow cat comes once. Goats give lifts. Near the end the mountain loses its temper and everything gets quicker. Many climbers in the way of one boulder each slide a shorter way.
 
-### 21 · wall-to-wall — "Wall to Wall"
-ffa · reflex · 3d · clay · music `cartoon` · 70 s
-A foam wall with a cut-out glides toward the players, who stand in a row and must strike the matching pose by swiping (up = star, down = crouch, left/right = lean, none = stand). Each player has their own hole, all the same pose at first; later walls have different poses per player, two-step poses, a late flip. Fail = splat into the wall and dunked in the pool. Three hearts, then out. Score = walls passed, reaction speed. Look: Japanese-style TV game show, polystyrene, pool, excited commentator graphics.
-
----
-## Batch E
+### 11 · tug-of-roar — "Tug of Roar"
+*Felt toy theatre. 3D, characters: plush, music: epic.*
+Every ring lies on the beat of the music, so the whole game plays along with the song. Off the beat costs grip, so hammering does not pay, except at the very end, when it is all that is left. When the monster breathes in, nobody may pull: most of the laughs are in that one bar.
 
 ### 12 · free-fallin — "Free Fallin’ Ratings"
-ffa · action · 3d · lowpoly · music `space` · 60 s
-Skydive through the clouds: stick steers, A = dive fast (more points per ring, less control). Rings worth 1/2/5 scroll up; bumping others steals a coin. For the last ten seconds parachutes open and everyone steers toward a target raft in the sea: landing accuracy gives up to 10 bonus. Look: endless blue with low-poly clouds and floating islands, camera above and behind looking down, strong speed lines.
+*Low-poly summer sky. 3D, characters: lowpoly, music: space.*
+A fall in two parts: rings and storms, then a cloud, then parachutes and a target at sea. The last ring is worth as much as the rest of its wave. Those who are down keep meddling: on deck they stand in the way, in the water they push the whole raft.
 
 ### 13 · stack-attack — "Stack Attack"
-ffa · reflex · 3d · voxel · music `chiptune_b` · 55 s
-One button. A slab swings over your own tower; tap A to drop it. Overhang is sliced off and falls. Perfect drops (within 4%) keep the width and after three in a row grow it back. Miss completely = 2 s penalty and a fresh narrow slab. Swing speed rises. Score = height. All towers side by side, the camera rises with the leader and shows height markers. Characters ride on top of their tower. Look: bright voxel city, blocks get themed skins per 10 floors.
-
-### 16 · gone-fishin — "Gone Fishin’"
-ffa · luck · 3d · lowpoly · music `cozy` · 75 s
-Players sit around a round lake. Stick aims the bobber, hold A to cast further; when a fish bites (phone buzz + bobber dips) press A within the window, then mash to reel while the fish pulls. Fish shadows show size: small 1, medium 3, big 6, boot -1, golden carp 12 (takes two people hooked at the same time or lots of mashing). Lines crossing tangle. Score = weight. Look: dusk lake, low-poly reeds, fireflies, wooden stools.
-
----
-## Batch F
+*Voxel city. 3D, characters: voxel, music: chiptune_b.*
+One key. Three perfect floors widen the tower again, five in a row send a wrecking ball at the leader, and a perfect floor sends it back, faster every time. Towers far behind get a little more tolerance. Every drop is judged when the thumb went down, not when the message arrived.
 
 ### 14 · par-tee — "Par-Tee"
-ffa · sport · 3d · toon3d · music `tropical` · 90 s
-Crazy golf, everyone at once. Three short holes (from a pool of ~8 layouts: windmill, volcano, loop ramp, moving bridge, pinball bumpers …). Aim and shoot with the sling controller whenever your ball rests; balls collide. 25 s per hole; first in gets 10, then 8, 6 …; not in = points by distance. Look: candy-coloured mini-golf resort on floating greens; the characters stand by their ball and swing.
+*Candy-coloured golf resort. 3D, characters: toon3d, music: tropical.*
+One friendly hole to warm up, then two with a gimmick. Everybody shoots whenever the own ball rests. Whoever is in gets a heavy nuisance ball, and shoving somebody into the cup or the sea is worth a tip, because both make a good story. Time is up, but a ball that still rolls may drop.
 
-### 18 · chomp-champs — "Chomp Champs"
-ffa · action · 3d · toon3d · music `cartoon` · 50 s
-Everyone rides a big mechanical chomper head around a round table; marbles pour into the bowl. Stick-x slides along your arc, A lunges and chomps. Red marbles 1, gold 5, chilli marble makes you sneeze everything out. Two feeding frenzies. Lunging into another chomper bonks both. Score = marbles. Look: over-sized 80s board-game commercial, glossy plastic, box art starburst around the table.
+### 15 · golden-slide — "Golden Slide"
+*Black-tie award gala, velvet and polish. 3D, characters: gold, music: results.*
+One after the other, the leader first, so whoever is behind has the last bump. A tower of champagne glasses stands in the way: the first statue into it pays, everybody after that gets a wet, fast bar. Ties are settled with a tape measure.
 
-### 20 · claw-and-disorder — "Claw & Disorder"
-1vAll · action · 3d · plush · music `chiptune_b` · 60 s
-Solo operates the claw (stick moves the gantry with inertia, A drops; 2.6 s cycle). Crew are plush toys in the pit: run, jump (A), hide under the piles, and wriggle free by mashing when grabbed (team-mates can hang on to legs). Toys dropped into the chute are out. Crew also hit five glowing buttons to win early. Solo wins by getting enough toys (scale with crew). Look: inside a glowing arcade claw machine, glass reflections, prize plushies.
-
----
-## Batch G
+### 16 · gone-fishin — "Gone Fishin’"
+*Low-poly dusk lake. 3D, characters: lowpoly, music: cozy.*
+The quiet one among the loud games, with one good trick: a small fish left on the hook is bait for a big one. The golden carp comes in sooner with help, and helpers get a share. Lines tangle, but not during the first casts, which are for learning.
 
 ### 17 · splat-squad — "Splat Squad"
-teams · action · 3d · jelly · music `action_a` · 70 s
-Paint the floor in your team's colour by running over it; A = splat bomb (3 s cooldown, big blob, stuns opponents hit), B = belly slide (paints a long stripe). On your own paint you are faster; on theirs slower. Balloon drops with huge paint. Last 10 s hides the score bar. Result reveal: percentage bars racing. Look: white gallery rooms and sculptures getting covered; wobbly jelly characters. Paint grid as a compact string/run-length key, not per-cell objects.
+*White gallery, wet paint. 3D, characters: jelly, music: action_a.*
+The floor is wiped after each of three photos, so nobody is beaten after one minute. Walking over the other team's paint leaves only a thin line: taking ground back is a job for bombs, slides and balloons. The score is covered up near the end.
 
-### 22 · true-or-falls — "True or Falls"
-ffa · trivia · 3d · toon3d · music `quiz` · 75 s
-Statements appear on a giant screen; run (stick) to the TRUE or FALSE platform before the timer ends; A = shove. The wrong platform's trapdoor opens. Everyone returns each round (falling costs a point, being right pays, being the only right one pays triple). 7 statements, thinking time shrinks. Statements come from `@/content/trueFalse`. Look: glossy quiz-show set floating over a foam pit.
-
-### 25 · pane-management — "Pane Management"
-ffa · luck · 3d · holo · music `neon` · 70 s
-A bridge of glass panes over the void, 9 rows × 2 (3 columns with 7+ players); one pane per row is real. Swipe left/right (up for the middle) to hop to the next row whenever you like. A wrong pane shatters and you drop back to the start, but the broken pane stays broken for everyone – so do you go first or let someone else find out? Order of arrival scores 10/8/7…; a clock forces hops (standing still for 6 s cracks your pane). Second bridge if time allows. Look: hologram characters, deep-blue data void, light trails, reflections.
-
----
-## Batch H
-
-### 23 · raft-riot — "Raft Riot"
-teams · race · 3d · lowpoly · music `tropical` · 75 s
-Two rafts race down a river side by side in one view. Each paddler sits left or right and strokes with A; strokes on the left turn the raft right and vice versa, together = straight and fast (stroking in sync gives a surge). Rocks, whirlpools, crocodiles, a fork with a shortcut. B = bonk with the paddle when rafts are close. Uneven teams: the smaller raft is lighter. First past the waterfall wins. Look: jungle river, foam, spray, dramatic waterfall finish.
-
-### 24 · the-static-king — "The Static King"
-coop · action · 3d · toon3d · music `epic` · 90 s
-Boss fight: a giant made of dead TVs. Everyone together, ranked by damage. Stick to move, A jump, B throw the thing you carry. Dodge telegraphed attacks (cable whip = jump, laser sweep = duck behind sets, falling TVs), then pick up the glowing tubes and throw them at the open screen. Three phases, each with a new trick. Shared pool of revives. HP scales with players. success = boss defeated. Look: rain-soaked TV junkyard at night, screen light, static, scan lines on the boss's faces.
-
-### 26 · haunt-and-seek — "Haunt & Seek"
-1vAll · action · 3d · ghost3d · music `spooky` · 65 s
-Solo is the night watchman with a torch (stick moves and aims, battery drains while A = bright beam). Crew are ghosts, nearly invisible on screen unless lit, moving fast or haunting. They steal five heirlooms by standing next to them for 2 s (A = boo: scares the watchman, flips his controls for 1 s, long cooldown). The beam burns a ghost's 100 essence; empty = out. Ghost phones buzz when the watchman is close. Look: moonlit mansion from above, dust in the light cone, portraits whose eyes follow.
-
----
-## Batch I
-
-### 27 · balloon-brawl — "Balloon Brawl"
-ffa · action · 2d · sticker · music `cartoon` · 60 s
-Joust with balloons: tap A to flap, stick-x to drift. Hit someone from above to pop one of their three balloons; without balloons you parachute down and can pump up one more (mash) before landing in the shark pool. Clouds bounce, lightning strikes linger. Screen wraps left/right. Score = pops ×2 + survival. Look: die-cut stickers with white borders on a sunny scrapbook sky, washi tape, peeling corners.
-
-### 28 · flip-side — "Flip Side"
-ffa · reflex · 2d · gameboy · music `chiptune_a` · 55 s
-Auto-runner in four shades of green. Everyone runs in the same corridor; tap A to flip gravity between floor and ceiling. Spikes, gaps, moving blocks, speed-ups. Falling behind the left edge or hitting spikes = out; respawn once as a "?" bubble. Hand-authored chunks so it is always possible, difficulty ramps. Coins break ties. Look: strict 4-colour handheld at 320×180 logical pixels scaled up with crisp pixels, LCD ghosting, boot-up logo.
-
-### 29 · neon-noodles — "Neon Noodles"
-ffa · action · 2d · neon · music `neon` · 70 s
-Curve-fever: everyone is a growing neon noodle that never stops; stick-x turns. Hitting a noodle or the wall ends you; little gaps appear in trails. Pick-ups: thin, fast, eraser, wall-wrap, reversed controls for others. Three quick rounds. Score per outlived opponent. Send trails incrementally as events and only heads in state; late joiners get a compact trail key. Look: rainy-night ramen bar sign: glowing tubes with glass highlights, brick wall, character sign heads.
-
----
-## Batch J
-
-### 30 · tin-tanks — "Tin Tanks"
-ffa · action · 2d · blueprint · music `sneaky` · 75 s
-Top-down tanks in a maze on a blueprint. Stick drives (tank turns toward it), A fires a shell that ricochets twice (max 3 alive), B drops a mine. One hit destroys; respawn after 2.5 s. Walls marked "drywall" break. 3 maze layouts, rotating. Score = hits, minus own goals. Look: white lines on blueprint blue, hand-lettered dimensions, stamps, smudges; destroyed tanks explode into labelled parts.
-
-### 31 · boom-boxes — "Boom Boxes"
-ffa · action · 2d · pixel · music `chiptune_a` · 80 s
-Grid bombs. Stick moves on a 15×11 grid with corner-slide assistance, A drops a boombox that blasts in a cross after 2.2 s in time with the beat. Crates hide: range, extra box, speed, kick. After 50 s the walls close in in a spiral. Two rounds max; eliminated players ride the border and lob a box in every 4 s (revenge carts), a hit brings nothing but joy. Score = survival order + KOs. Look: 16-bit disco warehouse, 48 px tiles, rich pixel shading and animated speakers.
-
-### 33 · couch-clash — "Couch Clash"
-ffa · action · 2d · comic · music `action_a` · 80 s
-Platform brawler on a sofa, a shelf and a ceiling fan. Stick moves, A jumps (double), B attacks (direction = jab / uppercut / dunk; hold for smash). Damage raises knock-back; ring-outs score +1, self-destruct -1. Respawn on a cushion. Items: pillow bat, remote (freezes everyone else 1 s), hot pizza (heals, throws). Look: comic panels, halftone dots, big onomatopoeia lettering (WHAP!), speed lines, freeze-frame on KOs.
-
----
-## Batch K
-
-### 32 · ghost-shift — "Ghost Shift"
-1vAll · action · 2d · ghost · music `spooky` · 70 s
-Maze chase turned around: Solo is the hungry one eating dots in a haunted office; crew are ghosts on the night shift. Power snacks let Solo eat ghosts for 6 s (they return as eyes). Ghosts pass through one-way walls. Solo needs N dots before being caught three times. Ghosts get dash (A), Solo gets a short sprint (A). Fair at 1v3 and 1v7 (dots, lives and speed scale). Look: glowing fog-blue office at night, cubicles as maze, translucent trailing ghosts, warm light around Solo.
-
-### 34 · cat-burglars — "Cat Burglars"
-teams · action · 2d · flat · music `sneaky` · 75 s
-Capture the cats. Top-down two-garden street at night. Each team has five cats asleep on its side; sneak over, pick one up (touch, carrying slows and it meows, showing your position), bring it home. A = pounce to tag intruders on your own side (they drop the cat and are sent home). B = whistle to lure loose cats. Cats wander, prefer sunny… moonlit spots and occasionally walk home by themselves. Most cats when time is up. Look: mid-century flat illustration, deep teal night, warm windows, long shadows.
-
-### 35 · margin-of-error — "Margin of Error"
-ffa · race · 2d · sketch · music `cozy` · 60 s
-Climb a maths notebook page: auto-bounce on doodled platforms, stick-x to steer, wrap around the sides. A giant eraser rubs out the page from below. Pencil springs, crumbling graphite, paper-plane rides, ink monsters (land on them). Being erased = redrawn at the eraser line with a time penalty, max 2, then out. Score = height. Shared camera follows the leader; stragglers get a boost. Look: ruled paper, ballpoint doodles, margin notes, teacher's red corrections as hazards.
-
----
-## Batch L
-
-### 36 · beach-blobs — "Beach Blobs"
-teams · sport · 2d · flat · music `tropical` · 80 s
-Side-on beach volleyball. Stick-x, A jump, B spike (in the air) / dive (on the ground). Three touches per side, ball speeds up per rally, first to 7 or time. Players of a side share the court in lanes of depth so 4v4 stays readable. Coconut ball every fourth rally (heavy), balloon ball (floaty). Look: sun-bleached travel poster, flat shapes, long palm shadows, crab referee.
-
-### 37 · glass-act — "Glass Act"
-ffa · reflex · 2d · glass · music `epic` · 75 s
-Everybody guards one side of an N-sided stained-glass window with a sliding paddle (stick-x, or any direction along the wall). Balls of light bounce around; a miss cracks your pane; four cracks and it shatters into plain wall. A = parry with the right timing: ball leaves faster in your colour and scores if it breaks someone. More balls over time. Last pane standing. Look: cathedral-like rose window, leading, coloured light spilling on the floor, dust motes.
-
-### 38 · high-noon — "High Noon"
-ffa · reflex · 2d · shadow · music `western` · 60 s
-Quick draw. Everyone stands in a row at sunset, hand on the holster. Tap when the bell tower says DRAW – not on the decoys (tumbleweed, DROW, DRAM, crow, a duck). Too early = you shoot your hat, out for the round. Six rounds with twists (wait for the second bell; draw on the colour red; double tap). Points by reaction rank, times in ms. Uses `pad.aAt`. Look: pure silhouettes against a burning sky, letterbox bars, Rye lettering, sun as the clock.
-
----
-## Batch M
-
-### 39 · statue-of-limitations — "Statue of Limitations"
-ffa · race · 2d · print · music `sneaky` · 65 s
-Red light, green light in a museum. Hold A to tiptoe along your lane toward the diamond; when the guard turns, let go. Anyone moving is sent back to the last rope. The guard hums and shows a tell; sometimes fakes. B = strike a silly statue pose while frozen for bonus points (risky: takes 0.4 s). First to the diamond ends the round soon after. Score = progress + poses. Look: three-colour block print with paper grain and misregistration.
-
-### 41 · bullet-ballet — "Bullet Ballet"
-1vAll · action · 2d · pixel · music `chiptune_a` · 60 s
-Solo is the end boss of a shoot-em-up: moves along the top (stick-x) and picks attack patterns (A fan, B spiral, C wall with a gap, D laser; energy bar). Crew fly little ships, auto-fire upward, A = bomb that clears bullets nearby (one each). Two hits and you are a drifting pod that team-mates can rescue. Crew wins by draining the boss, Solo by clearing the crew or time. Bullets as deterministic patterns from spawn events, not streamed. Look: lush 16-bit space opera.
-
-### 42 · sling-kingdoms — "Sling Kingdoms"
-teams · action · 2d · paper · music `epic` · 80 s
-Two pop-up-book castles. Everyone uses the sling controller to fling themselves across at the other castle's blocks; reload 2.5 s. Knock the three crowns down to win, or have more castle left at the end. Light rigid-body blocks (simple, stable, cheap). Ammo changes: heavy, splitting, bouncy. Wind shown by paper flags. Look: layered paper theatre, folded hills, visible tabs and creases, page-turn intro.
-
----
-## Batch N
-
-### 43 · loot-goblins — "Loot Goblins"
-ffa · luck · 2d · pixel · music `sneaky` · 80 s
-Push your luck. The party walks deeper into a dungeon; every room shows treasure that is split among those still inside, or a danger. The second time the same danger appears, everyone inside loses this run's loot. Each step, all choose secretly at once: DEEPER or RUN HOME (phone choice). Leaving banks your loot plus the leftovers in the corridor, shared with others leaving now. Four runs. Look: detailed 16-bit dungeon that scrolls room by room, torchlight, mimics, a dragon at the end.
-
-### 44 · chalk-dash — "Chalk Dash"
-ffa · race · 2d · chalk · music `sport` · 40 s
-Athletics on the pavement: hit LEFT and RIGHT alternately to sprint, both jump hurdles by swapping to a big JUMP moment… keep it simple: controller `pad` with L, R and JUMP. Hurdles, puddles, a sleeping dog. Two heats of ~15 s; second heat has headwind and moving hurdles. Stumbles cost speed. Photo finish. Look: coloured pavement chalk, smudges that build up behind the runners, chalk-dust clouds, real-looking asphalt.
-
-### 45 · whack-a-pal — "Whack-a-Pal"
-1vAll · reflex · 2d · sticker · music `cartoon` · 60 s
-Nine holes. Crew choose a hole and pop up by holding A (stick moves underground, unseen on TV except for a slight wobble); the longer up, the more points tick – and the more exposed. Solo swings the mallet with the stick to pick a hole and A to whack (miss = 0.8 s recovery). Hits stun 2.5 s. Decoy dummies pop too. Crew wins by reaching the target total. Look: sunny carnival stall in stickers, ticket rolls, bunting.
-
----
-## Batch O
-
-### 46 · crowd-control — "Crowd Control"
-1vAll · social · 2d · flat · music `disco` · 70 s
-Forty identical party guests shuffle about; some are the crew. Everyone in the crowd wears the same costume, so nobody knows which one is you – you have to find yourself by moving. Crew tasks: touch the four corners' snack tables without looking human. Solo moves a crosshair and has limited shots (crew + 2). Crew wins if half finish their tasks. NPCs walk in believable stop-and-go patterns. After a hit, the costume falls off and shows the character. Look: flat overhead dance floor, bold two-tone lights.
-
-### 47 · slice-of-life — "Slice of Life"
-ffa · puzzle · 2d · toon · music `kitchen` · 65 s
-Cut the food exactly in half by drawing one line on your phone (`cut` controller). Six dishes from easy (toast) to nasty (croissant, octopus, a map of Italy pizza), later rounds ask for thirds or "one eye on each side". Everyone's cut is shown side by side with scales and percentages. Score by error, bonus for under 1%. Look: overhead sushi-bar counter, glossy illustrated food, characters as chefs with knives.
-
-### 48 · perfect-toast — "Perfect Toast"
-ffa · reflex · 2d · toon · music `kitchen` · 60 s
-Hold A to push the toast down, let go at the perfect moment – the target time is shown, the clock disappears after two seconds. Six rounds: 5.0 s, 7.3 s, a doneness picture instead of a number, distractions (blackout, fake dings, the clock running at half speed). Closest wins, over = burnt. Toast flies out browned according to the result. Look: retro diner breakfast, chrome, gingham, everyone has their own toaster.
-
----
-## Batch P
-
-### 49 · sheep-census — "Sheep Census"
-ffa · puzzle · 2d · stitch · music `western` · 65 s
-Count them. Knitted sheep stream over the fence; five rounds asking different things (how many sheep? how many black ones? how many jumped twice? sheep minus wolves? how many legs?). Answer with a slider or number pad after the stampede. Points by closeness, exact = bonus. Later rounds: fog, night with lightning, two directions. Look: embroidered hills, wool texture, visible stitches, buttons for flowers.
-
-### 52 · order-up — "Order Up!"
-ffa · action · 2d · toon · music `kitchen` · 65 s
-Move your plate (stick-x) and catch falling ingredients in the order shown on your ticket; the wrong one makes a mess (scrape off with A, costs time). Finished burgers score by size, combo for flawless ones. Everyone shares one counter and can bump plates. Rush hour doubles the rate; golden patty. Look: greasy-spoon grill, squashy ingredients that stack and wobble, ticket rail along the top (below the HUD).
-
-### 53 · dance-floor — "Dance Floor Emergency"
-ffa · rhythm · 3d · toon3d · music `disco` · 65 s
-Rhythm game: phones show four coloured lanes (`lanes` controller), the TV shows notes falling toward the beat line in sync with the 120 bpm track; all players hit the same chart. Perfect / great / ok / miss, combo, crowd meter. Characters dance better the better you play (dance, dance2, dance3, stumble). Spotlight moves to the best dancer each eight bars; finale with doubles and holds. Timing uses latency-corrected `at`; windows are generous. Look: lit-up 70s dance floor, mirror ball, lasers.
-
----
-## Batch Q
-
-### 54 · shadow-puppets — "Shadow Puppets"
-ffa · puzzle · 2d · shadow · music `spooky` · 70 s
-Memory. A shadow-theatre master performs a growing sequence of moves (swipe up/down/left/right); repeat it on your phone from memory at your own pace. One mistake loses a candle (three each). Twists: play it mirrored, the lights go out on half the moves, two puppets performing at once. Speed breaks ties. Look: warm paper screen, articulated puppets of the players, wooden stage, flickering candles.
-
-### 55 · soda-jerk — "Soda Jerk"
-ffa · luck · 2d · print · music `action_b` · 45 s
-Shake the phone (`shake` controller; tapping fast works too) to build pressure in your bottle; the first to pop the cork loses the round, whoever stops closest to bursting wins. Pressure keeps settling upward for a second after you stop. Pass: each round lock in with a button… three rounds, burst limits differ and are only hinted at by the bottle's wobble and sound. Final round: spray others. Look: 1950s pop-art poster, halftone, big fizz.
-
-### 56 · tilt-trip — "Tilt Trip"
-ffa · race · 3d · voxel · music `chiptune_b` · 65 s
-A tilting wooden labyrinth with everyone's ball on it. Your phone's tilt (or stick) accelerates your own ball; walls, holes, bumpers, one-way gates and moving blocks. Falling in a hole = back to the last checkpoint. Balls bump. First through the goal; then a second, nastier maze. Look: voxel toy worlds (candy, lava, ice) floating in the sky; characters inside the balls running.
-
----
-## Batch R
-
-### 57 · prime-time-trivia — "Prime Time Trivia"
-ffa · trivia · 3d · toon3d · music `quiz` · 110 s
-The proper quiz show. 8 questions, 4 answers, faster = more points, streak bonus. Final question: wager. Questions from `@/content/trivia` with a category wheel. Podiums rise and fall with the score; characters react. After locking in, players see who else has locked, not what. Reveal with drum roll. Look: glamorous 3D quiz studio, light choreography on correct/wrong, host desk with a big screen.
-
-### 58 · fake-news — "Fake News"
-ffa · words · 2d · print · music `cozy` · 150 s · countdown false
-A true but unbelievable headline with a missing word (`@/content/headlines`). Everyone writes a fake that sounds true; then all pick what they think is real. Points for finding the truth and for each player fooled. Three rounds, last one double. Auto-lies offered for people without ideas. Reveal one by one, authors stamped on. Look: rolling printing press, front pages, ink, Special Elite and heavy slab headlines, paper boys.
-
-### 59 · punch-line — "Punch Line"
-ffa · words · 2d · comic · music `cozy` · 150 s · countdown false
-Prompts (`@/content/quips`). Each player answers two prompts; each prompt goes to two players; the two answers fight in a boxing ring and everyone else votes. Points by vote share, KNOCKOUT for a clean sweep. With an odd count one prompt goes to three. Final: everyone answers the same prompt, vote for favourites. Look: comic boxing match, characters punch each other according to votes, speech balloons for answers.
-
----
-## Batch S
-
-### 60 · bad-art-gallery — "Bad Art Gallery"
-ffa · drawing · 2d · sketch · music `cozy` · 170 s · countdown false
-Everyone secretly draws a silly prompt (`@/content/drawPrompts`) on the phone. The paintings are then auctioned one by one: others write a fake title, then all guess the real one among them. Points for right guesses, for the artist, for fooling. To stay short show at most 5 drawings with 6+ players (rng, everybody else's hang in the credits). Look: posh gallery, gilded frames, museum labels, snooty visitors, drawings drawn stroke by stroke.
-
-### 61 · quick-on-the-draw — "Quick on the Draw"
-ffa · drawing · 2d · chalk · music `cartoon` · 140 s · countdown false
-Live sketching: one artist draws (live strokes on the TV), all others type guesses as fast as they can (`text` with `rapid`). Points fall with time, the artist earns per correct guess. Close guesses get "so close!". Word choice of three (`@/content/drawWords`). Four rounds with different artists, last-placed first. Letters reveal over time. Look: classroom blackboard, chalk dust, wooden frame, characters at school desks raising hands.
-
-### 62 · undercover — "Undercover"
-1vAll · social · 2d · shadow · music `sneaky` · 140 s · countdown false
-Everyone answers a question on the phone – but the impostor (solo, told secretly) got a slightly different question (`@/content/undercover`). Answers appear on the TV together with the real question; discuss; vote. Three rounds with the same impostor; crew wins if the majority names them at the final vote (points per round for being suspected/unsuspected). The solo's identity must not leak through state, teams display or controller type: set `secretRoles: true` in the meta: intro cards, HUD and the view (`v.solo` is null, one team) then learn nothing; only the logic knows. Set `ctx.hud({ hidePlates: true })` too. Look: film-noir silhouettes, venetian-blind light, evidence board with red string.
-
----
-## Batch T
-
-### 63 · yearbook — "Yearbook"
-ffa · social · 2d · sticker · music `results` · 100 s · countdown false
-"Most likely to …" (`@/content/mostLikely`). Everybody votes for a player and predicts whether they themselves will win it. Points for voting with the majority, for predicting yourself right. Six quick superlatives, then a yearbook spread with everyone's awards. Kind, never mean. Look: scrapbook yearbook: photo corners, glitter pen, stickers; character portraits as class photos in different poses.
-
-### 64 · on-the-dial — "On the Dial"
-teams · social · 2d · flat · music `guide` · 140 s · countdown false
-Wavelength-style. A hidden target sits somewhere on a dial between two opposites (`@/content/spectrums`). One tuner per team sees it and types a clue; team-mates turn sliders, their average moves the needle; the other team guesses left or right of it for a bonus. Two rounds per team, both teams tune at the same time to keep everybody busy. Look: giant 60s radio with glowing dial glass, needle physics, warm wood and brushed metal in flat shapes.
-
-### 65 · ballpark — "Ballpark Figures"
-ffa · trivia · 2d · print · music `sport` · 120 s · countdown false
-Questions with numeric answers (`@/content/estimates`). Everyone enters a guess; guesses line up as bases sorted by size; then all bet chips on the guess they find closest (without going over). Correct bets pay by odds, the author gets a bonus. Four rounds. Look: vintage baseball scorecards and stadium organ, flip-board numbers, characters as mascots running to their bases.
-
----
-## Batch U
-
-### 66 · pin-drop — "Pin Drop"
-ffa · trivia · 2d · paper · music `guide` · 100 s
-Where in the world? Drop a pin on the map on your phone (`pin` controller with picture `world`, equirectangular 0..1). Places from `@/content/places` (cities, wonders, oddities). Zoom to the true spot, flags of all players with distances in km. Points by distance, 6 rounds, last double. Use the shared map geometry from `@/content/worldMap`. Look: folded paper travel map, ink stamps, paper planes flying from pin to pin.
-
-### 67 · word-bomb — "Word Bomb"
-ffa · words · 2d · comic · music `action_c` · 90 s
-A bomb with letters on it ("ING"). The player holding it must type an English word containing them (server dictionary `@/content/dictionary`), then it flies to the next. The fuse is hidden and shortens. Three hearts. Others can cheer or type ahead (their box is open; the first valid word they prepared is used when the bomb arrives). No repeats. Bonus heart for using all letters of the mission row. Look: comic super-villain lair, giant bomb, sweat drops, KABOOM panels.
-
-### 69 · x-marks — "X Marks the Clot"
-ffa · luck · 2d · paper · music `tropical` · 60 s
-Each round shows treasure chests with visible values; everyone secretly picks one. Alone at a chest = you get it. Shared = they fight and nobody gets it (or the parrot does). Seven rounds with variations: hidden value, cursed chest, "sharing allowed" chest, steal-from-the-leader chest. Quick simultaneous reveal. Look: paper-cut pirate island diorama, characters in little boats rowing to the chests.
-
----
-## Batch V
-
-### 70 · plinkopolis — "Plinkopolis"
-ffa · luck · 3d · toon3d · music `results` · 65 s
-Drop yourself down a skyscraper-sized plinko board: stick-x to choose the spot above, A to drop; in the air stick-x nudges a little. Three drops each, all at the same time so characters bounce off each other. Pockets with values, a bankrupt slot, a moving jackpot truck. Pegs light up when hit, combos for lighting whole rows. Look: Las-Vegas-by-toy-makers, big bulbs, chrome pegs, city at night behind the board.
-
-### 40 · head-hunters — "Lost in Transmission"
-ffa · puzzle · 2d · toon · music `cartoon` · 65 s
-Wanted! A face is shown, then hundreds of moving characters fill the TV; steer your cursor (stick) and press A on the wanted one. First gets most; wrong click = 1.5 s stun. Seven rounds with variations: all move, spotlight only, wanted one wears a moustache, tiny ones, wanted *pair*. Use cached sprites – up to 150 characters at 60 fps. Look: channel-surfing chaos: each round's crowd in another charStyle and setting.
+### 18 · chomp-champs — "Chomp Champs"
+*Board game commercial from 1986. 3D, characters: toon3d, music: cartoon.*
+The dish turns, so the marbles come to you and go again. Chilli brings back the mouthful and part of the belly, and it flies all over the dish for everybody else. Whoever leads wears a crown and loses marbles when bonked.
 
 ### 19 · bounce-house — "Bounce House of Cards"
-ffa · luck · 2d · print · music `sneaky` · 75 s
-Liar's poker for everybody: each has a hand of three secret cards (jokers, stars, skulls) on the phone. Around the table: claim, then the next player believes or calls the bluff. Loser of a call pulls a balloon-string (one of six pops). Keep turns under 8 s and let all others bet on "truth" or "lie" at the same time so nobody waits. Last with balloons wins; time cap by balloons left. Look: smoky speakeasy in linocut, green felt, close-up of the claimant's face with sweat drops.
+*Linocut speakeasy. 2D, characters: print, music: sneaky.*
+One player claims, everybody else votes truth or lie at the same time, so nobody waits for a turn. Caught liars pull one of six strings, and one of them goes bang. Otherwise the balloon drifts to whoever called the lie first.
 
----
+### 20 · claw-and-disorder — "Claw & Disorder"
+*Inside a glowing arcade claw machine. 3D, characters: plush, music: chiptune_b.*
+The crew breaks buttons, the claw fills its tray. Hiding in a pile of toys works, but piles shrink, and hiding until closing time wins nothing. The grip gives out by itself, sooner if somebody hangs on, and every broken button frees a prize. In a bigger crew two buttons light up at once, so the claw has to choose.
+
+### 21 · wall-to-wall — "Wall to Wall"
+*Foam and pool game show. 3D, characters: clay, music: cartoon.*
+Everybody has a hole of their own. Later there are walls for two poses, and holes that turn at the last moment. Whoever is out turns holes from the pool and can come back that way. A golden rim gives a heart back, and it prefers people who are down to one.
+
+### 22 · true-or-falls — "True or Falls"
+*Quiz show over a foam pit. 3D, characters: toon3d, music: quiz.*
+Right answers pay more the fewer people have them, so the brave run alone. A shove onto the wrong floor is worth a point. Later the signs come loose and change places, or only pretend to. A tie is settled by the leaders alone, with advice from everybody else, good or not.
+
+### 23 · raft-riot — "Raft Riot"
+*Low-poly jungle river. 3D, characters: lowpoly, music: tropical.*
+Left paddles turn the raft right, right paddles left, together is a surge. The river helps the raft behind a little, so both stay in the picture, and the smaller crew has the lighter raft. Crocodiles cross only where there is room to go around them.
+
+### 24 · the-static-king — "The Static King"
+*Rain-soaked TV junkyard. 3D, characters: toon3d, music: epic.*
+A boss fight in three phases, each with a new trick. Old televisions fall where people stand, stay as cover and hold the tubes that hurt him. If nearly everybody hits him in one go, his picture falls out. Revives come from one shared pool, which makes people look after each other.
+
+### 25 · pane-management — "Pane Management"
+*Glass bridge in a data void. 3D, characters: holo, music: neon.*
+Every phone knows one or two panes, and together they know the whole way, if everybody is honest. The more people on a pane, the sooner it goes. On later bridges nothing stays lit, so you have to remember the way. The one real pane of a row always grows back.
+
+### 26 · haunt-and-seek — "Haunt & Seek"
+*Moonlit mansion. 3D, characters: ghost3d, music: spooky.*
+Ghosts are nearly invisible on the TV, but your own glimmers when you float a little. A door slams shut behind every theft, so the best way out is never the same twice. Once a night the clock strikes and everybody who was burned comes back. The phone thumps like a heart when the watchman is near.
+
+### 27 · balloon-brawl — "Balloon Brawl"
+*Sticker scrapbook. 2D, characters: sticker, music: cartoon.*
+A full bunch of balloons is floaty and slow, the last one heavy but nimble, so losing makes you dangerous. Whoever is eaten rides the shark and comes back by biting somebody. At night the leader wears a crown and a pop is worth three times as much. Lightning visits people who park under the ceiling.
+
+### 28 · flip-side — "Flip Side"
+*Pocket handheld, four greens. 2D, characters: gameboy, music: chiptune_a.*
+The corridor is narrow on purpose: whoever flips last squashes whoever went first. Coins favour the one in front, so the pack keeps changing places. Whoever is out sends bugs after the runners, and enough bites lead back in.
+
+### 29 · neon-noodles — "Neon Noodles"
+*Rainy night ramen sign. 2D, characters: neon, music: neon.*
+Only lit noodles bite. When somebody is out, theirs goes dark and falls off the wall, so the board never fills up with the dead. Those who are out move chopsticks along the top. The frame closes in, earlier when the table is full.
+
+### 30 · tin-tanks — "Tin Tanks"
+*Hand-drawn blueprint. 2D, characters: blueprint, music: sneaky.*
+Three drawings on one desk, each with its own walls, and the last one counts double. A shell off a wall pays more than a straight one, which is why people try silly shots. Drywall breaks, sticky notes are the pick-ups, and nobody can shoot while the new tank is still protected.
+
+### 31 · boom-boxes — "Boom Boxes"
+*16-bit disco warehouse. 2D, characters: pixel, music: chiptune_a.*
+Two rounds, as two sides of a tape. Until the ceiling comes down, whoever is knocked out rides a cart along the walls and is back at once after hitting somebody. Then out is out. Blasts are always on the beat.
+
+### 32 · ghost-shift — "Ghost Shift"
+*Haunted open-plan office. 2D, characters: ghost, music: spooky.*
+The maze chase turned round: the hungry one is alone, and the ghosts are people. Two ghosts in one corridor catch nobody the second one would not have, so they have to talk. The more ghosts, the slower they are. Golden doughnuts at the end give the worker a last chance.
+
+### 33 · couch-clash — "Couch Clash"
+*Inked comic page. 2D, characters: comic, music: action_a.*
+The more somebody has been hit, the further they fly. Nobody is out for good: a cushion brings you back. On the last page everything flies further and counts double, and a tie is played out on it.
+
+### 34 · cat-burglars — "Cat Burglars"
+*Mid-century night street. 2D, characters: flat, music: sneaky.*
+Cats have a mind of their own: they wander, they like a quiet house, and a garden with too many of them loses one now and then. A pounce makes a rival drop the cat, in your own garden it also sends them home. The smaller household is quicker on its feet.
+
+### 35 · margin-of-error — "Margin of Error"
+*Ballpoint doodles on ruled paper. 2D, characters: sketch, music: cozy.*
+The eraser comes from below, the teacher's red pen strikes out rows, and an equals sign makes you level with whoever leads, because that is maths. The further down the screen you are, the better your springs. Erased three times, you are an ink blot that drips from above.
+
+### 36 · beach-blobs — "Beach Blobs"
+*Sun-bleached travel poster. 2D, characters: flat, music: tropical.*
+Two honest balls, then a silly one, and the coconut always comes fourth. The third touch always goes over the net, so no rally dies of politeness. A spike after real team play goes through anybody who just stands there. The smaller side runs faster.
+
+### 37 · glass-act — "Glass Act"
+*Cathedral rose window. 2D, characters: glass, music: epic.*
+Everybody guards one side of a window with as many sides as there are players. The light takes the colour of whoever parried it. Out of glass, you haunt the wall and bite lights until you get your pane back.
+
+### 38 · high-noon — "High Noon"
+*Paper-cut western at sunset. 2D, characters: shadow, music: western.*
+All the fun is in the wait: a handful of distractions, then the one sign that counts. A false shot costs you the round, but pays a point for everybody who follows it, so the worst mistake is also a weapon.
+
+### 39 · statue-of-limitations — "Statue of Limitations"
+*Three-colour block print. 2D, characters: print, music: sneaky.*
+An owl keeps watch. It hums, squints and sometimes changes its mind. Posing while frozen pays, but tall plinths draw the spotlight. Everybody has one whistle to make the owl turn round, best used while somebody else is sprinting.
+
+### 40 · head-hunters — "Lost in Transmission"
+*Seven channels at once. 2D, characters: toon, music: cartoon.*
+Every channel has another crowd, drawn in another style, and the players themselves are the most wanted. Whoever has found the face may cover the picture with static, but never until the time is up. Before long, last place gets a tip on the phone, and everybody can see that they know something.
+
+### 41 · bullet-ballet — "Bullet Ballet"
+*16-bit space opera. 2D, characters: pixel, music: chiptune_a.*
+A shooting game about music: notes instead of bullets, bubbles instead of deaths, and a touch sets a friend free. Shots bend towards the ship, so nobody has to stand right under it. If the dancers fall behind, they hit harder. The bullets are never sent, every screen works them out from the same start.
+
+### 42 · sling-kingdoms — "Sling Kingdoms"
+*Pop-up book theatre. 2D, characters: paper, music: epic.*
+You are the ammunition. In the second chapter both castles fold flat and two towers pop up, lost crowns stay lost. That starts at once when somebody is down to the last crown, so a runaway win still has an ending. Fewer slingers hit harder.
+
+### 43 · loot-goblins — "Loot Goblins"
+*16-bit dungeon crawler. 2D, characters: pixel, music: sneaky.*
+The tunnel shows the chance that the next door ends the run, and people still go in. Treasure is split among those inside, crumbs stay on the floor for whoever leaves. The last dungeon has a dragon and the richest rooms, so nobody is out of it before the end.
+
+### 44 · chalk-dash — "Chalk Dash"
+*Pavement chalk on sunny asphalt. 2D, characters: chalk, music: sport.*
+Thumbs faster than the legs gain nothing: this is a race and not a finger test. Puddles slow you down and soak the neighbours, the dog wakes up and lies down somewhere else, and whoever has fallen behind finds a second wind. Close finishes run in slow motion.
+
+### 45 · whack-a-pal — "Whack-a-Pal"
+*Sunny carnival stall in stickers. 2D, characters: sticker, music: cartoon.*
+The TV does not show where the pals are hiding, only their own phones do. Tickets come faster the more pals are up together, and count only once you are down again, so greed is a group decision. Sitting still in the dark gives you away with a pair of eyes.
+
+### 46 · crowd-control — "Crowd Control"
+*Two-tone banana disco. 2D, characters: flat, music: disco.*
+The crew has to find itself in the crowd first. A dance makes the phone tell where you are, and real bananas dance, too. The bell that gives away a taste rings a little late. When the lights go out, everybody who was peeled is back in a suit, and the head count tells the doorman nothing.
+
+### 47 · slice-of-life — "Slice of Life"
+*Late-night counter kitchen. 2D, characters: toon, music: kitchen.*
+The line can be dragged until you press Cut, so it is about the eye and not about the finger. The worst cut gets the cat for the next dish and sends it to somebody's plate. Without an order the cat goes where the good food is.
+
+### 48 · perfect-toast — "Perfect Toast"
+*Chrome and gingham diner. 2D, characters: toon, music: kitchen.*
+First a number, then a slice to copy, false bells, clocks at half speed and a power cut. The key never changes under a thumb that is holding it. When only one person is still toasting, the heart on the screen beats unevenly, so nobody can count by it.
+
+### 49 · sheep-census — "Sheep Census"
+*Embroidered prairie. 2D, characters: stitch, music: western.*
+Everybody can put on a wool suit and jump the fence. Whoever counts you as a sheep pays for it. The question is told before the first animal arrives, and the answer stands wherever the slider is when time runs out.
+
+### 52 · order-up — "Order Up!"
+*Greasy spoon. 2D, characters: toon, music: kitchen.*
+Everybody works at the same counter. Tall burgers pay far more and fall over when shoved, so the best tower is also the best target. Rush hour speeds things up. At last orders the tickets go into the bin and anything counts.
+
+### 53 · dance-floor — "Dance Floor Emergency"
+*Seventies light floor. 3D, characters: toon3d, music: disco.*
+All play the same lights. In a solo somebody taps whatever they like, and a bar later the whole room has to dance it; every miss pays the soloist. The last solo goes to whoever is behind. The game learns how late each phone is, so nobody has to calibrate anything.
+
+### 54 · shadow-puppets — "Shadow Puppets"
+*Candle-lit shadow theatre. 2D, characters: shadow, music: spooky.*
+Every move has its own sound, so a dance can be learned by ear. Three twists come in any order: the mirror, lights out on half of the moves, and two maestros of whom only the one with the crown is right. Whoever is done early keeps dancing nonsense to fool the slow ones.
+
+### 55 · soda-jerk — "Soda Jerk"
+*Fifties pop-art poster. 2D, characters: print, music: action_b.*
+The bottle trembles nearly honestly, and the name of the soda is a clue to how much it can take. The fizz keeps rising after you stop. The first cork to pop rattles both neighbours. At the end everybody sprays somebody, mostly whoever leads.
+
+### 56 · tilt-trip — "Tilt Trip"
+*Voxel toy worlds in the sky. 3D, characters: voxel, music: chiptune_b.*
+Two mazes, the second one nastier. Everybody's ball is on the same board, so they bump. Whoever is through tilts the board for the rest. Flaps that open one way are the shortcuts.
+
+### 57 · prime-time-trivia — "Prime Time Trivia"
+*Golden-age quiz gala. 3D, characters: toon3d, music: quiz.*
+Whoever is behind spins the wheel of subjects, and nobody spins twice before everybody has. Locked in early, you bet on who will be wrong, so even an easy question has two games in it. Before the last question everybody chooses a stake, and the house lends something to whoever has little.
+
+### 58 · fake-news — "Fake News"
+*Two-colour newspaper print. 2D, characters: print, music: cozy.*
+All headlines are true and hard to believe. A question mark gets a ready-made lie, for people without ideas. Whoever is done throws paper at those who are still writing. After the vote for the true one comes a vote for the funniest.
+
+### 59 · punch-line — "Punch Line"
+*Boxing night in a comic book. 2D, characters: comic, music: cozy.*
+Every prompt is a boxing match between two answers, and the votes are the punches. Everybody meets both neighbours, so any number of players makes fair pairs. The weaker side lands its punches early, so the fight seems open until the end. Who voted stays secret.
+
+### 60 · bad-art-gallery — "Bad Art Gallery"
+*Posh gallery in ink and gouache. 2D, characters: sketch, music: cozy.*
+The worst painters can win, because a painting sells when people recognise it and a fake title sells even better. Large parties auction fewer paintings, but every one is shown before the end. The poorest artist goes first.
+
+### 61 · quick-on-the-draw — "Quick on the Draw"
+*Evening class in coloured chalk. 2D, characters: chalk, music: cartoon.*
+Everybody draws once and guesses in all other lessons, whoever is behind first. In a duel two people draw the same word side by side. The class learns that somebody is warm, not what was typed. The word itself never leaves the server before the end of the lesson.
+
+### 62 · undercover — "Undercover"
+*Film noir in moonlight and red string. 2D, characters: shadow, music: sneaky.*
+The impostor does not see the real question before the others do. All phones show the same card and buzz in the same moment, so a glance at the neighbour gives nothing away. Screens, scores and the instructions do not know who it is either (`secretRoles`). Three questions, the wordy one last.
+
+### 63 · yearbook — "Yearbook"
+*Glitter-pen scrapbook. 2D, characters: sticker, music: results.*
+Kind by design: every page is something one would like to be called, and whoever never won a page gets an entry that is true. Saying "That's me" and being right is the biggest prize, which makes people bold. On the last page all votes lie open and can still move.
+
+### 64 · on-the-dial — "On the Dial"
+*Sixties living-room radio. 2D, characters: flat, music: guide.*
+Both teams work at the same time. While one writes a clue, the other types words it hopes are in it, and those go out bleeped. Later everybody bets on which side the other needle missed. In the last round both clues are for the same spot on one dial.
+
+### 65 · ballpark — "Ballpark Figures"
+*Old baseball scorecard. 2D, characters: print, music: sport.*
+The guesses become bases, sorted by size, and the chips show who trusts whom. Selling your own guess pays at once, before the ball knows better. Chips can move until the bell. A guess above the answer never wins, so a low guess is a real choice.
+
+### 66 · pin-drop — "Pin Drop"
+*Folded paper travel map. 2D, characters: paper, music: guide.*
+Whoever is done early puts a second pin on the TV as advice, and nobody says whether it is good. Believed lies pay more than good advice that was ignored. The TV flies to the true place and shows everybody's distance.
+
+### 67 · word-bomb — "Word Bomb"
+*Comic super-villain lair. 2D, characters: comic, music: action_c.*
+Everybody can type ahead, and a prepared word flies by itself when the bomb arrives. Long words burn the fuse for the next one. The players see how the fuse glows, never the time. Those who are out still shorten the fuse with words from the hatch, up to a limit.
+
 ### 68 · signal-boost — "Signal Boost"
-Batch V also builds this one.
-coop · puzzle · 2d · blueprint · music `space` · 75 s
-Everyone together repairs the antenna: each phone shows two or three controls with silly names (dial, toggle, button) and, separately, an instruction for *somebody else's* control ("Set the Wobbulator to 3!"). Shout across the room. Missed instructions let static creep over the screen. Levels get faster; events (solar flare: everybody mash; meteor: everybody swipe). Ranked by instructions fulfilled; success = reached orbit. Use `choice`, `slider` and `tap` controllers cleverly (one controller at a time per phone: rotate). Look: technical blueprint of an absurd broadcast satellite that gets built/lit part by part.
+*Blueprint of a bad idea. 2D, characters: blueprint, music: space.*
+Your phone shows an order for somebody else's gadget, so the room gets loud by itself. After a while the screen helps, but heard without it counts double. Trying every setting jams the gadget. Later stages ask for what this group has shown it can do.
 
----
-# Second season
+### 69 · x-marks — "X Marks the Clot"
+*Paper-cut pirate lagoon. 2D, characters: paper, music: tropical.*
+The parrot always says something true about the choices, but never which chest. Then there is a moment to think again. So every round is two: what people pick, and who loses their nerve. A few chests have rules of their own.
 
-Fifteen more channels (71–85), planned to fill the gaps of the first 67: more team games (4), one-versus-all (2) and co-op (1), more
-talking to each other, a course the players build themselves, and controllers and art styles that are still rare. Together: 82 games, 55 free-for-all,
-13 team, 11 one-versus-all, 3 co-op.
-
----
-## Batch W
+### 70 · plinkopolis — "Plinkopolis"
+*Toy casino at midnight. 3D, characters: toon3d, music: results.*
+All dive at once and bounce off each other. The best pocket always lies next to trouble. The truck with the jackpot fills up with every dive and drives faster. Whoever is down tilts the board under the others.
 
 ### 71 · pivot — "Pivot!"
-teams · race · 3d · cardboard · music `cartoon` · 75 s
-Each team carries one sofa up a crooked stairwell and through a flat full of furniture. Every member holds one corner: your stick pushes your corner only, so the sofa turns when you disagree (rigid body, mass scaled by team size, wall slides, never stuck: B lets go and re-grips). A = heave: tips the sofa up to squeeze round a corner while held by at least half the team. Knocked-over vases cost a second each. Two identical routes side by side, one fixed camera per half that scrolls. Twist: at the last door the sofa does not fit; both teams must find the window. Score = finish order, then distance; bonus for fewer breakages. Look: cut-away dolls' house of corrugated cardboard, taped joints, felt-tip wallpaper.
+*Cardboard dolls’ house. 3D, characters: cardboard, music: cartoon.*
+Your stick moves only your corner, so the sofa turns when you disagree, and arrows on the floor show who is pulling where. A box you run into lands on the neighbours' side. At the last door the sofa does not fit, and somebody has to spot the window with the draught.
 
 ### 72 · too-many-cooks — "Too Many Cooks"
-teams · action · 3d · clay · music `kitchen` · 90 s
-Two mirrored kitchens share one conveyor belt of ingredients down the middle. Stick runs, A = pick up / put down / hand over (auto-aims at the nearest useful thing), hold B at a station to chop, fry or wash. Orders pop up as pictures (2–4 steps); serve in time for coins, combos for serving in order. Things burn, small fires need someone with the extinguisher. Grab from the shared belt before the others do. Twist at 45 s: the kitchens slide apart in the middle and ingredients must be thrown (B while carrying). With 2 per team, chopping is automatic but slower. Score = team coins; tie-break by own actions. Look: clay kitchen on a turntable, thumb-printed vegetables, animated on twos.
+*Clay kitchen in a pot. 3D, characters: clay, music: kitchen.*
+Two mirrored kitchens share a belt, and both get the same orders. Half way through, each kitchen comes apart, and things have to be thrown across the soup. Teams of two have boards and sinks that work by themselves, only slowly.
 
 ### 73 · spelling-bees — "Spelling Bees"
-teams · words · 2d · flat · music `cozy` · 80 s · countdown false
-Every player is a bee holding one or two letters. A clue appears on the TV (words from `@/content/drawWords`, 4–8 letters, with a one-line clue in a new list `@/content/spelling`) and the team must spell the answer by tapping their letters in the right order: nobody can do it alone, so the room starts shouting. Controller `choice` with your letters. A wrong tap buzzes and locks that bee for 1.2 s. First team to finish the word fills a honeycomb cell; both teams work on the same word. Twists: a swarm swaps everybody's letters mid-word; last word is worth double. Hints fill in after 9 s. Letters are dealt so every bee is needed. Score = cells, then own correct taps. Look: flat, geometric beehive cut open, honey rising in the winning cells.
-
----
-## Batch X
+*Beehive, cut open. 2D, characters: flat, music: cozy.*
+Nobody holds all the letters, so spelling is shouting. A slip is cheap, guessing is not: from the third wrong letter on, the bee sticks in honey. A swarm deals the letters again in the middle of a word, one word is spelled backwards, and a big lead makes the last word worth more.
 
 ### 74 · garage-banned — "Garage Banned"
-teams · rhythm · 2d · neon · music `null` (makes its own) · 70 s
-Battle of the bands. Each player gets one instrument (drums, bass, keys, lead) with a two-lane chart in the `lanes` controller; you only *hear* your part while you play it right, so a sloppy band has holes in its song. Built from the existing effect samples and a synth voice on a strict 120 bpm grid. Bands take turns: 8 bars each, then a duel where both play and the louder crowd wins. Twist: "solo!" spotlights one player per band with a denser chart worth triple while the others clap along. Score = team crowd meter; own accuracy breaks ties. Look: neon tube garage, equaliser walls, crowd of glowing silhouettes moving toward the better band.
+*Neon tube garage. 2D, characters: neon, music: none.*
+You only hear your instrument while you play it right, so a sloppy band has holes in its song. Bands take turns, then play together. The band that waits claps, and when it claps in time, a tomato flies and covers the other band's notes. The game makes its own music.
 
 ### 75 · pin-pals — "Pin Pals"
-1vAll · sport · 3d · plush · music `sport` · 65 s
-The crew are bowling pins and the Solo has the ball. Solo: `sling` to aim and set the power, then stick-x to curve the ball while it rolls. Pins: standing in formation, each may hop one step left, right or back (swipe) once per throw, *after* the ball has left the hand; pins knock each other over, so panic is contagious. Decoy pins fill the triangle to ten. Six throws; knocked pals are out for one throw. Twists: throw 4 splits the lane with a bumper, throw 6 uses two balls. Solo wins with at least 60 % of all possible pins, balanced by crew size. Look: velvet bowling alley, stitched pins, stuffed ball with button holes.
+*Velvet bowling alley, everything stuffed. 3D, characters: plush, music: sport.*
+The bowler steers the ball after the throw, the pins hop once. Two into one gap both fall, and falling pins take others along, so panic is catching. Before the throw the pins swap places. Whoever is out throws a pillow at the ball from the sofa.
 
 ### 76 · health-and-safety — "Health & Safety"
-ffa · action · 2d · toon · music `cartoon` · 90 s · countdown false
-You build the obstacle course yourselves. Every round each player picks one of three props on the phone (`choice`: spring, saw, fan, glue, moving plank, cannon, trapdoor, bouncy castle) and places it on the studio set (stick, A), then everybody runs it at once (stick-x, A jump, wall slide). Nobody arrives or everybody arrives: no points at all, so the course has to be mean but not too mean. Points for arriving, more for being first, and 1 for the builder each time their prop takes somebody out. Three rounds, the set gets more absurd each time; the runner in last place places two props in the final round. The set is checked after every placement so it can always be finished. Look: cut-away TV studio, crash mats, tape marks, a safety inspector who faints a little more each round.
-
----
-## Batch Y
+*Cut-away TV studio with crash mats. 2D, characters: toon, music: cartoon.*
+The players build the course. If everybody arrives or nobody does, there are no points, so it has to be mean, but not too mean. Every prop is checked when it is placed: the set can always be finished. The first one through starts the exit door, and a round that paid nobody makes the next one worth more.
 
 ### 77 · part-of-the-furniture — "Part of the Furniture"
-1vAll · puzzle · 2d · print · music `sneaky` · 80 s
-Night in a furniture showroom. In the dark each crew member picks a piece to become (`choice` of three disguises) and a spot on the grid (stick, A to settle). The light goes on: the Solo, the shop inspector, has 9 seconds and three stamps to find who was not there before. Then darkness again: everyone alive has to move at least one spot. Unlike a crowd game nothing walks: it is pure "what has changed?" – and a disguised character breathes, blinks and has your scarf colour hidden somewhere on it. Five nights; wrong stamps cost the Solo time. Score = nights survived / pals found. Look: a page of a 1970s furniture catalogue, two-colour print, price tags that comment on the action.
+*Two-colour furniture catalogue from 1974. 2D, characters: print, music: sneaky.*
+What has changed since the last time the light was on? That is the whole game, and the first night is for learning the room. Fakes breathe, so people hold their breath, and lungs empty. KNOCK rattles the piece next to you, which may well be a friend. Half way through, everything moves one place.
 
 ### 78 · dish-duty — "Dish Duty"
-coop · action · 3d · lowpoly · music `space` · 75 s
-Everyone stands on one giant satellite dish balanced on a mast. Where people stand is where it tilts: move together (stick) so the beam follows a satellite across the sky and keeps the picture on a huge screen behind it sharp. Fall off and you climb back in 3 s. Hazards: heavy birds land on the rim (A = shove them off), gusts, a goat. Players' weight is scaled so 4 and 8 feel the same. Three broadcasts, each satellite faster; the last one zigzags. Success = 60 % signal; ranked by time standing on the useful side and birds removed. Look: alpine peak at golden hour, low-poly clouds below, the broadcast going from static to a clear picture of your own characters.
+*Golden hour on a low-poly summit. 3D, characters: lowpoly, music: space.*
+Where people stand is where the dish tilts. Everybody weighs a share of the crew, so four and eight feel the same. Birds are heavy, so somebody has to leave the good spot and shove them. Shoving a friend is possible, costs the picture and pays nothing. People do it anyway.
 
 ### 79 · pass-it-on — "Pass It On"
-ffa · drawing · 2d · sticker · music `cozy` · 170 s · countdown false · min. 4
-The telephone game with pictures. Everyone starts with a silly sentence (`@/content/drawPrompts`), draws it (40 s), passes it on; the next writes what they see (25 s), the next draws that, and so on for 4 steps – all at the same time, and each step ends as soon as everyone is done, so nobody waits. The whole game takes 170 s at most. Then the show: each chain is revealed step by step on the TV with drum rolls, the author's character presenting. Everyone taps hearts for the funniest link; hearts are the points, plus a bonus for each chain that arrives with its key word intact. At most five chains are shown in full, the rest as a quick gallery. Look: a travelling scrapbook, washi tape, stickers of the characters, postmarks.
-
----
-## Batch Z
+*Well-travelled scrapbook. 2D, characters: sticker, music: cozy.*
+The telephone game with pictures. All letters travel at the same time, and each step ends when everybody is done. After guessing you may add one thing to the picture. Everybody is in as many of the shown letters as everybody else. The post office fills in for people who send nothing.
 
 ### 80 · ducks-in-a-row — "Ducks in a Row"
-ffa · action · 3d · jelly · music `tropical` · 60 s
-Bathtub at high tide. Swim (stick, floaty) over ducklings and they follow you in a line. Bring the line to your own soap-dish nest to bank it: 1 duck = 1, but a line of six = 12, so greed pays – and anyone who swims through your line steals everything behind the cut. A = splash (pushes others, 2 s cooldown). A golden duck is worth three. Twists: at 25 s someone pulls the plug and a whirlpool drags the middle in; last ten seconds bubble bath hides the lines. Score = ducks banked. Look: glossy tiled bathroom from duck height, foam mountains, jelly characters that wobble as they paddle.
+*Bathtub at high tide. 3D, characters: jelly, music: tropical.*
+Long lines pay far more than single ducklings, and a line can be cut by anybody who swims through it, so greed is the whole game. The plug pulls a whirlpool into the middle; whoever goes down comes back through the tap without their ducklings. Near the end foam hides the lines.
 
 ### 81 · standing-room-only — "Standing Room Only"
-ffa · rhythm · 3d · toon3d · music `disco` · 65 s
-Musical chairs at an awards gala. Everybody dances around the stalls; when the music stops, run for a seat (stick, A = slide the last metre, B = bump). Always fewer seats than players: one less with 4–5, two less with 6+. The unlucky ones become ushers who may carry one chair away per round. Fakes: record scratches, a sneeze, the band leader raising the baton. Dancing on the beat (A while the music plays) charges a head start. Final: one throne, moving on wheels. Uses `audio.position()` through an event so the stop is heard and seen at the same moment. Score = order of leaving. Look: red carpet, velvet seats that fold up, spotlights, flash bulbs.
+*Awards gala on a red carpet. 3D, characters: toon3d, music: disco.*
+Musical chairs with a band that teases: when it only pretends to stop, the rope throws the eager ones back. Dancing on the beat makes you faster. A seat is yours only when its light is on. Ushers move one chair per round and may sneeze, which the eager ones take for the signal. The last two fight for one throne, which the ushers push about.
 
 ### 82 · on-thin-lines — "On Thin Lines"
-ffa · drawing · 3d · holo · music `neon` · 80 s
-Figure skating from memory. A figure glows on the ice for three seconds (star, fish, treble clef, the logo …), then vanishes: draw it with one stroke on your phone (`draw`, maxStrokes 1). All skaters then glide their own line at once, carving it into the rink, and a judge overlays the original. Accuracy = symmetric distance after normalising position, size and rotation a little; three judges hold up cards. Five figures from easy to cruel; figure four is shown mirrored, figure five while moving. Score = sum of marks. Look: dark rink, glowing hologram skaters with light trails, ice reflections, cards flapping up.
-
----
-## Batch AA
+*Hologram rink at midnight. 3D, characters: holo, music: neon.*
+The judges compare shapes, so size and place do not matter. Each of the three looks for something else, which explains odd marks without a word. Figure four wants the mirror image, figure five moves. Nobody can look the figure up: the state says nothing while people draw.
 
 ### 83 · pecking-order — "Pecking Order"
-ffa · trivia · 2d · paper · music `quiz` · 85 s · countdown false
-Put five things in order: heaviest first, oldest first, most legs first (`order` controller, new list `@/content/orders` with 80 checked sets and their real values). Hens carrying the pictures shuffle along a perch on the TV; the true order is revealed from the bottom up, wrong hens fall off with a squawk. Points per correctly ordered neighbour pair plus a bonus for perfect and for speed. Six rounds, topics voted by category between rounds; the last one is about the players themselves (points tonight, name length, games won). Look: paper-craft farmyard, cut-out hens on sticks, string and split pins.
+*Paper-craft farmyard. 2D, characters: paper, music: quiz.*
+Five hens, one right order. Pairs the right way round pay, so a nearly right answer is worth something. Whoever is done sits a chick on a rival: a better order steals an egg, a worse one pays. The last round is about tonight's guests themselves.
 
 ### 84 · excess-baggage — "Excess Baggage"
-ffa · puzzle · 2d · gameboy · music `chiptune_b` · 75 s
-Everyone packs the same odd items (guitar, cactus, surfboard, cheese) into a 6 × 7 suitcase: stick moves, A turns, B drops into place, and nothing falls until you let go – it is packing, not a falling-block game. All get the same items in the same order. Close the lid when you are happy (hold A on the zip): a full case scores the filled squares, but whoever closes first gets the good seat. Three suitcases; the second must not place the cactus next to the balloon, the third arrives with someone's cat in it that moves every 5 s. Eight suitcases fit the TV as big, readable grids. Look: four greens, chunky pixels, airport departure board that flips.
+*Airport in four greens. 2D, characters: gameboy, music: chiptune_b.*
+Packing, not falling blocks: nothing drops until you let go. Every case can be filled without a gap. Whoever shuts the lid early gets a better seat and throws socks into the others' cases. A cactus next to a balloon ends as expected. On the last trip there is a cat in the case, and it moves.
 
 ### 85 · sew-fast — "Sew Fast, Sew Furious"
-ffa · race · 2d · stitch · music `race` · 60 s
-You ride the needle of a sewing machine along a dotted line on a giant quilt. Hold A = pedal down (faster and wilder), stick-x steers the cloth. Stitches near the line keep the speed combo; far off the line the thread snaps (1.2 s to re-thread, tap fast). All race on parallel lines of the same shape, which weave through each other, so whoever is ahead leaves a seam that bumps the ones behind. Shortcuts across button bridges; a cat's paw bats at the leader. The finished seams form a picture when the camera pulls back at the end. Score = finish order, then neatness. Look: patchwork, embroidery floss, pins and buttons, everything hand-sewn.
-
----
-# Third season
-
-Twelve ideas (86–97), planned and not built yet. They lean towards playing with each other: 4 free-for-all, 3 team, 3 one-versus-all, 2 co-op,
-7 of them in 3D. Together with the first two seasons: 94 games, 59 free-for-all, 16 team, 14 one-versus-all, 5 co-op. Numbers for error rates and
-balance are starting values from small simulations: tune them with `npm run sim` and with people. "Was It Something I Did?" is the riskiest.
-
----
-## Batch AB
+*A giant patchwork quilt. 2D, characters: stitch, music: race.*
+Fast is wild: the longer the pedal is down, the more the needle dances, and a moment without it calms everything. The lines of neighbours cross, and whoever comes first leaves a seam that bumps the other. A paw bats at the leader. The cloth pulls along whoever falls too far behind.
 
 ### 86 · staged-fight — "Staged Fight"
-ffa · reflex · 3d · plush · music `action_a` · 65 s
-TV wrestling is fake, so you need a partner. Stick walks, PUNCH winds up for 0.7 s at whoever you face (a ring closes on them); they press FLY as the fist arrives and sail 2 to 6 m. Within 0.08 / 0.16 / 0.3 s pays both 3 / 2 / 1, the flyer 1 more, so the room shouts "Hit me!". Too early: you fall over nothing. Too late: only the puncher suffers (sore hand, 1 s), so ambushes never pay. Same partner twice running: half. A referee swings at anyone left alone for 6 s. Half time: a cardboard chair lands beside the last player, three double hits. Last ten seconds: the last player swings a foam hammer once round the ring, 1 point per person who flies. Look: glitter capes, sagging ropes, paper crowd on sticks.
+*Plush TV wrestling with a paper crowd. 3D, characters: plush, music: action_a.*
+The fights are fake, so you need a partner, and the room shouts "Hit me!". Good timing pays both. The same partner twice in a row pays half. The referee swings at people who are left alone. Whoever is last gets a chair, and at the end the hammer: everybody who plays along pays them, too.
 
 ### 87 · story-straight — "Get Your Story Straight"
-1vAll · social · 2d · comic · music `cozy` · 90 s · countdown false
-The gang invents an alibi while the inspector (Solo) listens. A scene appears ("Last night you were all at the zoo"), 20 s to agree on everything; the Solo marks on eight question cards what is covered. Then silence and four questions: every suspect picks one of four pictures (`choice`, 6 s), in another order on every phone, so "always the first" is no plan. Everyone outside the largest group costs a pair of handcuffs; the Solo wins when all 4 / 5 / 7 / 8 / 10 pairs (crew of 3 to 7) are gone. After question two: 6 s to whisper repairs, in front of the inspector. The last question is about one of you ("Who fell in?") and counts double. New list `@/content/alibis`: 15 scenes, eight questions each. Look: newspaper comic, one panel per suspect, contradictions drawn in.
+*Newspaper comic, printed at night in a hurry. 2D, characters: comic, music: cozy.*
+The crew agrees on an alibi out loud while the inspector listens and chooses the questions. The pictures sit in another order on every phone, so "always the first one" is no plan. Suspects can repair the story between questions, in front of the inspector. The last question is all or nothing.
 
 ### 88 · no-offence — "No Offence"
-teams · action · 3d · toon3d · music `western` · 75 s
-You are not the farmer, you are the fence. Each team is one loop of elastic: a wooden post at its own edge, every other post is a person (stick). Thirty piglets follow the feed, which lands somewhere new after every bell. Every 10 s, after three-two-one, a bell: all piglets inside your loop are yours, inside both loops nobody's. WHISTLE calls piglets nearby (4 s pause). The elastic is 29 / 25 / 24 m for 2 / 3 / 4 people, which fences in the same area. Swap places and it knots: zero, shown live. A skunk inside spoils the catch, so dent the fence around him; from bell four he wears a pig's snout. Seven bells, the last counts double, in a stampede. Look: farmyard after rain, glossy mud, tinted loops with a live count, high still camera.
+*Farmyard after rain, seen from the weathercock. 3D, characters: toon3d, music: western.*
+You are the fence: a team is one loop of elastic, and every player is a post. Crossing over knots it, which can be seen and heard at once. Fewer posts get more elastic, so the yard stays the same size. Inside both loops means nobody's. The skunk spoils the catch, later with a paper snout on.
 
----
-## Batch AC
-
-### 89 · but-wait — "But Wait, There's More!"
-ffa · luck · 2d · flat · music `results` · 70 s
-A shopping channel offer starts with a frying pan worth 1; every 1.3 s something lands: good things +2 to +8, a goose −4, a five-year subscription −6, the total big above the heap. One key: BUY takes the heap exactly as it lies there. The offer goes on for the others, but there is always one heap too few, and from the fifth thing on the gong ends it one time in four: no heap, no points. Six offers. Three is under a cloth (one bulge honks), five has a single heap for everybody, six starts with two geese and counts double. A tie for the last heap (0.15 s) goes to whoever has less. The next thing is never in the state before it lands. Look: late-night TV in peach and gold, living rooms filling with purchases.
+### 89 · but-wait — "But Wait, There’s More!"
+*Late-night shopping channel. 2D, characters: flat, music: results.*
+The next thing is never known before it lands, not even to the state on the TV. There is always one heap too few. Whoever goes without gets a goose, to throw at the heaps of others after the next buy. A tie for the last heap goes to whoever has less.
 
 ### 90 · half-baked — "Half-Baked"
-1vAll · action · 3d · jelly · music `kitchen` · 75 s
-The crew stand on a giant biscuit in cocoa; the Solo snaps it (`cut`, one line, 5 s to decide). The crack creeps for 1.8 s, the smaller piece sags for 0.5 s, then sinks: run (stick) and JUMP the gap. A cherry marks one piece, an almond the other: something to shout. Closer to half than 48 to 52 and icing glues it back: cut wasted, never a coin toss. Three biscuits (round, heart, gingerbread man), four cuts each, everyone back each time. The Solo wins with as many duckings as the crew has heads. Sugar lumps near the edge pay the greedy. The dunked see the right piece on their phones and shout it; the Solo shouts lies. On the last biscuit only a third of each crack shows. Look: breakfast table from very close, steam, gummy characters.
+*Breakfast table with gummy people. 3D, characters: jelly, music: kitchen.*
+One line cuts the biscuit, and everybody guesses which piece is bigger. The dunked know the answer and shout it, and the one with the knife shouts something else. A cut too close to even is glued back with icing, so it is never a coin toss. On the last biscuit only a third of the crack shows.
 
 ### 91 · rock-the-boat — "Rock the Boat"
-coop · rhythm · 3d · cardboard · music `action_b` · 65 s
-Everyone leans left and right (`tilt` or stick) until the pirate ship goes over the top. One pendulum: leaning the way it moves pushes, against it brakes, as a share of the crew, so 4 and 8 feel alike. Bells at 60° and 90°, the first full loop after 25 to 35 s. The higher it goes, the longer each swing takes, so whoever keeps the old beat spoils it. Every loop is a star and drops the ship back to 60°. At 20 s fog hides all but the ropes: somebody must call "left, right"; at 40 s a seasick hippo gets on and always leans wrong. Last ten seconds: the pier lights go out one by one. Success = one loop; ranked by timing. Look: painted pier at dusk, plywood waves, a figurehead turning pale, still camera.
-
----
-## Batch AD
+*Painted pier at dusk. 3D, characters: cardboard, music: action_b.*
+One pendulum for everybody. Higher swings take longer, so whoever keeps the old beat spoils it, and the eye has to lead. Fog hides all but the ropes, a seasick hippo leans the wrong way until it is thrown off, and the lights of the pier go out one by one.
 
 ### 92 · hold-your-horses — "Hold Your Horses"
-teams · race · 2d · stitch · music `sport` · 65 s
-Show jumping in a horse costume: each team is one very long horse, you are one pair of its legs. One key, JUMP. A fence passes under the horse from front to back, 0.35 s from pair to pair: jump when it reaches your own feet (within 0.18 s). Miss and the horse stretches like an accordion, then stumbles. Every clean wave gallops faster. Water ditches need all legs up together: somebody must count aloud. A mistake costs speed divided by the number of pairs and the longer horse gets a wider ditch window, so 2 v 3 stays fair. Half time: too long to turn round, they gallop back, rear first. The finish is one wide ditch. Score = finish order, then distance. Look: felt, a zip, wooden teeth, players' heads on top, one horse above the other.
+*Felt, zips and a horse costume. 2D, characters: stitch, music: sport.*
+One horse, one pair of legs per person, and a fence that runs through the team from front to back. Every pair has its own note, so a clean jump is a little tune and a mistake is a hole in it. Long horses get more time for the water. They cannot turn, so the way back goes rear first.
 
 ### 93 · something-i-did — "Was It Something I Did?"
-ffa · social · 3d · voxel · music `tropical` · 85 s · noise 3 · words 2
-Six ways to earn coins at a garden party: JUMP for lanterns, wade in the pond, wear a hat, pose for the photographer, bump into guests, HONK at the band. One of them makes you explode, and you do not know which. Somebody does: before each round every phone shows one face, one picture and POP or SAFE (6 s, the TV rests). Make it come true for 6 coins. So "Mia, not the hat!" is kindness or a lie. You start with 10; a burst scatters 8, early or late, so testing is no bargain, but afterwards you are free. Three rounds of 20 s; in the last, coins double and a golden cake stands in the pond. Fuses stay out of the state until they blow. Look: voxel lawn, brass band, confetti cubes and empty shoes.
+*Voxel garden party. 3D, characters: voxel, music: tropical.*
+Everybody knows something about somebody else and nobody about themselves, so the phone is useless until people talk. Lies are allowed and pay when they come true. After popping nothing can hurt you any more. What it would have been is told when the party is over.
 
 ### 94 · after-you — "After You"
-coop · social · 3d · clay · music `sneaky` (the view fades it out at GO) · 70 s · noise 1 · words 1
-Far too polite guests leave a grand hotel in silence: no talking, only shushing. One key, GO. A doorway takes one person for 0.9 s; if two go at once they jam for 2.5 s and pop back out. All you have is each other's eyebrows. Door one: one at a time. The lift leaves only with exactly two (an odd one gets the porter). Door three is dark, only eyes show, the queue is shuffled. Whoever is through gets PULL and tugs jams loose. The last door opens only when everyone goes within 0.5 s; each failed try adds 0.1 s. Below six people computer guests fill up, leaning forward before they go. Success = all outside before the porter has put out his lamps (the clock); ranked by clean passes. Look: hotel in cross-section, brass, top hats, door-shaped guests.
-
----
-## Batch AE
+*Clay grand hotel, sawn in half. 3D, characters: clay, music: sneaky.*
+The only loud rule is silence. A pressed key leans the character forward, and that is the whole language. Computer guests fill small groups up to six and lean well before they go, so that people can read them. Whoever is through points at the one who should go next.
 
 ### 95 · mow-problems — "Mow Problems"
-teams · action · 3d · lowpoly · music `cartoon` · 80 s
-One ride-on mower per team, and each of you can only drive it one way. Hold your giant arrow and it goes there; two arrows make a diagonal, opposite ones cancel out. Four people: one arrow each; three: one has UP and DOWN; two: an axis each. Fewer heads agree faster, so the bigger team gets the wider mower (1.1 / 1.2 / 1.35 m). Chalked on each lawn is a picture: heart, cat, then the host's face, 22 s each. Score = share of the shape cut minus share ruined outside; each gnome costs 3 points. Before every picture the arrows are dealt again; for the last ten seconds the mower sticks in turbo. Finally both lawns from the air. Look: suburban Sunday, instanced grass on a 48 × 48 grid, the team stacked on bunk seats so nobody hides the lawn.
+*Suburban Sunday, folded from paper-flat facets. 3D, characters: lowpoly, music: cartoon.*
+Everybody drives the same mower, each in one direction. The arrows are dealt again for every picture. Gnomes are not run over, they are returned to the neighbours. For the last seconds the pedal sticks and nobody is told the score any more.
 
 ### 96 · who-started-it — "Who Started It?"
-1vAll · social · 2d · sketch · music `quiz` · 70 s · noise 2 · words 1
-In a serious ballet somebody keeps starting silly dances. The crew are swans (computer swans fill up to six and may lead); swipe for chicken, robot, disco or sumo. The secret card shows who leads. At every cymbal (each 5 s, after three-two-one) each swan doing the leader's dance earns a point. In between dance anything: the Solo must find out whom the others follow, not who moves first. Leaders who repeat a dance get hiccups: no points. The Solo moves a spotlight (stick-x) and ACCUSEs, five tries, three hits win. After a hit the curtain falls for 3 s and the lead moves on. The crew wins with 60 % of all points after ten cymbals. The last three have two leaders, half the swans each. Keep the leader out of the state. Look: pastel on toned paper, falling tutus.
+*Pastels on toned paper, moonlight and tutus. 2D, characters: sketch, music: quiz.*
+The swans copy a secret leader, and in between they dance nonsense. It does not help to ask who moved first. The leader stays out of the state, because the state is on the critic's own screen. Nobody leads twice in a row, and never somebody whose phone lies on the sofa.
 
 ### 97 · piece-of-cake — "Piece of Cake"
-ffa · social · 2d · paper · music `spooky` · 70 s · noise 2 · words 1
-Together you carry a wedding cake through a castle with bad wiring. One key: hold = carry, let go = eat (or tap to switch). Every 5 s or so the lamps fail for 2 to 4 s, and in the dark each 0.8 s without hands is a bite. Be back before the light, or they do not count and everybody sees your open mouth. If fewer than half are carrying, a tier slides off. The cake can spare three bites per person; the TV shows only the total, so watch each other's thumbs. If it arrives, whoever ate most wins; if not, whoever ate least. The other clue: after each blackout the greediest has cream on the nose. Seven blackouts, two false flickers, the longest at the chapel door. Look: cut-paper castle lit like a lantern, soft fades.
+*Cut-paper castle, lit from behind like a lantern. 2D, characters: paper, music: spooky.*
+Hold to carry, let go to eat, and eat only in the dark. If the cake arrives, the greediest wins, if it falls, the most honest. The TV shows the total and not who it was, so people watch each other's thumbs. Two clues: an open mouth when the light comes back, and cream on a nose.

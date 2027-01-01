@@ -17,7 +17,7 @@ import { Icon, type IconName } from './icons';
 import { ordinal } from './words';
 
 /** Which sheet covers the remote. One at a time. */
-export type SheetName = 'menu' | 'leave' | 'end' | 'settings' | 'album' | { player: Pid };
+export type SheetName = 'menu' | 'comfort' | 'leave' | 'end' | 'settings' | 'album' | { player: Pid };
 export const sheet = signal<SheetName | null>(null);
 export function openSheet(s: SheetName) { audio.unlock(); audio.sfx('ui_open'); sheet.value = s; }
 export function closeSheet() { if (sheet.value) audio.sfx('ui_close'); sheet.value = null; }
@@ -130,7 +130,7 @@ export function useReacting(ms = 900): boolean {
   return on;
 }
 
-/** One big test-card shape behind everything, a shade darker than the field. */
+/** One big test-card shape behind everything, a shade lighter than the field. */
 export function Motif({ kind }: { kind: 'rings' | 'fan' | 'grid' | 'quarters' }) {
   return (
     <svg class={`rm-motif rm-motif-${kind}`} viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -149,7 +149,7 @@ export const Flip = ({ id }: { id: number | string }) => <Bars key={id} class="r
 export function Clock({ endsAt }: { endsAt: number | null }) {
   const left = useCountdown(endsAt);
   if (left === null || shell.value?.paused) return null;
-  return <span class={`rm-clock${left <= 5 ? ' is-low' : ''}`} key={left <= 5 ? left : 'calm'} aria-hidden="true">{left}</span>;
+  return <><span class={`rm-clock${left <= 5 ? ' is-low' : ''}`} key={left <= 5 ? left : 'calm'} aria-hidden="true">{left}</span><span class="sr" role="status">{left === 10 && 'Ten seconds left'}</span></>;
 }
 
 /** Face, name and shape of somebody. Used in lists, so the canvas is a still. */
@@ -159,7 +159,9 @@ export const Who = ({ p, sub, cls }: { p: RoomPlayer; sub?: ComponentChildren; c
     <b>{p.name || '…'}</b>{sub}
   </span>
 );
-export const Faces = ({ list }: { list: RoomPlayer[] }) => <span class="rm-faces">{list.map((p) => <span key={p.id} class="rm-face" style={{ '--p': p.color }} title={p.name}><Bust char={p.char} color={p.color} /></span>)}</span>;
+export const Faces = ({ list }: { list: RoomPlayer[] }) => (
+  <span class="rm-faces">{list.map((p) => <span key={p.id} class="rm-face" style={{ '--p': p.color }} title={p.name}><Bust char={p.char} color={p.color} /><Shape shape={p.shape} color={p.color} /><span class="sr">{p.name}, </span></span>)}</span>
+);
 
 /** News-style caption strap under a character. */
 export const Strap = ({ top, bottom }: { top: ComponentChildren; bottom?: ComponentChildren }) => (

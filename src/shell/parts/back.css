@@ -2,8 +2,9 @@
 .bk { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 14); display: grid; justify-items: center; pointer-events: none; }
 .tv-tap:has(~ .bk p) { visibility: hidden; }
 .bk p { display: flex; align-items: center; max-width: calc(var(--u) * 1100); padding: calc(var(--u) * 5) calc(var(--u) * 32) calc(var(--u) * 5) calc(var(--u) * 6); border: calc(var(--u) * 5) solid var(--ink); border-radius: 99em; background: var(--phosphor); color: var(--ink); font-size: calc(var(--u) * 40); line-height: 1.1; white-space: nowrap; animation: in-pop 340ms var(--out-back) both; }
-.bk i { flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); overflow: hidden; border-radius: 50%; background: var(--p); }
-.bk canvas { width: 100%; height: 100%; }
+.bk i { position: relative; flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); border-radius: 50%; background: var(--p); }
+.bk canvas { width: 100%; height: 100%; border-radius: 50%; }
+.bk .mark { left: calc(var(--u) * -4); bottom: calc(var(--u) * -4); width: calc(var(--u) * 30); height: calc(var(--u) * 30); padding: calc(var(--u) * 5); }
 .bk i + i { margin-left: calc(var(--u) * -14); box-shadow: 0 0 0 calc(var(--u) * 5) var(--phosphor); }
 .bk span { min-width: 0; margin-left: calc(var(--u) * 16); overflow: hidden; text-overflow: ellipsis; }
 .bk b { font-weight: 800; }

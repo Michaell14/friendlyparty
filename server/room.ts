@@ -510,9 +510,10 @@ export class Room {
         return;
       }
       case 'settings': {
-        if (!boss) return;
-        // The picture and the time to read can be made easier at any moment; everything else is settled in the lobby.
         const { calm, moreTime } = u.patch ?? {};
+        // Anybody may ask for a calmer picture: whoever needs it should not have to say so out loud. Only the host can undo it.
+        if (!boss) { if (seat && calm === true && !this.settings.calm) { this.settings = mergeSettings(this.settings, { calm }); this.dirty = true; } return; }
+        // The picture and the time to read can be made easier at any moment; everything else is settled in the lobby.
         this.settings = mergeSettings(this.settings, this.phase === 'lobby' ? u.patch : { calm, moreTime }); this.dirty = true;
         return;
       }

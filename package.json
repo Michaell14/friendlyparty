@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Friendly Party — a TV-flavoured party game with 60 minigames. One shared screen, everyone's phone is the remote.",
+  "description": "Party games for 4 to 8 friends: one shared screen, and everyone's phone is the remote.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "node server/dev.mjs",
+    "dev:tools": "node scripts/devserver.mjs",
     "build": "vite build && vite build --ssr server/main.ts --outDir dist/server --emptyOutDir",
     "start": "node server/start.mjs",
     "typecheck": "tsc --noEmit",
@@ -16,6 +17,9 @@
     "shot": "node scripts/shot.mjs",
     "sim": "node scripts/sim.mjs",
     "load": "node scripts/load.mjs",
+    "soak": "node scripts/soak.mjs",
+    "bots": "node scripts/party-bot.mjs",
+    "games": "node scripts/list-games.mjs",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {

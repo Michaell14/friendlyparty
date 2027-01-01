@@ -89,6 +89,7 @@ function Face({ done, back }: { done?: () => void; back?: () => void }) {
   return (
     <form class="rm-profile" onSubmit={(e) => { e.preventDefault(); enter(); }}>
       <Motif kind="rings" />
+      <h1 class="sr">Pick your character</h1>
       {back && <button type="button" class="rm-wereyou" onClick={press(back)}>Were you here before?</button>}
       <section class="rm-stage" aria-label="Your character"
         onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}

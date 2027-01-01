@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
+import { Shape } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
 import './back.css';
 
@@ -31,7 +32,7 @@ export function Back({ s }: { s: ShellState }) {
   const names = who.length > 2 ? `${who[0]!.name} and ${who.length - 1} more` : who.map((p) => p.name).join(' and ');
   return (
     <div class="bk" role="status">
-      {who.length > 0 && !s.paused && <p key={back.n}>{who.slice(0, 3).map((p) => <i key={p.id} style={{ '--p': p.color }}><Bust char={p.char} color={p.color} /></i>)}<span><b>{names}</b> {who.length > 1 ? 'are' : 'is'} back</span></p>}
+      {who.length > 0 && !s.paused && <p key={back.n}>{who.slice(0, 3).map((p) => <i key={p.id} style={{ '--p': p.color }}><Bust char={p.char} color={p.color} /><Shape shape={p.shape} color={p.color} class="mark" /></i>)}<span><b>{names}</b> {who.length > 1 ? 'are' : 'is'} back</span></p>}
     </div>
   );
 }

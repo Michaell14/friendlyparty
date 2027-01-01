@@ -265,8 +265,6 @@ describe('the controllers of every game', async () => {
   const { ICON_NAMES } = await import('@/controller/icons');
   /** A name of ours, or something that is meant to be read: an emoji, a letter, "A+". A longer word is a name nobody drew. */
   const drawn = (icon: string) => ICON_NAMES.includes(icon) || !/[a-z]{2}|\w{3}/i.test(icon);
-  /** Known, and reported: there the card of somebody who wrote nothing has another label. */
-  const TELLS = new Set(['fake-news']);
   it('a wrong icon would be found', () => { expect([drawn('check'), drawn('🦆'), drawn('A+'), drawn('!'), drawn('chekc'), drawn('OK!')]).toEqual([true, true, true, true, false, false]); });
   const only = process.env.GAME?.split(',');
   it.each(GAMES.filter((g) => !only || only.includes(g.id)).map((g) => [g.id, g] as const))('%s', async (id, meta) => {
@@ -284,7 +282,7 @@ describe('the controllers of every game', async () => {
       if (labels.size > 1) tells.add([...labels].sort().join(' | '));
     }
     expect([...unknown], 'icons without a picture (src/controller/icons.tsx)').toEqual([]);
-    if (!TELLS.has(id)) expect([...tells], 'the label of a secret card can be read by the neighbours: it has to be the same for everybody').toEqual([]);
+    expect([...tells], 'the label of a secret card can be read by the neighbours: it has to be the same for everybody').toEqual([]);
   });
 });
 

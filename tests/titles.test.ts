@@ -3,15 +3,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cleanText } from '@/content/family';
 import { ALL_TITLES, roundTitle, sideRank, type TitleFacts } from '@/content/titles';
+import { GAMES } from '@/games/registry';
 import { createRng, type Rng } from '@/shared/rng';
 import { awardPoints, makeTeams } from '@/shared/scoring';
-import type { GameCategory, GameMode } from '@/shared/types';
+import type { GameCategory, GameMeta, GameMode } from '@/shared/types';
 
 const MODES: GameMode[] = ['ffa', 'teams', '1vAll', 'coop'];
 const CATEGORIES: GameCategory[] = ['action', 'race', 'sport', 'reflex', 'puzzle', 'trivia', 'words', 'drawing', 'social', 'luck', 'rhythm'];
-interface Game { id: string; mode: GameMode; category: GameCategory }
-/** All channels, built or not, from the design document. */
-const GAMES: Game[] = [...readFileSync('docs/GAMES.md', 'utf8').matchAll(/^### \d+ · (\S+) — .*\n(?:Batch.*\n)?(\S+) · (\S+) ·/gm)].map((m) => ({ id: m[1]!, mode: m[2] as GameMode, category: m[3] as GameCategory }));
+type Game = Pick<GameMeta, 'id' | 'mode' | 'category'>;
 
 const none = (bad: string[]) => expect(bad).toEqual([]);
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

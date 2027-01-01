@@ -266,7 +266,7 @@ export default defineLogic<State>({
           return;
         }
         if (state.phase === 'plan') { if (card >= 0 && t >= p.at) { p.at = Infinity; tap(`${rng.int(0, 3)}`); return; } }
-        if ((state.phase === 'plan' && (dealt > 3 || n < 4)) || state.phase === 'whisper') { if (t >= p.talk && t >= quiet) { p.talk = t + rng.range(2.5, 5); quiet = t + 0.95; repeat(id); } }
+        if ((state.phase === 'plan' && dealt > 3) || state.phase === 'whisper') { if (t >= p.talk && t >= quiet) { p.talk = t + rng.range(2.5, 5); quiet = t + 0.95; repeat(id); } }
         if (t < p.at) return;
         if (state.phase === 'whisper') { p.at = Infinity; const top = plurality()[0]; tap(top && rng.chance(0.8) ? top : rng.pick(crew)); }
         else if (state.phase === 'ask' && state.now) {
@@ -291,4 +291,4 @@ export default defineLogic<State>({
 });
 
 /** How much of what is said sticks with the average computer suspect, by crew size: the more people talk, the less anybody hears. */
-const KEEP: Record<number, number> = { 3: 0.43, 4: 0.55, 5: 0.52, 6: 0.5, 7: 0.45 };
+const KEEP: Record<number, number> = { 3: 0.43, 4: 0.54, 5: 0.52, 6: 0.54, 7: 0.45 };

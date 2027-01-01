@@ -79,6 +79,7 @@ export function Results() {
   return (
     <div class={`rm-result${good && told ? ' is-good' : ''}${told ? '' : ' is-held'}${extra ? ' has-extra' : ''}`}>
       <Motif kind="fan" />
+      <h1 class="sr">Results</h1>
       <section class="rm-stage rm-stage-big">
         <Star char={m.char} color={m.color} pose={react || (good && told) ? 'cheer' : told && place === total && total > 1 ? 'shrug' : 'idle'} mood={!told ? 'focus' : good ? 'happy' : place === total ? 'normal' : 'smug'} />
         {paid && <p class="rm-gain" key={sum} aria-label={`${sum} points`}><b class="display">+{sum}</b><span>{counted(r.multiplier, sum)}</span></p>}
@@ -123,6 +124,7 @@ export function Standings() {
   return (
     <div class="rm-stand">
       <Motif kind="fan" />
+      <h1 class="sr">Standings</h1>
       <div class="rm-rank" role="status">
         <p class="display">{ordinal(m.rank)}</p>
         <div>{s.round > 1 && climb !== 0 && <span class={`rm-climb${climb > 0 ? ' is-up' : ''}`}><Icon name="up" />{climb > 0 ? 'Up' : 'Down'} {Math.abs(climb)}</span>}<p>{gap}</p></div>

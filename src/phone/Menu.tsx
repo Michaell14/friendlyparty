@@ -55,15 +55,19 @@ const Sides = ({ left }: { left: boolean }) => {
 };
 /** How this player likes to hold things. Remembered on this device, and nobody else is told. */
 function ComfortSheet() {
-  const touch = matchMedia('(pointer: coarse)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches, s = shell.value, boss = isVip.value || isHostScreen(), vip = s?.players.find((p) => p.id === s.vip);
   return (
     <Sheet title="Comfort">
       {touch && <Sides left={leftHanded.value} />}
       <div class="rm-rows">
         {touch && <Switch label="Stick on the right" sub="Your keys move to the left." on={leftHanded.value} set={setLeftHanded} />}
-        <Switch label="Easy controls" sub="Press once. No holding, hammering, swiping or shaking." on={easy.value} set={setEasy} />
+        <Switch label="Easy controls" sub="Press once. No holding, hammering, dragging or shaking." on={easy.value} set={setEasy} />
       </div>
-      {(isVip.value || isHostScreen()) && shell.value && <div class="rm-rows"><PartyComfort /></div>}
+      {s && (boss ? <div class="rm-rows"><PartyComfort /></div>
+        : <>
+          {!s.settings.calm && <div class="rm-rows"><Switch label="Calmer picture" sub="No shaking, no flashing. For everybody." on={false} set={() => ui({ a: 'settings', patch: { calm: true } })} /></div>}
+          <p class="rm-sheet-text">{s.settings.calm && 'The picture is calmer for everybody now. '}{vip?.name || 'The first player'} can also give everybody more time{s.settings.moreTime && ' (on)'}{s.settings.calm && ', or switch both off again'}.</p>
+        </>)}
       <Button wide color="green" sound="ui_confirm" onPress={closeSheet}>Done</Button>
     </Sheet>
   );
@@ -82,7 +86,7 @@ function MenuSheet() {
   // The computer that hosts may do what the first player may, whoever sits at it.
   const s = shell.value, vip = isVip.value || isHostScreen(), extra = useContext(MenuExtra);
   const code = s?.code ?? '';
-  const [shared, setShared] = useState(false), [comfort, setComfort] = useState(false);
+  const [shared, setShared] = useState(false);
   const invite = async () => {
     const url = `${location.origin}/${code}`;
     try {
@@ -92,7 +96,6 @@ function MenuSheet() {
   };
   const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? 'Skip instructions' : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
   const then = (fn: () => void) => () => { closeSheet(); fn(); };
-  if (comfort) return <ComfortSheet key="comfort" />;
   return (
     <Sheet title="Menu" key="menu">
       {vip && s && s.phase !== 'lobby' && s.phase !== 'finale' && (
@@ -105,7 +108,7 @@ function MenuSheet() {
       )}
       {vip && s?.phase === 'finale' && <div class="rm-rows"><Row icon="swap" label="Back to the lobby" sub="Change characters or the schedule." onPress={then(() => ui({ a: 'again' }))} /></div>}
       <div class="rm-rows">
-        <Row icon="comfort" label="Comfort" sub={vip && s ? 'Easy controls, more time, calmer picture.' : matchMedia('(pointer: coarse)').matches ? 'Easy controls, stick on the right.' : 'Easy controls.'} onPress={() => setComfort(true)} />
+        <Row icon="comfort" label="Comfort" sub={vip && s ? 'Easy controls, more time, calmer picture.' : matchMedia('(pointer: coarse)').matches ? 'Easy controls, stick on the right.' : 'Easy controls.'} onPress={() => { sheet.value = 'comfort'; }} />
         <Switch icon={soundOn.value ? 'sound' : 'mute'} label="Sound" on={soundOn.value} set={setSound} />
         {extra}
         {canBuzz && <Switch icon="buzz" label="Vibration" on={buzzOn.value} set={setBuzz} />}
@@ -182,6 +185,7 @@ export function Sheets() {
   if (typeof which === 'object') return isVip.value ? <PlayerSheet pid={which.player} key={which.player} /> : null;
   if (which === 'settings') return isVip.value && shell.value?.phase === 'lobby' ? <SettingsSheet /> : null;
   if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : null;
+  if (which === 'comfort') return <ComfortSheet key="comfort" />;
   if (which === 'leave') return <LeaveSheet key="leave" />;
   if (which === 'end') return <EndSheet key="end" />;
   return <MenuSheet key="menu" />;

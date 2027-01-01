@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { setHaptics, setView } from '@/engine/net';
+import { controller, setHaptics, setView, shell } from '@/engine/net';
 import { showPicture } from '@/route';
 
 /* ------------------------------------------------------------- things worth remembering on this device */
@@ -44,9 +44,14 @@ export function autoFull() {
 /** This phone will not let a page keep its screen on: no secure address, an old browser or a low battery. */
 export const sleepy = signal(false);
 const handheld = matchMedia('(pointer: coarse)').matches;
+/** A real keyboard is likely. The controllers ask the same (controller/core.ts), but these screens must not wait for their download. */
+export const hasKeys = () => matchMedia('(any-pointer: fine) and (any-hover: hover)').matches;
 
 /** Set when the player pressed or swiped "back"; the menu turns it into a question. */
 export const backPressed = signal(0);
+
+/** Controls that are read, not steered. */
+const READ = new Set(['choice', 'text', 'info', 'slider', 'order']);
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(t.tagName);
 
@@ -96,7 +101,8 @@ export function useDevice() {
     on(document, 'fullscreenchange', () => { isFull.value = !!document.fullscreenElement; });
     isFull.value = !!document.fullscreenElement;
     on(el, 'contextmenu', (e) => { if (!typing(e.target)) e.preventDefault(); });
-    on(document, 'gesturestart', (e) => e.preventDefault()); // iOS pinch
+    // Two thumbs on the keys are not a pinch. Everywhere else people may zoom in to read, and always back out.
+    on(document, 'gesturestart', (e) => { if (!(vv && vv.scale > 1.05) && shell.peek()?.phase === 'play' && !READ.has(controller.peek().spec?.kind ?? 'info')) e.preventDefault(); });
     return () => { for (const f of off) f(); };
   }, []);
   return ref;

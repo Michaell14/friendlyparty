@@ -156,17 +156,17 @@
 /* --w is the longest word in em of the display type; the text type is slimmer. A name gets smaller before it breaks in two. */
 .ct-opt-text { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 0.05rem; container-type: inline-size; }
 .ct-opt-text b { --size: 1.3rem; font-weight: 750; font-size: clamp(0.85rem, calc(100cqw / var(--w) * var(--slim, 1.04)), var(--size)); line-height: 1.08; overflow-wrap: anywhere; }
-.ct-opt-text small { font-size: 1rem; font-weight: 600; line-height: 1.15; opacity: 0.85; overflow-wrap: anywhere; }
+.ct-opt-text small { font-size: 1rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
 .ct-badge { --s: 2.5rem; flex: none; width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 0.85rem; background: var(--b); color: var(--ink); border: 0.2rem solid var(--ink); font: 400 calc(var(--s) * 0.54)/1 var(--display); }
 .ct-opt:nth-child(4n + 2) .ct-badge { border-radius: 50%; } .ct-opt:nth-child(4n + 3) .ct-badge { border-radius: 0.3rem; } .ct-opt:nth-child(4n) .ct-badge { border-radius: 1.2rem 0.3rem; }
 .ct-tickmark { --s: 2.1rem; flex: none; width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 50%; background: var(--green); color: var(--ink); border: 0.2rem solid var(--ink); animation: ct-pop 240ms var(--out-back); }
 .ct-tickmark .ct-icon { width: 52%; height: 52%; }
 .ct-opt.on { --c: var(--ink) !important; --t: var(--phosphor) !important; }
 .ct-opt.on .ct-opt-face { box-shadow: inset 0 0 0 0.2rem var(--phosphor); transform: translateY(0.14rem); }
-.ct-opt.dim { opacity: 0.42; }
-.ct-opt:disabled { cursor: not-allowed; opacity: 0.42; }
+.ct-opt.dim { opacity: 0.66; }
+.ct-opt:disabled { cursor: not-allowed; opacity: 0.66; }
 .ct-opt:disabled b { text-decoration: line-through; text-decoration-thickness: 0.12em; }
-.ct-choice.is-closed .ct-opt { opacity: 0.66; } .ct-choice.is-closed .ct-opt b { text-decoration: none; }
+.ct-choice.is-closed .ct-opt b { text-decoration: none; }
 /* The key to press sits in the corner where no word ever is: over the picture, or in front of the words. */
 .ct-opt-cap { position: absolute; z-index: 1; left: 0.3rem; top: 0.3rem; }
 .ct-opt-bust { width: auto; height: 100%; max-height: 6.4rem; aspect-ratio: 1; flex: none; }
@@ -244,7 +244,7 @@
 /* ------------------------------------------------------------------ text */
 .ct-text { display: flex; flex-direction: column; justify-content: center; gap: 0.75rem; min-height: 0; }
 .ct:not(.short) .ct-text:not(.sent) { justify-content: flex-start; padding-top: min(3rem, 8%); }
-.ct-kicker { text-align: center; font-size: 1.05rem; font-weight: 750; opacity: 0.85; }
+.ct-kicker { text-align: center; font-size: 1.05rem; font-weight: 750; }
 .ct-text .ct-note { text-align: center; }
 .ct-entry { display: flex; flex-direction: column; gap: 0.6rem; }
 .ct-box { position: relative; display: flex; background: var(--phosphor); color: var(--ink); border: 0.25rem solid var(--ink); border-radius: 1.2rem; }
@@ -269,7 +269,7 @@
 .ct-verdict.ok { background: var(--green); }
 .ct-verdict.no .ct-icon { color: #c21f16; }
 .ct-guesses ul { margin-top: 0.5rem; font-size: 1.1rem; line-height: 1.35; }
-.ct-guesses li:nth-child(1) { animation: ct-rise 200ms var(--out); } .ct-guesses li:nth-child(2) { opacity: 0.7; } .ct-guesses li:nth-child(3) { opacity: 0.45; }
+.ct-guesses li:nth-child(1) { animation: ct-rise 200ms var(--out); }
 /* Little height left, usually because the keyboard is open: everything moves together and the send key sits next to the field. */
 .short .ct-text { gap: 0.45rem; justify-content: flex-start; }
 .short .ct-text.sent { justify-content: center; }
@@ -470,6 +470,7 @@
 .ct-row { position: absolute; left: 2.6rem; right: 0; top: 0; padding: 0.2rem 0 0.45rem; transition: transform 180ms var(--out); }
 .ct-row.up { z-index: 3; transition: none; }
 .ct-row button { width: 100%; height: 100%; display: flex; align-items: center; gap: 0.7rem; padding: 0 0.9rem; text-align: left; font-size: 1.2rem; line-height: 1.05; background: var(--phosphor); color: var(--ink); border: 0.23rem solid var(--ink); border-radius: 1.05rem; box-shadow: 0 0.28rem 0 var(--ink); touch-action: none; cursor: grab; }
+.ct-row.is-held button { background: var(--yellow); }
 .ct-row b { flex: 1; min-width: 0; font-weight: 750; overflow-wrap: anywhere; }
 .ct-row.up button { background: var(--yellow); box-shadow: 0 0.6rem 0 rgb(23 18 43 / 0.55); cursor: grabbing; }
 .ct-grip { flex: none; width: 1.3rem; height: 0.95rem; background: linear-gradient(var(--ink) 0 20%, transparent 0 40%, var(--ink) 0 60%, transparent 0 80%, var(--ink) 0); opacity: 0.6; }
@@ -521,7 +522,7 @@
 .cs-key.on .ct-cap { transform: translateY(0.12em); background: var(--c, var(--yellow)); border-bottom-width: 0.16em; }
 .cs-key.on { background: rgb(23 18 43 / 0.2); }
 .cs-key.runs { box-shadow: inset 0 0 0 0.18em var(--ink); }
-.cs-key[aria-disabled] > :not(.cs-cool) { opacity: 0.45; }
+.cs-key[aria-disabled] > :not(.cs-cool) { opacity: 0.62; }
 .cs-cool { position: absolute; left: 0; right: 0; bottom: 0; height: 0.25em; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 260ms linear; }
 .cs-move { flex: none; display: flex; align-items: center; gap: 0.5em; width: 11em; font: 400 1.2em/1 var(--display); }
 .cs-keys.many .cs-move { width: 7.4em; } .cs-keys.many .cs-move-word { display: none; }

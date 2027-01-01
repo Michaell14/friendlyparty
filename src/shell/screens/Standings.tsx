@@ -77,7 +77,7 @@ export function Standings({ s }: { s: ShellState }) {
       </ol>
       {stage === 4 && (
         <div class={`st-next card in-pop${last ? ' is-last' : ''}`} style={{ '--wait': '0ms' }} role="status">
-          {race.who.length > 0 && race.who.length < 4 && <span class="st-who">{race.who.map((id) => { const p = byId(s, id)!; return <i key={id} style={{ '--me': p.color }}><Bust char={p.char} color={p.color} mood="happy" /></i>; })}</span>}
+          {race.who.length > 0 && race.who.length < 4 && <span class="st-who">{race.who.map((id) => { const p = byId(s, id)!; return <i key={id} style={{ '--me': p.color }}><Bust char={p.char} color={p.color} mood="happy" /><Shape shape={p.shape} color={p.color} class="mark" /></i>; })}</span>}
           {last && s.finaleFactor > 1 && <b class="display">The last game counts {factorWord(s.finaleFactor)}</b>}
           <p class={race.text.length > 34 || last ? 'is-long' : ''}>{tidy}</p>
           {over ? <small>Each award brings {AWARD_POINTS} points</small> : breathers(s.rounds).includes(s.round) && <small>Next: a short break</small>}

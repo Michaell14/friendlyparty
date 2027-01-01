@@ -5,7 +5,7 @@ import { ui, you } from '@/engine/net';
 import { drawn, factorLabel, PICK_CUES, pickedAt, tally, undecided } from '@/shared/between';
 import type { ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
-import { useCountdown } from '@/ui/bits';
+import { Shape, useCountdown } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
 import { useBeside } from '../beside';
 import { byId, calm, metaOf, MODE_NAMES, nameOf, reader, remoteWord, useClock, useCues } from '../lib';
@@ -99,13 +99,13 @@ export function Guide({ s }: { s: ShellState }) {
         const [x, y] = won ? [WON.x + (20 + k * step) * WON.k, WON.y] : vote ? [at(vote) + 20 + k * step, 846] : [74 + k * 104, 950];
         return (
           <div key={p.id} class={`gd-token${out ? ' is-out' : ''}`} data-plate={p.id} title={nameOf(p)} style={{ '--me': p.color, transform: `translate(calc(var(--u) * ${x}), calc(var(--u) * ${out && vote ? y + 980 : y})) scale(${won ? WON.k : 1})`, zIndex: k + 10 }}>
-            <Bust char={p.char} color={p.color} mood={vote ? 'happy' : 'normal'} />
+            <Bust char={p.char} color={p.color} mood={vote ? 'happy' : 'normal'} /><Shape shape={p.shape} color={p.color} class="mark" />
           </div>
         );
       })}
       {!shuffle && !chooser && waiting > 0 && voters.length > 1 && !g.picked && <p class="gd-wait in" style={{ '--i': 6, left: `calc(var(--u) * ${92 + waiting * 104})` }}>{cast ? 'still thinking' : 'one vote each'}</p>}
       {chooser && !over && (
-        <div class="gd-chooser in" style={{ '--i': 5, '--me': chooser.color }}><Bust char={chooser.char} color={chooser.color} mood="smug" live /><b>{nameOf(chooser)}</b></div>
+        <div class="gd-chooser in" style={{ '--i': 5, '--me': chooser.color }}><Bust char={chooser.char} color={chooser.color} mood="smug" live /><Shape shape={chooser.shape} color={chooser.color} /><b>{nameOf(chooser)}</b></div>
       )}
 
       <Host line={line} class="gd-host" face={-1} side="top" pose="present" delay={g.picked ? 80 : 350} />

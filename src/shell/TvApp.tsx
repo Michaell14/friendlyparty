@@ -91,7 +91,7 @@ export default function TvApp() {
   useEffect(() => { mounted++; return () => { mounted--; setTimeout(() => { if (!mounted) audio.music(null); }, 100); }; }, []);
 
   // Refreshing the TV must come back to the same party, so its code goes into the address. The front page knows it too, for a closed tab.
-  useEffect(() => { if (s?.code && route.value.page === 'tv') { history.replaceState(null, '', `/tv/${s.code}`); remember(`tv/${s.code}`); } }, [s?.code]);
+  useEffect(() => { if (s?.code && route.value.page === 'tv') { history.replaceState(null, '', `/tv/${s.code}`); remember(`tv/${s.code}`); document.title = `Party ${s.code} · Friendly Party`; } }, [s?.code]);
 
   // Fetch what the first game will need while everyone is still choosing a character.
   useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); void finale(); }, 2500); return () => clearTimeout(id); }, []);

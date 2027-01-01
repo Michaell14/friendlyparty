@@ -215,7 +215,7 @@ export default defineLogic<State>({
         stats[pid] = { correct: h.bets, hits: h.jams };
       }
       ctx.sfx('cheer_big', { vol: 0.8 });
-      ctx.finish({ scores, winner, display, stats }, { outro: 5, banner: '' });
+      ctx.finish({ scores, winner, display, stats }, { outro: 5, banner: winner < 0 ? 'A perfect duet!' : `${winner ? 'Blue' : 'Orange'}, loud and clear!` });
     }
 
     /** Small noises for those who wait. In the last round everybody listens to the same radio, so they help or fool both teams alike; before that only one voice per team gets through, so nobody can count them. */

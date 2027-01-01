@@ -155,7 +155,7 @@ export default defineView2D<State>((v) => {
     const k = ease.outBack(clamp01(t / 0.55)), best = order[0]!; v.char(best.id, { x: 1580, y: 1040 + (1 - k) * 620 - Math.abs(Math.sin(v.clock * 5)) * 16 * clamp01(t - 0.5), h: 470, pose: 'cheer', mood: 'happy', t: v.clock });
     v.tag(best.id, 1580, 1046, { size: 52, fixed: true }); order.slice(1).forEach((r, i) => { if (t > 0.5 + i * 0.07) v.tag(r.id, row(i), 1052, { size: 30 }); });
     // Places on little buttons, over every head.
-    order.slice(1).forEach((r, i) => { const q = ease.outBack(clamp01((t - 0.55 - i * 0.07) / 0.3)); if (q > 0) { const x = row(i) + 62, y = 874; g.beginPath(); g.arc(x, y, 31 * q, 0, TAU); g.lineWidth = 9; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = v.player(r.id).color; g.fill(); displayText(g, String(r.place), x, y + 2, { size: 42 * q, fill: CREAM, outline: SEAM, depth: 0 }); } });
+    order.slice(1).forEach((r, i) => { const q = ease.outBack(clamp01((t - 0.55 - i * 0.07) / 0.3)); if (q > 0) { const x = row(i) + 62, y = 874; g.beginPath(); g.arc(x, y, 31 * q, 0, TAU); g.lineWidth = 9; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = v.player(r.id).color; g.fill(); displayText(g, String(r.place), x, y + 2, { size: 42, scale: q, fill: CREAM, outline: SEAM, depth: 0 }); } });
     const pop = ease.outBack(clamp01((t - 0.1) / 0.45)); if (pop > 0) { g.save(); g.translate(W / 2, 148); g.scale(pop, pop); banner.draw(`It was ${PICS[s.picture]!.name} the whole time!`); g.restore(); }
     if (!v.calm && t < 3.6) fx.burst({ x: v.rng.range(200, 1720), y: 190, n: dt2 * 26, kind: 'confetti', color: [v.player(best.id).color, CREAM, '#f2b544'], size: 16, speed: 90, gravity: 260, life: 2.2 });
   }

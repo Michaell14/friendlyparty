@@ -8,9 +8,9 @@ import { lineUp } from '@/shell/sets/lineup';
 const party = { ...DEFAULT_SETTINGS };
 
 describe('what is on tonight', () => {
-  it('never lists the test card, so it is in no vote, no guide and no count', () => {
+  it('finds the games by itself, each with a channel number people can read', () => {
     expect(GAMES.length).toBeGreaterThan(50);
-    for (const g of GAMES) expect(g.channel, g.id).toBeGreaterThan(0);
+    for (const g of GAMES) { expect(g.channel, g.id).toBeGreaterThan(0); expect(g.channel, g.id).toBeLessThan(100); }
   });
 });
 

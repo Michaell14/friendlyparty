@@ -194,9 +194,10 @@ export default defineView3D<State>((v) => {
         case 'sum': {
           v.sfx('reveal', { vol: 0.5 }); v.sfx('applause', { vol: 0.5 }); kit.cheer(0.5, 1.5);
           for (const a of actors) {
-            const m = s.marks[a.id], sum = m ? m.reduce((c, e) => c + e, 0) : 0, home = plan.at[a.i]!; if (!m) continue;
+            const m = s.marks[a.id], sum = m ? m.reduce((c, e) => c + e, 0) : 0; if (!m) continue;
             const line = sum >= 28.5 ? 'Flawless!' : sum > 10 ? '' : s.lines[a.id] ? FREE[(s.round * 3 + a.i) % FREE.length]! : 'Cold feet!';
-            if (line) { const q = v.project({ x: home.x + 0.3, y: 0.4, z: home.z - 0.5 }); v.fx.text(q.x, q.y, line, { color: sum > 10 ? GOLD : '#f2fffb', size: n > 6 ? 46 : 54, life: 1.6, rise: 26 }); }
+            // Over the name, in the corner between two circles: the drawing stays free.
+            if (line) { const q = v.project({ x: a.x, y: ICE_Y + a.rig.height * a.scale + 0.25, z: a.z }); v.fx.text(Math.max(170, q.x - (n > 6 ? 26 : 0)), q.y - 74, line, { color: sum > 10 ? GOLD : '#f2fffb', size: n > 6 ? 44 : 54, life: 1.6, rise: 4, tilt: -0.04 }); }
             if (sum <= 10 && swoon < 0) { swoon = (s.round + 1) % 3; swoonAt = t + 0.25; }
           }
           if (swoon >= 0) { v.sfx('gasp', { vol: 0.4 }); v.sfx('thud', { vol: 0.5, rate: 0.8 }); }

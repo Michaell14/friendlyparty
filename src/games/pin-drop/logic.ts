@@ -168,7 +168,7 @@ export default defineLogic<State>({
       state.phase = { st: 'end', at: round3(ctx.time) };
       ctx.control('all', { kind: 'info', title: 'Home again', body: 'Unpacking can wait.' });
       ctx.sfx('cheer_big'); ctx.sfx('whoosh_big', { vol: 0.5 });
-      ctx.finish(result(), { outro: 4.4, banner: '' });
+      ctx.finish(result(), { outro: 4.4 });
     }
 
     return {

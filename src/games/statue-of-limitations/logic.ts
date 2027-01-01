@@ -124,7 +124,7 @@ export default defineLogic<State>({
         scores[t.id] = score(t) + (t.gem ? 0.9 - t.gem * 0.05 : t.prog * 0.008); display[t.id] = `${score(t)} pts`; stats[t.id] = { falls: b.caught, hits: b.poses };
       }
       ctx.sfx('cheer_big'); ctx.hud({ timer: null });
-      ctx.finish({ scores, display, stats }, { outro: 4.2, banner: '' });
+      ctx.finish({ scores, display, stats }, { outro: 4.2 });
     }
 
     function gem(t: Thief, b: Body) {

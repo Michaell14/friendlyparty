@@ -1,6 +1,6 @@
 /** Every minigame is played end to end by bots at several party sizes. New games are picked up automatically. */
 import { describe, expect, it } from 'vitest';
-import { gameMeta, GAMES } from '@/games/registry';
+import { GAMES } from '@/games/registry';
 import { logicIds } from '@/games/logics';
 import { simulate } from '@/dev/simulate';
 import { BUDGET } from '@/shared/budgets';
@@ -17,8 +17,7 @@ describe('registry', () => {
     expect(new Set(GAMES.map((g) => g.id)).size).toBe(GAMES.length);
     const byChannel = new Map<number, string>();
     for (const g of GAMES) { expect(byChannel.get(g.channel), `channel ${g.channel} used by ${g.id}`).toBeUndefined(); byChannel.set(g.channel, g.id); }
-    // Channel 0 is the test card. It has rules, but nobody may ever vote for it.
-    expect(new Set(logicIds().filter((id) => gameMeta(id)?.channel !== 0))).toEqual(new Set(GAMES.map((g) => g.id)));
+    expect(new Set(logicIds())).toEqual(new Set(GAMES.map((g) => g.id)));
   });
   it('every category is in a pack', () => {
     const cats = new Set(Object.values(PACKS).flatMap((p) => p.categories as readonly string[]));

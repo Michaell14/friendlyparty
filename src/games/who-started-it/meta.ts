@@ -21,9 +21,9 @@ export default defineMeta({
   does: 'Find the secret leader',
   howTo: ['Swans copy a secret leader at every cymbal.', 'The critic finds out whom they copy.'],
   tips: ['Swans: between cymbals, dance anything. It confuses.', 'A leader who repeats a dance gets hiccups: no points.', 'The swans win at the flag. They have ten cymbals to get there.'],
-  controls: [{ icon: 'swipe', label: 'Swipe a dance' }],
+  controls: [{ icon: 'swipe', label: 'Dance the move' }],
   roles: {
     solo: { name: 'The Critic', howTo: 'Three hits out of five accusations win.', tip: 'Do not ask who moved first. Ask whom they all end up copying.', controls: [{ icon: 'stick-x', label: 'Move the light' }, { icon: 'a', label: 'Accuse' }] },
-    crew: { name: 'The Swans', howTo: 'Do the leader\'s dance at every cymbal.', tip: 'Your card says whom to follow. Look somewhere else while you do it.', controls: [{ icon: 'swipe', label: 'Swipe a dance' }] },
+    crew: { name: 'The Swans', howTo: 'Do the leader\'s dance at every cymbal.', tip: 'Your card says whom to follow. Look somewhere else while you do it.', controls: [{ icon: 'swipe', label: 'Dance the move' }] },
   },
 });

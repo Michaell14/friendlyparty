@@ -80,22 +80,25 @@ function Clock({ spec, time, at }: { spec: ControllerSpec; time: number; at: num
   );
 }
 
-/** Private card: shows its text only while it is held, and never longer than a few seconds after a click. */
+/** How long a private card stays open after a tap. */
+const PEEK_MS = 5000;
+/** Private card: held, it shows its text until the finger leaves; tapped, for a few seconds or until the next tap. */
 export function Secret({ label, text }: { label: string; text: string }) {
   const [open, setOpen] = useState(false);
-  const timer = useRef(0);
-  const show = () => { clearTimeout(timer.current); if (!open) feel('peel', 0.7, 1, 12); setOpen(true); };
+  const timer = useRef(0), since = useRef(0), again = useRef(false);
+  const show = () => { clearTimeout(timer.current); again.current = open; since.current = performance.now(); if (!open) feel('peel', 0.7, 1, 12); setOpen(true); };
   const hide = () => { clearTimeout(timer.current); setOpen(false); };
+  const lift = () => { if (again.current || performance.now() - since.current > 350) hide(); else timer.current = window.setTimeout(hide, PEEK_MS); };
   useEffect(() => hide, []);
   useEffect(hide, [text]);
   useNeutral(hide);
-  useKeys((c, e) => { if (c !== 'KeyP') return false; if (!e.repeat) show(); return true; }, (c) => { if (c === 'KeyP') hide(); });
+  useKeys((c, e) => { if (c !== 'KeyP') return false; if (!e.repeat) show(); return true; }, (c) => { if (c === 'KeyP') lift(); });
   return (
-    <button type="button" class={`ct-secret${open ? ' open' : ''}`} aria-expanded={open} aria-label={`${label}. Hold to peek.`}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); show(); }} onPointerUp={hide} onPointerCancel={hide} onContextMenu={(e) => e.preventDefault()}
-      onClick={(e) => { if (e.detail > 0) return; if (open) hide(); else { show(); timer.current = window.setTimeout(hide, 6000); } }}>
+    <button type="button" class={`ct-secret${open ? ' open' : ''}`} aria-expanded={open} aria-label={`${label}. Tap to peek.`}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); show(); }} onPointerUp={lift} onPointerCancel={hide} onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => { if (e.detail > 0) return; if (open) hide(); else { show(); lift(); } }}>
       <span class="ct-secret-under"><small>{label}</small><b aria-live="polite" class={open ? '' : 'ct-hush'}>{text}</b></span>
-      <span class="ct-secret-cover"><b>{label}</b><small>Hold {hasKeys() && <kbd class="ct-cap">P</kbd>} to peek</small></span>
+      <span class="ct-secret-cover"><b>{label}</b><small>{hasKeys() ? <>Press <kbd class="ct-cap">P</kbd></> : 'Tap'} to peek</small></span>
     </button>
   );
 }

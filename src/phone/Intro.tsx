@@ -1,6 +1,7 @@
 /** How to play, from where you are standing: what you are after, your keys, and Ready. Everything else waits behind "More". */
 import { lazy, Suspense } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
 import { me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
@@ -10,9 +11,10 @@ import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
 import { Button } from '@/ui/Button';
 import { Figure } from '@/ui/Portrait';
+import { hasKeys } from './device';
 import { Icon } from './icons';
 import { Bets, MissionCard, Pirate } from './late';
-import { Clock, Faces, Motif, press, Reactions, useMoments, useReacting } from './parts';
+import { Clock, Faces, HasPicture, Motif, press, Reactions, useMoments, useReacting } from './parts';
 import { listNames, MODE_NAME, plural } from './words';
 
 const loadLesson = () => import('./Lesson');
@@ -90,11 +92,12 @@ function Goal({ meta, role, goal, more, teams }: { meta: GameMeta; role: string 
 
 function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: GameMeta }) {
   const s = shell.value!, m = me.value!, { side, mates, rivals } = useSides(game), cast = side >= 0;
+  const picture = useContext(HasPicture), keys = hasKeys();
   const mission = s.twist?.k === 'mission' ? note.value.mission : null, bets = s.twist?.k === 'allin';
-  const solo = game.solo === m.id, role = !meta.secretRoles && meta.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
-  const [goal = '', ...rest] = role?.howTo ? [role.howTo] : meta.howTo,
-    // Tips of a game with roles are mostly about one of them, so whoever has a tip of their own gets that one.
-    more = [...rest, ...(role?.tip ? [role.tip] : meta.tips ?? [])];
+  const solo = game.solo === m.id, role = !meta.secretRoles && meta.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null, controls = role?.controls ?? meta.controls;
+  // Tips of a game with roles are mostly about one of them, so whoever has a tip of their own gets that one.
+  const lines = [...(role?.howTo ? [role.howTo] : meta.howTo), ...(role?.tip ? [role.tip] : meta.tips ?? [])];
+  const [goal = '', ...more] = lines.map((t) => fits(t, { keys, picture }, controls.every((c) => c.icon !== 'choose')));
   const teams = cast && !meta.secretRoles && (meta.mode === 'teams' || meta.mode === '1vAll') ? ([['With', mates], ['Against', rivals]] as [string, RoomPlayer[]][]).filter(([, l]) => l.length) : [];
   const factor = s.finaleRound && s.finaleFactor > 1 ? factorLabel(s.finaleFactor) : s.twist?.k === 'envelope' ? 'Points × ?' : null;
 
@@ -115,7 +118,7 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
       {cast
         ? <Goal key={game.run} meta={meta} role={role && `${solo ? 'You are' : 'You’re with'} ${role.name}`} goal={goal} more={more} teams={teams} />
         : <section class="rm-card rm-brief"><p class="rm-goal">This one was cast without you. You are in from the next game.</p></section>}
-      {cast && <div class="rm-ctl"><Suspense fallback={null}><Lesson controls={role?.controls ?? meta.controls} solo={solo} /></Suspense></div>}
+      {cast && <div class="rm-ctl"><Suspense fallback={null}><Lesson controls={controls} solo={solo} caps={keys} /></Suspense></div>}
       {cast && mission && <Suspense fallback={<div class="rm-mission" />}><MissionCard m={mission} /></Suspense>}
       <div class="rm-wait"><Figure char={m.char} color={m.color} pose={react || cheer ? 'cheer' : 'idle'} mood={react ? 'love' : m.ready ? 'happy' : 'normal'} live={fidget || react || cheer} /></div>
       <div class="rm-ready">

@@ -1,10 +1,12 @@
 /*
  * The remote's body and the parts every screen shares.
- * Sizes are in rem with the root pinned to 16 px, so 1rem is 16 real px on every phone and in the laptop panel;
- * tablets held in the hand get one step more. Layout reacts to the size of .rm (a container), never of the window,
+ * Sizes are in rem. The root is 16 px. A bigger type size set in the browser counts as far as the screen has room for it (34rem upright),
+ * and where there are not even 20rem by 16rem the root gives way: a page zoomed to 200 % is a very small screen. A phone held sideways
+ * with its keyboard open is low as well, but wide, and has layouts of its own: hence the 2.2vw.
+ * Tablets held in the hand get one step more. Layout reacts to the size of .rm (a container), never of the window,
  * because the same screens also live in the laptop's side panel and above an open keyboard.
  */
-html.rm-lock { font-size: 16px; }
+html.rm-lock { font-size: min(5vw, max(6.25vh, 2.2vw), max(16px, min(100%, 2.9vh))); }
 @media (min-width: 700px) and (min-height: 760px) and (pointer: coarse) { html.rm-lock { font-size: 21px; } }
 html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
 
@@ -22,6 +24,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
   position: absolute; inset: 0; isolation: isolate; display: flex; flex-direction: column; gap: 0.6rem;
   padding: calc(0.55rem + var(--sat, env(safe-area-inset-top))) calc(0.75rem + env(safe-area-inset-right)) calc(0.7rem + env(safe-area-inset-bottom)) calc(0.75rem + env(safe-area-inset-left));
 }
+.rm .rm-main:focus { outline: none; box-shadow: none; }
 .rm-main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 /* One column of parts on every screen; the last part sits in the thumb zone. */
 .rm-main > * { display: flex; flex-direction: column; gap: 0.7rem; min-height: 0; }
@@ -38,8 +41,9 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm .btn-face { white-space: nowrap; }
 .rm-ic { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
-.rm-motif { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; stroke: var(--ink); opacity: 0.09; pointer-events: none; }
-.rm-motif .fill { fill: var(--ink); stroke: none; }
+/* Lighter than the field, never darker: ink on red and purple has nothing to spare (4.7 to 1). */
+.rm-motif { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; stroke: var(--phosphor); opacity: 0.09; pointer-events: none; }
+.rm-motif .fill { fill: var(--phosphor); stroke: none; }
 .rm-motif-fan { transform: scale(1.25); transform-origin: 50% 100%; }
 
 /* ------------------------------------------------------------------ display at the top */
@@ -74,7 +78,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-strap-sub span { font-weight: 550; margin-left: 0.5rem; }
 .rm-strap-sub span::before { content: '· '; }
 
-.rm-stage { position: relative; flex: 1 1 0; min-height: 0; touch-action: pan-x; }
+.rm-stage { position: relative; flex: 1 1 0; min-height: 0; touch-action: pan-x pinch-zoom; }
 /* Reaches the edges of the screen, so a wide pose is never cut off by an invisible box. */
 .rm-stage-fig { position: absolute; inset: 0 -0.75rem 1.4rem; }
 .rm-stage-fig canvas { width: 100%; height: 100%; }
@@ -90,9 +94,10 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 @keyframes rm-tock { from { transform: scale(1.35); } }
 
 .rm-faces { display: inline-flex; flex: none; }
-.rm-face { width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 0.16rem solid var(--ink); background: var(--p); overflow: hidden; }
-.rm-face + .rm-face { margin-left: -0.55rem; }
-.rm-face canvas { width: 100%; height: 100%; }
+.rm-face { position: relative; width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 0.16rem solid var(--ink); background: var(--p); }
+.rm-face + .rm-face { margin-left: -0.4rem; }
+.rm-face canvas { width: 100%; height: 100%; border-radius: 50%; }
+.rm-face .shape { position: absolute; left: -0.3rem; bottom: -0.35rem; width: 1.05rem; height: 1.05rem; padding: 0.15rem; background: var(--ink); border-radius: 50%; }
 .rm-who { display: inline-flex; flex-direction: column; align-items: center; gap: 0.3rem; }
 .rm-who-face { position: relative; width: 5.5rem; height: 5.5rem; border-radius: 1.4rem; border: var(--line) solid var(--ink); background: var(--p); }
 .rm-who-face canvas { width: 100%; height: 100%; }
@@ -124,7 +129,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.75rem 0.75rem 0.5rem 1rem; }
 .rm-sheet-head h2 { font-size: 1.65rem; }
 .rm-sheet-head .rm-key { width: 2.75rem; height: 2.75rem; background: var(--phosphor-2); }
-.rm-sheet-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0.35rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 0.85rem; }
+.rm-sheet-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; padding: 0.35rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 0.85rem; }
 .rm-sheet-body > * { flex: none; }
 .rm-sheet-text { font-size: 1.1rem; }
 .rm-sheet-who { display: grid; place-items: center; font-size: 1.15rem; }

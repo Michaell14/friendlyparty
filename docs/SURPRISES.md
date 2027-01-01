@@ -1,65 +1,45 @@
 # Surprises
 
-Ideas for mysteries and bonuses around the minigames. Status: 1, 2, 3, 8, 9, 12, 15 and 21 are being built, the rest
-are ideas. Always there: the last game counts double, and the finale hands out up to three bonus prizes of 5 points.
+Small mysteries and bonuses around the minigames. They live in the party and not in the games, so they work with all of them. The setting is called
+"Surprises" and is off, some (usual) or lots.
 
-Ground rules, so that surprises add laughs and not arguments:
-- They live in the party around the games, so all of them work with every game. Only the Golden Antenna needs help from a game.
-- One surprise at most per round, about every third round (3 in a party of 8, 6 in a marathon), never two of the same kind in a row, never at the
-  start or in the last game. Pirates only in the second half. With the setting "lots" surprises may follow each other directly; that is what it is for.
-- One surprise is worth 2–6 points, a win is worth 10. The better player still usually wins; the player in last place gets the better odds.
-- Nobody loses points they already had, except in a duel both sides agreed to.
-- Setting "Surprises": off, some (default), lots.
+## What there is
+| | Before the game | During the game | With the results |
+| --- | --- | --- | --- |
+| **Pirate Broadcast** | The TV picture is hijacked: another game than the one voted for, no title, no rules, only who is on whose side. 6.5 s, no ready key | normal | Double points, and now the title is revealed |
+| **Sealed Envelope** | An envelope lands on the desk | nothing | Opened after the winner is named: ×1, ×2 or ×3 (in half of all cases ×2), then the points come out |
+| **Secret Mission** | Every phone shows its own side job: "Finish exactly 3rd", "Finish ahead of Zoe" | nothing | Who did theirs, one after the other, +4 each |
+| **All In** | Every phone asks: play safe or go all in? Choosing counts as ready. The TV shows who has decided, not how | nothing | All in doubles this round's points for the better half and halves them for the rest |
+| **Golden Antenna** | nothing, it is a surprise | It flies across the TV once for 6 s, and every phone shows a gold key. First tap gets it | +2 |
+| **Split or Steal** | Before the vote: two players, one pot of 6, and the room gives advice. Both split: 3 each. One steals: takes it all. Both steal: nothing | | |
 
-## Before a game
-1. **Pirate Broadcast** – static, a hijacked picture, and a game starts with no title and no instructions. Work it out as you play. Double points.
-2. **Sealed Envelope** – an envelope lies on the desk during the game and is opened with the results: ×1, ×2 or ×3 points for this round.
-3. **Secret Mission** – your phone alone gives you a side job: "finish exactly 3rd", "beat Zoe", "finish right behind the winner". +4, revealed afterwards.
-4. **Viewers' Vote** – everyone secretly bets on who will win the next game. Right guess: +2. Betting on yourself: +3.
-5. **Grudge Match** – the two players closest in the table are declared rivals. Whoever places higher takes 3 points from the other, if both accept.
-6. **Viewer Complaint** – everyone votes who gets a handicap for the first ten seconds: huge head, reversed stick, tiny legs. Never the player in last place, never the same one twice running.
-7. **House Rules** – one extra rule for this game: everything a quarter faster, giant heads, mirrored picture, only a spotlight.
-8. **All In** – choose on your phone before the game: play safe, or risk it. All In doubles this round's points for the top half and halves them for the rest.
+Two more are not drawn by lot. **Tonight's titles**: with every result each player gets a silly title for what they really did, unless surprises are off.
+**The album**: the TV keeps pictures of the best moments, the finale shows them, and everybody can save them on their phone. They stay on the TV until the
+finale, and the server forgets them with the next party.
 
-## During a game
-9. **Golden Antenna** – once per game, at a random moment, a golden antenna drops into the arena: +2 party points for whoever grabs it, whatever the result.
-10. **Rolling Jackpot** – a pot in the corner of the screen grows by 2 every round. In one secret round the winner takes it all (at most 12).
+## When
+- **Some**: 1 or 2 in a party of 5 games, 2 or 3 in 8, 4 in 14, 6 in 22, and never two rounds running. **Lots**: 3, 5, 8 and 13.
+- Never before the first game and, from 8 games up, not before the second either. Never in the last game, which counts more already.
+- All kinds once in random order, then again. The same kind never comes twice running.
+- Pirates only in the second half, and not with "Calmer picture". They only bring games that can be worked out with the thumbs (`canPirate`).
+- No missions in games with secret roles, and no antenna in games where the TV shows something to read (`fitsGame`).
 
-## Between games
-11. **Mystery Boxes** – three boxes, last place picks first: +6, +3, a shield, a swap of the next game, or a rubber chicken worth 1 point and a hat for the rest of the night.
-12. **Split or Steal** – two players share a pot of 6 and choose in secret while the room gives advice. Both split: 3 each. One steals: takes it all. Both steal: nobody gets anything.
-13. **Caller Number One** – Cathy's phone rings on every phone at once. First to pick up gets +2. Sometimes it is a wrong number and picking up costs you your next emoji.
-14. **Remote Control** – the player in last place gets a one-use button to press whenever they like: choose the next game, double their own points, or reroll the vote.
-15. **Tonight's Titles** – with the results everyone gets a ridiculous title for what they really did: "Fell off six times, landed once".
+## Ground rules
+- **They add laughs, not arguments.** One is worth 2 to 6 points, a win is worth 10. The better player still usually wins.
+- **Choice before luck.** People enjoy a risk they picked and resent one that picked them.
+- **Nobody loses points they already had.** Only what this round pays is ever at stake.
+- **Help for whoever is behind is open.** One of the two in Split or Steal always comes from the lower half of the table.
+- **One thing at a time.** A surprise replaces something on the screen, it never piles on top. Static is faint, changes at most 3 times a second and stands still
+  in a calmer picture.
 
-## All night
-16. **Season Contract** – at the start everyone secretly gets one goal for the whole party ("come 2nd three times"). +6, opened in the finale.
-17. **On Fire** – win two games in a row and your character plays the next one in gold, with a +3 bounty for whoever beats them.
-18. **Channel 00** – a hidden game that is never listed. It only comes up when somebody finds the secret on the home screen.
-19. **Rivalry Watch** – the show remembers who keeps beating whom. Cathy brings it up ("Marcus has lost to Zoe four times. Coincidence?"), and ending a streak earns +2.
-20. **Set Decoration** – drawings and answers made tonight come back: as posters in the studio, on the crowd's signs, in the finale.
-21. **The Album** – the TV takes a picture at the best moments (photo finishes, falls, stolen wins). The finale opens it as an album with captions, and everyone can save it on their phone. Costs the server nothing: the pictures never leave the screen until somebody saves one.
+## Where it lives
+The rules are in `src/shared/surprises.ts` (pure), the party side in `server/room.ts` under "surprises", the timing of the results in `src/shared/night.ts`, the
+tests in `tests/surprises.test.ts`. `shell.twist` tells every screen about this round's surprise, `shell.duel` carries Split or Steal, and a `note` holds what
+only one phone may know. `results.bonus` lists points on top; they are already part of `gained` and `score`. `results.titles` holds tonight's titles.
 
-## Why these
-- **Choice before luck.** People enjoy a risk they picked and resent one that picked them. So most surprises ask a question, and pure luck stays small.
-- **Close calls are told, not hidden.** Results say by how little ("0.2 seconds behind Zoe") and come out one place at a time.
-- **Tension, then a breath.** Normally never a surprise directly after a surprise; results and votes stay calm.
-- **The end is what people remember.** Album, titles, contracts and jackpot all pay out in the finale.
+To see one, with `npm run dev:tools` running: `npm run bots -- --new --start --rounds 5 --n 5 --surprise envelope`
 
-## How it works (first eight: 1, 2, 3, 8, 9, 12, 15, 21)
-The rules live in `src/shared/surprises.ts` (pure), the party side in `server/room.ts` ("surprises"), tests in `tests/surprises.test.ts`.
-`shell.twist` tells every screen what this round's surprise is, `shell.duel` carries Split or Steal, `note` (engine/net.ts) holds what only this phone
-may know. `results.bonus` lists points on top; they are already part of `gained` and `score`. `results.titles` holds tonight's titles.
-
-| | Instructions | Game | Results |
-|---|---|---|---|
-| Pirate | TV: hijacked picture, no title, no rules, who is on whose side, "double points". Phone: the same static. 6.5 s, no ready key | normal | "Double points"; now the title is revealed |
-| Envelope | an envelope lands on the desk, sealed | nothing | opened after the winner is named: ×1, ×2 or ×3, then the points come out |
-| Mission | TV: "Everybody has a secret mission". Phone: the mission, only there | nothing | who did theirs, one after the other, +4 |
-| All In | TV: who has decided, not how. Phone: two big keys, safe or all in; choosing counts as ready | nothing | who went all in, and what it did to their points |
-| Antenna | nothing: it is a surprise. Never in a quiz, word, puzzle, drawing or social game: it would fly over the question | TV: a golden antenna flies across once for 6 s. Phone: one gold key above the controls. First tap gets it | +2 |
-| Duel | own phase before the vote: two chairs, one pot of 6, the room gives advice; then both cards turn over | | |
-
-Rules for the look: one thing at a time gets the attention. The surprise replaces something on the screen, it never piles on top. No flashing: static is
-drawn at low contrast and changes at most 3 times a second; with reduced motion it stands still. Everything that is only fun can be skipped by the host.
-Try one: `node scripts/party-bot.mjs --new --start --rounds 5 --n 5 --surprise envelope` against the dev server.
+## Ideas for more
+Betting on who wins the next game · two rivals who agree to play for 3 points · one extra rule for a game, such as giant heads or a mirrored picture · a pot that grows
+every round and goes to the winner of one secret round · a phone call to all phones at once, first to pick up gets +2 · one goal for the whole party, opened in the finale ·
+a bounty on whoever wins twice running · a hidden game that somebody has to find.

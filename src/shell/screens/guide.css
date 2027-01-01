@@ -33,8 +33,8 @@ button.gd-card:hover { transform: translateY(calc(var(--u) * -8)); }
 @keyframes gd-won { 0% { transform: none; } 45% { transform: translate(calc(var(--u) * var(--to) * 0.6), calc(var(--u) * -40)) rotate(-4deg) scale(1.08); } 100% { transform: translate(calc(var(--u) * var(--to)), calc(var(--u) * -30)) scale(1.1); } }
 @keyframes gd-lost { 30% { transform: translateY(calc(var(--u) * -20)) rotate(2deg); } to { transform: translateY(calc(var(--u) * 980)) rotate(11deg); } }
 
-.gd-token { position: absolute; left: 0; top: 0; width: calc(var(--u) * 84); height: calc(var(--u) * 84); border-radius: 50%; background: var(--me); border: calc(var(--u) * 5) solid var(--ink); overflow: hidden; transform-origin: 0 0; transition: transform 520ms var(--out-back), opacity 160ms; animation: gd-token 300ms 500ms both; }
-.gd-token canvas { width: 100%; height: 100%; }
+.gd-token { position: absolute; left: 0; top: 0; width: calc(var(--u) * 84); height: calc(var(--u) * 84); border-radius: 50%; background: var(--me); border: calc(var(--u) * 5) solid var(--ink); transform-origin: 0 0; transition: transform 520ms var(--out-back), opacity 160ms; animation: gd-token 300ms 500ms both; }
+.gd-token canvas { width: 100%; height: 100%; border-radius: 50%; }
 /* Those who voted for something else go down with their card. */
 .gd-token.is-out { opacity: 0; transition: transform 460ms var(--in), opacity 160ms 300ms; }
 @keyframes gd-token { from { opacity: 0; } }

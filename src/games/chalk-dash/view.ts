@@ -197,10 +197,10 @@ export default defineView2D<State>((v) => {
       // real things lying in front
       for (let k = Math.floor(x0 / 1500) - 1; k * 1500 < x0 * 1.0 + 2100; k++) { const c = sticks[((k * 3) % 7 + 7) % 7]!, x = k * 1500 + 700 - x0; g.save(); g.translate(x, 1064); g.rotate(rand(k, 7) * 0.6 - 0.3); g.drawImage(c, -60, -22); g.restore(); }
       g.restore();
-      if (s.phase === 'set') { const q = ease.outBack(clamp01((v.time - s.at) / 0.25)); if (q > 0) { g.save(); g.translate(1300, 500); g.scale(q, q); bubble(g, -210, -110, 420, 190, -330, 150, { fill: CREAM }); g.restore(); displayText(g, 'Set…', 1300, 488, { size: 130 * Math.max(0.01, q), family: 'Gochi Hand', fill: '#ff4f45', outline: null }); } }
-      if (now - bangAt < 0.8) displayText(g, 'GO!', 1300, 500, { size: 220 * ease.outBack(clamp01((now - bangAt) / 0.18)), family: 'Gochi Hand', fill: CHALKS[1], outline: '#2b2a35', outlineW: 16, alpha: 1 - clamp01((now - bangAt - 0.5) / 0.3) });
+      if (s.phase === 'set') { const q = ease.outBack(clamp01((v.time - s.at) / 0.25)); if (q > 0) { g.save(); g.translate(1300, 500); g.scale(q, q); bubble(g, -210, -110, 420, 190, -330, 150, { fill: CREAM }); g.restore(); displayText(g, 'Set…', 1300, 488, { size: 130, scale: q, family: 'Gochi Hand', fill: '#ff4f45', outline: null }); } }
+      if (now - bangAt < 0.8) displayText(g, 'RUN!', 1300, 500, { size: 220, scale: ease.outBack(clamp01((now - bangAt) / 0.18)), family: 'Gochi Hand', fill: CHALKS[1], outline: '#2b2a35', outlineW: 16, alpha: 1 - clamp01((now - bangAt - 0.5) / 0.3) });
       const told = now - news.at;
-      if (told < 2.4 && s.phase === 'race') { const q = ease.outBack(clamp01(told / 0.25)) * (1 - clamp01((told - 2.1) / 0.3)); displayText(g, news.text, 960, 126, { size: 62 * Math.max(0.01, q), family: 'Gochi Hand', fill: news.c, outline: '#2b2a35', outlineW: 12 }); displayText(g, news.sub, 960, 176, { size: 44 * Math.max(0.01, q), family: 'Gochi Hand', fill: CREAM, outline: '#2b2a35', outlineW: 9 }); }
+      if (told < 2.4 && s.phase === 'race') { const q = ease.outBack(clamp01(told / 0.25)) * (1 - clamp01((told - 2.1) / 0.3)); displayText(g, news.text, 960, 126, { size: 62, scale: q, family: 'Gochi Hand', fill: news.c, outline: '#2b2a35', outlineW: 12 }); displayText(g, news.sub, 960, 176, { size: 44, scale: q, family: 'Gochi Hand', fill: CREAM, outline: '#2b2a35', outlineW: 9 }); }
       wash(g);
       if (s.phase === 'over') photo(g, s);
       // footsteps of the whole field as one soft patter

@@ -48,12 +48,12 @@ export default defineLogic<State>({
     const { rng, ids } = ctx, n = ids.length, name = (id: Pid) => ctx.player(id).name;
     const state: State = { phase: 'intro', n: 1, line: '', ends: 0, p: ids.map((id) => ({ id, readers: 0, done: false })), cards: [], page: null, since: 0, source: '' };
     const news = rng.shuffle(HEADLINES).slice(0, ROUNDS), tally = new Map<Pid, Tally>(ids.map((id) => [id, { truths: 0, fooled: 0, laughs: 0, lie: '', victims: 0 }])), minds = new Map<Pid, Mind>();
-    let entries: Entry[] = [], spare: string[] = [], fakes = new Map<Pid, { text: string; office: boolean }>(), belief = new Map<Pid, number>(), fun = new Map<Pid, number>(), tick = 99, hail = 0;
+    let entries: Entry[] = [], spare: string[] = [], fakes = new Map<Pid, { text: string; office: boolean }>(), belief = new Map<Pid, number>(), fun = new Map<Pid, number>(), slips = new Map<Pid, number>(), tick = 99, hail = 0;
     const thrown = new Map<Pid, number>();
 
     const row = (id: Pid) => state.p.find((p) => p.id === id)!, story = () => news[state.n - 1]!, factor = () => (state.n === ROUNDS ? 2 : 1);
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.p.map((p) => [p.id, p.readers])) });
-    const info = (id: Pid | 'all', title: string, body: string, tone: 'good' | 'bad' | 'calm' | 'secret' = 'calm') => ctx.control(id, { kind: 'info', title, body, tone });
+    const info = (id: Pid | 'all', title: string, body: string, tone: 'good' | 'bad' | 'calm' = 'calm') => ctx.control(id, { kind: 'info', title, body, tone });
     let began = 0;
     const clock = (sec: number) => { state.ends = ctx.time + sec; tick = 99; };
     const quiet = () => { state.ends = 0; ctx.hud({ timer: null }); };
@@ -83,12 +83,14 @@ export default defineLogic<State>({
     function file(id: Pid, raw: string) {
       if (state.phase !== 'write' || fakes.has(id)) return;
       const help = !/[\p{L}\p{N}]/u.test(raw), text = help ? office() : raw.replace(/[\s.,;:!]+$/u, '').slice(0, MAX_FAKE);
-      if (!help && near(text, story().truth)) { ctx.control(id, writing('Shh. That is the real one. Write a fake.', { ok: false, text: `no ${ctx.time.toFixed(1)}` })); ctx.buzz(id, 'tick'); return; }
+      if (!help && near(text, story().truth)) { ctx.control(id, writing('Shh. That is the real one. Write a fake.', { ok: false, text: `no ${ctx.time.toFixed(1)}` })); return; } // no buzz: the sofa would hear who knows
       fakes.set(id, { text, office: help }); row(id).done = true;
-      idle(id, 'Gone to print', { label: help ? 'The office wrote' : 'Your lie', text });
+      idle(id, 'Gone to print', filed(id));
       ctx.emit('filed', { id }); ctx.sfx('bell', { vol: 0.35, rate: 1 + fakes.size * 0.05 });
       hurry(); if (fakes.size === n) print();
     }
+    /** Covered, and with the same words on every cover: the neighbours learn neither the lie nor who had none. */
+    const filed = (id: Pid) => ({ label: 'In your name', text: fakes.get(id)!.text });
     /** Whoever is done may throw paper at those who are not. */
     const idle = (id: Pid, title: string, secret?: { label: string; text: string }) => ctx.control(id, { kind: 'tap', title, label: 'THROW', note: 'Hurry the others up', secret });
     const busy = (id: Pid) => (state.phase === 'write' ? !fakes.has(id) : state.phase === 'vote' && !fun.has(id));
@@ -106,7 +108,7 @@ export default defineLogic<State>({
     function print() {
       if (state.phase !== 'write') return;
       for (const p of state.p) if (!fakes.has(p.id)) { const text = office(); fakes.set(p.id, { text, office: true }); }
-      for (const [id, f] of fakes) info(id, f.office ? 'From the office' : 'Gone to print', f.text, 'secret');
+      for (const id of ids) ctx.control(id, { kind: 'info', title: 'Gone to print', body: 'Eyes on the TV.', tone: 'calm', secret: filed(id) });
       const list: Entry[] = [{ text: story().truth, by: [], real: true, votes: [], laughs: 0 }];
       for (const [id, f] of fakes) { const same = list.find((e) => !e.real && near(e.text, f.text)); if (same) same.by.push(id); else list.push({ text: f.text, by: [id], real: false, votes: [], laughs: 0 }); }
       // A true headline among only two fakes is no challenge.
@@ -120,21 +122,25 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------ voting */
 
     const mine = (id: Pid) => entries.findIndex((e) => e.by.includes(id));
-    /** First "which one is true", then "which one is the funniest". */
+    /**
+     * First "which one is true", then "which one is the funniest". It looks the same on every phone: a mark on your own would tell the
+     * neighbours which one is a lie. Whoever takes theirs hears about it and gets another go.
+     */
     function ballot(id: Pid): ControllerSpec {
-      const own = mine(id), first = belief.get(id), options = entries.map((e, i) => ({ id: String(i), label: e.text.toUpperCase(), icon: LETTERS[i]!, ...(i === own ? { sub: 'Yours', disabled: true } : {}) }));
-      return first === undefined ? { kind: 'choice', key: `v${state.n}`, title: 'Which one is true?', prompt: state.line.replace('____', '…'), layout: 'list', options, endsAt: state.ends }
-        : { kind: 'choice', key: `f${state.n}`, title: 'And the funniest?', layout: 'list', options, endsAt: state.ends };
+      const first = belief.get(id), slip = slips.get(id) ?? 0, options = entries.map((e, i) => ({ id: String(i), label: e.text.toUpperCase(), icon: LETTERS[i]! })), more = { layout: 'list' as const, options, endsAt: state.ends, note: slip ? 'That one is yours. Pick another.' : undefined };
+      return first === undefined ? { kind: 'choice', key: `v${state.n}-${slip}`, title: 'Which one is true?', prompt: state.line.replace('____', '…'), ...more }
+        : { kind: 'choice', key: `f${state.n}-${slip}`, title: 'And the funniest?', ...more };
     }
     function vote() {
-      state.phase = 'vote'; belief = new Map(); fun = new Map(); minds.clear(); for (const p of state.p) p.done = false;
+      state.phase = 'vote'; belief = new Map(); fun = new Map(); slips.clear(); minds.clear(); for (const p of state.p) p.done = false;
       began = ctx.time; clock(VOTE * ctx.patience); for (const id of ids) ctx.control(id, ballot(id));
       ctx.emit('vote', {}); ctx.sfx('reveal', { vol: 0.6 });
     }
     function pick(id: Pid, i: number) {
-      if (state.phase !== 'vote' || !entries[i] || i === mine(id) || fun.has(id)) return;
+      if (state.phase !== 'vote' || !entries[i] || fun.has(id)) return;
+      if (i === mine(id)) { slips.set(id, (slips.get(id) ?? 0) + 1); ctx.control(id, ballot(id)); return; }
       if (belief.has(id)) { fun.set(id, i); idle(id, 'Votes are in'); ctx.sfx('laugh', { vol: 0.18, rate: 1.1 }); if (fun.size === n) ctx.after(0.5, reveal); return; }
-      belief.set(id, i); row(id).done = true; ctx.control(id, ballot(id));
+      belief.set(id, i); slips.delete(id); row(id).done = true; ctx.control(id, ballot(id));
       ctx.emit('voted', { id }); ctx.sfx('answer_lock', { vol: 0.6, rate: 0.85 + belief.size * 0.05 });
       if (belief.size < n) return hurry();
       // Everybody believes something; the laughs get a last moment.

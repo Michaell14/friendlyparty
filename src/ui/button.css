@@ -3,7 +3,7 @@
 .btn:hover .btn-face { transform: translateY(calc(var(--k) * -2)); }
 .btn:active .btn-face { transform: translateY(calc(var(--k) * 6)); }
 /* Not yet: an empty key, the same on every colour. */
-.btn:disabled { cursor: not-allowed; background: none; color: rgb(23 18 43 / 0.62); }
+.btn:disabled { cursor: not-allowed; background: none; color: rgb(23 18 43 / 0.82); }
 .btn:disabled .btn-face { transform: none; background: rgb(23 18 43 / 0.12); border-color: rgb(23 18 43 / 0.42); }
 .btn-s { font-size: calc(var(--k) * 20); border-radius: calc(var(--k) * 16); }
 .btn-m { font-size: calc(var(--k) * 26); }

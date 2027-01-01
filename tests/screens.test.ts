@@ -14,7 +14,7 @@ const onInk = (hex: string) => (light(hex) + 0.05) / (light('#17122b') + 0.05);
 
 describe('title cards', () => {
   it('every minigame has its own picture', () => {
-    expect(GAMES.map((g) => g.id).filter((id) => id !== 'smoke' && !EMBLEMS[id])).toEqual([]);
+    expect(GAMES.map((g) => g.id).filter((id) => !EMBLEMS[id])).toEqual([]);
   });
 });
 

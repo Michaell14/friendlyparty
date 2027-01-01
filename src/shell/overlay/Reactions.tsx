@@ -39,7 +39,7 @@ export function Reactions({ players }: { players?: readonly HudPlayer[] }) {
       }
       const el = document.createElement('div');
       el.className = 'rx'; el.style.setProperty('--me', p.color);
-      render(<><div class="rx-ball">{emoji}</div>{!plate && <div class="rx-who"><Shape shape={p.shape} color={p.color} />{p.name || `Player ${p.slot + 1}`}</div>}</>, el);
+      render(<><div class="rx-ball">{emoji}</div>{plate ? <Shape shape={p.shape} color={p.color} class="mark" /> : <div class="rx-who"><Shape shape={p.shape} color={p.color} />{p.name || `Player ${p.slot + 1}`}</div>}</>, el);
       box.append(el);
       const item = { pid, el };
       live.push(item);

@@ -70,6 +70,7 @@ export function Finale() {
     : <Strap top={points} bottom={ahead} />;
   return (
     <div class={`rm-finale${first ? ' is-good' : ''}${over ? ' is-over' : ''}`}>
+      <h1 class="sr">Finale</h1>
       <Motif kind="fan" />
       <section class="rm-stage rm-stage-big">
         <Star char={m.char} color={m.color} pose={react || bye || placed || mine.length ? 'cheer' : 'idle'} mood={first ? 'love' : placed || mine.length || bye ? 'happy' : 'focus'} />

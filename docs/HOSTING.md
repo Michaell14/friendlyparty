@@ -13,12 +13,12 @@ Prices were read on the providers' own pages on 31 December 2026. They change: c
 
 ## At home
 
-You need a laptop and [Node.js](https://nodejs.org) 22 or newer (the "LTS" download).
+You need a laptop and [Node.js](https://nodejs.org) 22.12 or newer (the "LTS" download).
 
 1. Open a terminal in the game's folder. On Windows: open the folder, type `cmd` in the address bar, press Enter. On a Mac: right-click the folder, Services, New Terminal at Folder.
 2. The first time only: `npm install`
 3. Start it: `npm start`. The first start builds the game, which takes a moment.
-4. The terminal shows two addresses. Open **On this computer** in a browser on the laptop, choose the TV, and connect the laptop to a big screen if you have one.
+4. The terminal shows two addresses. Open **On this computer** in a browser on the laptop, press **Start a party**, and connect the laptop to a big screen if you have one.
 5. Phones join by scanning the code on the screen. They must be on the same Wi-Fi.
 
 Stop with Ctrl+C. After downloading a newer version of the game: `npm install`, `npm run build`, `npm start`.

@@ -5,7 +5,8 @@
 import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { Mood, Pose } from '@/characters/paint';
-import { hasKeys, useKeys } from '@/controller/core';
+import { listen, type KeyUser } from '@/controller/keyboard';
+import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
 import { controller, me, note, shell, ui, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
@@ -13,9 +14,19 @@ import { WORTH, type Duel, type DuelChoice, type Mission } from '@/shared/surpri
 import { Skull } from '@/shell/parts/Skull';
 import { Shape, TimeBar } from '@/ui/bits';
 import { Figure } from '@/ui/Portrait';
+import { hasKeys } from './device';
 import { Icon } from './icons';
 import { Clock, duelToldAt, HasPicture, Motif, press, Reactions, Star, useMoments, useReacting, useWatch } from './parts';
 import './surprises.css';
+
+/** Like the one of the controllers, which would come along with all their keys and sticks. */
+function useKeys(down: KeyUser['down']) {
+  const user = useRef<KeyUser>({ down });
+  user.current = { down: (code, e) => { const used = down(code, e); if (used && !e.repeat) audio.unlock(); return used; } };
+  useEffect(() => listen(user), []);
+}
+/** "Tap to read" is for a finger. */
+const said = (text: string) => fits(text, { keys: hasKeys(), picture: false });
 
 const Art = ({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) => <svg class={`rm-art ${cls}`} viewBox="0 0 64 64" aria-hidden="true">{children}</svg>;
 const ART = {
@@ -86,12 +97,12 @@ export function MissionCard({ m }: { m: Mission }) {
     return () => { clearTimeout(timer.current); document.removeEventListener('visibilitychange', away); };
   }, []);
   return (
-    <button type="button" class={`rm-mission${open ? ' is-open' : ''}`} aria-expanded={open} aria-label={open ? undefined : `Secret mission, plus ${m.points} points. Tap to read it.`} onClick={flip}>
+    <button type="button" class={`rm-mission${open ? ' is-open' : ''}`} aria-expanded={open} aria-label={open ? undefined : `Secret mission, plus ${m.points} points. ${said('Tap to read it.')}`} onClick={flip}>
       <span class="rm-mission-in" aria-live="polite">
         <span class={open ? '' : 'is-hushed'}><b class="display">{m.title}</b><span>{m.text}</span></span><i class={`display${open ? '' : ' is-hushed'}`}>+{m.points}</i>
         {open && <span class="rm-mission-time" aria-hidden="true"><i /></span>}
       </span>
-      <span class="rm-mission-cover" aria-hidden="true"><Icon name="mask" /><span><b class="display">Secret mission</b><small>{read ? 'Tap to read it again.' : <>Tap to read.<span> Let nobody see.</span></>}</small></span></span>
+      <span class="rm-mission-cover" aria-hidden="true"><Icon name="mask" /><span><b class="display">Secret mission</b><small>{read ? said('Tap to read it again.') : <>{said('Tap to read.')}<span> Let nobody see.</span></>}</small></span></span>
     </button>
   );
 }
@@ -262,7 +273,7 @@ function Crowd({ d, a, b, told }: { d: Duel; a: RoomPlayer; b: RoomPlayer; told:
         </div>
       )}
       <Reactions row />
-      {sign && !o && <button type="button" class="rm-sign" style={{ '--c': CALLS[sign].color }} aria-label={`Your sign says ${CALLS[sign].word}. Tap to put it down.`} onClick={press(() => setSign(null), 'ui_close')}><span>{CALLS[sign].art}<b class="display" aria-hidden="true">{CALLS[sign].word}</b></span><small>Hold it up high. Tap to put it down.</small></button>}
+      {sign && !o && <button type="button" class="rm-sign" style={{ '--c': CALLS[sign].color }} aria-label={`Your sign says ${CALLS[sign].word}. ${said('Tap to put it down.')}`} onClick={press(() => setSign(null), 'ui_close')}><span>{CALLS[sign].art}<b class="display" aria-hidden="true">{CALLS[sign].word}</b></span><small>Hold it up high. {said('Tap to put it down.')}</small></button>}
     </div>
   );
 }

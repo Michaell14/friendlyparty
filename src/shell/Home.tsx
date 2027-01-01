@@ -59,7 +59,7 @@ export default function Home() {
         <dl>
           <div><dt>Fewer than four people?</dt><dd>CPU players take the empty seats. They do not mind losing.</dd></div>
           <div><dt>Playing on a laptop?</dt><dd>Join with the code. You get the picture and the controls on one screen.</dd></div>
-          <div><dt>How long does it take?</dt><dd>About ten minutes for a pilot, an hour for a marathon. You choose.</dd></div>
+          <div><dt>How long does it take?</dt><dd>About a quarter of an hour for a short one, an hour for a marathon. You choose.</dd></div>
         </dl>
       </section>
 

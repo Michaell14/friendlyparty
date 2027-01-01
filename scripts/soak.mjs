@@ -43,6 +43,8 @@ const LIMITS = {
   firstFrameSec: 20,
   /** MB of canvases: the sprites and name tags the engine keeps for the next game, and what a game leaves behind that only it can use. */
   poolMb: 150, ownMb: 12,
+  /** MB a game may hold more every time it is played again. */
+  rematchMb: 0.7,
   /** What a TV may keep per game in the long run, and the smallest total worth mentioning. */
   leak: { nodes: [6, 150], dom: [1, 12], listeners: [1, 15], windowListeners: [0.2, 3], intervals: [0.08, 2], timeouts: [0.5, 8], rafs: [0.08, 2], canvases: [1.5, 25], canvasMb: [1.5, 40], contexts: [0.02, 1], textures: [0.3, 6], buffers: [0.5, 10], programs: [0.6, 12], shapes: [0.3, 8], materials: [0.3, 8], audioNodes: [0.5, 10], audioMb: [1, 90], bitmaps: [0.3, 5], heapMb: [1, 20] },
 };
@@ -64,7 +66,7 @@ async function until(test, ms, every = 40) { for (const end = Date.now() + ms; D
 
 const finished = readdirSync(join(ROOT, 'src/games'), { withFileTypes: true }).filter((d) => d.isDirectory() && ['meta', 'logic', 'view'].every((f) => existsSync(join(ROOT, 'src/games', d.name, `${f}.ts`)))).map((d) => d.name);
 const skip = new Set(csv(opt('skip', ''))), asked = opt('games', 'all');
-const LIST = (asked === 'all' ? finished.filter((g) => g !== 'smoke') : csv(asked)).filter((g) => !skip.has(g)), unknown = LIST.filter((g) => !finished.includes(g));
+const LIST = (asked === 'all' ? finished : csv(asked)).filter((g) => !skip.has(g)), unknown = LIST.filter((g) => !finished.includes(g));
 if (unknown.length || !LIST.length) { console.error(unknown.length ? `No such game: ${unknown.join(', ')}` : 'No games.'); process.exit(1); }
 
 /** Runs inside the server process: the production server, plus a stopwatch around every tick and a clock that can run faster. */
@@ -176,8 +178,8 @@ function probe(k) {
   const born = new WeakMap(), mark = (o) => { born.set(o, { game: S.game, by: where(4) }); return o; };
   const by = (list, key, size = () => 1) => { const m = {}; for (const o of list) { const k = born.get(o)?.[key] ?? '?', e = m[k] ??= [0, 0]; e[0]++; e[1] += size(o); } return Object.entries(m).sort((a, b) => b[1][1] - a[1][1]).slice(0, 8).map(([k, [n, v]]) => `${k}: ${n}${size.length ? `, ${v.toFixed(1)} MB` : ''}`); };
   const S = window.soak = { ctl: undefined, ctlAt: 0, sent: 0, frames: 0, last: 0, game: 'the lobby' };
-  /** The engine keeps sprites, name tags, sparks, character models and their materials for the next game, each up to a fixed number. Filling up is not a leak. */
-  const pooled = (o) => /\b(remember|pill|Atlas\.get|takeModel|takeMaterials)\b/.test(born.get(o)?.by ?? ''), loose = (l) => l.filter((o) => !pooled(o));
+  /** The engine keeps sprites, name tags, character models and their materials for the next game, each up to a fixed number. Filling up is not a leak. */
+  const pooled = (o) => /\b(remember|pill|takeModel|takeMaterials)\b/.test(born.get(o)?.by ?? ''), loose = (l) => l.filter((o) => !pooled(o));
   const solid = { shapes: new Bag(), materials: new Bag() }, dropped = new WeakSet(), solids = (k) => solid[k].live().filter((o) => !dropped.has(o));
   S.make = mark; S.keep = (k, o) => { dropped.delete(o); solid[k].add(o); }; S.drop = (_, o) => dropped.add(o);
   const outs = new Set(), everys = new Map(), rafs = new Set(), canvases = new Bag(), contexts = new Bag(), nodes = new Bag(), sounds = new Bag(), bitmaps = new Bag(), gl = {}, heard = new Map();
@@ -226,7 +228,7 @@ function probe(k) {
     return {
       dom: document.body.querySelectorAll('*').length, uncounted: all.filter((x) => x instanceof HTMLCanvasElement).length + document.head.childNodes.length, stages: document.querySelectorAll('.stage, .gamescreen').length, outside: [...document.body.children].map((e) => e.id || e.className || e.tagName).join(' '), styles: document.querySelectorAll('style,link[rel=stylesheet]').length,
       intervals: everys.size, timeouts: outs.size, rafs: rafs.size, windowListeners: [...heard.values()].reduce((n, s) => n + s.size, 0),
-      canvases: c.length, canvasMb: mb(c), ownMb: mb(own), own: own.length, poolMb: mb(all.filter(pooled)), pools: all.length - c.length, contexts: contexts.live().filter((g) => !g.isContextLost()).length, bitmaps: bitmaps.live().filter((b) => b.width > 0).length,
+      canvases: c.length, canvasMb: mb(c), ownMb: mb(own), own: own.length, ownBy: by(own, 'by', size)[0] ?? '', perGame: c.reduce((m, x) => { const k = born.get(x)?.game; m[k] = (m[k] ?? 0) + size(x); return m; }, {}), poolMb: mb(all.filter(pooled)), pools: all.length - c.length, contexts: contexts.live().filter((g) => !g.isContextLost()).length, bitmaps: bitmaps.live().filter((b) => b.width > 0).length,
       textures: gl.Texture().length, buffers: gl.Buffer().length - inPools, programs: gl.Program().length, shapes: loose(shapes).length, materials: loose(solids('materials')).length, audioNodes: nodes.live().length, audioMb: sounds.live().reduce((n, b) => n + (b.length * b.numberOfChannels * 4) / 1048576, 0),
       why: { intervals: [...everys.values()], canvases: by(c, 'game', size), canvasesMadeBy: by(c, 'by', size), buffers: by(gl.Buffer(), 'game'), textures: by(gl.Texture(), 'game'), programs: by(gl.Program(), 'game'), ...Object.fromEntries(Object.keys(solid).flatMap((k) => [[k, by(loose(solids(k)), 'game')], [`${k}MadeBy`, by(loose(solids(k)), 'by')]])), listeners: Object.fromEntries([...heard].map(([t, s]) => [t, s.size]).filter(([, n]) => n)) },
     };
@@ -253,7 +255,8 @@ function lookAtPhone() {
   const spot = (el) => {
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, seen = x >= 0 && y >= 0 && x < W && y < H, top = seen ? document.elementFromPoint(x, y) : null;
     return { x, y, w: r.width, h: r.height, off: el.disabled || el.getAttribute('aria-disabled') === 'true', word: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40), cls: el.className?.baseVal ?? el.className, max: el.maxLength, num: el.inputMode === 'decimal', seen, scrolls: !!el.closest('.ct-options, .ct-rows'),
-      under: top && !el.contains(top) && !top.contains(el) ? String(top.className?.baseVal ?? top.className ?? top.tagName).slice(0, 60) : null };
+      // The pad around the keys may catch the finger itself; anything further out, or beside, must not.
+      under: top && !el.contains(top) && !(top.contains(el) && (ct ?? el.parentElement).contains(top)) ? String(top.className?.baseVal ?? top.className ?? top.tagName).slice(0, 60) : null };
   };
   if (ct) for (const [name, sel] of Object.entries(PARTS)) { const l = [...ct.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 4); if (l.length) parts[name] = l.map(spot); }
   const ready = q('.rm-ready .btn'), keys = [...(parts.key ?? []), ...(parts.opt ?? [])];
@@ -388,9 +391,12 @@ async function use(hand, cdp, v, memory) {
 
 /** Nothing to press, as the server sees it. */
 const idle = (s) => !s || s.kind === 'info' || !!s.submitted || !!s.disabled
-  || (s.kind === 'choice' && (s.options.every((o) => o.disabled) || (!!s.picked?.length && !s.changeable)))
+  || (s.kind === 'choice' && (s.options.every((o) => o.disabled) || (!!s.picked?.length && !s.changeable && !s.live)))
   || (s.kind === 'pad' && !s.stick && !!s.buttons?.length && s.buttons.every((b) => b.disabled));
 const about = (s) => (s ? `${s.kind}${s.title || s.prompt || s.body || s.note ? ` "${(s.title ?? s.prompt ?? s.body ?? s.note).slice(0, 50)}"` : ''}` : 'no controller');
+
+/** The largest parts of a state, in bytes. */
+const parts = (d, size = (v) => JSON.stringify(v).length) => Object.entries(d).map(([k, v]) => [k, Math.round(size(v))]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${k} ${n}`).join(', ');
 
 /** Longest time in a row with nothing to press. */
 class Patience {
@@ -492,7 +498,9 @@ class Party {
         // Full pictures come at the start, and again only for screens that ask.
         const full = raw.subarray(-12).includes('"full":1');
         if (!net) return;
-        if (!full && raw.length > LIMITS.messageBytes && raw.length > net.most) { const d = JSON.parse(raw).d; this.rec.net.biggest = Object.entries(d).map(([k, v]) => [k, JSON.stringify(v).length]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k} ${n}`).join(', '); }
+        if (!full && raw.length > LIMITS.messageBytes && raw.length > net.most) this.rec.net.biggest = parts(JSON.parse(raw).d);
+        // Every second or so a look inside: an alarm about traffic should say what to slim down.
+        if (this.snaps % 40 === 20) { const d = JSON.parse(raw).d, all = this.rec.net.sample ??= {}; for (const k in d) all[k] = (all[k] ?? 0) + JSON.stringify(d[k]).length; this.rec.net.samples = (this.rec.net.samples ?? 0) + 1; }
         net.add(raw.length, this.time, 'snapshot', full);
         return;
       }
@@ -573,6 +581,8 @@ class Party {
     await this.openPhone();
     for (let i = 1; i < PLAYERS; i++) await this.addBot(i);
     await until(() => this.shell.players.filter((p) => p.entered).length >= PLAYERS, 10_000);
+    await sleep(1500);
+    for (const who of [this.tv, this.phone]) who.before = await this.weigh(who);
     void this.thumbs();
     live.add(this);
     say(`party ${this.n}: ${this.code} with ${this.shell.players.length} players`);
@@ -607,6 +617,8 @@ class Party {
   async weigh(who) {
     try {
       const { page, cdp } = who;
+      // Only this build has a window.stage. It would keep the last game alive until the next one starts.
+      await within(page.evaluate(() => { if (window.stage?.dead) window.stage = undefined; }), 20_000, 'page');
       for (let i = 0; i < 2; i++) { await within(cdp.send('HeapProfiler.collectGarbage'), 30_000, 'garbage'); await sleep(120); }
       const held = await within(page.evaluate(() => window.soak.holds()), 20_000, 'holds'), m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
       return { ...held, nodes: m.Nodes - held.uncounted, listeners: m.JSEventListeners, heapMb: round(m.JSHeapUsedSize / 1048576, 2), canvasMb: round(held.canvasMb), ownMb: round(held.ownMb), poolMb: round(held.poolMb), audioMb: round(held.audioMb) };
@@ -648,7 +660,7 @@ class Party {
         before = v;
         // The opening runs at full quality. After that a machine without a graphics card would only show a slide show, and there would be less to see go wrong.
         if (!rec.tv.eased && fps.length > 2 && v.stage && fps.at(-1) < 12) { rec.tv.eased = true; await this.tv.page.evaluate(() => window.stage?.setQuality('low', 0.48)).catch(() => {}); }
-        if (v.stage) Object.assign(rec.tv, { draws: Math.max(rec.tv.draws ?? 0, v.stage.draws), triangles: Math.max(rec.tv.triangles ?? 0, v.stage.triangles), quality: v.stage.quality, scale: v.stage.scale, frameMs: round(v.stage.ms) });
+        if (v.stage?.id === id) Object.assign(rec.tv, { draws: Math.max(rec.tv.draws ?? 0, v.stage.draws), triangles: Math.max(rec.tv.triangles ?? 0, v.stage.triangles), quality: v.stage.quality, scale: v.stage.scale, frameMs: round(v.stage.ms) });
         if (first && this.time > 0.5 && !this.over) {
           const t = this.time;
           if (!mid && t > Math.min(meta.duration * 0.45, 40)) { mid = true; await this.keep('mid'); await this.keep('phone', this.phone); }
@@ -673,15 +685,17 @@ class Party {
       await until(() => this.shell.phase === 'lobby', 20_000);
       rec.wireKb = round((this.screen.wire() - wire0) / 1024);
       await sleep(1300);
+      // At a few frames per second the curtain falls slowly. Ten seconds are enough for anything that is going to leave.
+      await this.tv.page.waitForFunction(() => !document.querySelector('.stage, .gamescreen'), null, { timeout: 10_000, polling: 200 }).catch(() => {});
       const stats = await ask(id);
       if (stats) { rec.tick = stats.tick && { avg: round(stats.tick.sum / stats.tick.n, 3), max: round(stats.tick.max), slow: stats.tick.over }; rec.server = { heapMb: round(stats.heapMb), rssMb: round(stats.rssMb), lagMs: stats.lagMs, rooms: stats.rooms }; }
       for (const [who, list] of [[this.tv, this.weights], [this.phone, this.phoneWeights]]) {
-        const held = await this.weigh(who), before = list.at(-1);
+        const held = await this.weigh(who), before = list.at(-1) ?? who.before;
         if (!held) continue;
         if (held.stages) this.find('error', `${who.who} leftovers`, `${held.stages} game screens are still there in the lobby`);
         if (before && held.outside !== before.outside) this.find('error', `${who.who} leftovers`, `Beside the app there is now: ${held.outside} (before: ${before.outside})`);
         if (held.poolMb > LIMITS.poolMb) this.find('error', `${who.who} memory`, `${held.poolMb} MB of sprites kept for the next game`);
-        if (held.ownMb > LIMITS.ownMb) this.find('error', `${who.who} memory`, `The game is over and still holds ${held.ownMb} MB in ${held.own} canvases, most of them from ${held.why.canvasesMadeBy[0]}`);
+        if (held.ownMb > LIMITS.ownMb) this.find('error', `${who.who} memory`, `The game is over and still holds ${held.ownMb} MB in ${held.own} canvases, most of them from ${held.ownBy}`);
         list.push({ id, ...held });
       }
     } catch (err) { this.find('error', 'soak', String(err.stack ?? err).slice(0, 500)); } finally {
@@ -698,7 +712,7 @@ class Party {
     const waits = Object.values(rec.waits).map((w) => ({ sec: w.longest, from: w.from, what: w.what })).sort((a, b) => b.sec - a.sec), mine = this.wait;
     rec.botWait = waits[0] ? { sec: round(waits[0].sec), from: round(waits[0].from), what: waits[0].what } : null;
     rec.phoneWait = mine ? { sec: round(mine.longest), from: round(mine.from), what: mine.what } : null;
-    rec.net = { tvKbs: round(net.tv.bytes / 1024 / sec), tvPeakKbs: round(net.tv.peak), tvMaxKb: round(net.tv.most / 1024), tvMaxWhat: net.tv.mostWhat, firstKb: round(net.tv.first / 1024), biggest: net.biggest, phoneKbs: round(net.phone.bytes / 1024 / sec / Math.max(1, this.bots.length), 2), phoneMaxKb: round(net.phone.most / 1024), phoneMaxWhat: net.phone.mostWhat, wireKbs: round((rec.wireKb ?? 0) / sec) };
+    rec.net = { tvKbs: round(net.tv.bytes / 1024 / sec), tvPeakKbs: round(net.tv.peak), tvMaxKb: round(net.tv.most / 1024), tvMaxWhat: net.tv.mostWhat, firstKb: round(net.tv.first / 1024), biggest: net.biggest, usual: net.sample ? parts(net.sample, (n) => n / net.samples) : '', phoneKbs: round(net.phone.bytes / 1024 / sec / Math.max(1, this.bots.length), 2), phoneMaxKb: round(net.phone.most / 1024), phoneMaxWhat: net.phone.mostWhat, wireKbs: round((rec.wireKb ?? 0) / sec) };
     delete rec.waits;
     if (!ran) return;
     if (rec.length >= cap - 0.5) this.find('error', 'hard stop', `Only ended because the limit of ${cap} s was reached`);
@@ -710,7 +724,7 @@ class Party {
     if (net.tv.most > LIMITS.messageBytes) this.find('error', 'big message', `${round(net.tv.most / 1024)} KB to the TV (${net.tv.mostWhat}${net.biggest ? `: ${net.biggest}` : ''})`);
     if (net.phone.most > LIMITS.messageBytes) this.find('error', 'big message', `${round(net.phone.most / 1024)} KB to a phone (${net.phone.mostWhat})`);
     if (net.tv.first > LIMITS.firstBytes) this.find('error', 'big message', `First snapshot of ${round(net.tv.first / 1024)} KB`);
-    for (const [who, m, k] of [['TV', net.tv, 1], ['a phone', net.phone, this.bots.length]]) if (m.bytes / sec / k > LIMITS.clientBytes) this.find('error', 'traffic', `${round(m.bytes / 1024 / sec / k)} KB/s to ${who}`);
+    for (const [who, m, k] of [['TV', net.tv, 1], ['a phone', net.phone, this.bots.length]]) if (m.bytes / sec / k > LIMITS.clientBytes) this.find('error', 'traffic', `${round(m.bytes / 1024 / sec / k)} KB/s to ${who}${k === 1 ? `; bytes in a usual snapshot: ${rec.net.usual}` : ''}`);
     if (rec.tick && rec.tick.avg > LIMITS.tickMs) this.find('error', 'slow rules', `${rec.tick.avg} ms per tick on average`);
     if ((tv.stillSec ?? 0) > LIMITS.frozenSec) this.find('error', 'frozen picture', `Nothing moved for ${tv.stillSec} s`);
     if (tv.std !== null && tv.std < LIMITS.flat) this.find('error', 'empty picture', `Hardly any contrast (${tv.std})`);
@@ -735,6 +749,14 @@ function trend(list, who, n) {
     out.push({ party: n, who, what: k, from: round(a), to: round(c), perGame: round(total, 2), steps: steps.map((s) => `${s.id} +${round(s.d)}`).join(', '), why: list.at(-1).why });
   }
   return out;
+}
+
+/** With --repeat: a game that holds more after every round has a store that nobody empties. */
+function rematch(list, who, n) {
+  return [...new Set(list.map((w) => w.id))].flatMap((id) => {
+    const mb = list.filter((w) => w.id === id).map((w) => w.perGame[id] ?? 0), each = (mb.at(-1) - mb[0]) / (mb.length - 1);
+    return mb.length > 1 && each > LIMITS.rematchMb ? [{ party: n, who, what: `MB of canvases made in ${id}`, from: round(mb[0]), to: round(mb.at(-1)), perGame: round(each, 2), steps: mb.map((x) => round(x)).join(' -> '), why: list.at(-1).why }] : [];
+  });
 }
 
 /* ------------------------------------------------------------------ report */
@@ -772,13 +794,15 @@ async function sheets(party, games) {
 
 mkdirSync(OUT, { recursive: true });
 const queue = Array.from({ length: REPEAT }, (_, turn) => LIST.map((id) => ({ id, turn }))).flat(), total = queue.length, done = [], parties = Array.from({ length: PARALLEL }, (_, i) => new Party(i + 1));
-const leaks = () => parties.flatMap((p) => [...trend(p.weights, 'TV', p.n), ...trend(p.phoneWeights, 'phone', p.n)]);
+const leaks = () => parties.flatMap((p) => [[p.weights, 'TV'], [p.phoneWeights, 'phone']].flatMap(([list, who]) => [...trend(list, who, p.n), ...rematch(list, who, p.n)]));
 const write = () => writeFileSync(join(OUT, 'report.json'), JSON.stringify({ players: PLAYERS, fast: FAST, parallel: PARALLEL, limits: LIMITS, games: done, leaks: leaks(), weights: parties.map((p) => ({ tv: p.weights, phone: p.phoneWeights })), serverLog: serverLog.slice(-200) }, null, 1));
 
 await Promise.all(parties.map(async (p, i) => {
   await sleep(i * 1500);
   await p.open();
-  for (let job; (job = queue.shift());) {
+  // A rematch belongs to the party that has played the game before.
+  const take = () => { const at = queue.findIndex((j) => !j.turn || p.games.some((g) => g.id === j.id)); return at < 0 ? null : queue.splice(at, 1)[0]; };
+  for (let job; (job = take());) {
     await p.play(job.id, job.turn);
     const r = p.games.at(-1), bad = r.findings.filter((f) => f.level === 'error');
     done.push(r); write();

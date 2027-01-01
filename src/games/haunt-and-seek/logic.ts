@@ -22,7 +22,7 @@ export interface Relic { id: number; x: number; z: number; tp: number; /** lifte
 export interface State { man: Watchman; ghosts: Ghost[]; relics: Relic[]; witching: boolean; /** the door that slammed last and stays shut, or -1 */ slam: number }
 
 /** Things only the server needs to know about a ghost. */
-interface Soul { boo: number; tick: number; room: number; reveal: number; grip: number; carried: number; lifts: number; think: number; gx: number; gz: number; pace: number; target: number; exit: number; nerve: number; /** seconds spent waiting for him to look away, then seconds of rushing in regardless */ wait: number; rush: number; booed: number; burnt: number; /** game time a burned ghost comes back */ back: number }
+interface Soul { boo: number; tick: number; room: number; reveal: number; grip: number; carried: number; lifts: number; think: number; gx: number; gz: number; pace: number; target: number; exit: number; nerve: number; /** seconds spent waiting for him to look away, then seconds of rushing in regardless */ wait: number; rush: number; booed: number; burnt: number; /** game time a burned ghost comes back */ back: number; /** the watchman is close */ near: boolean }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -32,16 +32,22 @@ export default defineLogic<State>({
     const ghosts: Ghost[] = crew.map((p, i) => ({ id: p.id, x: starts[i]![0], z: starts[i]![1], dir: 0, essence: 100, lit: 1, burn: false, haunt: -1, has: -1, out: false }));
     const relics: Relic[] = RELICS.map((q, id) => ({ id, x: q.x, z: q.z, tp: 0, prog: 0, by: null, home: true, shut: true, gone: false, knock: 0 }));
     const state: State = { man, ghosts, relics, witching: false, slam: -1 };
-    const souls = new Map<Pid, Soul>(ghosts.map((g) => [g.id, { boo: 1.5, tick: 0, room: roomOf(g.x, g.z), reveal: 1.4, grip: 0, carried: 0, lifts: 0, think: ctx.rng.range(0, 0.9), gx: g.x, gz: g.z, pace: 1, target: -1, exit: 0, nerve: ctx.rng.range(0.8, 1.2), wait: 0, rush: 0, booed: 0, burnt: 0, back: 0 }]));
+    const souls = new Map<Pid, Soul>(ghosts.map((g) => [g.id, { boo: 1.5, tick: 0, room: roomOf(g.x, g.z), reveal: 1.4, grip: 0, carried: 0, lifts: 0, think: ctx.rng.range(0, 0.9), gx: g.x, gz: g.z, pace: 1, target: -1, exit: 0, nerve: ctx.rng.range(0.8, 1.2), wait: 0, rush: 0, booed: 0, burnt: 0, back: 0, near: false }]));
     let daze = -WARY, hum = 0, burned = 0, lastHiss = 0;
     const mind = { think: 0, gx: 0, gz: 0, hold: 0, prey: null as Ghost | null, seen: 0, tour: 0, bored: 0, stroll: 0 };
 
     const left = () => relics.filter((r) => !r.gone).length, alive = () => ghosts.filter((g) => !g.out);
     const hud = () => ctx.hud({ timer: LIMIT, label: '●'.repeat(5 - left()) + '○'.repeat(left()), scores: Object.fromEntries(ghosts.map((g) => [g.id, Math.ceil(g.essence)])), out: ghosts.filter((g) => g.out).map((g) => g.id) });
     ctx.control(man.id, { kind: 'pad', stick: true, title: 'You are the watchman', note: 'Hold the beam on ghosts', buttons: [{ id: 'a', label: 'BRIGHT BEAM' }] });
+    /** The phone thumps when he is close. Not every phone can, and not every hand feels it, so it says so as well. */
+    const note = (g: Ghost) => {
+      const { near, lifts } = souls.get(g.id)!;
+      if (g.has >= 0) return near ? 'He is close! Get out!' : 'Out into the moonlight!';
+      return near ? 'He is close!' : lifts ? undefined : 'Hover beside an heirloom';
+    };
     const spec = (g: Ghost, cooldown?: number): ControllerSpec => g.out
       ? { kind: 'pad', title: 'You are a draught now', note: 'Rattle things, fool him', endsAt: souls.get(g.id)!.back, buttons: [{ id: 'a', label: 'RATTLE', cooldown }] }
-      : { kind: 'pad', stick: true, title: ROOMS[souls.get(g.id)!.room]!, note: g.has >= 0 ? 'Out into the moonlight!' : 'Hover beside an heirloom', buttons: [{ id: 'a', label: 'BOO!', cooldown }] };
+      : { kind: 'pad', stick: true, title: ROOMS[souls.get(g.id)!.room]!, note: note(g), buttons: [{ id: 'a', label: 'BOO!', cooldown }] };
     const tell = (g: Ghost) => ctx.control(g.id, spec(g, Math.max(0, souls.get(g.id)!.boo) || undefined));
     for (const g of ghosts) ctx.control(g.id, spec(g));
     hud();
@@ -54,7 +60,7 @@ export default defineLogic<State>({
     function wake(g: Ghost) {
       if (!g.out || ctx.finished) return;
       const u = souls.get(g.id)!; g.out = false; g.essence = RETURN; const n = ghosts.indexOf(g) % 4; g.x = Math.sign(man.x || g.x || 1) * -(11.4 - (n >> 1) * 3.6 + ctx.rng.range(-0.6, 0.6)); g.z = (man.z > 0 ? -1 : 1) * (n % 2 && n < 2 ? -5.6 : 4.2 + (n % 2) * 1.6); g.lit = 1;
-      u.reveal = 1.2; u.boo = 1; u.room = roomOf(g.x, g.z); u.target = -1; ctx.emit('return', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 1.2, vol: 0.5, pan: g.x / 16 }); ctx.buzz(g.id, 'win'); tell(g); hud();
+      u.reveal = 1.2; u.boo = 1; u.near = false; u.room = roomOf(g.x, g.z); u.target = -1; ctx.emit('return', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 1.2, vol: 0.5, pan: g.x / 16 }); ctx.buzz(g.id, 'win'); tell(g); hud();
     }
     /** The witching hour: once a night, and early if there is nobody left to haunt the house. */
     function strike() {
@@ -141,7 +147,8 @@ export default defineLogic<State>({
         if (g.essence <= 0.01) { drop(g); g.essence = 0; g.out = true; g.burn = false; g.haunt = -1; u.boo = 1; u.burnt++; u.back = ctx.time + AWAY; ctx.after(AWAY, () => { if (g.out && ctx.time >= u.back - 0.05) wake(g); }); ctx.emit('gone', { id: g.id, x: g.x, z: g.z }); ctx.sfx('ghost', { rate: 0.7 }); ctx.sfx('pop'); ctx.buzz(g.id, 'lose'); ctx.control(g.id, spec(g)); hud(); if (!alive().length) { if (state.witching) end(true); else ctx.after(1.1, strike); } return; }
       }
       // The phone thumps like a heart when he is close.
-      const d = Math.hypot(g.x - man.x, g.z - man.z);
+      const d = Math.hypot(g.x - man.x, g.z - man.z), near = d < (u.near ? 6.2 : 5);
+      if (near !== u.near) { u.near = near; tell(g); }
       u.tick -= dt; if (d < 5 && u.tick <= 0) { u.tick = 0.3 + d * 0.14; ctx.buzz(g.id, 'tick'); }
       if (pad.aDown && u.boo <= 0) {
         const hit = d < BOO_REACH && daze < -WARY; u.boo = hit ? BOO_CD : MISS_CD; u.reveal = hit ? 0.9 : 0.6;

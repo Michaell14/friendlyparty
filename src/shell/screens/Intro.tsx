@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { paintChar } from '@/characters/paint';
 import { hasKeys } from '@/controller/core';
 import { teach } from '@/controller/teach';
+import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
 import { INK } from '@/engine/tag';
 import { factorLabel } from '@/shared/between';
 import { beyond, demoAt, demoTimes, nudges, unready } from '@/shared/intro';
 import { ease } from '@/shared/math';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
-import type { CharStyle2D, GameMeta } from '@/shared/types';
+import type { CharStyle2D, ControlHint, GameMeta } from '@/shared/types';
 import { Shape, TimeBar } from '@/ui/bits';
 import { Taught } from '@/ui/Taught';
 import { byId, calm, forRemote, metaOf, MODE_NAMES, nameOf, reader, remoteWord, sideColors, someNames, style2d, textOn, useClock, useCues, useLoop } from '../lib';
@@ -126,6 +127,8 @@ export function Intro({ s }: { s: ShellState }) {
   const field = self?.color ?? FIELD, lessons = (roles ? [teach(roles.solo.controls, g.keys?.solo, field), teach(roles.crew.controls, g.keys?.crew, field)] : [teach(meta.controls, g.keys?.crew, field)]);
   const count = lessons.reduce((n, l) => n + l.length, 0), demo = demoAt(useCues(clock, calm.value ? [] : demoTimes(count)), count);
   const more = beyond(meta.howTo[1] ?? '', meta.controls);
+  /** The rules are written for a phone and a TV. Whoever plays on this very screen reads what is true here. */
+  const say = (text: string, controls: ControlHint[]) => forRemote(fits(text, { picture: !!self, keys: caps }, controls.every((c) => c.icon !== 'choose')));
   return (
     <section class={`intro${twist ? ' has-twist' : ''}${late ? ' is-late' : ''}`} style={{ color: ink }} aria-label={meta.title}>
       <header class="it-head">
@@ -145,7 +148,7 @@ export function Intro({ s }: { s: ShellState }) {
           {(['solo', 'crew'] as const).map((k, i) => (
             <div key={k} class="it-role card in" style={{ '--side': sides[i] }}>
               <h2 class="display"><Fit text={roles[k].name} />{self && g.teams[i]?.includes(self.id) ? <span class="pill">You</span> : k === 'solo' && line.spots[0] && <span class="pill">{nameOf(line.spots[0].p)}</span>}</h2>
-              <Fit as="p" text={roles[k].howTo} lines={2} min={62} class="it-goal" />
+              <Fit as="p" text={say(roles[k].howTo, roles[k].controls)} lines={2} min={62} class="it-goal" />
               <Taught list={lessons[i]!} caps={caps} say size={64} class="te-row" live={demo - (i ? lessons[0]!.length : 0)} />
             </div>
           ))}
@@ -153,8 +156,8 @@ export function Intro({ s }: { s: ShellState }) {
       ) : (
         <div class="it-how card in" style={{ '--n': lessons[0]!.reduce((n, l) => n + (l.keys.length > 2 ? 1.7 : l.keys.length > 1 ? 1.3 : 1), 0) }}>
           <div class="it-say">
-            <Fit as="p" text={meta.howTo[0] ?? ''} lines={2} min={62} class="it-goal" />
-            {more && <p class="it-more">{forRemote(more)}</p>}
+            <Fit as="p" text={say(meta.howTo[0] ?? '', meta.controls)} lines={2} min={62} class="it-goal" />
+            {more && <p class="it-more">{say(more, meta.controls)}</p>}
           </div>
           {count > 0 && <div class="it-keys"><Taught list={lessons[0]!} caps={caps} size={64} live={demo} /></div>}
         </div>

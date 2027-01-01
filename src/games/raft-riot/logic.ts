@@ -237,7 +237,7 @@ export default defineLogic<State>({
       b.vz = Math.min(b.vz, -10.5); b.vx = clamp((i ? 3.2 : -3.2) - state.rafts[i]!.x * 0.6, -3, 3); o.dry = 9;
       ctx.emit('over', { raft: i, by: Math.max(0, Math.round(LENGTH + state.rafts[1 - i]!.z)) });
       ctx.sfx('fall_scream', { rate: 1.15 }); ctx.sfx('cheer_big'); ctx.hud({ timer: null, teamScores: metres() });
-      ctx.finish({ winner: i, scores, display, stats }, { outro: 5.6, banner: '' });
+      ctx.finish({ winner: i, scores, display, stats }, { outro: 5.6 });
     }
 
     /** Cheapest way through what lies ahead, seen from the raft: an offset from the middle of the river. */

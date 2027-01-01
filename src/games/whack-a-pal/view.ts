@@ -56,7 +56,7 @@ export default defineView2D<State>((v) => {
     });
     const q = spot(p.hole), top = q.y - q.h * Math.max(0.2, p.lift) * (p.st === 'dizzy' ? 0.66 : 1);
     if (p.st === 'dizzy' && p.lift > 0.3) for (let j = 0; j < 4; j++) { const a = now * 3.4 + (j / 4) * TAU; g.fillStyle = j % 2 ? YEL : '#ffffff'; g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); starPath(g, q.x + Math.cos(a) * q.rx * 0.72, top - 8 + Math.sin(a) * 17, 17); g.stroke(); g.fill(); }
-    if (p.st === 'up' && p.n) { const z = 1 + Math.max(0, 0.18 - (now - k.last)) * 2; displayText(g, `${p.n * (s.rush ? 2 : 1)}`, q.x + q.rx * 0.8, q.y - q.h * 0.72, { size: (56 + Math.min(22, p.n * 2)) * z, fill: s.rush ? YEL : '#ffffff', outline: INK, outlineW: 13, depth: 5 }); }
+    if (p.st === 'up' && p.n) { const z = 1 + Math.max(0, 0.18 - (now - k.last)) * 2; displayText(g, `${p.n * (s.rush ? 2 : 1)}`, q.x + q.rx * 0.8, q.y - q.h * 0.72, { size: 78, scale: (z * (56 + Math.min(22, p.n * 2))) / 78, fill: s.rush ? YEL : '#ffffff', outline: INK, outlineW: 16, depth: 6 }); }
   }
 
   /** How high everybody's eyes sit, as a share of the body: the mallet player's face has to show between awning and table. */
@@ -88,9 +88,9 @@ export default defineView2D<State>((v) => {
       if (mark) displayText(g, mark, x, 142, { size: 36, fill: on ? INK : '#cfc3ea', outline: null });
     }
     if (times.x < 0.2) return;
-    const w = (N * 76 + 34) / 2, z = Math.max(0.01, times.x) * (1 + Math.sin(v.clock * 9) * 0.03);
-    displayText(g, `x${Math.max(2, s.boost)}`, CX + w + 88, 142, { size: 108 * z, fill: YEL, outline: INK, outlineW: 20, depth: 8, rot: 0.06 });
-    if (s.boost === 3) displayText(g, s.up >= N ? 'ALL UP!' : 'PACKED!', CX - w - 172, 142, { size: 88 * z, fill: YEL, outline: INK, outlineW: 18, depth: 8, rot: -0.05, maxW: 300 });
+    const w = (N * 76 + 34) / 2, z = times.x * (1 + Math.sin(v.clock * 9) * 0.03);
+    displayText(g, `x${Math.max(2, s.boost)}`, CX + w + 88, 142, { size: 108, scale: z, fill: YEL, outline: INK, outlineW: 20, depth: 8, rot: 0.06 });
+    if (s.boost === 3) displayText(g, s.up >= N ? 'ALL UP!' : 'PACKED!', CX - w - 172, 142, { size: 88, scale: z, fill: YEL, outline: INK, outlineW: 18, depth: 8, rot: -0.05, maxW: 300 });
   }
   /** Somebody has been sitting in the dark for a while. */
   function eyes(g: G, hole: number, hd: { x: number }) {
@@ -109,7 +109,7 @@ export default defineView2D<State>((v) => {
     put(g, mark, x, y, 75, 28, 0, 1 + Math.abs(level.v) * 0.05);
     // score plate
     g.save(); g.translate(x, 972); g.rotate(-0.03); g.fillStyle = 'rgba(23,18,43,.25)'; g.beginPath(); g.roundRect(-146, -58, 292, 140, 26); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(-152, -72, 304, 146, 28); g.fill(); g.fillStyle = INK; g.beginPath(); g.roundRect(-142, -62, 284, 126, 20); g.fill(); g.restore();
-    displayText(g, `${s.total}`, x, 948, { size: 82 * (1 + Math.min(0.2, Math.abs(level.v) * 0.12)), fill: s.rush ? YEL : '#ffffff', outline: null, rot: -0.03 }); displayText(g, `of ${s.target} tickets`, x + 2, 1008, { size: 34, family: 'Gabarito', weight: 800, fill: '#d9cfee', outline: null, rot: -0.03, maxW: 250 });
+    displayText(g, `${s.total}`, x, 948, { size: 82, scale: 1 + Math.min(0.2, Math.abs(level.v) * 0.12), fill: s.rush ? YEL : '#ffffff', outline: null, rot: -0.03 }); displayText(g, `of ${s.target} tickets`, x + 2, 1008, { size: 34, family: 'Gabarito', weight: 800, fill: '#d9cfee', outline: null, rot: -0.03, maxW: 250 });
   }
 
   return {
@@ -148,7 +148,7 @@ export default defineView2D<State>((v) => {
       if (bang) { const a = now - bang.at; if (a < 0.55) { const z = ease.outBack(clamp01(a / 0.14)) * 0.86; g.globalAlpha = 1 - clamp01((a - 0.4) / 0.15); put(g, bang.k < 0 ? oops : words[bang.k]!, bang.x, bang.y, 210, 150, Math.sin(bang.at * 9) * 0.12, z); g.globalAlpha = 1; } }
       // on the awning, so it covers no hole
       const said = now - rushAt; if (said > 2.6 && !over && v.time > 0) bulbs(g, s, dt);
-      if (said < 2.6 && !over) displayText(g, 'DOUBLE TICKETS!', CX, 152, { size: 116 * Math.max(0.01, ease.outBack(clamp01(said / 0.3)) * (1 - ease.inCubic(clamp01((said - 2.35) / 0.25)))), fill: YEL, outline: INK, outlineW: 22, depth: 9, rot: -0.02 });
+      if (said < 2.6 && !over) displayText(g, 'DOUBLE TICKETS!', CX, 152, { size: 116, scale: ease.outBack(clamp01(said / 0.3)) * (1 - ease.inCubic(clamp01((said - 2.35) / 0.25))), fill: YEL, outline: INK, outlineW: 22, depth: 9, rot: -0.02 });
       meter(g, s, dt);
       if (ringing > 0) { ringing -= dt; if (Math.floor(ringing * 4) !== Math.floor((ringing + dt) * 4)) { clang.v += 60; v.sfx('bell', { vol: 0.8, rate: 1 + rand(Math.floor(ringing * 4)) * 0.06 }); fx.ring(TOWER.x, TOWER.top - 40, { color: YEL, to: 200, width: 12 }); } fx.burst({ x: v.rng.range(100, 1800), y: 60, n: 26 * dt, image: gold, size: 60, speed: 160, dir: Math.PI / 2, spread: 0.5, gravity: 420, life: 2.6 }); }
 
@@ -174,7 +174,7 @@ export default defineView2D<State>((v) => {
         g.fillStyle = withAlpha(INK, 0.35 * clamp01((final - 0.9) / 0.4)); g.fillRect(-40, -40, 2000, 1160);
         put(g, hammer, CX + 330, y - 30, 125, 188, 0.18, 1.7); v.char(solo, { x: CX, y: y - hop, h: 700, pose: 'cheer', mood: 'smug', t: held('cheer', now, 2), view: 'front', face: 1, lean: Math.sin(now * 2.3) * 0.05 });
       }
-      if (over && final > 1.7) { const q = ease.outBack(clamp01((final - 1.7) / 0.35)), name = over.crew ? 'The pals win!' : `${v.player(solo).name} wins!`, c = over.crew ? YEL : mix(v.player(solo).color, '#ffffff', 0.15); displayText(g, name, CX, over.crew ? 172 : 300, { size: (over.crew ? 122 : 150) * Math.max(0.01, q), fill: c, outline: INK, outlineW: 24, depth: 12, depthColor: shade(c, -0.5), maxW: 1250, rot: -0.03 }); }
+      if (over && final > 1.7) { const q = ease.outBack(clamp01((final - 1.7) / 0.35)), name = over.crew ? 'The pals win!' : `${v.player(solo).name} wins!`, c = over.crew ? YEL : mix(v.player(solo).color, '#ffffff', 0.15); displayText(g, name, CX, over.crew ? 172 : 300, { size: over.crew ? 122 : 150, scale: q, fill: c, outline: INK, outlineW: 24, depth: 12, depthColor: shade(c, -0.5), maxW: 1250, rot: -0.03 }); }
       seen = now;
     },
     event(name, d: any, s) {

@@ -31,12 +31,12 @@ export interface State {
   won: boolean | null;
 }
 interface Order { by: Pid; to: Pid; text: string; want: string; from: number; end: number; hold: number; botAt: number; slip: boolean }
-interface Mind { g: Gadget; order: Order | null; done: number; helped: number; missed: number; taps: number; /** presses in a row, and when the last one was */ run: number; runAt: number; /** seconds a fader has been left alone */ rest: number; moved: boolean; heat: number; jams: number; jamTo: number; wait: number; way: Way | null; /** game time of the last sign of life */ seen: number; /** counts up for a fresh slider after somebody locked theirs in */ fresh: number }
+interface Mind { g: Gadget; order: Order | null; done: number; helped: number; missed: number; taps: number; /** presses in a row, and when the last one was */ run: number; runAt: number; /** seconds a fader has been left alone */ rest: number; moved: boolean; heat: number; jams: number; jamTo: number; wait: number; way: Way | null; /** game time of the last sign of life */ seen: number }
 
 export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length, hurt = 0.5 / n, turn = rng.int(0, 5);
-    const minds = new Map<Pid, Mind>(ids.map((id) => [id, { g: null!, order: null, done: 0, helped: 0, missed: 0, taps: 0, run: 0, runAt: 0, rest: 0, moved: false, heat: 0, jams: 0, jamTo: 0, wait: 0, way: null, seen: 0, fresh: 0 }]));
+    const minds = new Map<Pid, Mind>(ids.map((id) => [id, { g: null!, order: null, done: 0, helped: 0, missed: 0, taps: 0, run: 0, runAt: 0, rest: 0, moved: false, heat: 0, jams: 0, jamTo: 0, wait: 0, way: null, seen: 0 }]));
     const mind = (id: Pid) => minds.get(id)!;
     const state: State = { phase: { st: 'new', at: 0 }, stage: 0, parts: 0, share: 0, static: 0, seats: ids.map((id) => ({ id, name: '', kind: 'dial', val: '', shout: null, to: null, late: 0, ok: false, nap: false, jam: false })), rock: null, shield: 0, won: null };
     const seat = (id: Pid) => state.seats.find((s) => s.id === id)!;
@@ -52,7 +52,7 @@ export default defineLogic<State>({
     const age = () => ctx.time - state.phase.at;
     const hud = () => ctx.hud({ label: `Parts ${state.parts}/${PARTS}`, scores: Object.fromEntries(ids.map((id) => [id, mind(id).done + mind(id).helped])) });
     const hiss = (d: number) => { state.static = Math.round(clamp01(state.static + d) * 1000) / 1000; };
-    const show = (id: Pid) => { const m = mind(id); ctx.control(id, pad(m.g, m.order?.text ?? null, `${state.stage}-${m.fresh}`, seat(id).jam)); };
+    const show = (id: Pid) => { const m = mind(id); ctx.control(id, pad(m.g, m.order?.text ?? null, state.stage, seat(id).jam)); };
 
     /** Rather somebody idle than somebody busy, and never more than two orders on one gadget. */
     function order(by: Pid) {
@@ -174,7 +174,7 @@ export default defineLogic<State>({
           }
           for (const id of ids) {
             const m = mind(id), s = seat(id); m.heat = Math.max(0, m.heat - COOL * dt);
-            if (s.jam) { if (ctx.time > m.jamTo) { s.jam = false; m.fresh++; show(id); } continue; }
+            if (s.jam) { if (ctx.time > m.jamTo) { s.jam = false; show(id); } continue; }
             if (m.g.kind === 'fader') { const was = m.rest; m.rest += dt; if (was <= 0.45 && m.rest > 0.45 && m.moved) { m.moved = false; wrong(id); } }
             if (m.g.kind !== 'tap') continue;
             const { taps } = ctx.pad(id);
@@ -206,7 +206,7 @@ export default defineLogic<State>({
         stir(id);
         if (st === 'rocks') { if (a.k === 'swipe' && state.rock && !state.rock.hit && !m.way) { m.way = a.v; seat(id).ok = true; ctx.sfx('whoosh', { vol: 0.35 }); } return; }
         if ((st !== 'work' && st !== 'new') || seat(id).jam) return;
-        if (a.k === 'choice' && (m.g.kind === 'dial' || m.g.kind === 'mode')) { const v = m.g.opts[Number(a.v[0])]; if (v !== undefined && v !== m.g.val) { ctx.sfx('ui_toggle', { vol: 0.35 }); moved(id, v); } } else if (a.k === 'slide' && m.g.kind === 'fader') { const v = String(Math.round(a.v)); if (v !== m.g.val) moved(id, v); if (a.final) { m.fresh++; show(id); } } else if (a.k === 'swipe' && m.g.kind === 'lever') { ctx.sfx('crank', { vol: 0.3 }); moved(id, a.v[0]!.toUpperCase() + a.v.slice(1)); }
+        if (a.k === 'choice' && (m.g.kind === 'dial' || m.g.kind === 'mode')) { const v = m.g.opts[Number(a.v[0])]; if (v !== undefined && v !== m.g.val) { ctx.sfx('ui_toggle', { vol: 0.35 }); moved(id, v); } } else if (a.k === 'slide' && m.g.kind === 'fader') { const v = String(Math.round(a.v)); if (v !== m.g.val) moved(id, v); } else if (a.k === 'swipe' && m.g.kind === 'lever') { ctx.sfx('crank', { vol: 0.3 }); moved(id, a.v[0]!.toUpperCase() + a.v.slice(1)); }
       },
       bot(id, p, dt) {
         const m = mind(id), { st } = state.phase, skill = ctx.skill(id);

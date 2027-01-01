@@ -1,6 +1,6 @@
 import { defineView2D, H, W } from '@/engine/view';
 import { displayText, font, keyed, makeCanvas, mix, Spring, stamp } from '@/engine/draw2d';
-import { paintBust, paintChar, warmChar, type BustOpts, type Mood, type PaintOpts } from '@/characters/paint';
+import { paintBust, warmChar, type Mood } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { boomSprite, BUST, DEEP, deskProps, drywallSprite, HAND, HULL, K, LINE, noteSprite, pencilSprite, PROPS, RED, sheetImage, shellSprite, tankArt, TITLE } from './art';
@@ -21,7 +21,7 @@ export default defineView2D<State>((v) => {
   const booms = new Map(v.players.map((p) => [p.id, boomSprite(p.color)]));
   const soft = drywallSprite(), props = deskProps(), pencil = pencilSprite();
   const notes = Object.fromEntries(ITEMS.map((k) => [k, noteSprite(k)])) as Record<string, HTMLCanvasElement>;
-  for (const p of v.players) warmChar(p.char, { h: 124, style: 'flat', color: p.color }, ['dizzy', 'hit']);
+  for (const p of v.players) warmChar(p.char, { h: 124, style: 'blueprint', color: p.color }, ['dizzy', 'hit']);
 
   const sheets = new Map<number, HTMLCanvasElement>();
   const sheetOf = (plan: number, n: number) => { let c = sheets.get(plan); if (!c) sheets.set(plan, (c = sheetImage(plan, n))); return c; };
@@ -97,9 +97,7 @@ export default defineView2D<State>((v) => {
       const near = s.shells.some((o) => o.o !== t.id && Math.hypot(o.x - t.x, o.y - t.y) < 170), mood: Mood = end ? 'sad' : l.happy > 0 ? 'happy' : near ? 'shock' : s.top === t.id ? 'smug' : 'focus';
       const bx = t.x - c * l.recoil.x * 5, by = t.y - 13 - (1 - sq) * 20 + Math.sin(v.clock * 22 + p.slot) * Math.min(1.6, moved);
       g.save(); g.translate(bx, by); if (l.face < 0) g.scale(-1, 1); g.drawImage(a.back, -BUST / 2 - 6, -BUST / 2 - 6, BUST + 12, BUST + 12); g.restore();
-      const o: BustOpts = { x: bx, y: by, size: BUST, color: p.color, mood, t: v.clock + p.slot * 0.4, face: l.face };
-      // Coloured in first, then inked: solid colours carry the figure across the room, white lines keep it on the drawing.
-      paintBust(g, p.char, { ...o, style: 'flat' }); g.globalAlpha = 0.28; paintBust(g, p.char, { ...o, style: 'blueprint' }); g.globalAlpha = 1;
+      paintBust(g, p.char, { x: bx, y: by, size: BUST, style: 'blueprint', color: p.color, mood, t: v.clock + p.slot * 0.4, face: l.face });
       g.save(); g.translate(t.x, t.y + 33); blit(a.rim, 96, 48); g.restore();
     }
     g.restore();
@@ -123,8 +121,7 @@ export default defineView2D<State>((v) => {
     }
     const up = Math.sin(clamp01(w.t / 0.5) * Math.PI) * 92;
     g.fillStyle = DEEP; g.globalAlpha = fade * 0.5; g.beginPath(); g.ellipse(w.x, w.y + 4, 58, 54, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
-    const o: PaintOpts = { x: w.x, y: w.y + 50 - up, h: 124, pose: w.t < 0.5 ? 'hit' : 'dizzy', spin: w.t < 0.5 ? w.t * 12.5 : 0, t: v.clock, alpha: fade };
-    v.char(w.id, { ...o, style: 'flat' }); v.char(w.id, { ...o, alpha: fade * 0.35 });
+    v.char(w.id, { x: w.x, y: w.y + 50 - up, h: 124, pose: w.t < 0.5 ? 'hit' : 'dizzy', spin: w.t < 0.5 ? w.t * 12.5 : 0, t: v.clock, alpha: fade });
     g.globalAlpha = 1;
     if (w.own && w.t > 0.35) stamp(g, 'OWN GOAL', w.x, w.y - 84, { size: 40, color: RED, family: TITLE, rot: -0.14, pop: (w.t - 0.35) / 0.16, alpha: fade * 0.95 });
   }
@@ -142,18 +139,6 @@ export default defineView2D<State>((v) => {
       g.globalAlpha = 1;
       const k = clamp01((w.t - 0.2) / 0.16); if (k > 0) displayText(g, `${w.double ? 'DOUBLE BANK SHOT' : 'BANK SHOT'} +${w.n}`, w.x, w.y, { size: w.double ? 84 : 78, family: HAND, weight: 400, fill: '#ffe066', outline: DEEP, outlineW: 14, depth: 0, rot: -0.05, scale: ease.outBack(k), alpha: fade });
     }
-  }
-
-  const figure = makeCanvas(700, 640), sg = figure.getContext('2d')!, edge = makeCanvas(700, 640), eg = edge.getContext('2d')!;
-  /** The winner in full: coloured in, inked over, with a white pencil edge around the lot. */
-  function portrait(id: Pid, x: number, y: number, h: number) {
-    const p = v.player(id), o = { x: 350, y: 580, h: 480, color: p.color, pose: 'cheer' as const, t: v.clock };
-    sg.globalCompositeOperation = 'source-over'; sg.globalAlpha = 1; sg.clearRect(0, 0, 700, 640); paintChar(sg, p.char, { ...o, style: 'flat' });
-    // Around the edge: the same shape in white, shifted eight ways underneath.
-    eg.globalCompositeOperation = 'source-over'; eg.clearRect(0, 0, 700, 640); for (let i = 0; i < 8; i++) eg.drawImage(figure, Math.cos((i / 8) * TAU) * 6, Math.sin((i / 8) * TAU) * 6);
-    eg.globalCompositeOperation = 'source-in'; eg.fillStyle = LINE; eg.fillRect(0, 0, 700, 640);
-    sg.globalAlpha = 0.32; paintChar(sg, p.char, { ...o, style: 'blueprint' });
-    const k = h / 480; for (const c of [edge, figure]) g.drawImage(c, x - 350 * k, y - 580 * k, 700 * k, 640 * k);
   }
 
   /** The winner hops off the plan and is drawn full size, with measurements and a stamp of approval. */
@@ -175,12 +160,12 @@ export default defineView2D<State>((v) => {
       g.save(); g.translate(X - 372, Y - size / 2); g.rotate(-Math.PI / 2); g.font = font(44, HAND); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = LINE; g.fillText('1 winner', 0, 0); g.restore(); g.globalAlpha = 1;
     }
     g.fillStyle = DEEP; g.globalAlpha = 0.6 * out; g.beginPath(); g.ellipse(X, Y + 8, 210 - hop * 1.6, 22, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
-    portrait(id, x, y - hop, lerp(110, size, out));
+    v.char(id, { x, y: y - hop, h: lerp(110, size, out), pose: 'cheer', mood: 'happy', t: v.clock });
     // The other designs, small and in a row.
     const rest = v.players.filter((p) => p.id !== id), gap = Math.min(150, 690 / rest.length), h = rest.length > 4 ? 150 : 185, X2 = 1395 - ((rest.length - 1) / 2) * gap, on = clamp01((t - 1.5) / 0.3);
     if (on > 0) {
       g.font = font(38, HAND); g.textAlign = 'center'; g.fillStyle = LINE; g.globalAlpha = on; g.fillText('also submitted', 1395, 985 - h - 32); g.fillRect(1395 - 360 * on, 989, 720 * on, 4); g.globalAlpha = 1;
-      rest.forEach((p, i) => { const k = ease.outBack(clamp01((t - 1.55 - i * 0.07) / 0.3)); if (k > 0) v.char(p.id, { x: X2 + i * gap, y: 987, h: h * k, style: 'flat', pose: i % 3 === 1 ? 'shrug' : i % 3 ? 'sad' : 'cheer', t: v.clock + i * 0.4, face: -1 }); });
+      rest.forEach((p, i) => { const k = ease.outBack(clamp01((t - 1.55 - i * 0.07) / 0.3)); if (k > 0) v.char(p.id, { x: X2 + i * gap, y: 987, h: h * k, pose: i % 3 === 1 ? 'shrug' : i % 3 ? 'sad' : 'cheer', t: v.clock + i * 0.4, face: -1 }); });
     }
     if (t > 1) {
       stamp(g, 'APPROVED', 1390, 390, { size: 118, color: RED, family: TITLE, rot: -0.15, pop: (t - 1) / 0.13, sub: 'build this one' });

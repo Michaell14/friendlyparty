@@ -63,11 +63,12 @@ export function ringGeo(r: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
 }
 
-/** One man's treasure. */
+/** One man's treasure. The bands on the hat are for people who cannot tell red from green: to them a plain red one is a piece of lawn. */
 export const gnomeGeo = () => fuse([
   { g: pillGeo(0.24, 0.2, 9), c: '#3b74d8', y: 0.34, s: [1, 1, 0.9] }, { g: torusGeo(0.235, 0.035, 10).clone().rotateX(Math.PI / 2), c: '#4a2c22', y: 0.3 }, { g: box(0.11, 0.09, 0.05, 0.01), c: '#ffd23f', y: 0.3, z: 0.24 },
   { g: ico(0.21), c: '#ffc9a6', y: 0.67 }, { g: ico(0.2), c: '#ffffff', y: 0.55, z: 0.09, s: [1.05, 1.15, 0.8] }, { g: ballGeo(0.06, 7), c: '#ff9d86', y: 0.69, z: 0.21 },
   { g: coneGeo(0.25, 0.62, 0.02, 9), c: '#e8333d', top: '#ff6a57', y: 1.05, z: -0.03, rx: -0.1 }, { g: torusGeo(0.22, 0.05, 10).clone().rotateX(Math.PI / 2), c: '#ffffff', y: 0.79 },
+  { g: tubeGeo(0.115, 0.175, 0.15, 0.01, 9), c: '#ffffff', y: 1.02, z: -0.03, rx: -0.1 }, { g: tubeGeo(0.02, 0.085, 0.2, 0.01, 9), c: '#ffffff', y: 1.27, z: -0.055, rx: -0.1 },
   ...[-1, 1].flatMap((s): Part[] => [{ g: ballGeo(0.035, 6), c: INK, x: s * 0.085, y: 0.73, z: 0.19 }, { g: box(0.17, 0.12, 0.28, 0.04), c: '#4a2c22', x: s * 0.12, y: 0.07, z: 0.06 }, { g: pillGeo(0.07, 0.16, 7), c: '#3b74d8', x: s * 0.27, y: 0.42, z: 0.05, rz: s * 0.5 }]),
 ]);
 

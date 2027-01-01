@@ -47,7 +47,7 @@ export function Join({ full }: { full?: boolean }) {
   } else if (st === 'failed' && err) {
     off = true;
     switch (err.code) {
-      case 'no-room': title = 'Wrong channel'; text = `There is no party called ${code}. Tap the wrong letter to change it.`; body = <CodeForm key={code} start={code} />; break;
+      case 'no-room': title = 'Wrong channel'; text = `There is no party called ${code}. It may be over, or a letter is wrong.`; body = <><CodeForm key={code} start={code} />{home}</>; break;
       case 'kicked': title = 'Written out'; text = 'The host removed you from the party. If that was an accident, you can go back in.'; body = <>{again('Join again')}{home}</>; break;
       case 'tab': title = 'Playing elsewhere'; text = 'You opened this party in another tab. Use that one, or carry on here.'; body = again('Play here', true); break;
       case 'moved': title = 'Playing elsewhere'; text = `${err.text} Close the party there, then you can join here.`; body = <>{again('Join here')}{home}</>; break;

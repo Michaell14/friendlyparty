@@ -127,11 +127,11 @@ export function buildAlley(kit: Kit3D, scene: THREE.Scene, solo: string) {
     for (let i = 0; i < THROWS; i++) {
       const x = 18 + i * 134, live = i === no - 1, past = i < no - 1;
       patch(x, 122, live ? HONEY : past ? CREAM : '#5d2a57', live ? '#b5761a' : past ? '#e3b98c' : '#7a4172');
-      if (live || past) displayText(g, String(points[i] ?? 0), x + 61, H / 2 + 6, { size: live ? 96 + pop * 24 : 88, fill: live ? '#4a1b48' : BERRY, outline: null, maxW: 96 });
+      if (live || past) displayText(g, String(points[i] ?? 0), x + 61, H / 2 + 6, { size: live ? 96 : 88, scale: live ? 1 + pop * 0.2 : 1, fill: live ? '#4a1b48' : BERRY, outline: null, maxW: 96 });
       else { g.fillStyle = '#7a4172'; g.font = font(60, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x + 61, H / 2 + 4); }
     }
     patch(826, 356, solo, 'rgba(255,255,255,.55)');
-    displayText(g, `${got}/${need}`, 1004, H / 2 + 6, { size: 130 + pop * 14, fill: '#ffffff', outline: '#2a1030', outlineW: 16, depth: 6, depthColor: '#2a1030', maxW: 320 });
+    displayText(g, `${got}/${need}`, 1004, H / 2 + 6, { size: 130, scale: 1 + pop * 0.07, fill: '#ffffff', outline: '#2a1030', outlineW: 16, depth: 6, depthColor: '#2a1030', maxW: 320 });
     g.setLineDash([]);
     tex.needsUpdate = true;
   }

@@ -63,7 +63,7 @@ export function GameScreen() {
       {s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
       <Banner banner={banner} />
       {meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} />}
-      {failed && <p class="display" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
+      {failed && <p class="display" role="alert" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
     </div>
   );
 }

@@ -21,6 +21,8 @@ export default defineView2D<State>((v) => {
   const pays = new Map<string, HTMLCanvasElement>(), flag = (text: string, hot: boolean) => { const key = text + hot; if (!pays.has(key)) pays.set(key, pennant(text, hot)); return pays.get(key)!; };
   let title = { text: '', c: sign(' ', CREAM), k: 1 }, now = 0, next = 0, blend = 1, joy = 0, over: { at: number; win: Pid | null } | null = null, trail: { x: number; y: number }[] = [];
   const boardHop = new Spring(0, 3.5, 0.35);
+  /** The first picture, also after a reload in the middle: everybody and everything is already where it belongs. */
+  let fresh = true;
 
   /** Where the bases lie. One shared by several players is wider. */
   let spots: { x: number; w: number }[] = [];
@@ -36,7 +38,7 @@ export default defineView2D<State>((v) => {
   /* ------------------------------------------------------------ park and board */
 
   function scenery(s: State, dt: number) {
-    const want = s.round.no - 1; if (want !== next) { now = next; next = want; blend = 0; } blend = clamp01(blend + dt * 0.8);
+    const want = s.round.no - 1; if (fresh) now = next = want; else if (want !== next) { now = next; next = want; blend = 0; } blend = clamp01(blend + dt * 0.8);
     g.drawImage(skies[now]!, 0, 0, 1920, 560); if (blend > 0) { g.globalAlpha = blend; g.drawImage(skies[next]!, 0, 0, 1920, 560); g.globalAlpha = 1; }
     const night = next === 3 ? blend : 0;
     if (night > 0) for (const x of [30, 1700]) g.drawImage(lights, x, lerp(560, 96, ease.outCubic(night)), 220, 420);
@@ -60,7 +62,7 @@ export default defineView2D<State>((v) => {
     const name = over?.win ? byId.get(over.win)!.p.name.toUpperCase().slice(0, 12) : null, down = b !== null && t > b.land;
     const digits = s.answer ? full(s.answer.v, s.q.year) : '';
     if (name) big.set(name, 0.09, 4); else if (down) big.set(digits, 0.03, 4); else big.set(s.ph === 'reveal' ? '????' : s.ph === 'bet' ? '???' : '??', 0.1, 2);
-    const hint = s.ph === 'guess' && !over ? 1 : 0; hintK = clamp01(hintK + (hint ? dt * 3 : -dt * 5));
+    const hint = s.ph === 'guess' && !over ? 1 : 0; hintK = fresh ? hint : clamp01(hintK + (hint ? dt * 3 : -dt * 5));
     if (hintK > 0) {
       const text = `Between ${full(s.q.min, s.q.year)} and ${full(s.q.max, s.q.year)}${s.q.year || s.q.unit === 'in total' ? '' : ` ${s.q.unit}`}`; g.save(); g.beginPath(); g.rect(BOARD.x + 26, y + 194, BOARD.w - 52, 124); g.clip();
       g.font = font(fitSize(text, BOARD.w - (s.round.last ? 580 : 180), 76, 'Rye'), 'Rye'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = TAN; g.fillText(text, BOARD.x + BOARD.w / 2, y + 260 + (1 - ease.outCubic(hintK)) * 130); g.restore();
@@ -107,7 +109,7 @@ export default defineView2D<State>((v) => {
       const i = s.ph === 'bet' || s.ph === 'reveal' ? s.bets[k.id]?.[j] : undefined;
       if (i === undefined) { c.s = 0; c.on = -1; return; }
       const { x, w } = at(i), q = (count[i] = (count[i] ?? 0) + 1) - 1, step = Math.min(46, (w - 64) / Math.max(1, sizes[i]! - 1)), tx = x + (q - (sizes[i]! - 1) / 2) * step, ty = FEET + 26 - (q % 2) * 5;
-      if (c.on !== i) { if (c.on < 0) { c.x = k.x + (j ? 30 : -30); c.y = FEET - 150; c.s = 0.4; } else c.s = 1.5; c.on = i; v.sfx('coin', { vol: 0.2, rate: 0.95 + j * 0.12 }); }
+      if (c.on !== i) { if (c.on < 0) { c.x = k.x + (j ? 30 : -30); c.y = FEET - 150; c.s = 0.4; } else c.s = 1.5; c.on = i; if (fresh) { c.x = tx; c.y = ty; c.s = 1; } else v.sfx('coin', { vol: 0.2, rate: 0.95 + j * 0.12 }); }
       const hit = b && t > b.land && s.answer!.base === i, back = hit && t > b.pay - 0.1; // winners come home
       c.x = damp(c.x, back ? k.x : tx, back ? 7 : 11 - j * 3, dt); c.y = damp(c.y, back ? FEET - 130 : ty, back ? 7 : 11 - j * 3, dt); c.s = damp(c.s, back ? 0 : 1, back ? 5 : 9, dt);
       const z = 64 * c.s, lost = b && t > b.land && !hit; if (z < 4) return; g.globalAlpha = lost ? 0.4 : 1; g.drawImage(k.chip, c.x - z / 2, c.y - z / 2, z, z); g.globalAlpha = 1;
@@ -139,6 +141,7 @@ export default defineView2D<State>((v) => {
         sits = true; tx = j % 2 ? 1920 - x : x;
       }
     }
+    if (fresh) { k.x = tx; k.up = sits ? 1 : 0; }
     k.up = damp(k.up, sits ? 1 : 0, 7, dt); if (!over) { y = seat(k); h = lerp(h, 200, k.up); }
     if (over) {
       const a = v.clock - over.at, z = ease.inOutCubic(clamp01(a / 0.9)), won = over.win === k.id, rest = cast.filter((q) => q.id !== over!.win), j = rest.indexOf(k), left = j % 2 === 0, row = j >> 1;
@@ -171,7 +174,7 @@ export default defineView2D<State>((v) => {
       if (over && over.win && v.quality !== 'low') glow(g, 960, 820, 620, GOLD, 0.7 * clamp01((v.clock - over.at) / 0.8));
       for (const k of order) mascot(s, k, t, dt);
       if (over) { const a = v.clock - over.at; if (!v.calm && a < 4.6 && v.rng.chance(dt * 3.2)) { const x = v.rng.pick([v.rng.range(60, 230), v.rng.range(1690, 1860)]), y = v.rng.range(150, 330), c = v.rng.pick([GOLD, RED, CREAM, '#8fcf9a']); fx.burst({ x, y, n: 22, kind: 'star', color: [c, CREAM], size: 26, speed: 420, life: 1.1 }); fx.ring(x, y, { color: c, to: 130, width: 8 }); v.sfx('explosion_small', { vol: 0.25, rate: 1.4 }); } if (a < 4) fx.burst({ x: v.rng.range(200, 1720), y: 480, n: (v.quality === 'high' ? 26 : 10) * dt, kind: 'confetti', color: [RED, GOLD, CREAM], size: 22, speed: 90, gravity: 360, life: 2.2, area: 60 }); return; }
-      chips(s, t, dt); hopper(s, t);
+      chips(s, t, dt); hopper(s, t); fresh = false;
       if (near && v.clock < near.until) { const k = byId.get(near.ids[0]!)!; speech(g, near.text, k.x, FEET - (n > 6 ? 252 : n > 4 ? 282 : 328), { size: 50, weight: 800, fill: CREAM, stroke: INK, color: RED, pop: ease.outBack(clamp01(Math.min(near.until - v.clock, 1) * 5)) }); }
       // One of them is always very sure of it.
       if (s.ph === 'bet' && t > 1.7 && t < 3.6) { const k = cast[(s.round.no * 5) % n]!; if (k.run < 0.3 && s.bases.some((q) => q.by.includes(k.id))) speech(g, SURE[(s.round.no * 3 + k.i) % SURE.length]!, k.x, FEET - (n > 6 ? 300 : n > 4 ? 330 : 376), { size: 44, weight: 800, fill: CREAM, stroke: INK, color: INK, pop: ease.outBack(clamp01(Math.min(t - 1.7, 3.6 - t) * 5)) }); }
@@ -181,7 +184,11 @@ export default defineView2D<State>((v) => {
         const { x } = at(d.base); knock[d.base]!.kick(260); boardHop.kick(120); joy = 1; fx.shake(0.4); fx.ring(x, FEET, { color: CREAM, to: 240, width: 16 }); fx.burst({ x, y: FEET, n: 16, kind: 'smoke', color: [CREAM, '#cf9c66'], size: 40, speed: 380, life: 0.6 });
         const exact = s.bases[d.base]?.v === s.answer?.v; for (const pid of s.bases[d.base]?.by ?? []) byId.get(pid)!.hop.kick(-900);
         if (exact) { fx.text(clamp(x, 330, 1590), FEET - 380, 'Home run!', { color: GOLD, size: 120, life: 1.8 }); fx.burst({ x, y: FEET - 200, n: 30, kind: 'star', color: [GOLD, CREAM, RED], size: 34, speed: 700 }); }
-      } else if (name === 'sold') for (const pid in d) { const k = byId.get(pid)!; fx.text(k.x, seat(k) - 110, `Sold +${d[pid]}`, { color: CREAM, size: n > 6 ? 46 : 66, life: 1.2 }); k.hop.kick(-420); fx.burst({ x: k.x, y: FEET - 40, n: 3 + d[pid], kind: 'coin', color: [CREAM, GOLD], size: 26, speed: 380 }); }
+      } else if (name === 'sold') {
+        // Everybody on a base sells the same, so a base says it once, as wide as the base.
+        s.bases.forEach((q, i) => { const pid = q.by.find((id) => d[id]); if (!pid) return; const text = `Sold +${d[pid]}${q.by.length > 1 ? ' each' : ''}`, { x, w } = at(i); fx.text(x, FEET - 70, text, { color: CREAM, size: fitSize(text, w - 32, 66, 'Bagel Fat One'), life: 1.2, rise: 24 }); });
+        for (const pid in d) { const k = byId.get(pid)!; k.hop.kick(-420); fx.burst({ x: k.x, y: FEET - 40, n: 3 + d[pid], kind: 'coin', color: [CREAM, GOLD], size: 26, speed: 380 }); }
+      }
       else if (name === 'near') near = { ids: s.bases[d.base]?.by ?? [], text: d.by === 1 ? 'By one!' : `By ${short(d.by, s.q.year)}!`, until: v.clock + 1.9 };
       else if (name === 'pay') for (const [pid, p] of Object.entries(s.gain)) { const k = byId.get(pid)!; fx.text(k.x, seat(k) - 130, `+${p}`, { color: GOLD, size: 60 + Math.min(12, p) * 5, life: 1.7 }); fx.burst({ x: k.x, y: FEET - 200, n: 6 + p, kind: 'coin', color: [GOLD, CREAM], size: 30, speed: 460 }); k.hop.kick(-760); }
       else if (name === 'level') level = true;

@@ -67,6 +67,9 @@
 .hm-ask { padding: 0 1em; font-weight: 700; }
 .hm :focus-visible { outline: calc(var(--u) * 5) solid var(--yellow); outline-offset: calc(var(--u) * -5); border-radius: calc(var(--u) * 24); }
 
+/* A face on its own says who by its colour, and by this. */
+.mark { position: absolute; left: calc(var(--u) * -12); bottom: calc(var(--u) * -12); width: calc(var(--u) * 42); height: calc(var(--u) * 42); padding: calc(var(--u) * 7); border-radius: 50%; background: var(--ink); }
+
 /* Sliders */
 .snd { display: flex; gap: calc(var(--u) * 34); padding: 0 calc(var(--u) * 24); }
 .snd label { display: flex; align-items: center; gap: 0.7em; font-weight: 700; }

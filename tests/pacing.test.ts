@@ -53,4 +53,14 @@ describe('pacing', () => {
     await tv.until(() => tv.shell!.settings.calm, 'calm');
     expect(tv.shell!.settings).toMatchObject({ calm: true, moreTime: false, bots: 'normal' }); expect(tv.shell!.settings.rounds).toBe(rounds);
   });
+
+  it.concurrent('any player can ask for the calmer picture, but not switch it off or change anything else', async ({ expect }) => {
+    const { tv, ps, vip } = await party(2), guest = ps[1]!, rounds = tv.shell!.settings.rounds;
+    guest.ui({ a: 'settings', patch: { calm: true, moreTime: true, rounds: 22 } });
+    await tv.until(() => tv.shell!.settings.calm, 'calm');
+    expect(tv.shell!.settings).toMatchObject({ calm: true, moreTime: false, rounds });
+    guest.ui({ a: 'settings', patch: { calm: false } }); vip.ui({ a: 'settings', patch: { moreTime: true } });
+    await tv.until(() => tv.shell!.settings.moreTime, 'more time');
+    expect(tv.shell!.settings.calm).toBe(true);
+  });
 });

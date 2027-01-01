@@ -1,6 +1,7 @@
 # Testing
 
-Six tools, from fast to real. Use the cheapest one that can answer your question.
+Six tools, from fast to real. Use the cheapest one that can answer your question. `shot` and `party-bot` talk to `npm run dev:tools`, which has to be running;
+`shot` and `soak` also need a browser and ffmpeg, installed once as the [README](../README.md#for-developers) says.
 
 | Question | Tool | Takes |
 | --- | --- | --- |
@@ -20,7 +21,8 @@ node scripts/soak.mjs --games hot-spud,pin-drop              # your game, and on
 node scripts/soak.mjs --games all --fast 2 --parallel 2      # everything: about 35 minutes on 4 cores
 ```
 `--players 8` · `--skip a,b` · `--repeat 2` plays the list again · `--fast 3` runs every clock three times as fast, the rules notice nothing ·
-`--build dir` keeps the build for the next run · `--url http://…` tests a server that is already running · `--out dir`, default `.shots/soak`.
+`--build dir` keeps the build for the next run · `--url http://…` tests a server that is already running
+(a finished build says less about itself: ignore `no picture` and `TV memory` there) · `--out dir`, default `.shots/soak`.
 
 The exit code is 1 if anything is wrong. The folder then holds `report.txt` (the table), `report.json` (everything measured), a picture from the middle
 and the end of each game and one of the phone, and `sheet-01.jpg` and so on with ten games each. **Look at the sheets.** A wrong word, an empty stage or a
@@ -40,7 +42,7 @@ name over a face raises no alarm.
 
 ## Reading it
 - **Who made it?** `weights[].tv[].why` in `report.json` names the game and the function behind every canvas, shape and timer that stayed.
-- **A cache or a leak?** Run the same games with `--repeat 2`. A cache stays level in the second round, a leak goes on.
+- **A cache or a leak?** Run the game with `--repeat 3`. A cache stays level from the second round on, a leak grows with every rematch.
 - **Sprites of one game** belong inside `create()`. Kept beside it in the module, they stay until the TV is switched off.
 - **Frames per second mean little here.** Without a graphics card 3D games run at 2 to 20, so the soak lowers the quality after the opening. Words that pile
   up and name tags caught half open come from that. Judge smoothness on a real laptop.

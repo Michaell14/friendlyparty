@@ -148,5 +148,5 @@ npm run sim  -- <id> --n 30                            # balance: length, win ra
 GAME=<id> npx vitest run                               # the acceptance tests
 npx tsc --noEmit
 ```
-This machine has 4 cores shared by several builders and no graphics card. A shot costs a few seconds; ask for at most 4 times per command, run one command at a time, and prefix with `timeout 60`.
-The dev server on port 5199 is already running in this workspace and picks up edits; do not start or stop it. **Look at the screenshots** (Read the PNG) and iterate until you would put them on the store page.
+`shot` needs a browser once (see [the README](../README.md#for-developers)) and `npm run dev:tools` running in a second terminal. That server picks up every edit by itself.
+A shot takes a few seconds, longer on a computer without a graphics card. **Look at the pictures** in `.shots/` and change things until you would put them on the store page.

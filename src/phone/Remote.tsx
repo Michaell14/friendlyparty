@@ -70,12 +70,32 @@ function Screen({ editing, edit }: { editing: boolean; edit: (on: boolean) => vo
 
 type Editing = [boolean, (on: boolean) => void];
 
+const TITLE = document.title;
+/**
+ * A new screen names the tab and takes the focus, or a screen reader would stay behind on keys that are gone. What it says first is the
+ * headline and whatever that screen reports. Nobody who is already doing something is interrupted.
+ */
+function useArrival(key: string) {
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const main = document.querySelector<HTMLElement>('.rm-main'), name = (main ?? document).querySelector('h1')?.textContent ?? 'On air';
+      document.title = `${name} · Friendly Party`;
+      if (!main || document.activeElement !== document.body) return;
+      const told = main.querySelector<HTMLElement>('[role=status], [aria-live]')?.innerText ?? '';
+      main.setAttribute('aria-label', told.startsWith(name) ? told : `${name}. ${told}`);
+      main.focus({ preventScroll: true });
+    }, 400);
+    return () => { clearTimeout(id); document.title = TITLE; };
+  }, [key]);
+}
+
 /** What every remote does on the side, whatever it looks like. */
-export function useRemote(setEditing: (on: boolean) => void) {
+export function useRemote(setEditing: (on: boolean) => void, editing = false) {
+  useArrival(`${shell.value?.phaseId}${me.value?.entered}${editing}${status.value === 'failed'}`);
   const phase = shell.value?.phase, back = useRef(backPressed.value), was = useRef(phase);
   useEffect(() => { if (backPressed.value !== back.current) { back.current = backPressed.value; if (you.value) openSheet('leave'); } }, [backPressed.value]);
   // Being kicked back to the lobby or into a game closes whatever was open for the old phase.
-  useEffect(() => { if (was.current === phase) return; was.current = phase; setEditing(false); if (sheet.peek() !== 'menu' && sheet.peek() !== 'leave') sheet.value = null; }, [phase]);
+  useEffect(() => { if (was.current === phase) return; was.current = phase; setEditing(false); if (!['menu', 'comfort', 'leave'].includes(sheet.peek() as string)) sheet.value = null; }, [phase]);
 
   useEffect(() => { if (you.value) { const id = setTimeout(() => { void preload(); }, 400); return () => clearTimeout(id); } }, [you.value]);
 }
@@ -84,7 +104,7 @@ export function useRemote(setEditing: (on: boolean) => void) {
 export function Remote({ tools, mirror }: { tools?: ComponentChildren; /** the laptop decides itself whether somebody is changing their character */ mirror?: Editing }) {
   const s = shell.value, m = me.value, st = status.value;
   const own = useState(false), [editing, setEditing] = mirror ?? (own as Editing);
-  useRemote(setEditing);
+  useRemote(setEditing, editing);
 
   const seated = !!s && !!m && st !== 'failed';
   const look = m ? PLAYER_COLORS[m.slot] : null;
@@ -93,7 +113,7 @@ export function Remote({ tools, mirror }: { tools?: ComponentChildren; /** the l
     <div class={`rm rm-is-${screen}`} style={look ? { '--me': look.color, '--me-dark': look.dark } : { '--me': 'var(--cyan)', '--me-dark': '#0a8792' }} data-screen={screen}>
       <div class="rm-in" inert={!!sheet.value}>
         {seated && <TopBar slim={screen === 'play'} tools={tools} />}
-        <main class="rm-main" key={seated ? `${screen}${s.phaseId}` : 'join'}>
+        <main class="rm-main" tabIndex={-1} key={seated ? `${screen}${s.phaseId}` : 'join'}>
           {seated ? <Suspense fallback={<Soon />}><Screen editing={editing} edit={setEditing} /></Suspense> : <Join full={st === 'online' && !!s && !m} />}
         </main>
       </div>

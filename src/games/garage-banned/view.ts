@@ -1,4 +1,3 @@
-import { audio } from '@/engine/audio';
 import { displayText, glow, mix, rand, Spring, textWidth, withAlpha } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { handOf, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
@@ -25,7 +24,6 @@ interface Seat {
 export default defineView2D<State>((v) => {
   const { g, fx } = v, colors = [v.meta.color, v.meta.color2] as const, most = Math.max(...v.teams.map((t) => t.length));
   fx.style({ outline: null, font: 'Bagel Fat One' });
-  audio.music(null, { fade: 0.5 });
   const synth = createSynth(v.sfx);
 
   const COL = HALF / most, HW = Math.min(300, COL - 22), HIT = [0, 0, 474, 486, 500][most] ?? 500, H = [0, 0, 356, 318, 286][most] ?? 280, NW = HW / 2 - 24;
@@ -40,7 +38,7 @@ export default defineView2D<State>((v) => {
   const signs: [HTMLCanvasElement, HTMLCanvasElement][] = [], tools = new Map<Pid, ReturnType<typeof instrument>>();
   for (const p of v.players) warmChar(p.char, { h: H, style: 'neon', color: p.color }, ['aim', 'dance', 'cheer', 'idle']);
 
-  let seats: Seat[] = [], score: Tone[] = [], heard = 0, seen = 0, drift = 50, over: { at: number; band: number } | null = null, slam = 0, tallied = -1, stopped = -1, stoppedAt = -9;
+  let seats: Seat[] = [], score: Tone[] = [], heard = 0, seen = 0, drift = 50, over: { at: number; band: number } | null = null, /** both have 50 on the board */ level = false, slam = 0, tallied = -1, stopped = -1, stoppedAt = -9;
   const byId = new Map<Pid, Seat>(), eq = [0, 1].map(() => new Float32Array(BINS)), peak = [0, 1].map(() => new Float32Array(BINS)), energy = [0, 0];
   /** Notes that did not sound because their player was out; a late hit still brings them in. */
   const silent = new Map<number, Tone>();
@@ -315,7 +313,7 @@ export default defineView2D<State>((v) => {
         const gone = over || stopped < 0 ? 0 : ease.outBack(clamp01((v.clock - stoppedAt) / 0.35)) * (stopped === side ? -0.24 : 0.2);
         g.globalAlpha = gone < 0 ? 0.62 : 1;
         displayText(g, String(counts[side]), cx, win ? 236 : 320, { size: win ? 150 : 200, fill: '#ffffff', fill2: colors[side], outline: NIGHT, outlineW: 26, depth: 10, depthColor: mix(colors[side]!, NIGHT, 0.6), scale: win ? 1 + 0.03 * Math.sin(v.clock * 5) : 1 + gone });
-        displayText(g, counts[side] === 1 ? 'fan' : 'fans', cx, win ? 340 : 446, { size: 56, fill: mix(colors[side]!, '#ffffff', 0.4), outline: NIGHT, outlineW: 14, depth: 4, depthColor: NIGHT }); g.globalAlpha = 1;
+        displayText(g, win && level ? 'fans, but a hair tighter' : counts[side] === 1 ? 'fan' : 'fans', cx, win ? 340 : 446, { size: 56, fill: mix(colors[side]!, '#ffffff', 0.4), outline: NIGHT, outlineW: 14, depth: 4, depthColor: NIGHT }); g.globalAlpha = 1;
       }
     },
     event(name, d, s) {
@@ -340,7 +338,7 @@ export default defineView2D<State>((v) => {
         const o = byId.get(d.id)!; fx.burst({ x: o.x, y: TOP + 170, n: 22, kind: 'drop', color: ['#ff5340', '#ffb39a'], speed: 560, size: 26, life: 0.7 }); fx.shake(0.25);
       } else if (name === 'finish') {
         over = { at: v.clock, band: d.winner ?? 0 };
-        if (Math.round(s.fans) === 50) shout[over.band] = { text: 'A hair tighter!', at: v.clock };
+        level = Math.round(s.fans) === 50;
         const x = over.band ? 1920 - EDGE - HALF / 2 : EDGE + HALF / 2;
         fx.burst({ x, y: 420, n: 60, kind: 'confetti', color: [colors[over.band]!, '#ffffff', AMBER], area: 240, speed: 760, size: 26, life: 2.2 });
         fx.burst({ x, y: 560, n: 14, kind: 'note', color: [colors[over.band]!, '#ffffff'], area: 320, speed: 240, gravity: -160, size: 46, life: 1.6 });

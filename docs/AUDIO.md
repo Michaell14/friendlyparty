@@ -1,12 +1,15 @@
 # Audio
 
+All sounds, music and voices are finished files in `public/audio`. The game only plays them; the programs in `scripts/audio` are needed by people who want
+to change one.
+
 ## Engine (`src/engine/audio.ts`)
 
 Nothing is created or downloaded before `audio.unlock()`, which every tap may call.
 
 | call | what it does |
 | --- | --- |
-| `audio.sfx(name, { vol, rate, pan })` | One effect. At most 4 of the same at once, 30 ms retrigger guard, alternates rotate, small random pitch spread on anything without a tune in it. |
+| `audio.sfx(name, { vol, rate, pan })` | One effect. At most 12 at once and 4 of the same, 30 ms retrigger guard, alternates rotate, small random pitch spread on anything without a tune in it. |
 | `audio.music(track, { fade, vol })` | Crossfade; `null` fades out. Safe to call before unlock and to call rapidly: only the last request plays, abandoned downloads are cancelled. |
 | `audio.musicRate(1.08)` | Hurry-up. Every new track starts at 1 again. |
 | `audio.position()` / `musicBeat()` | Track time (wraps at the loop) / beats since the start (does not wrap), both for the sample leaving the speakers *now*. `null` when silent, so always have a fallback clock. |
@@ -20,11 +23,22 @@ Buses: master, music, sfx, voice, with a limiter at the end. The music steps bac
 Slider positions are kept in `localStorage`; mute (`master: 0`) is not, so a TV never comes back silent.
 Sound pauses while the page is hidden and recovers from calls and other interruptions on the next touch or focus.
 
-**Hosting.** The three manifests (`sfx/*.json`, `music/tracks.json`, `voice/lines.json`) are revalidated on each visit; send them with an ETag.
-Every MP3 is requested as `file.mp3?v=<version>` and can be served with `Cache-Control: public, max-age=31536000, immutable`.
-First visit of a big screen: 1.1 MB of effects, then only the tracks and lines that are actually played (about 10 KB per line).
+Every MP3 is requested as `file.mp3?v=<version>`, so browsers keep it for good; the three lists (`sfx/*.json`, `music/tracks.json`, `voice/lines.json`) are checked
+on each visit. First visit of a big screen: 1.1 MB of effects, then only the tracks and lines that are actually played (about 10 KB per line).
 
-`/dev/audio.html` has a button for everything, including the awkward cases.
+With `npm run dev` running, `/dev/audio.html` has a button for everything, including the awkward cases.
+
+## What the programs need
+They were written on Linux and look for everything in fixed places. On Debian or Ubuntu:
+
+```
+sudo apt install python3-venv ffmpeg fluidsynth fluid-soundfont-gm musescore-general-soundfont
+sudo mkdir -p /opt/audio && sudo chown $USER /opt/audio && python3 -m venv /opt/audio/venv
+/opt/audio/venv/bin/pip install numpy scipy soundfile mido kokoro-onnx
+```
+
+The announcer and the crowd also need `kokoro-v1.0.onnx` and `voices-v1.0.bin` (350 MB) from the
+[model files of kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0), in `/opt/audio`.
 
 ## Music (`scripts/audio/music`)
 
@@ -85,6 +99,7 @@ To add a sound, add its name to `SFX` in `src/shared/sounds.ts` and a function w
 Ids are `<occasion>_<n>`; single words (`three`, `two`, `one`) have no number and `name_<character id>` announces a character.
 Keep lines under 2.5 s and never at a player's expense. Cathy is a blend of three synthetic voices (`voice.py` names them), followed by EQ, 3:1 compression and a quiet slapback.
 
-## Sources and licences
+**After adding or renaming a minigame** run `npm run games -- --write`, then the second line above, so that Cathy can announce it. Until then she says nothing.
 
-FluidR3 GM and MuseScore General soundfonts (MIT); the announcer's text-to-speech package and voices are loaded in `voice.py` (Apache-2.0). Everything else is synthesised in this repository; there are no third-party recordings to clear.
+## Sources
+Two free soundfonts and a free voice model, all listed in [CREDITS.md](../CREDITS.md). Everything else is computed by these programs; there are no recordings by others to clear.
