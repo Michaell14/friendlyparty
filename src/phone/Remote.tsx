@@ -4,6 +4,7 @@ import { Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isVip, me, shell, status, ui, you } from '@/engine/net';
 import { followBox } from '@/engine/older';
+import { practising } from '@/shared/intro';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { Button } from '@/ui/Button';
 import { loadCast } from '@/ui/Portrait';
@@ -58,7 +59,7 @@ function Screen({ editing, edit }: { editing: boolean; edit: (on: boolean) => vo
   switch (s.phase) {
     case 'lobby': return editing ? <Profile key="edit" done={() => edit(false)} /> : <Lobby edit={() => edit(true)} />;
     case 'guide': return <Guide />;
-    case 'intro': return <Intro />;
+    case 'intro': return practising(s, m.id) ? <Play /> : <Intro />;
     case 'play': return <Play />;
     case 'results': return <Results />;
     case 'standings': return <Standings />;
@@ -92,7 +93,7 @@ function useArrival(key: string) {
 
 /** What every remote does on the side, whatever it looks like. */
 export function useRemote(setEditing: (on: boolean) => void, editing = false) {
-  useArrival(`${shell.value?.phaseId}${me.value?.entered}${editing}${status.value === 'failed'}`);
+  useArrival(`${shell.value?.phaseId}${!!shell.value && practising(shell.value, me.value?.id)}${me.value?.entered}${editing}${status.value === 'failed'}`);
   const phase = shell.value?.phase, back = useRef(backPressed.value), was = useRef(phase);
   useEffect(() => { if (backPressed.value !== back.current) { back.current = backPressed.value; if (you.value) openSheet('leave'); } }, [backPressed.value]);
   // Being kicked back to the lobby or into a game closes whatever was open for the old phase.
@@ -111,7 +112,7 @@ export function Remote({ tools, mirror }: { tools?: ComponentChildren; /** the l
 
   const seated = !!s && !!m && st !== 'failed';
   const look = m ? PLAYER_COLORS[m.slot] : null;
-  const screen = !seated ? 'join' : !m.entered || (editing && s.phase === 'lobby') ? 'profile' : s.phase;
+  const screen = !seated ? 'join' : !m.entered || (editing && s.phase === 'lobby') ? 'profile' : practising(s, m.id) ? 'play' : s.phase; // in practice it is the remote of the game, as it will be
   return (
     <div class={`rm rm-is-${screen}`} ref={box} style={look ? { '--me': look.color, '--me-dark': look.dark } : { '--me': 'var(--cyan)', '--me-dark': '#0a8792' }} data-screen={screen}>
       <div class="rm-in" inert={!!sheet.value}>

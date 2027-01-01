@@ -41,14 +41,15 @@ interface Mind { go: number; /** what they believe, 0 = TRUE */ side: 0 | 1; /**
 export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length;
+    const stock = ctx.stock(STATEMENTS, (q) => `${q.t}${q.s.length <= 46}`);
     // Three or four of each kind in a random order; the short ones come last, when time is tight.
     const trues = ctx.rng.chance(0.5) ? 4 : 3;
-    const take = (t: boolean, k: number, short: number) => [...ctx.rng.shuffle(STATEMENTS.filter((q) => q.t === t && q.s.length <= 78)).slice(0, k - short), ...ctx.rng.shuffle(STATEMENTS.filter((q) => q.t === t && q.s.length <= 46)).slice(0, short)];
+    const take = (t: boolean, k: number, short: number) => [...ctx.rng.shuffle(stock.filter((q) => q.t === t && q.s.length <= 78)).slice(0, k - short), ...ctx.rng.shuffle(stock.filter((q) => q.t === t && q.s.length <= 46)).slice(0, short)];
     let deck = [...new Set([...take(true, trues, 1), ...take(false, ROUNDS - trues, 2)])];
-    while (deck.length < ROUNDS) { const q = ctx.rng.pick(STATEMENTS); if (!deck.includes(q)) deck.push(q); }
+    while (deck.length < ROUNDS) { const q = ctx.rng.pick(stock); if (!deck.includes(q)) deck.push(q); }
     deck = ctx.rng.shuffle(deck).sort((a, b) => Number(b.s.length > 46) - Number(a.s.length > 46));
 
-    const spare = ctx.rng.shuffle(STATEMENTS.filter((q) => q.s.length <= 46 && !deck.includes(q)))[0]; if (spare) deck.push(spare);
+    const spare = ctx.rng.shuffle(stock.filter((q) => q.s.length <= 46 && !deck.includes(q)))[0]; if (spare) deck.push(spare);
 
     // Across the whole stage, in two rows from five players on, and as many on one floor as on the other.
     const cols = n > 4 ? Math.ceil(n / 2) : n, place = (i: number) => { const row = n > 4 ? i % 2 : 0, col = n > 4 ? i >> 1 : i; return { x: (col - (cols - 1) / 2) * Math.min(3.6, 13.6 / cols) + (n > 4 ? (row ? 0.9 : -0.9) : 0), z: n > 4 ? (row ? 1.7 : -1.5) : col % 2 ? 0.9 : -0.5 }; };

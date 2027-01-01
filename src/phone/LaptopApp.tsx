@@ -8,6 +8,7 @@ import { pictureHere } from '@/controller';
 import { KEYBOARD } from '@/engine/device';
 import { controller, me, shell } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
+import { onAir, practising } from '@/shared/intro';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { BesidePicture } from '@/shell/beside';
 import TvApp from '@/shell/TvApp';
@@ -92,10 +93,11 @@ export default function LaptopApp() {
   const named = useRef(m?.entered);
   useEffect(() => { if (m?.entered && named.current === false && s?.phase === 'lobby') root.current?.querySelector<HTMLElement>('.lb-desk')?.focus({ preventScroll: true }); named.current = m?.entered; }, [m?.entered]);
 
-  const run = s?.phase === 'play' ? s.game?.run ?? -1 : -1, panelRun = useRef(-1), meta = run >= 0 ? gameMeta(s!.game!.id) : undefined, solo = !!m && s?.game?.solo === m.id;
-  const cast = !!m && !!s?.game?.teams.some((t) => t.includes(m.id));
+  /** The game this person is playing, or trying out. */
+  const live = s && (s.phase === 'play' || practising(s, m?.id)) ? onAir(s) : null, run = live?.run ?? -1, panelRun = useRef(-1), meta = run >= 0 ? gameMeta(s!.game!.id) : undefined, solo = !!m && live?.solo === m.id;
+  const cast = !!m && !!live?.teams.some((t) => t.includes(m.id));
   const hints = cast ? meta?.roles?.[solo ? 'solo' : 'crew'].controls ?? meta?.controls : [];
-  const shape = !seated ? 'panel' : dockFor({ phase: s.phase, keys, entered: m.entered, editing, kind: spec?.kind, hints, stay: run >= 0 && panelRun.current === run });
+  const shape = !seated ? 'panel' : dockFor({ phase: live ? 'play' : s.phase, keys, entered: m.entered, editing, kind: spec?.kind, hints, stay: run >= 0 && panelRun.current === run });
   if (run >= 0 && shape === 'panel') panelRun.current = run;
   const wide = run >= 0 && roomy({ hints });
 

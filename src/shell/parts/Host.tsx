@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { paintHost } from '@/characters/paint';
-import type { Line } from '../lines';
+import { said, type Line } from '../lines';
 import { calm, useLoop } from '../lib';
 import './host.css';
 
@@ -38,7 +38,7 @@ export function Host({ line, mood = 'happy', pose = 'mic', face = 1, class: cls 
   return (
     <div class={`host host-${side} ${cls}`}>
       <canvas ref={ref} class="host-body" aria-hidden="true" />
-      <p class={`host-bubble ${shown && line ? 'is-on' : ''}`} aria-live="polite">{line?.text.replaceAll("'", '’')}</p>
+      <p class={`host-bubble ${shown && line ? 'is-on' : ''}`} aria-live="polite">{line && said(line)}</p>
     </div>
   );
 }

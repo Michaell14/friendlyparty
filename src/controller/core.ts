@@ -3,6 +3,7 @@ import { computed, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { act, ping, serverNow, shell, status, vibrate } from '@/engine/net';
+import { onAir } from '@/shared/intro';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { SfxName } from '@/shared/sounds';
 import type { Action, ControllerKind, ControllerSpec } from '@/shared/types';
@@ -30,7 +31,7 @@ export const onScreen = () => (pictureHere.value ? 'on screen' : 'on the TV');
 /* ------------------------------------------------------------------ clock */
 
 const paused = computed(() => !!shell.value?.paused);
-const goAt = computed(() => (shell.value?.phase === 'play' ? shell.value.game?.goAt ?? 0 : 0));
+const goAt = computed(() => (shell.value ? onAir(shell.value)?.goAt ?? 0 : 0));
 
 // Game time stands still while the party is paused; remember when, so deadlines stay right afterwards.
 const pauses: { from: number; to: number }[] = [];
@@ -137,7 +138,7 @@ export function useSent(confirmed: boolean | undefined): [boolean, () => void, (
  */
 const DRAFT = 'fp:draft';
 type Owner = Pick<WidgetProps<ControllerKind>, 'spec' | 'player'>;
-const ownerOf = ({ spec, player }: Owner) => [shell.peek()?.code, shell.peek()?.game?.run, player.id, spec.kind, spec.key].join('|');
+const ownerOf = ({ spec, player }: Owner) => { const s = shell.peek(); return [s?.code, s && onAir(s)?.run, player.id, spec.kind, spec.key].join('|'); };
 export function readDraft<T>(p: Owner): T | null {
   try { const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null'); return d?.of === ownerOf(p) ? d.v : null; } catch { return null; }
 }

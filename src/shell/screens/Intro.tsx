@@ -106,21 +106,41 @@ export function Floor({ line: { spots, slabs, step }, sides, style, marked, wait
   );
 }
 
+/** How many ticks have been heard during these instructions. Going to practice and back shows them again, silently. */
+let rung = { phase: 0, n: 0 };
+
+/** Who is ready and who is not. In a game of all or nothing the tick says that somebody has made up their mind, and nothing else. */
+export function useRoom(s: ShellState, clock: () => number) {
+  const decided = s.twist?.k === 'allin' ? s.twist.decided : null, marked = (p: RoomPlayer) => (decided ? decided.includes(p.id) : p.ready);
+  const humans = s.players.filter((p) => !p.bot && p.connected && p.entered), missing = decided ? humans.filter((p) => !marked(p)) : unready(s), ready = humans.length - missing.length;
+  useEffect(() => { if (ready > (rung.phase === s.phaseId ? rung.n : 0)) audio.sfx('ready'); rung = { phase: s.phaseId, n: ready }; }, [ready]);
+  // The slow phones have asked their owners by now; if that did not help, the room may.
+  const due = useCues(clock, [nudges(s).tv]) > 0;
+  return { decided, marked, humans, missing, ready, due, called: due ? missing : [] };
+}
+
+/** What everybody is waiting for, and how long that can still take. */
+export function Foot({ s, room: { decided, humans, missing, ready, due } }: { s: ShellState; room: ReturnType<typeof useRoom> }) {
+  const self = reader(s), twist = toldTwist(s);
+  return (
+    <footer class="it-foot">
+      <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? (ready === 1 ? 'has chosen' : 'have chosen') : ready === 1 ? 'is ready' : 'are ready'}` : self ? (humans.length > 1 ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : decided ? 'It’s up to you' : 'Ready when you are') : ask(twist)}</p>
+      <TimeBar startedAt={s.startedAt} endsAt={s.endsAt} paused={!!s.paused} class="it-bar" />
+    </footer>
+  );
+}
+
 export function Intro({ s }: { s: ShellState }) {
   const g = s.game!, meta = metaOf(g.id), ink = textOn(meta.color), twist = toldTwist(s), clock = useClock(s);
   const line = lineup(s, meta), sides = sideColors(meta), late = useRef(clock() > 1.5).current;
-  // All in: the tick says that somebody has made up their mind, and nothing else.
-  const decided = s.twist?.k === 'allin' ? s.twist.decided : null, marked = (p: RoomPlayer) => (decided ? decided.includes(p.id) : p.ready);
+  const room = useRoom(s, clock), { marked, called } = room;
 
   useEffect(() => {
     void import('@/ui/GameScreen').then((m) => m.preloadGame(g.id)).catch(() => { /* asked for again when it is time */ });
+    if (late) return; // also when people come back from practising
     const id = window.setTimeout(() => void audio.say(`title_${g.id}`), 500);
     return () => clearTimeout(id);
   }, [g.id]);
-  const humans = s.players.filter((p) => !p.bot && p.connected && p.entered), missing = decided ? humans.filter((p) => !marked(p)) : unready(s), ready = humans.length - missing.length;
-  useEffect(() => { if (ready) audio.sfx('ready'); }, [ready]);
-  // The slow phones have asked their owners by now; if that did not help, the room may.
-  const due = useCues(clock, [nudges(s).tv]) > 0, called = due ? missing : [];
 
   const roles = meta.mode === '1vAll' && !meta.secretRoles ? meta.roles : undefined, self = reader(s), caps = !!self && hasKeys();
   const field = self?.color ?? FIELD, lessons = (roles ? [teach(roles.solo.controls, g.keys?.solo, field), teach(roles.crew.controls, g.keys?.crew, field)] : [teach(meta.controls, g.keys?.crew, field)]);
@@ -164,10 +184,7 @@ export function Intro({ s }: { s: ShellState }) {
 
       <Floor line={line} sides={sides} style={style2d(meta)} marked={marked} clock={clock} called={called} unnamed={!!roles} />
 
-      <footer class="it-foot">
-        <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? (ready === 1 ? 'has chosen' : 'have chosen') : ready === 1 ? 'is ready' : 'are ready'}` : self ? (humans.length > 1 ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : decided ? 'It’s up to you' : 'Ready when you are') : ask(twist)}</p>
-        <TimeBar startedAt={s.startedAt} endsAt={s.endsAt} paused={!!s.paused} class="it-bar" />
-      </footer>
+      <Foot s={s} room={room} />
     </section>
   );
 }

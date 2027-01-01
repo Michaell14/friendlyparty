@@ -50,7 +50,7 @@ interface Hand { text: string | null; words: string[]; want: number; plan: numbe
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids, teams } = ctx, sets = rng.sample(SPECTRUMS, ROUNDS * 2 - 1);
+    const { rng, ids, teams } = ctx, sets = rng.sample(ctx.stock(SPECTRUMS), ROUNDS * 2 - 1);
     const state: State = { round: { no: 1, last: false }, ph: 'clue', at: 0, radios: [], marks: [], done: [], bets: {}, traps: [0, 0] };
     const hands = new Map<Pid, Hand>(ids.map((pid) => [pid, { text: null, words: [], want: 1, plan: 0, tries: 0, aim: 50, next: 0, lock: 0, share: 0, bets: 0, near: 0, slides: 0, jams: 0, say: null }]));
     const hand = (pid: Pid) => hands.get(pid)!, side = (pid: Pid) => ctx.teamOf(pid), mates = (t: number) => teams[t]!.filter((pid) => pid !== state.radios[t]!.tuner);

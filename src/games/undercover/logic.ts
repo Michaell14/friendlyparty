@@ -57,7 +57,7 @@ export default defineLogic<State>({
     /** Three questions of three different kinds; the wordy kind, where people give themselves away, comes last. */
     function cases(): UndercoverPair[] {
       const kinds = rng.shuffle<UndercoverPair['kind']>(['player', 'number', 'choice']).slice(0, 2);
-      return [...kinds, 'text' as const].map((k) => rng.pick(UNDERCOVER.filter((p) => p.kind === k)));
+      return [...kinds, 'text' as const].map((k) => rng.pick(ctx.stock(UNDERCOVER, (p) => p.kind).filter((p) => p.kind === k)));
     }
 
     function open(phase: State['phase'], sec: number) {

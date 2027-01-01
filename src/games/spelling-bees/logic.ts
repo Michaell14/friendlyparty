@@ -45,11 +45,12 @@ export default defineLogic<State>({
     const spot = (n: number) => (state.back ? word.length - 1 - n : n);
     const placed = (t: number) => state.tiles.reduce((n, q) => n + (q.t === t && q.at >= 0 ? 1 : 0), 0);
 
+    const stock = ctx.stock(SPELLING, (w) => w.d * 10 + w.word.length);
     /** Longer words for bigger teams, easy ones first. */
     function pick(): SpellingWord {
       const d = tie || state.no <= 2 || (state.no === 4 && !state.last) ? 1 : state.last || state.no > 4 ? 3 : 2, back = state.no === 4 && !state.last, lo = tie ? 4 : Math.max(4, many + (state.last ? 2 : 1)), hi = tie ? 5 : back ? 6 : few <= 2 ? 6 : 8;
-      const fits = (loose: number) => SPELLING.filter((w) => !used.has(w.word) && Math.abs(w.d - d) <= loose && w.word.length >= lo - loose && w.word.length <= hi);
-      const w = rng.pick([0, 1, 2].map(fits).find((l) => l.length) ?? [...SPELLING]); used.add(w.word);
+      const fits = (loose: number) => stock.filter((w) => !used.has(w.word) && Math.abs(w.d - d) <= loose && w.word.length >= lo - loose && w.word.length <= hi);
+      const w = rng.pick([0, 1, 2].map(fits).find((l) => l.length) ?? [...stock]); used.add(w.word);
       return w;
     }
     /** Hands out what is not placed yet. Everybody gets something as long as there is enough, and neighbours in the word go to different bees. */

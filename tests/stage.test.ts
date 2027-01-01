@@ -30,6 +30,7 @@ it('the winner is announced once, and not before there is a scene to announce th
   for (let i = 0; i < 60 && told.length < 8; i++) stage.tick(1 / 60);
   expect(told.filter((x) => x === 'finish')).toHaveLength(1);
   expect(told.indexOf('finish')).toBeGreaterThan(told.indexOf('frame'));
+  expect(told[0], 'the scene is set up before anything happens in it').toBe('frame');
   expect(told).toContain('confetti');
   // And the same again when the whole picture comes once more, after the phone was in a pocket.
   stage.buffer.push(21, { level: 'static' }, true); stage.buffer.pushEvent(18, finish);

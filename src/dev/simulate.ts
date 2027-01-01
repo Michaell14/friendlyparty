@@ -38,7 +38,7 @@ function findBad(v: unknown, path: string, out: string[]) {
  * `idle`: these slots are humans who never touch anything – games must still finish.
  * `restless`: no computer players at first, but every few seconds somebody leaves and the computer plays on for them, or somebody is back.
  */
-export async function simulate(id: string, n: number, seed: number, idle: number[] = [], restless = false): Promise<SimReport> {
+export async function simulate(id: string, n: number, seed: number, idle: number[] = [], restless = false, stock?: ConstructorParameters<typeof GameRunner>[0]['stock']): Promise<SimReport> {
   const meta = gameMeta(id)!;
   const logic = await loadLogic(id);
   const rng = createRng(seed);
@@ -50,7 +50,7 @@ export async function simulate(id: string, n: number, seed: number, idle: number
   let controls = 0;
   const known = new Set<string>(SFX);
   const runner = new GameRunner({
-    meta, logic, players, teams, solo, seed,
+    meta, logic, players, teams, solo, seed, stock,
     hooks: {
       control: (_pid, s) => { controls++; specsSeen.add(s.kind); },
       event: (ev) => {

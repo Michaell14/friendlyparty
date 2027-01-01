@@ -46,8 +46,11 @@ function wrong(room: any, now: number, t: RoomTimings): string[] {
   no(twice(cast), 'somebody plays twice');
   if (phase === 'intro' || phase === 'play') no(!cast.every(has) || room.game.teams.some((l: string[]) => !l.length), 'a game for people who are not there');
   if (phase === 'intro') no(!ids.every((id) => cast.includes(id)), 'somebody is left out of the next game');
-  no((phase === 'play') !== !!room.runner, 'a game runs that nobody sees, or the other way round');
-  for (const s of seats) if (room.runner && cast.includes(s.id)) no(room.runner.ctx.isBot(s.id) !== (s.bot || !s.entered) && (s.bot || !s.entered || s.connected), 'the computer plays for the wrong one');
+  // While somebody practises, a game runs during the instructions. Its rules take a moment to arrive.
+  const try_ = room.practice as (ShellState['practice'] & { pids: string[] }) | undefined, off = (s: any) => s.bot || !s.entered || (!!try_ && !try_.pids.includes(s.id));
+  no(phase === 'play' ? !room.runner : room.runner && !try_, 'a game runs that nobody sees, or the other way round');
+  for (const s of seats) if (room.runner && cast.includes(s.id)) no(room.runner.ctx.isBot(s.id) !== off(s) && (off(s) || s.connected), 'the computer plays for the wrong one');
+  if (try_) no(phase !== 'intro' || room.twist?.k === 'pirate' || !try_.pids.length || twice(try_.pids) || !try_.pids.every((id) => people.some((s) => s.id === id)) || try_.teams.flat().sort().join() !== cast.slice().sort().join(), 'a practice that does not go with the party');
   if (phase === 'guide') no(!Object.keys(room.guide.votes).every(has) || (room.guide.chooser && !room.guide.picked && !here.some((s) => s.id === room.guide.chooser)), 'a vote of nobody');
   if (phase === 'duel') no(!room.duel.pids.every(has), 'a duel with nobody');
   if (phase === 'results') no(!Object.keys(room.results.points.place).every(has), 'points for nobody');
@@ -104,7 +107,7 @@ async function party(seed: number) {
     const s = d.line!.shell!, anybody = rng.pick([...s.players.map((p) => p.id), 'nobody']);
     const ui = rng.pick<UiAction>([
       { a: 'profile', name: rng.pick(['Zoe', 'Zoe', '', '🎉']), done: true }, { a: 'profile', name: 'Lou', done: true }, { a: 'react', emoji: REACTIONS[0] }, { a: 'grab' },
-      { a: 'vote', id: rng.pick(TINY).id }, { a: 'ready' }, { a: 'ready' }, { a: 'bet', v: 'all' }, { a: 'duel', v: 'steal' }, { a: 'duel', v: 'split' },
+      { a: 'vote', id: rng.pick(TINY).id }, { a: 'ready' }, { a: 'ready' }, { a: 'practice', on: true }, { a: 'practice', on: true }, { a: 'practice', on: false }, { a: 'bet', v: 'all' }, { a: 'duel', v: 'steal' }, { a: 'duel', v: 'split' },
       { a: 'start' }, { a: 'start' }, { a: 'resume' }, { a: 'resume' }, { a: 'skip' }, { a: 'skip', all: true }, { a: 'again' }, { a: 'goodnight' }, { a: 'more' }, { a: 'addBot' }, { a: 'removeBot' },
       { a: 'kick', pid: anybody }, { a: 'leave' }, { a: rng.pick(['pause', 'quitGame', 'endParty', 'skip'] as const) }, { a: 'playGame', id: rng.pick(TINY).id },
       { a: 'settings', patch: rng.pick([{ rounds: 3 }, { rounds: 12 }, { pick: 'vip' }, { pick: 'vote' }, { pick: 'shuffle' }, { mode: 'free' }, { mode: 'tour' }, { moreTime: true }] as const) },
@@ -142,7 +145,7 @@ async function party(seed: number) {
       for (const c of room.conns as Set<Line>) if (c.open && !room.dirty && JSON.stringify(c.shell) !== shell) throw new Error(`party ${seed}: a device has not been told everything\n  ${story.join('\n  ')}`);
     }
     if (room.phaseId !== phaseId || room.paused) { phaseId = room.phaseId; since = now; phases.add(room.phase); }
-    if (!['lobby', 'finale'].includes(room.phase) && now - since > 120_000) throw new Error(`party ${seed}: stuck\n  ${story.join('\n  ')}`);
+    if (!['lobby', 'finale'].includes(room.phase) && now - since > 420_000) throw new Error(`party ${seed}: stuck\n  ${story.join('\n  ')}`);
     if (now < next) continue;
     next = now + rng.int(1, t === TIMINGS ? 1500 : 300);
     const d = rng.pick(devices);

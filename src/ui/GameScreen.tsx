@@ -12,7 +12,10 @@ import { nameOf } from '@/shared/text';
 import type { HudState } from '@/shared/types';
 import type { GameEvent } from '@/shared/runner';
 import { openShutter } from '@/shell/albumShutter';
+import { line, said } from '@/shell/lines';
+import { LogoMark } from '@/shell/parts/Logo';
 import { Antenna, Banner, Countdown, GameHud } from '@/shell/overlay';
+import '@/shell/screens/practice.css';
 
 /** Starts downloading a game's code and then its music while the instructions are on screen, so play begins without a wait. */
 export function preloadGame(id: string) {
@@ -22,20 +25,31 @@ export function preloadGame(id: string) {
   if (meta.view === '3d') import('@/engine/stage3d').catch(() => { /* asked for again right after the game itself */ });
 }
 
-export function GameScreen() {
+/** The game that was last tried out on this screen, so that Cathy can say when it counts. */
+let tried = 0;
+
+/** `practice`: the run in which people try the coming game out. Nothing of it is kept, and nobody counts it in. */
+export function GameScreen({ practice }: { practice?: boolean }) {
   const box = useRef<HTMLDivElement>(null), live = useRef<Stage | null>(null);
   const s = shell.value!;
-  const game = s.game!;
+  const game = practice ? { ...s.game!, ...s.practice! } : s.game!;
   const meta = gameMeta(game.id)!, cast = castOf(s.players, game.teams);
   const [failed, setFailed] = useState(false);
   // Until somebody is in, their character goes by its own name.
+  const [now, setNow] = useState(() => (!practice && tried === game.run && meta.countdown !== false && !((game.goAt ?? Infinity) <= serverNow()) ? line('forreal', s.phaseId) : null));
+  useEffect(() => {
+    if (practice) { tried = s.game!.run; return; }
+    tried = 0; // said once, also if this screen has to start over
+    const id = now && window.setTimeout(() => void audio.say(now.id), 250);
+    return () => { if (id) clearTimeout(id); };
+  }, []);
   const rename = () => live.current?.rename((shell.peek()?.players ?? []).filter((p) => p.entered));
   const [hud] = useState(() => signal<HudState>({}));
   const [banner] = useState(() => signal<(Extract<GameEvent, { e: 'banner' }> & { key: number }) | null>(null));
 
   useEffect(() => {
     let stage: Stage | null = null, dead = false, bannerKey = 0;
-    const camera = openShutter(s, meta);
+    const camera = practice ? undefined : openShutter(s, meta);
     // Messages can arrive before the view's code has: keep them so nothing is lost.
     const early: Parameters<Parameters<typeof onStream>[0]>[0][] = [];
     const feed = (m: (typeof early)[number]) => {
@@ -70,12 +84,13 @@ export function GameScreen() {
   useEffect(rename, [cast.map((p) => p.entered && p.name).join()]);
 
   return (
-    <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: 'var(--ink)' }}>
+    <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: practice ? undefined : 'var(--ink)' }}>
       <div ref={box} style={{ position: 'absolute', inset: 0 }} />
       <GameHud hud={hud} players={cast} teams={game.teams} solo={game.solo} meta={meta} />
-      {s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
+      {!practice && s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
       <Banner banner={banner} />
-      {meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} />}
+      {now && <p class="gs-now in-pop"><LogoMark class="gs-mark" />{said(now)}</p>}
+      {!practice && meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} onBeat={(n) => { if (!n) setNow(null); }} />}
       {failed && <p class="display" role="alert" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
     </div>
   );

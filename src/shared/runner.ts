@@ -45,6 +45,8 @@ export interface RunnerOptions {
   clean?: (text: string) => string;
   /** See GameCtx.patience. */
   patience?: number;
+  /** See GameCtx.stock. Practice gets every fourth piece, the show after it the others; `by` shifts which these are and has to be the same for both. Without it a run draws from everything. */
+  stock?: { part: 'practice' | 'show'; by: number };
 }
 
 class PadState implements Pad, BotPad {
@@ -122,6 +124,7 @@ export class GameRunner {
       get time() { return self.time; },
       get finished() { return self.result !== null; },
       pad: (pid) => self.pads.get(pid)!,
+      stock: (items, kind) => (opts.stock ? share(items, kind, opts.stock) : items),
       control(who, spec) {
         for (const pid of list(who)) {
           if (!byId.has(pid)) continue;
@@ -300,6 +303,17 @@ export class GameRunner {
   snapshot(): Record<string, any> {
     return { ...this.run.state, _hud: this.hudState };
   }
+}
+
+/** See RunnerOptions.stock. Of every kind there is something for both; only a kind with a single piece has to do for the two of them. */
+function share<T>(items: readonly T[], kind: ((item: T) => unknown) | undefined, { part, by }: NonNullable<RunnerOptions['stock']>): readonly T[] {
+  const size = new Map<unknown, number>(), nth = new Map<unknown, number>(), of = (item: T) => kind?.(item);
+  for (const item of items) size.set(of(item), (size.get(of(item)) ?? 0) + 1);
+  return items.filter((item) => {
+    const k = of(item), all = size.get(k)!, n = nth.get(k) ?? 0;
+    nth.set(k, n + 1);
+    return all < 2 || ((n + by) % Math.min(4, all) === 0) === (part === 'practice');
+  });
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

@@ -312,6 +312,13 @@ export interface GameCtx {
 
   pad(pid: Pid): Pad;
 
+  /**
+   * The part of a written list (questions, words, prompts) that may turn up in this run. Always draw from `ctx.stock(LIST)`, never from the
+   * list itself: what people have seen while practising then never comes up in the round that counts. `kind`: the choice is made for every
+   * kind by itself, for lists of which the game needs one of each (topic, difficulty).
+   */
+  stock<T>(list: readonly T[], kind?: (item: T) => unknown): readonly T[];
+
   /** Show a controller. Cheap to call with an identical spec; only changes are sent. */
   control(who: Pid | Pid[] | 'all', spec: ControllerSpec): void;
   /** One-shot event for the view (view.event) – explosions, hits, reveals. */

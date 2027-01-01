@@ -5,8 +5,8 @@ Friendly Party is a night on a slightly unhinged television network. The shared 
 **a remote**, and each minigame is **a channel**, which is why one is clay, the next is a Game Boy and the one after is a
 stained-glass window. The cast are the stars of the network's shows. **Cathy Ray**, a presenter with a TV for a head, hosts.
 
-Tone: quick, dry, affectionate. Saturday-night variety show, not kindergarten. Jokes are short. Nobody is ever insulted for losing;
-the *show* is the butt of the joke. Tagline: **"It was friendly when we started."**
+Tone: quick, dry, affectionate. Saturday-night variety show, not kindergarten. Jokes are short. Cathy teases, and mostly
+herself (AUDIO.md has her rules). Nobody is ever insulted for losing; the *show* is the butt of the joke. Tagline: **"It was friendly when we started."**
 
 ## The network look (everything outside a minigame)
 Think late-60s/70s broadcast graphics (test cards, idents, chunky channel numbers), rebuilt as bold modern vector shapes.

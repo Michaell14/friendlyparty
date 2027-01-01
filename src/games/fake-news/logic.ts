@@ -51,7 +51,7 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length, name = (id: Pid) => ctx.player(id).name;
     const state: State = { phase: 'intro', n: 1, line: '', ends: 0, p: ids.map((id) => ({ id, readers: 0, done: false })), cards: [], page: null, since: 0, source: '', fame: '' };
-    const news = rng.shuffle(HEADLINES).slice(0, ROUNDS), tally = new Map<Pid, Tally>(ids.map((id) => [id, { truths: 0, fooled: 0, laughs: 0, lie: '', victims: 0 }])), minds = new Map<Pid, Mind>();
+    const news = rng.shuffle(ctx.stock(HEADLINES)).slice(0, ROUNDS), tally = new Map<Pid, Tally>(ids.map((id) => [id, { truths: 0, fooled: 0, laughs: 0, lie: '', victims: 0 }])), minds = new Map<Pid, Mind>();
     let entries: Entry[] = [], spare: string[] = [], fakes = new Map<Pid, { text: string; office: boolean }>(), belief = new Map<Pid, number>(), fun = new Map<Pid, number>(), slips = new Map<Pid, number>(), tick = 99, hail = 0;
     const thrown = new Map<Pid, number>();
 

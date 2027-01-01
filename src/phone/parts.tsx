@@ -7,6 +7,7 @@ import type { Mood, Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
 import { calmNow } from '@/engine/calm';
 import { me, partyNow, shell, ui, vibrate } from '@/engine/net';
+import { nudges, practising } from '@/shared/intro';
 import { DUEL_CUES, duelOutcomeAt, resultCues } from '@/shared/night';
 import { REACTIONS, type RoomPlayer, type ShellState } from '@/shared/protocol';
 import { WORTH } from '@/shared/surprises';
@@ -57,11 +58,38 @@ export function useStanding(m: RoomPlayer | null, s: ShellState | null): { score
 export function TopBar({ slim, tools }: { slim?: boolean; tools?: ComponentChildren }) {
   const m = me.value, s = shell.value, { score, rank } = useStanding(m, s);
   const gold = s?.phase === 'play' && s.twist?.k === 'antenna' && s.twist.by === m?.id;
+  if (m && s && practising(s, m.id)) return <TryBar s={s} m={m} tools={tools} />;
   return (
     <header class={`rm-top${slim ? ' rm-top-slim' : ''}`}>
       {m && <Bust char={m.char} color={m.color} class="rm-top-face" />}
       <p class={`rm-top-name${m && m.name.length > 9 ? ' is-long' : ''}`}>{m?.entered && m.name ? <><b>{m.name}</b><Shape shape={m.shape} color={m.color} /></> : <><b>Party {s?.code}</b></>}</p>
       {!!m?.entered && !!s && s.round > 0 && s.phase !== 'finale' && (!slim || gold) && <p class="rm-top-score"><b>{score}</b> <small>{score === 1 ? 'pt' : 'pts'}</small>{gold ? <i class="is-gold"><Icon name="antenna" /><span class="sr">Golden antenna: </span>+{WORTH.antenna}</i> : rank !== null && <i>{ordinal(rank)}</i>}</p>}
+      {tools}
+      <button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button>
+    </header>
+  );
+}
+
+/** True once everybody else is waiting for this person: their own phone says so before the TV tells the room. It also buzzes. */
+export function useCalled(s: ShellState, m: RoomPlayer, cast = true): boolean {
+  const others = s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.ready);
+  const slow = useMoments([nudges(s).phone]) > 0 && cast && !m.ready && others, called = useRef(slow);
+  useEffect(() => { if (slow && !called.current) { called.current = true; vibrate([60, 80, 60]); audio.sfx('ding'); } }, [slow]);
+  return slow;
+}
+export const getReady = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
+
+/** The bar while the coming game is being tried out. It leads on: back to the rules, or ready for the round that counts. */
+function TryBar({ s, m, tools }: { s: ShellState; m: RoomPlayer; tools?: ComponentChildren }) {
+  const slow = useCalled(s, m), leave = press(() => ui({ a: 'practice', on: false }), 'ui_close');
+  return (
+    <header class="rm-top rm-top-slim rm-top-try">
+      <button type="button" class="rm-try-back" aria-label="Back to the rules" onClick={leave}><Icon name="left" /><span>Rules</span></button>
+      <b class="rm-try-name">Practice</b>
+      {m.ready ? <p class="rm-try-ok" role="status"><Icon name="check" />Ready</p>
+        // All or nothing: the answer is the way to get ready, and it is asked next to the rules.
+        : s.twist?.k === 'allin' ? <button type="button" class={`rm-try-go${slow ? ' is-slow' : ''}`} onClick={leave}>Your bet</button>
+        : <button type="button" class={`rm-try-go${slow ? ' is-slow' : ''}`} onClick={() => { audio.unlock(); getReady(); }}>Ready</button>}
       {tools}
       <button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button>
     </header>

@@ -58,7 +58,7 @@ const cash = (n: number) => `$${n}`;
 export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length, { rng } = ctx, T = (sec: number) => sec * ctx.patience;
-    const prompts = new Map(rng.sample(DRAW_PROMPTS, n).map((p, i) => [ctx.ids[i]!, p]));
+    const prompts = new Map(rng.sample(ctx.stock(DRAW_PROMPTS), n).map((p, i) => [ctx.ids[i]!, p]));
     const arts = new Map<Pid, Stroke[]>(), money = new Map<Pid, number>(ctx.ids.map((id) => [id, 0]));
     const tally = new Map(ctx.ids.map((id) => [id, { right: 0, fooled: 0, dots: 0 }]));
     const state: State = { phase: 'draw', lot: 0, lots: 0, artist: null, done: [], slots: 0, labels: [], price: null, last: null, late: '', wall: [] };

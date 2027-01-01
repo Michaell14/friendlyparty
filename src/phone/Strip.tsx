@@ -9,9 +9,10 @@ import { Caps } from '@/controller/look';
 import { teach } from '@/controller/teach';
 import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
-import { controller, me, note, shell, ui, vibrate } from '@/engine/net';
+import { controller, me, note, shell, ui } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { undecided } from '@/shared/between';
+import { practising } from '@/shared/intro';
 import { cues, placeOf } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { boss, reader } from '@/shell/lib';
@@ -22,7 +23,7 @@ import { AlbumKey } from './AlbumKey';
 import { setSound, soundOn } from './device';
 import { Icon } from './icons';
 import { GoldenKey } from './late';
-import { AFTER_TV, openSheet, press, Reactions, useMoments, useStanding } from './parts';
+import { AFTER_TV, getReady, openSheet, press, Reactions, useCalled, useMoments, useStanding } from './parts';
 import { listNames, ordinal, plural } from './words';
 
 /* ------------------------------------------------------------------ parts */
@@ -34,7 +35,7 @@ function useShortcut(fn: (code: string) => boolean | void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const at = e.target instanceof Element ? e.target : null;
-      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || at?.closest('input, textarea, [role=dialog]') || (e.code === 'Enter' && at?.closest('button, a'))) return;
+      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || at?.closest('input, textarea, [role=dialog]') || ((e.code === 'Enter' || e.code === 'Space') && at?.closest('button, a'))) return;
       if (latest.current(e.code.replace('Numpad', 'Digit').replace('DigitEnter', 'Enter'))) e.preventDefault();
     };
     addEventListener('keydown', key);
@@ -86,9 +87,14 @@ function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
   const cast = game.teams.some((t) => t.includes(m.id));
   const solo = game.solo === m.id, role = !meta?.secretRoles && meta?.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
   // All in is answered with 1 and 2, so a game that uses them as well would only confuse.
-  const keys = !meta || reader(s) ? [] : teach(role?.controls ?? meta.controls, solo ? game.keys?.solo : game.keys?.crew, m.color).filter((t) => t.caps.length && !(bets && t.caps.includes('1')));
-  const ready = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
-  useShortcut((code) => { if (code !== 'Enter' || m.ready || !cast || pirate || bets || s.paused) return false; audio.unlock(); ready(); return true; });
+  const keys = !meta || (reader(s) && !s.practice) ? [] : teach(role?.controls ?? meta.controls, solo ? game.keys?.solo : game.keys?.crew, m.color).filter((t) => t.caps.length && !(bets && t.caps.includes('1')));
+  const practise = () => ui({ a: 'practice', on: true });
+  useShortcut((code) => {
+    if (!cast || pirate || s.paused) return false;
+    if (code === 'Space') { press(practise)(); return true; }
+    if (code !== 'Enter' || m.ready || bets) return false;
+    audio.unlock(); getReady(); return true;
+  });
   if (!meta) return null;
   if (!cast) return <Say title="Cast without you">You are in from the next game.</Say>;
   if (pirate) return <Say title="No keys yet">They turn up here with the game.</Say>;
@@ -96,8 +102,21 @@ function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
     {role && <Say title={role.name}>{solo ? 'That is you.' : 'You are one of them.'}</Say>}
     {keys.length > 0 && <ul class="lap-learn" aria-label="Your keys">{keys.map((t) => <li key={t.icon + t.label}><Caps keys={t.caps} /><span>{fits(t.label, { keys: true, picture: false }, t.icon !== 'choose')}</span></li>)}</ul>}
     {mission && <div class="cs lap-secret"><Secret label={`Secret mission, +${mission.points}`} text={mission.text} /></div>}
+    <Button class="lap-ready lap-try" color="phosphor" onPress={practise}>Practice<kbd class="ct-cap">Space</kbd></Button>
     {bets ? <Picks label="Play safe or go all in" open={!s.paused} value={note.value.bet} pick={(v) => ui({ a: 'bet', v: v as 'safe' | 'all' })} list={[{ id: 'safe', name: 'Play safe', color: 'var(--cyan)' }, { id: 'all', name: 'All in', color: 'var(--magenta)' }]} /> : m.ready ? <p class="lap-ok display" role="status"><Icon name="check" />Ready</p>
-      : <Button class="lap-ready" color="yellow" sound={null} onPress={ready}>Ready<kbd class="ct-cap">Enter</kbd></Button>}
+      : <Button class="lap-ready" color="yellow" sound={null} onPress={getReady}>Ready<kbd class="ct-cap">Enter</kbd></Button>}
+  </>;
+}
+
+/** Trying the coming game out: its keys, and the way on. */
+function Trying({ s, m }: { s: ShellState; m: RoomPlayer }) {
+  const spec = controller.value.spec, bets = s.twist?.k === 'allin', slow = useCalled(s, m), back = () => ui({ a: 'practice', on: false });
+  useShortcut((code) => { if (code !== 'KeyR' || m.ready || bets || s.paused) return false; audio.unlock(); getReady(); return true; });
+  return <>
+    <div class="lap-play">{spec && <PadStrip spec={spec} player={m} />}</div>
+    <button type="button" class="lap-next" aria-label="Rules" onClick={press(back, 'ui_close')}><Icon name="left" /><span>Rules</span></button>
+    {m.ready ? <p class="lap-ok display"><Icon name="check" />Ready</p>
+      : <Button class={`lap-ready${slow ? ' is-slow' : ''}`} color="yellow" sound={null} onPress={bets ? back : getReady}>{bets ? 'Your bet' : <>Ready<kbd class="ct-cap">R</kbd></>}</Button>}
   </>;
 }
 
@@ -146,7 +165,7 @@ function Now({ s, m, edit }: { s: ShellState; m: RoomPlayer; edit: () => void })
   switch (s.phase) {
     case 'lobby': return <><button type="button" class="lap-next" onClick={press(edit)}><Icon name="edit" />Change character</button><button type="button" class="lap-next" aria-haspopup="dialog" onClick={() => openSheet('comfort')}><Icon name="comfort" />Comfort</button></>;
     case 'guide': return s.guide ? <Vote s={s} m={m} /> : null;
-    case 'intro': return s.game ? <Learn s={s} m={m} /> : null;
+    case 'intro': return !s.game ? null : practising(s, m.id) ? <Trying s={s} m={m} /> : <Learn s={s} m={m} />;
     case 'play': return spec ? <div class="lap-play"><PadStrip spec={spec} player={m} /></div> : <Watching s={s} m={m} />;
     case 'results': return <Next label="Skip results" />;
     case 'standings': return <><Gap s={s} m={m} /><Next label={s.round < s.rounds ? 'Next game' : 'To the finale'} /></>;
@@ -167,7 +186,7 @@ export function Strip({ edit }: { edit: () => void }) {
   const s = shell.value!, m = me.value!, { score, rank } = useStanding(m, s);
   return (
     // A click never takes the focus: afterwards the space bar would press that button again instead of jumping.
-    <section class={`lap-strip${BUSY.has(s.phase) ? ' is-busy' : ''}`} data-phase={s.phase} data-paused={s.paused ? '' : undefined} style={{ '--me': m.color }} aria-label="Your controls" onMouseDown={(e) => e.preventDefault()}>
+    <section class={`lap-strip${BUSY.has(s.phase) ? ' is-busy' : ''}${practising(s, m.id) ? ' is-trying' : ''}`} data-phase={s.phase} data-paused={s.paused ? '' : undefined} style={{ '--me': m.color }} aria-label="Your controls" onMouseDown={(e) => e.preventDefault()}>
       <p class="lap-you"><Bust char={m.char} color={m.color} /><b>{m.name}</b><Shape shape={m.shape} color={m.color} />{SCORED.has(s.phase) && s.round > 0 && rank !== null && <span class="lap-score"><b class="display">{score}</b><i>{ordinal(rank)}</i></span>}</p>
       <div class="lap-now" key={s.phaseId}><Now s={s} m={m} edit={edit} /></div>
       <Reactions row />

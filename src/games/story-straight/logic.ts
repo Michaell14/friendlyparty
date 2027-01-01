@@ -54,7 +54,7 @@ export interface State {
 export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, solo = ctx.solo!, crew = ctx.ids.filter((id) => id !== solo), n = crew.length, T = (sec: number) => sec * ctx.patience;
-    const scene = rng.pick(ALIBIS), order = rng.shuffle(crew), pairs = PAIRS[n] ?? n + 2;
+    const scene = rng.pick(ctx.stock(ALIBIS)), order = rng.shuffle(crew), pairs = PAIRS[n] ?? n + 2;
     const deck: Card[] = rng.shuffle(scene.questions).map((q) => ({ ask: q.ask, opts: rng.shuffle(q.options) }));
     const state: State = {
       phase: 'scene', place: scene.place, line: scene.line, deck, live: deck.map((_, i) => ({ st: 0, by: order[i % n]!, say: -1 })),
@@ -141,7 +141,7 @@ export default defineLogic<State>({
       if (last) {
         const who = rng.sample(crew.filter((id) => id !== state.cleared), 4);
         if (who.length < 3) who.splice(rng.int(0, who.length), 0, solo); // too few suspects: then it was the inspector, obviously
-        state.now = { ask: rng.pick(ALIBI_CLOSERS), opts: who.map((id) => ({ label: name(id), who: id })) }; asked = -1;
+        state.now = { ask: rng.pick(ctx.stock(ALIBI_CLOSERS)), opts: who.map((id) => ({ label: name(id), who: id })) }; asked = -1;
       } else {
         const list = left(), marked = list.filter((i) => marks.has(i));
         asked = next >= 0 ? next : rng.pick(marked.length ? marked : list);

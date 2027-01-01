@@ -1,5 +1,5 @@
 import { defineLogic, type GameResult, type Pid } from '@/shared/types';
-import { FIGURES, lengthOf, trace } from './figures';
+import { FIGURES, lengthOf, trace, type Figure } from './figures';
 import { judge, penTime, scrawl } from './judge';
 
 /** Seconds a figure stays on the ice, to draw it, to skate it, and for the judges. */
@@ -31,7 +31,11 @@ export interface State {
 export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, T = ctx.patience;
-    const pick = (ok: (i: number) => boolean) => { const all = FIGURES.map((_, i) => i).filter((i) => ok(i) && !plan.includes(i)); return rng.pick(all); };
+    const own = ctx.stock(FIGURES, (f) => f.level);
+    const pick = (ok: (i: number) => boolean) => {
+      const fit = (from: readonly Figure[]) => from.map((f) => FIGURES.indexOf(f)).filter((i) => ok(i) && !plan.includes(i)), mine = fit(own);
+      return rng.pick(mine.length ? mine : fit(FIGURES));
+    };
     const plan: number[] = [];
     for (const r of [1, 2, 3]) plan.push(pick((i) => FIGURES[i]!.level === r));
     plan.push(pick((i) => FIGURES[i]!.flips && (FIGURES[i]!.level === 2 || FIGURES[i]!.level === 3)));

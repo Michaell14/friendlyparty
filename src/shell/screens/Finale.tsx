@@ -11,7 +11,7 @@ import { handIn, shown, type Print } from '../album';
 import { splitCaption, TAPE, TILT } from '../albumPrint';
 import { useDesk } from '../beside';
 import { anotherSeason, byId, calm, listNames, nameOf, remoteWord, someNames, useClock, useCues, useSpill } from '../lib';
-import { line, type Line } from '../lines';
+import { line, said, type Line } from '../lines';
 import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
 import { Icon } from '../parts/icons';
@@ -107,7 +107,7 @@ export function Finale({ s }: { s: ShellState }) {
               : titled ? <>
                 <Fit as="h1" text={`${who} ${wins}`} lines={2} class="display outlined fn-winner in-pop" />
                 {why && beat.k === 'table' && <p class="pill fn-why in">{why}</p>}
-              </> : say && <p key={say.id} class="fn-say in-pop" style={{ '--wait': `${beat.k === 'third' ? CALL_MS : 300}ms` }}><LogoMark class="rs-mark" />{say.text}</p>}
+              </> : say && <p key={say.id} class="fn-say in-pop" style={{ '--wait': `${beat.k === 'third' ? CALL_MS : 300}ms` }}><LogoMark class="rs-mark" />{said(say)}</p>}
           </header>
         )}
         {(shot >= 0 || wall) && <Prints photos={photos} upTo={shot >= 0 ? shot : photos.length - 1} hung={wall ? 'wall' : null} />}

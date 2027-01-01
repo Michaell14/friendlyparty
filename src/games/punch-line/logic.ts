@@ -36,7 +36,7 @@ interface Mind { at: number; text: string }
 export default defineLogic<State>({
   create(ctx) {
     const { rng, ids } = ctx, n = ids.length;
-    const ring = rng.shuffle(ids), quips = rng.shuffle(QUIPS.filter((q) => q.text.length <= 84)), last = rng.pick(QUIP_FINALS);
+    const ring = rng.shuffle(ids), quips = rng.shuffle(ctx.stock(QUIPS.filter((q) => q.text.length <= 84))), last = rng.pick(ctx.stock(QUIP_FINALS));
     // Everybody sits between two neighbours in a circle and meets both, so any number of players makes fair pairs.
     const pairs: Bout[] = ring.map((id, i) => ({ quip: quips[i]!, by: rng.shuffle([id, ring[(i + 1) % n]!]) as [Pid, Pid], a: new Map() }));
     const bouts: Bout[] = []; while (pairs.length) { const before = bouts[bouts.length - 1], k = pairs.findIndex((b) => !before || !b.by.some((id) => before.by.includes(id))); bouts.push(...pairs.splice(Math.max(0, k), 1)); }

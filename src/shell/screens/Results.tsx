@@ -8,7 +8,8 @@ import { resultCues } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
 import { byId, calm, channelNo, during, INK, listNames, metaOf, mix, nameOf, PHOSPHOR, sideColors, useClock, useCues, useLoop } from '../lib';
-import { line, type Occasion } from '../lines';
+import { line, said as printed, type Occasion } from '../lines';
+import { showsCode } from '../parts/CodePlate';
 import { Fit } from '../parts/Fit';
 import { LogoMark } from '../parts/Logo';
 import { Confetti, DISPLAY, glyph, label, slab, TEXT } from '../sets/draw';
@@ -79,7 +80,9 @@ function outcome(s: ShellState, meta: GameMeta): Outcome {
   if (winners.length > 1) return { title: winners.length < 4 ? `${names(winners)} share it` : 'A photo finish', say: 'tie', side: 'middle' };
   const [first = 0, second = 0] = scores, spread = Math.max(1e-6, Math.abs(first) + Math.abs(second)) / 2;
   const gap = Math.abs(first - second) / spread;
-  return { title: `${names(winners)} wins`, say: all.length && scores.every((v) => v <= 0) ? 'allbad' : gap < 0.06 ? 'close' : gap > 0.8 ? 'blowout' : 'win', side: 'left' };
+  // She judges by the numbers everybody sees. Behind a time, or behind "still standing", the points are only there to put people in order.
+  const seen = Object.entries(r.result.scores).every(([id, v]) => { const d = r.result.display?.[id]; return d === undefined || (v !== first && v !== second) || Math.abs(parseFloat(d.replace(/[^\d.-]/, '').replaceAll(',', '')) - v) < 1; });
+  return { title: `${names(winners)} wins`, say: all.length && scores.every((v) => v <= 0) ? 'allbad' : !seen ? 'win' : gap < 0.06 ? 'close' : gap > 0.8 ? 'blowout' : 'win', side: 'left' };
 }
 
 function columns(s: ShellState, meta: GameMeta): Column[] {
@@ -216,7 +219,7 @@ export function Results({ s }: { s: ShellState }) {
   }, { w: 1920, h: FLOOR });
 
   return (
-    <section class={`rs rs-${what.side}`} style={{ '--named': `${Math.round(until * 1000)}ms` }} aria-label={titleKnown ? `Results of ${meta.title}` : 'Results'}>
+    <section class={`rs rs-${what.side}${showsCode(s) ? ' has-code' : ''}`} style={{ '--named': `${Math.round(until * 1000)}ms` }} aria-label={titleKnown ? `Results of ${meta.title}` : 'Results'}>
       <canvas ref={ref} class="rs-stage" aria-hidden="true" />
       <header class="rs-head" style={{ '--x': what.side === 'left' ? cols[0]!.x + cols[0]!.w / 2 + 34 : 90 }}>
         <p class="rs-tags in" style={{ '--wait': '60ms' }}>
@@ -224,7 +227,7 @@ export function Results({ s }: { s: ShellState }) {
           {r.multiplier > 1 && factorKnown && <span class="pill rs-double">{factorLabel(r.multiplier)}</span>}
         </p>
         <Fit as="h1" text={what.title} class={`display rs-title in-pop${colors.length ? ' is-won' : ''}`} />
-        <div class="rs-slot" role="status">{beat ? <BeatCard key={beat.at} b={beat} /> : <p class="rs-say in" style={{ '--wait': 'calc(var(--named) + 250ms)' }}><LogoMark class="rs-mark" />{remark.text}</p>}</div>
+        <div class="rs-slot" role="status">{beat ? <BeatCard key={beat.at} b={beat} /> : <p class="rs-say in" style={{ '--wait': 'calc(var(--named) + 250ms)' }}><LogoMark class="rs-mark" />{printed(remark)}</p>}</div>
       </header>
       {factorKnown && <ol class="sr">{cols.slice().sort((a, b) => a.place - b.place).map(({ p, place, score, points }) => (
         <li key={p.id}>{`${place}. ${nameOf(p)}, ${score}, plus ${points} points`}{r.bonus.filter((b) => b.pid === p.id).map((b) => `, ${b.points > 0 ? 'plus' : 'minus'} ${Math.abs(b.points)}: ${b.text}`)}{r.titles[p.id] && `. Tonight’s title: ${r.titles[p.id]}`}</li>

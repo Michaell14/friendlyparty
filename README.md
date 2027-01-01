@@ -23,7 +23,8 @@ Wi-Fi. To stop, press Ctrl+C in the terminal. How to find the terminal, and what
 2. Everybody points their phone's camera at it, or opens the address and types the four letters. Then they pick a character and a name.
 3. Whoever came first has the crown and presses **Start the show**, on the phone or on the big screen.
 
-Before each game everybody votes for one of three. A short card says what to do, and when all are ready, it begins. Each game gives points, the last one counts more, and
+Before each game everybody votes for one of three. A short card says what to do. Whoever likes presses **Practice** and tries the game out, where nothing
+counts yet; when all have pressed **Ready**, it begins. Each game gives points, the last one counts more, and
 the evening ends with prizes and a podium.
 
 - **Fewer than four people?** The computer plays the missing ones.

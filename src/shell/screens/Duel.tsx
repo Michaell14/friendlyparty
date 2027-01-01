@@ -6,7 +6,7 @@ import { DUEL_CUES, duelOutcomeAt } from '@/shared/night';
 import type { ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { byId, nameOf, useClock, useCues, useSpill } from '../lib';
-import { line, type Occasion } from '../lines';
+import { line, said, type Occasion } from '../lines';
 import { Fit } from '../parts/Fit';
 import { Icon } from '../parts/icons';
 import { LogoMark } from '../parts/Logo';
@@ -61,7 +61,7 @@ export function Duel({ s }: { s: ShellState }) {
         );
       })}
       {!quiet && crowd.length > 0 && <p class="du-call in-pop" style={{ '--wait': '2600ms' }}>Tell them what to do</p>}
-      {step >= 6 && end === 'both' && <p class="du-mine in-pop"><LogoMark class="du-mark" />{line('duelboth', s.phaseId).text}</p>}
+      {step >= 6 && end === 'both' && <p class="du-mine in-pop"><LogoMark class="du-mark" />{said(line('duelboth', s.phaseId))}</p>}
       {crowd.map((p, i) => <i key={p.id} class="du-seat" data-plate={p.id} style={{ left: `calc(var(--u) * ${rows(crowd.length)[i]})` }} />)}
     </section>
   );

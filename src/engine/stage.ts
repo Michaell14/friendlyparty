@@ -75,6 +75,7 @@ export class Stage {
     this.el.className = 'stage';
     this.el.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#000;contain:strict';
     this.base = this.canvas();
+    this.base.style.visibility = 'hidden'; // the canvas of the 3D games still holds the last picture of the one before
     parent.appendChild(this.el);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.el);
@@ -197,11 +198,12 @@ export class Stage {
     const due = this.buffer.advance(dt);
     const state = this.buffer.sample();
     if (state._hud !== this.lastHud) { this.lastHud = state._hud; this.opts.onHud?.(state._hud); this.opts.shutter?.hud(state._hud ?? {}); }
+    // Somebody who switches on in the middle of it: the scene is set up before anything happens in it.
+    if (!this.drawn && due.length) { this.safe(() => this.renderFrame(dt, state)); this.show(); }
     for (const ev of due) {
       if (ev.e === 'fx' && ev.name === 'finish') {
-        // The server says it again with every complete picture, for screens that come on late. Those set up their scene first.
+        // The server says it again with every complete picture, for screens that come on late.
         if (this.ended) continue;
-        if (!this.drawn) { this.buffer.pushEvent(0, ev); continue; }
         this.ended = true;
       }
       this.opts.shutter?.event(ev);
@@ -211,10 +213,12 @@ export class Stage {
     }
     this.tags?.frame(dt, this.buffer.time);
     this.safe(() => this.renderFrame(dt, state));
-    this.drawn = true;
+    if (!this.drawn) this.show();
     if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.governor.slowFor > 0.4 || dt > 0.05);
     this.stats.frameMs += (performance.now() - t0 - this.stats.frameMs) * 0.08;
   }
+
+  private show() { this.drawn = true; this.base.style.visibility = ''; }
 
   private safe(fn: () => void) {
     try { fn(); } catch (err) {

@@ -96,7 +96,7 @@ function MenuSheet() {
       else { await navigator.clipboard.writeText(url); setShared(true); }
     } catch { /* closed the share sheet, or no clipboard: the code is on screen anyway */ }
   };
-  const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? 'Skip instructions' : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
+  const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? (s.practice ? 'Start the game now' : 'Skip instructions') : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
   const then = (fn: () => void) => () => { closeSheet(); fn(); };
   return (
     <Sheet title="Menu" key="menu">

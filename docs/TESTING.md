@@ -22,6 +22,7 @@ controller is on the phone; bots take the other seats. Both pages stay open from
 ```
 node scripts/soak.mjs --games hot-spud,pin-drop              # your game, and one more to see what it leaves behind
 node scripts/soak.mjs --games all --fast 2 --parallel 2      # everything: about half an hour on 4 cores
+node scripts/soak.mjs --games all --practice 5 --parallel 2  # only five seconds of practice in each: about ten minutes
 ```
 `--players 8` · `--skip a,b` · `--repeat 2` plays the list again · `--fast 3` runs every clock three times as fast, the rules notice nothing ·
 `--build dir` keeps the build for the next run · `--url http://…` tests a server that is already running

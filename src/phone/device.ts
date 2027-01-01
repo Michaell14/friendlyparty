@@ -3,8 +3,9 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { recall, remember } from '@/engine/device';
-import { controller, setHaptics, setView, shell } from '@/engine/net';
+import { controller, me, setHaptics, setView, shell } from '@/engine/net';
 import { showPicture } from '@/route';
+import { practising } from '@/shared/intro';
 
 /* ------------------------------------------------------------- things worth remembering on this device */
 
@@ -97,8 +98,9 @@ export function useDevice() {
     on(document, 'fullscreenchange', () => { isFull.value = !!document.fullscreenElement; });
     isFull.value = !!document.fullscreenElement;
     on(el, 'contextmenu', (e) => { if (!typing(e.target)) e.preventDefault(); });
+    const playing = () => { const s = shell.peek(); return !!s && (s.phase === 'play' || practising(s, me.peek()?.id)); };
     // Two thumbs on the keys are not a pinch. Everywhere else people may zoom in to read, and always back out.
-    on(document, 'gesturestart', (e) => { if (!(vv && vv.scale > 1.05) && shell.peek()?.phase === 'play' && !READ.has(controller.peek().spec?.kind ?? 'info')) e.preventDefault(); });
+    on(document, 'gesturestart', (e) => { if (!(vv && vv.scale > 1.05) && playing() && !READ.has(controller.peek().spec?.kind ?? 'info')) e.preventDefault(); });
     return () => { for (const f of off) f(); };
   }, []);
   return ref;

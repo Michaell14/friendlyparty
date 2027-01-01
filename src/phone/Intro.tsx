@@ -2,20 +2,19 @@
 import { Suspense } from 'preact/compat';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { fits } from '@/controller/words';
-import { audio } from '@/engine/audio';
 import { hasKeys } from '@/engine/device';
-import { me, note, shell, ui, vibrate } from '@/engine/net';
+import { me, note, shell, ui } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { part } from '@/screen';
 import { factorLabel } from '@/shared/between';
-import { nudges, unready } from '@/shared/intro';
+import { unready } from '@/shared/intro';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
 import { Button } from '@/ui/Button';
 import { Figure } from '@/ui/Portrait';
 import { Icon } from './icons';
 import { Bets, MissionCard, Pirate } from './late';
-import { Clock, Faces, HasPicture, Motif, press, Reactions, useMoments, useReacting } from './parts';
+import { Clock, Faces, getReady, HasPicture, Motif, press, Reactions, useCalled, useMoments, useReacting } from './parts';
 import { listNames, MODE_NAME, plural } from './words';
 
 const loadLesson = () => import('./Lesson');
@@ -102,13 +101,11 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
   const teams = cast && !meta.secretRoles && (meta.mode === 'teams' || meta.mode === '1vAll') ? ([['With', mates], ['Against', rivals]] as [string, RoomPlayer[]][]).filter(([, l]) => l.length) : [];
   const factor = s.finaleRound && s.finaleFactor > 1 ? factorLabel(s.finaleFactor) : s.twist?.k === 'envelope' ? 'Points × ?' : null;
 
-  const missing = unready(s), others = s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.ready);
-  // Everybody else is waiting: this phone tells its owner before the TV tells the room.
-  const slow = useMoments([nudges(s).phone]) > 0 && cast && !m.ready && others, called = useRef(slow);
-  useEffect(() => { if (slow && !called.current) { called.current = true; vibrate([60, 80, 60]); audio.sfx('ding'); } }, [slow]);
+  const missing = unready(s), slow = useCalled(s, m, cast);
 
   const react = useReacting(), cheer = useJust(m.ready, 1300), fidget = useMoments([2.2]) < 1;
-  const ready = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
+  // Nothing counts in there, and it changes nothing about being ready.
+  const practice = <Button class="rm-try" color="phosphor" onPress={() => ui({ a: 'practice', on: true })}><Icon name="play" />Practice</Button>;
   return (
     <div class={`rm-intro${mission || bets ? ' has-more' : ''}`}>
       <Motif kind="quarters" />
@@ -125,11 +122,11 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
       <div class="rm-ready">
         {slow && <p class="rm-slow" role="status">{missing.length > 1 ? 'Some are ready. You too?' : 'Everybody else is ready.'}</p>}
         {!cast ? <Reactions /> : bets
-          ? <><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense>{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</>
-          : !m.ready ? <Button wide size="l" color="yellow" sound={null} class={slow ? 'is-slow' : ''} onPress={ready}>Ready</Button>
+          ? <><div class="rm-two">{practice}{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</div><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense></>
+          : !m.ready ? <div class="rm-two">{practice}<Button wide size="l" color="yellow" sound={null} class={slow ? 'is-slow' : ''} onPress={getReady}>Ready</Button></div>
           : <>
             <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{missing.length ? `Waiting for ${namesOr(missing, 14, String(missing.length))}` : 'Here we go.'}</span>{missing.length > 0 && <Faces list={missing} />}</p>
-            <Reactions row />
+            <div class="rm-two">{practice}<Reactions row /></div>
           </>}
       </div>
     </div>

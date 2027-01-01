@@ -1,7 +1,7 @@
 import type { Place } from '@/content/types';
 import { clamp } from '@/shared/math';
 import { defineLogic, type Pid } from '@/shared/types';
-import { at, elsewhere, pictureOf, plan } from './places';
+import { at, elsewhere, pictureOf, plan, POOL, silent } from './places';
 import { kmBetween, READ, SHOW, STOPS, tagAt, TWIST, type Motif } from './trip';
 
 /** Time to find the place. A stop ends as soon as every pin is in. */
@@ -33,7 +33,7 @@ interface Mind { guess: { x: number; y: number } | null; guessAt: number; tipAt:
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids } = ctx, trip = plan(rng);
+    const { rng, ids } = ctx, trip = plan(rng, ctx.stock(POOL, (p) => `${p.d}${silent(p)}`));
     const state: State = { phase: { st: 'hello', at: 0 }, stop: null, seats: ids.map((id) => ({ id, locked: false, pts: 0 })), tips: [], route: [], truth: null };
     const minds = new Map<Pid, Mind>(ids.map((id) => [id, { guess: null, guessAt: 0, tipAt: 0, tipDone: false, km: 0, exact: 0, fooled: 0, best: 20000, knew: false, lockAt: 0, lieAt: 0 }]));
     const seat = (id: Pid) => state.seats.find((s) => s.id === id)!, mind = (id: Pid) => minds.get(id)!, name = (id: Pid) => ctx.player(id).name;

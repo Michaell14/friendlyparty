@@ -6,7 +6,7 @@ Small mysteries and bonuses around the minigames. They live in the party and not
 ## What there is
 | | Before the game | During the game | With the results |
 | --- | --- | --- | --- |
-| **Pirate Broadcast** | The TV picture is hijacked: another game than the one voted for, no title, no rules, only who is on whose side. 6.5 s, no ready key | normal | Double points, and now the title is revealed |
+| **Pirate Broadcast** | The TV picture is hijacked: another game than the one voted for, no title, no rules, only who is on whose side. 6.5 s, no ready key and no practice | normal | Double points, and now the title is revealed |
 | **Sealed Envelope** | An envelope lands on the desk | nothing | Opened after the winner is named: ×1, ×2 or ×3 (in half of all cases ×2), then the points come out |
 | **Secret Mission** | Every phone shows its own side job: "Finish exactly 3rd", "Finish ahead of Zoe" | nothing | Who did theirs, one after the other, +4 each |
 | **All In** | Every phone asks: play safe or go all in? Choosing counts as ready. The TV shows who has decided, not how | nothing | All in doubles this round's points for the better half and halves them for the rest |

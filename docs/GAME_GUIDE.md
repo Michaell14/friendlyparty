@@ -35,6 +35,8 @@ export default defineLogic<State>({
   `stick(pad)` from `@/shared/math` applies the deadzone.
 - Discrete controllers (choice, text, draw, swipe, …) arrive in `onAction`, already validated against the controller the player is looking at.
 - Private information goes **only** into `ctx.control` (`secret`, `note`, `info`), never into `state`: the state is on the shared screen's machine for all to see, and laptop players receive it.
+- **People try the game out first.** Practice is the same game with its own seed, so there is nothing to build, except that it must not give anything away: draw questions, words and prompts from
+  `ctx.stock(LIST)` instead of `LIST`. Practice gets a quarter of them, the round that counts the rest. If you need one of each kind, name the kind: `ctx.stock(TRIVIA, (t) => t.cat)`.
 - Use `ctx.rng`, `ctx.after`, `ctx.every`, `ctx.time`. Never `Math.random`, `Date`, `setTimeout`. Runs must be deterministic.
 - `ctx.hud({ timer, label, scores, out, teamScores })` draws the house HUD. Update `scores` when they change, `timer` every tick is fine: it is rounded to tenths and sent only when it changes. The clock leaves by itself when the game ends.
   Keep scores short: a number, or up to about 6 characters with the unit ("77%", "35/42"). The strip makes longer ones smaller, and with 8 players that gets hard to read from the sofa. The crown goes to whoever leads in `scores`; in 1vAll it goes round among the others only, because the lone player counts something else.

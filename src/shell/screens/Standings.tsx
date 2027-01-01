@@ -8,7 +8,7 @@ import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
 import { byId, calm, nameOf } from '../lib';
-import { lastRound, line } from '../lines';
+import { line } from '../lines';
 import { Dial } from '../parts/Dial';
 import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
@@ -32,7 +32,7 @@ export function Standings({ s }: { s: ShellState }) {
   const newLeader = s.round > 1 && !tied && leader.prevRank !== 1;
   const climber = s.players.slice().sort((a, b) => b.prevRank - b.rank - (a.prevRank - a.rank))[0]!;
   const last = s.round + 1 === s.rounds, over = s.round >= s.rounds;
-  const remark = useMemo(() => last ? lastRound(s.finaleFactor, s.phaseId) : line(over ? 'scores' : newLeader ? 'leader' : s.round > 1 && climber.prevRank - climber.rank >= 3 ? 'comeback' : s.round > 1 && !tied && s.round % 2 === 0 ? 'hold' : 'scores', s.phaseId), [s.phaseId]);
+  const remark = useMemo(() => line(last ? 'lastround' : over ? 'scores' : newLeader ? 'leader' : s.round > 1 && climber.prevRank - climber.rank >= 3 ? 'comeback' : s.round > 1 && !tied && s.round % 2 === 0 ? 'hold' : 'scores', s.phaseId), [s.phaseId]);
 
   useEffect(() => {
     if (stage === 4) return;

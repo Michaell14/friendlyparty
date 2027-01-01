@@ -1,6 +1,6 @@
 .gd-head { position: absolute; left: calc(var(--u) * 74); right: calc(var(--u) * 70); top: calc(var(--u) * 34); display: flex; align-items: flex-start; gap: calc(var(--u) * 40); }
 /* The code hangs in the corner. */
-.has-code .gd-head { right: calc(var(--u) * 580); }
+.has-code .gd-head { right: calc(var(--u) * (var(--cp, 470) + 110)); }
 .gd-words { flex: 1; min-width: 0; }
 .gd-title { font-size: calc(var(--u) * 96); font-weight: 400; }
 .gd-sub { display: flex; align-items: center; gap: 0.5em; height: calc(var(--u) * 62); margin-top: calc(var(--u) * 18); font-size: calc(var(--u) * 50); font-weight: 700; line-height: 1; white-space: nowrap; }

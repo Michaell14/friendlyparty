@@ -210,8 +210,11 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-sides { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 1.08rem; font-weight: 600; min-height: 2.1rem; }
 .rm-sides b { font-weight: 800; } .rm-sides > p { min-width: 0; overflow-wrap: anywhere; }
 .rm-sides .rm-face:nth-child(n + 5) { display: none; }
-.rm-ready { flex: none; margin-top: auto; display: grid; gap: 0.5rem; }
+.rm-ready { flex: none; margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .rm-ready .btn-l { font-size: 2.1rem; }
+/* Practise first, or go: side by side, the one that goes on is the big one. */
+.rm-two { display: flex; gap: 0.6rem; align-items: stretch; } .rm-two > .btn-wide { flex: 1; min-width: 0; width: auto; } .rm-two > .rm-react { flex: 1; min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); } .rm-two > .rm-react button:nth-child(n + 5) { display: none; }
+.rm-try { flex: none; } .rm-try .btn-face { height: 100%; gap: 0.35rem; } .rm-try .rm-ic { width: 1.1em; height: 1.1em; }
 .rm-ready .is-slow { animation: rm-slow 420ms ease-in-out 2; }
 @keyframes rm-slow { 0%, 100% { rotate: 0deg; } 25% { rotate: -1.6deg; } 75% { rotate: 1.6deg; } }
 .rm-slow { justify-self: center; padding: 0.25rem 0.9rem 0.32rem; border-radius: 9em; background: var(--ink); color: var(--phosphor); font-size: 1.1rem; font-weight: 750; animation: rm-rise 260ms var(--out-back); }
@@ -220,13 +223,14 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-ready-ok > .rm-ic { flex: none; width: 2.2rem; height: 2.2rem; color: var(--green); }
 .rm-ready-ok b { display: block; font-size: 1.5rem; }
 .rm-ready-ok .rm-face { border-color: var(--phosphor); } .rm-ready-ok .rm-face:nth-child(n + 5) { display: none; }
-.rm-still { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-weight: 700; } .rm-still .rm-face:nth-child(n + 6) { display: none; }
+.rm-two > .rm-still { flex: 1; min-width: 0; line-height: 1.1; } .rm-two > .rm-try:only-child { flex: 1; }
+.rm-still { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-weight: 700; } .rm-still .rm-face:nth-child(n + 4) { display: none; }
 /* Whatever room is left above the button belongs to the character, waiting on top of it. */
 .rm-wait { flex: 1.4 1 0; min-height: 0; margin-bottom: -0.85rem; container-type: size; display: flex; align-items: flex-end; }
 .rm-wait canvas { width: 100%; height: min(100%, 78cqw); }
 @container (max-height: 3.6rem) { .rm-wait canvas { visibility: hidden; } }
 @container rm (max-width: 22.39rem) { .rm-intro .rm-head h1 { font-size: 1.75rem; } .rm-goal { font-size: 1.4rem; } .rm-ctl { --art: 4.9rem; height: 8.6rem; font-size: 1rem; } }
-@container rm (max-width: 22.99rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } }
+@container rm (max-width: 22.99rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } .rm-two > .rm-still .rm-face:nth-child(n + 3) { display: none; } }
 /* Somebody who wants to read more does not look at the keys, and a small phone has no room for both. */
 @container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .is-open ~ :is(.rm-ctl, .rm-wait) { display: none; } }
 /* Ready is two lines taller than its button: on a short phone the keys leave that room from the start, so nothing jumps. */

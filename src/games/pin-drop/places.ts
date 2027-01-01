@@ -29,11 +29,11 @@ const PICTURE: [Motif, RegExp][] = [
 export const pictureOf = (p: Place): Motif => PICTURE.find(([, re]) => re.test(p.name))?.[0] ?? 'city';
 
 /** Real places only, without other people's films in the clue. */
-const POOL = PLACES.filter((p) => !/disney|hollywood|indiana jones|star wars|found nemo/i.test(p.name + p.hint));
+export const POOL = PLACES.filter((p) => !/disney|hollywood|indiana jones|star wars|found nemo/i.test(p.name + p.hint));
 const LEVEL: readonly (readonly number[])[] = [[1], [1, 2], [1], [2], [2, 3], [2]];
 
 /** A clue that does not give the name or the country away and fits on one line, for the stop without a name. */
-const silent = (p: Place) => {
+export const silent = (p: Place) => {
   const clue = p.hint.toLowerCase();
   return !`${p.name} ${p.country}`.toLowerCase().split(/[^\p{L}]+/u).some((w) => w.length > 3 && clue.includes(w)) && p.hint.length > 34 && p.hint.length <= 98;
 };
@@ -41,10 +41,10 @@ const silent = (p: Place) => {
 export const at = (p: Place) => lonLatToMap(p.lon, p.lat);
 
 /** Six stops, far enough apart that every leg of the trip is a real one. */
-export function plan(rng: Rng): Place[] {
+export function plan(rng: Rng, pool: readonly Place[] = POOL): Place[] {
   const trip: Place[] = [];
   for (let i = 0; i < STOPS; i++) {
-    const fits = rng.shuffle(POOL).filter((p) => LEVEL[i]!.includes(p.d) && !trip.includes(p) && (TWIST[i + 1] !== 'riddle' || silent(p)));
+    const fits = rng.shuffle(pool).filter((p) => LEVEL[i]!.includes(p.d) && !trip.includes(p) && (TWIST[i + 1] !== 'riddle' || silent(p)));
     const far = (p: Place) => trip.every((o) => { const a = at(p), b = at(o); return kmBetween(a.x, a.y, b.x, b.y) > 2600; });
     trip.push(fits.find(far) ?? fits[0]!);
   }

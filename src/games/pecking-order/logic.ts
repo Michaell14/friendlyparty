@@ -49,7 +49,7 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------ the question */
 
     function deal(from: Cat): OrderSet {
-      const free = ORDERS.filter((o) => !used.has(o)), fits = (o: OrderSet, k: number) => o.cat === from && LEVEL[Math.min(k, LEVEL.length - 1)]!.includes(o.d), k = state.round.n - 1;
+      const free = ctx.stock(ORDERS, (o) => o.cat + o.d).filter((o) => !used.has(o)), fits = (o: OrderSet, k: number) => o.cat === from && LEVEL[Math.min(k, LEVEL.length - 1)]!.includes(o.d), k = state.round.n - 1;
       const set = rng.pick([free.filter((o) => fits(o, k)), free.filter((o) => o.cat === from), free].find((l) => l.length)!);
       used.add(set); past.add(from); return set;
     }

@@ -1,4 +1,5 @@
 /** The timing and the wording of the instructions, the same on the TV and on every phone. */
+import type { Pid } from './types';
 import type { RoomPlayer, ShellState } from './protocol';
 
 /* ---------------------------------------------------------- the demonstration */
@@ -29,6 +30,13 @@ export function nudges(s: Pick<ShellState, 'startedAt' | 'endsAt'>): { phone: nu
 }
 /** People the room is waiting for. Nobody waits for a newcomer who is still choosing a character. */
 export const unready = (s: Pick<ShellState, 'players'>): RoomPlayer[] => s.players.filter((p) => !p.bot && p.connected && p.entered && !p.ready);
+
+/* ---------------------------------------------------------- trying it out */
+
+/** What is being played right now, if anything: the game itself or, during the instructions, the run in which people try it out. */
+export const onAir = (s: Pick<ShellState, 'phase' | 'game' | 'practice'>) => (s.phase === 'play' ? s.game : s.phase === 'intro' ? s.practice ?? null : null);
+/** Whether this person is trying it out. Everybody else is still reading, and the computer plays their character meanwhile. */
+export const practising = (s: Pick<ShellState, 'phase' | 'practice'>, id: Pid | undefined): boolean => s.phase === 'intro' && !!id && !!s.practice?.pids.includes(id);
 
 /* ---------------------------------------------------------- words */
 

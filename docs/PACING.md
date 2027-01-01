@@ -19,6 +19,7 @@ The times are in `TIMINGS` in `server/room.ts`, the breaks in `src/shared/breaks
 | --- | --- | --- | --- |
 | Vote | Up to 16 s, then 2.8 s for the winner. One vote missing: 5 s more at most | Do not [wait for one absent player](https://steamcommunity.com/app/331670/discussions/0/611698195168609949) | Judgement |
 | Instructions | Until all are ready, 45 s at most. Most are ready: 15 s more at most. Game played before: 20 s | Players [ask to skip](https://www.jackboxgames.com/blog/responding-to-your-questions-from-the-jackbox-customer-survey); newcomers need time | Fair |
+| Practice | Only for those who press it: 2 min from the first press. Whoever joins gets 30 s at least, and the last ones 30 s once most are ready | Nobody waits for it: when all are ready, the game begins. Only the first press of each person buys time | Judgement |
 | Countdown | 3.6 s | Short, always the same | Judgement |
 | Fast games | 45 to 75 s, 90 s if split into rounds or for chasing | Mario Party: mostly [30 s](https://www.mariowiki.com/Category:Mario_Party_Superstars_minigames). Fall Guys cut two chases [to 90 s](https://www.pcgamer.com/fall-guys-patch-notes/) | Fair |
 | Quiz, puzzle, luck | 45 to 125 s | Several short questions | Judgement |

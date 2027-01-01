@@ -53,7 +53,7 @@ export default defineLogic<State>({
     const secret = new Map<Pid, { pick: number; at: number; stake: number }>();
     const tally = new Map<Pid, Tally>(ids.map((id) => [id, { correct: 0, time: 0, doubts: 0, best: 0, spins: 0 }]));
     const used = new Set<TriviaQuestion>(), minds = new Map<Pid, Mind>();
-    const pool = TRIVIA.filter((t) => t.q.length <= 74 && t.a.every((a) => a.length <= 24));
+    const pool = ctx.stock(TRIVIA.filter((t) => t.q.length <= 74 && t.a.every((a) => a.length <= 24)), (t) => t.cat + t.d);
     let right = 0, fact = '', wait: Timer | null = null, tick = 99;
 
     const factor = () => (state.n >= PRIME ? 2 : 1);

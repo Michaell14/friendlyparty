@@ -26,7 +26,7 @@ interface Head { plan: number; est: number; won: number; best: number; miss: num
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids } = ctx, questions = rng.sample(ESTIMATES, ROUNDS);
+    const { rng, ids } = ctx, questions = rng.sample(ctx.stock(ESTIMATES), ROUNDS);
     const state: State = { round: { no: 1, last: false }, ph: 'guess', at: 0, q: { text: '', unit: '', year: false, min: 0, max: 0 }, done: [], bases: [], bets: {}, answer: null, gain: {}, points: Object.fromEntries(ids.map((id) => [id, 0])) };
     const heads = new Map<Pid, Head>(ids.map((id) => [id, { plan: 0, est: 0, won: 0, best: 0, miss: 0, exact: 0 }])), head = (pid: Pid) => heads.get(pid)!;
     let guesses: Record<Pid, number> = {}, ends = 0, latest = 0, over = false;

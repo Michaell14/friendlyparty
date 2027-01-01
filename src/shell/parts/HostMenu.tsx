@@ -56,7 +56,7 @@ function Keys({ s }: { s: ShellState }) {
       ) : (
         <>
           {s.phase !== 'finale' && (s.paused ? act('play', 'Carry on', () => ui({ a: 'resume' })) : act('pause', 'Pause', () => ui({ a: 'pause' })))}
-          {playing ? act('skip', free ? 'Stop this game' : 'Skip this game', () => setAsking(free ? 'end' : 'skip')) : s.phase !== 'finale' && !s.paused && act('skip', 'Next', () => ui({ a: 'skip' }))}
+          {playing ? act('skip', free ? 'Stop this game' : 'Skip this game', () => setAsking(free ? 'end' : 'skip')) : s.phase !== 'finale' && !s.paused && act('skip', s.practice ? 'Start the game' : 'Next', () => ui({ a: 'skip' }))}
           {!(playing && free) && s.phase !== 'finale' && act('stop', 'End party', () => setAsking('end'))}
           {s.phase === 'finale' && act('back', 'Back to the lobby', () => ui({ a: 'again' }))}
           {act(muted.value ? 'mute' : 'sound', 'Sound', () => setAsking('sound'))}

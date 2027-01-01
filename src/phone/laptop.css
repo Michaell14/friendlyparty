@@ -2,7 +2,7 @@
 .lap { display: grid; background: var(--ink); }
 .lap[data-dock='side'] { grid-template-columns: minmax(0, 1fr) 1.1rem clamp(18rem, 30%, 23.75rem); }
 .lap[data-dock='rail'] { grid-template-columns: minmax(0, 1fr) 4rem; }
-.lap[data-dock='strip'] { grid-template-rows: minmax(0, 1fr) auto; }
+.lap[data-dock='strip'] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
 .lap[data-dock='stack'] { grid-template-rows: min(56.25vw, 44%) minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
 .lap[data-keys][data-dock='stack'] { grid-template-rows: min(56.25vw, 50%) minmax(0, 1fr); }
 .lap-picture { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
@@ -14,6 +14,8 @@
 /* What the plates are taller than drawn sticks out at the top, into the free room above the picture, and covers nothing of the game. */
 .lap-picture .ov .hud-row { top: calc(var(--pic) * 85 - var(--u) * 78); top: calc(100cqw / 1920 * 85 - var(--u) * 78); }
 .lap-picture .ov.hud, .lap-picture .tv-frame { overflow: visible; }
+/* In practice there is no room above: the picture has a frame. */
+.lap-picture .pr-pic .ov .hud-row { top: calc(var(--u) * 7); }
 /* Next to the picture a tablet's panel is as narrow as a phone, so it gets phone sizes. */
 html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 /* Phones and tablets on their side: the remote needs room for two thumbs. */
@@ -41,6 +43,8 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 .lap-side .rm-top-score small { display: none; }
 @container rm (max-width: 22.39rem) { .lap-side .rm-top-score i { display: none; } }
 .lap-side .rm-top-menu { width: 2.75rem; }
+/* The picture next to it says Practice too. */
+@container rm (max-width: 24.99rem) { .lap-side .rm-try-name { visibility: hidden; } }
 /* A mouse needs no thumb-sized emoji, and one line of them is plenty next to a question. */
 .lap[data-keys] .rm-play > .rm-react { grid-template-columns: repeat(4, 1fr); }
 .lap[data-keys] .rm-play > .rm-react button { min-height: 3rem; }
@@ -114,6 +118,9 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 /* Instructions and games need the middle for keys: the emoji give way first, half of them and then all. */
 @media (max-width: 1439px) { .lap-strip.is-busy .rm-react, .lap-strip[data-phase=guide] .rm-react { grid-template-columns: repeat(4, 2.75rem); } :is(.lap-strip.is-busy, .lap-strip[data-phase=guide]) .rm-react button:nth-child(n + 5) { display: none; } }
 @media (max-width: 1239px) { .lap-strip.is-busy .rm-react { display: none; } .lap-strip:not(.is-busy) .rm-react { grid-template-columns: repeat(4, 2.75rem); } .lap-strip:not(.is-busy) .rm-react button:nth-child(n + 5) { display: none; } }
+/* Practice has the keys of the game and two of its own. */
+@media (min-width: 960px) { .lap-strip.is-trying .rm-react { display: none; } }
+@media (min-width: 960px) and (max-width: 1239px) { .lap-strip.is-trying :is(.lap-you > b, .lap-next span, .lap-ready kbd) { display: none; } }
 /* A part to play and up to three keys: that line is for learning. */
 @media (min-width: 960px) and (max-width: 1439px) {
   .lap-strip[data-phase=intro]:has(.lap-say + .lap-learn) .rm-react { display: none; }

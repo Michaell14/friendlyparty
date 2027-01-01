@@ -98,7 +98,8 @@ To add a sound, add its name to `SFX` in `src/shared/sounds.ts` and a function w
 `scripts/audio/lines.json` is the script: `{ id, text, speed?, voice?, ipa? }`. `ipa` fixes a pronunciation without changing the caption.
 Ids are `<occasion>_<n>`, with the occasions of `src/shell/lines.ts`; `name_<character id>` announces a character and `letter_<letter>` reads out a code.
 A line that is taken out of the script loses its file on the next run.
-Keep lines under 2.5 s and never at a player's expense. Cathy is a blend of three synthetic voices (`voice.py` names them), followed by EQ, 3:1 compression and a quiet slapback.
+Keep lines to about 2.5 s, 2.7 at most. **Cathy is sassy**: vain, easily bored, sure that the show is about her. She teases everybody the same and likes them all the same; never about a body, a name, a voice or how
+somebody plays compared with others, and whoever comes last is left alone. If a line would hurt the shyest person in the room, she says it about herself. Cathy is a blend of three synthetic voices (`voice.py` names them), followed by EQ, 3:1 compression and a quiet slapback.
 
 **After adding or renaming a minigame** run `npm run games -- --write`, then the second line above, so that Cathy can announce it. Until then she says nothing.
 

@@ -47,7 +47,7 @@ interface Kid { step: 'vote' | 'claim' | 'done'; pose: Stunt | null; /** when th
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids } = ctx, n = ids.length, titles = rng.sample(MOST_LIKELY, PAGES), prize = boast(n);
+    const { rng, ids } = ctx, n = ids.length, titles = rng.sample(ctx.stock(MOST_LIKELY), PAGES), prize = boast(n);
     const strip = (t: string) => t.replace(/^Most likely to /, '');
     const state: State = { page: { no: 1, text: strip(titles[0]!.text), live: false }, ph: 'ask', at: 0, done: [], votes: [], claims: [], pose: {}, out: null, book: [] };
     const kids = new Map<Pid, Kid>(ids.map((pid) => [pid, { step: 'vote', pose: null, snap: -9, vote: null, claim: null, stars: 0, right: 0, crowd: 0, bold: 0, got: 0, second: 0, wait: 0, for: new Set(), plan: { vote: 0, claim: 0, swing: 0, pose: 0 }, nerve: rng.range(-0.12, 0.2) }]));

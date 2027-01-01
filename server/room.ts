@@ -53,6 +53,8 @@ export const TIMINGS = {
   intro: 45, introAlone: 6,
   /** ... shorter for a game this room has played before, and nobody waits longer than this once most are ready. */
   introAgain: 20, mostReady: 15,
+  /** From the moment the first one tries the game out. Whoever joins them for the first time has at least `practiceMore` left; once most people are ready, nobody has more than that. */
+  practice: 120, practiceMore: 30,
   countdown: COUNTDOWN_SEC, opening: 1.2,
   results: 8.5, standings: 7,
   /** Standings late in a long party when nobody changed places. */
@@ -168,6 +170,13 @@ export class Room {
   private snapN = 0;
   private snapWait = 0;
   private acc = 0;
+  /** The coming game being tried out, see ShellState.practice, and when the instructions would have ended without that. */
+  private practice: (NonNullable<ShellState['practice']> & { seed: number }) | undefined;
+  private introEnds = 0;
+  /** Who has tried it out already: only the first time buys more time, or one prankster could keep everybody waiting. */
+  private tried = new Set<Pid>();
+  /** Somebody who was not ready has tried it, and with that everybody got the long time. */
+  private granted = false;
   private rng = createRng(randomInt(2 ** 31));
   private freePlay = false;
   private loading = false;
@@ -267,10 +276,13 @@ export class Room {
     // Back before the winner is called: then they are in it again.
     if (seat.left && !seat.door) { seat.left = false; if (this.finale && this.finale.bye === null && this.sinceStart() < cues(this.finale).podium) Object.assign(this.finale, this.finalTable()); }
     // Somebody who is still choosing a hat cannot see the game yet, so the computer plays on until they are in.
-    if (seat.entered) this.runner?.setAuto(seat.id, false);
+    if (this.plays(seat)) this.runner?.setAuto(seat.id, false);
     this.electVip();
     this.dirty = true;
   }
+
+  /** Whether this person is at the controls of what is running, and not the computer. */
+  private plays(seat: Seat) { return !seat.bot && seat.connected && seat.entered && (!this.practice || this.practice.pids.includes(seat.id)); }
 
   private absent(seat: Seat, since: number) {
     seat.connected = false; seat.droppedAt = since;
@@ -344,7 +356,7 @@ export class Room {
       if (this.seats.length >= MAX_PLAYERS) return undefined;
       seat = this.addSeat(false);
       seat.door = { was: null, run: 0 };
-      if (this.phase === 'intro' && this.enlist(seat.id)) seat.door.run = this.game!.run;
+      if (this.phase === 'intro' && this.enlist(seat.id)) { seat.door.run = this.game!.run; if (this.practice) this.rehearse(this.practice.pids); }
     }
     // The character's own name until they have typed one: that is who the TV shows anyway.
     seat.name = botName(seat.char); seat.entered = false; seat.ready = false;
@@ -388,6 +400,8 @@ export class Room {
     } else if (this.phase === 'intro' && g && run === g.run) {
       g.teams = g.teams.map((t) => t.filter((id) => id !== seat.id)).filter((t) => t.length);
       this.removeSeat(seat);
+      const pids = this.practice?.pids.filter((id) => id !== seat.id);
+      if (pids?.length) this.rehearse(pids); else if (pids) this.stopGame();
     } else if (plays) {
       seat.bot = seat.filler = seat.passing = seat.entered = seat.ready = seat.connected = true; seat.token = ''; seat.name = botName(seat.char); seat.droppedAt = 0;
       this.runner?.setAuto(seat.id, true);
@@ -473,11 +487,11 @@ export class Room {
     switch (msg.t) {
       case 'p': {
         // Also while paused: a stick let go during a pause must not still be pushed when the game goes on.
-        if (seat && this.runner) this.runner.input(seat.id, msg.x, msg.y, msg.b, this.gameTimeAt(msg.at));
+        if (seat && this.runner && this.plays(seat)) this.runner.input(seat.id, msg.x, msg.y, msg.b, this.gameTimeAt(msg.at));
         return;
       }
       case 'act':
-        if (seat && this.runner && !this.paused) this.runner.action(seat.id, msg.act);
+        if (seat && this.runner && !this.paused && this.plays(seat)) this.runner.action(seat.id, msg.act);
         return;
       case 'view':
         conn.view = !!msg.on; conn.needFull = true;
@@ -519,7 +533,7 @@ export class Room {
         if (u.done) {
           // Nobody is stopped at the door over a name: an empty one, or one made of emoji, becomes the character's.
           seat.name ||= botName(seat.char);
-          if (!seat.entered) { seat.entered = true; seat.door = null; this.runner?.setAuto(seat.id, false); this.electVip(); }
+          if (!seat.entered) { seat.entered = true; seat.door = null; if (this.plays(seat)) this.runner?.setAuto(seat.id, false); this.electVip(); }
         }
         this.dirty = true;
         return;
@@ -541,6 +555,7 @@ export class Room {
         if (this.phase === 'lobby') this.removeSeat(target);
         else if (target.door) this.release(target);
         else if (!target.bot) {
+          this.stopTrying(target);
           // The seat plays on as a bot under a bot's name: the old one may be the reason for the kick.
           target.bot = true; target.left = true; target.token = ''; target.conn = null; target.name = botName(target.char); target.entered = true; target.ready = true;
           if (this.guide) delete this.guide.votes[target.id];
@@ -573,6 +588,11 @@ export class Room {
         if (!seat || this.phase !== 'intro' || this.twist?.k === 'pirate') return;
         if (this.twist?.k === 'allin' && !this.bets[seat.id]) this.bet(seat, 'safe');
         seat.ready = true; this.dirty = true; this.hurry();
+        return;
+      case 'practice':
+        // Of a pirate broadcast nobody may know more than that it is one.
+        if (!seat?.entered || this.paused || this.phase !== 'intro' || this.twist?.k === 'pirate' || !this.game?.teams.some((t) => t.includes(seat.id))) return;
+        if (u.on) this.tryOut(seat); else this.stopTrying(seat);
         return;
       case 'bet': {
         if (!seat || this.phase !== 'intro' || this.twist?.k !== 'allin' || (u.v !== 'safe' && u.v !== 'all')) return;
@@ -630,7 +650,7 @@ export class Room {
         if (!seat) return;
         if (this.phase === 'lobby') this.removeSeat(seat);
         else if (seat.door) this.release(seat);
-        else { seat.conn = null; conn.pid = null; this.absent(seat, LEFT); } // a bot plays on for them from now
+        else { this.stopTrying(seat); seat.conn = null; conn.pid = null; this.absent(seat, LEFT); } // a bot plays on for them from now
         if (conn.isTv) this.welcome(conn, undefined);
         return;
       }
@@ -647,7 +667,9 @@ export class Room {
     if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.every((s) => g.votes[s.id])) cut(this.t.allVoted);
     else if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.length >= 3 && here.filter((s) => !g.votes[s.id]).length === 1) cut(patient(this.t.oneMissing));
     else if (this.phase === 'intro' && here.every((s) => s.ready)) cut(this.t.allReady);
-    else if (this.phase === 'intro' && here.filter((s) => s.ready).length > here.length / 2) cut(patient(this.t.mostReady));
+    else if (this.phase === 'intro' && here.filter((s) => s.ready).length > here.length / 2) cut(patient(this.practice ? this.t.practiceMore : this.t.mostReady));
+    // Whoever wanted to practise is done: back to the time everybody had for reading.
+    else if (this.phase === 'intro' && this.tried.size && !this.trying(false)) cut(Math.max(patient(this.t.mostReady), (this.introEnds - this.clock()) / 1000));
     else if (this.phase === 'duel' && this.duel && !this.duel.outcome && this.duel.pids.every((id) => this.duel!.decided.includes(id) || !here.some((s) => s.id === id))) cut(this.t.duelHush);
   }
 
@@ -758,9 +780,11 @@ export class Room {
     const { teams, solo } = makeTeams(meta.mode, ids, this.rng, this.soloCount, scores);
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
+    this.tried.clear(); this.granted = false;
     this.dealSecrets(meta);
     for (const s of late) if (this.enlist(s.id)) s.door!.run = this.game.run;
     this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? (this.history.has(id) ? this.t.introAgain : this.t.intro) * this.patience : this.t.introAlone);
+    this.introEnds = this.endsAt!;
     this.sendNotes();
     // Warm the code up while people read, so the first round of a game does not start with a hiccup. And see which keys it will hand out.
     const game = this.game;
@@ -775,7 +799,7 @@ export class Room {
   private infoOf(game: { teams: Pid[][] }): PlayerInfo[] {
     const playing = new Set(game.teams.flat());
     return this.seats.filter((s) => playing.has(s.id))
-      .map((s) => ({ id: s.id, name: s.name || botName(s.char), char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: s.bot || !s.connected || !s.entered }));
+      .map((s) => ({ id: s.id, name: s.name || botName(s.char), char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: !this.plays(s) }));
   }
 
   private async toPlay() {
@@ -787,33 +811,10 @@ export class Room {
       const logic = await this.deps.loadLogic(game.id);
       // Loading takes a moment, and in that moment people quit, leave and end parties.
       if (this.closed || this.game !== game || this.phase !== 'intro') return;
-      const players = this.infoOf(game);
-      const send = (pid: Pid, m: ServerMsg) => { const c = this.seats.find((s) => s.id === pid)?.conn; if (c) this.sendTo(c, m); };
-      this.encoder = new DeltaEncoder(meta.view === '2d'); this.events = []; this.ending = null; this.snapN = 0; this.snapWait = 0; this.acc = 0;
-      let runner: GameRunner | null = null, faults = 0;
-      runner = new GameRunner({
-        meta, logic, players, teams: game.teams, solo: game.solo, seed: game.seed,
-        clean: (text) => cleanText(text, this.settings.family), patience: this.patience,
-        hooks: {
-          control: (pid, spec) => send(pid, { t: 'ctl', spec, time: runner?.time ?? 0 }),
-          event: (ev) => {
-            const m: ServerMsg = { t: 'ev', g: game.run, time: runner?.time ?? 0, ev };
-            this.events.push(m);
-            if (ev.e === 'fx' && ev.name === 'finish') this.ending = m;
-          },
-          buzz: (pid, p) => send(pid, { t: 'buzz', p }),
-        },
-        // A game that throws every tick would fill the log 60 times a second.
-        onError: (err, where) => { if (++faults <= 3) console.error(`[game ${meta.id}] ${where}`, err); },
-      });
-      this.runner = runner;
-      if (this.settings.bots !== 'normal') {
-        const shift = this.settings.bots === 'easy' ? -0.25 : 0.25, base = runner.ctx.skill;
-        runner.ctx.skill = (pid) => Math.min(0.98, Math.max(0.08, base(pid) + shift));
-      }
+      this.stopGame(); // it may still be tried out
+      this.launch(meta, logic, game, this.tried.size ? 'show' : undefined);
       // Somewhere in the middle, when everybody is busy.
       this.antenna = { at: this.twist?.k === 'antenna' ? meta.duration * this.rng.range(0.3, 0.6) : Infinity, ends: 0, bot: 0 };
-      for (const c of this.conns) { c.needFull = true; c.fullAt = 0; }
       for (const s of this.seats) for (const who of [s, s.door?.was]) if (who && !who.bot) who.left = !who.connected;
       game.goAt = this.clock() + (meta.countdown === false ? this.t.opening : this.t.countdown) * 1000;
       this.go('play', null);
@@ -821,6 +822,81 @@ export class Room {
       if (this.closed || this.game !== game) return;
       this.scrapGame(err);
     } finally { this.loading = false; }
+  }
+
+  /** A run of the coming game: the one that counts, or one to practise. Whatever was left of another run is forgotten. */
+  private launch(meta: GameMeta, logic: GameLogic, cast: { teams: Pid[][]; solo: Pid | null; seed: number; run: number }, part?: 'practice' | 'show') {
+    const send = (pid: Pid, m: ServerMsg) => { const c = this.seats.find((s) => s.id === pid)?.conn; if (c) this.sendTo(c, m); };
+    this.encoder = new DeltaEncoder(meta.view === '2d'); this.events = []; this.ending = null; this.snapN = 0; this.snapWait = 0; this.acc = 0;
+    let runner: GameRunner | null = null, faults = 0;
+    runner = new GameRunner({
+      meta, logic, players: this.infoOf(cast), teams: cast.teams, solo: cast.solo, seed: cast.seed, stock: part && { part, by: this.game!.seed },
+      clean: (text) => cleanText(text, this.settings.family), patience: this.patience,
+      hooks: {
+        control: (pid, spec) => send(pid, { t: 'ctl', spec, time: runner?.time ?? 0 }),
+        event: (ev) => {
+          const m: ServerMsg = { t: 'ev', g: cast.run, time: runner?.time ?? 0, ev };
+          this.events.push(m);
+          if (ev.e === 'fx' && ev.name === 'finish') this.ending = m;
+        },
+        buzz: (pid, p) => { if (!this.practice || this.practice.pids.includes(pid)) send(pid, { t: 'buzz', p }); },
+      },
+      // A game that throws every tick would fill the log 60 times a second.
+      onError: (err, where) => { if (++faults <= 3) console.error(`[game ${meta.id}] ${where}`, err); },
+    });
+    this.runner = runner;
+    if (this.settings.bots !== 'normal') {
+      const shift = this.settings.bots === 'easy' ? -0.25 : 0.25, base = runner.ctx.skill;
+      runner.ctx.skill = (pid) => Math.min(0.98, Math.max(0.08, base(pid) + shift));
+    }
+    for (const c of this.conns) { c.needFull = true; c.fullAt = 0; }
+  }
+
+  /* ------------------------------------------------------------- practice */
+
+  /** Somebody wants to try the coming game out. The first one starts it, everybody after that takes their character over from the computer. */
+  private tryOut(seat: Seat) {
+    const p = this.practice;
+    if (p?.pids.includes(seat.id)) return;
+    if (!seat.ready && !this.tried.has(seat.id)) {
+      this.endsAt = Math.max(this.endsAt ?? 0, this.clock() + (this.granted ? this.t.practiceMore : this.t.practice) * this.patience * 1000);
+      this.granted = true;
+    }
+    this.tried.add(seat.id);
+    if (p) { p.pids.push(seat.id); this.runner?.setAuto(seat.id, false); } else this.rehearse([seat.id]);
+    this.dirty = true;
+    this.hurry();
+  }
+
+  /** Whether anybody is practising, or comes back to it in a moment: a phone that drops out for a second costs nobody the run. `ready`: also those who only play on for fun. */
+  private trying(ready: boolean) {
+    return !!this.practice && this.seats.some((s) => this.practice!.pids.includes(s.id) && (ready || !s.ready) && (s.connected || Date.now() - s.droppedAt < this.t.dropToBot * 1000));
+  }
+
+  /** Back to the instructions. When the last one goes, the picture goes too. */
+  private stopTrying(seat: Seat) {
+    const p = this.practice;
+    if (!p?.pids.includes(seat.id)) return;
+    p.pids = p.pids.filter((id) => id !== seat.id);
+    if (p.pids.length) this.runner?.setAuto(seat.id, true); else this.stopGame();
+    this.dirty = true;
+    this.hurry();
+  }
+
+  /** A run in which nothing counts, and another one after it, for as long as somebody is there to play. Also when the cast has changed. */
+  private rehearse(pids: Pid[]) {
+    const game = this.game!, meta = this.metas.get(game.id)!;
+    this.stopGame();
+    // In a game with a secret, practice must not give away who has it.
+    const { teams, solo } = meta.secretRoles ? makeTeams(meta.mode, game.teams.flat(), this.rng) : { teams: game.teams.map((t) => t.slice()), solo: game.solo };
+    const p = this.practice = { run: ++this.runId, teams, solo, pids, goAt: this.clock() + this.t.opening * 1000, seed: this.rng.int(1, 2 ** 31 - 2) };
+    this.dirty = true;
+    this.deps.loadLogic(game.id).then((logic) => {
+      if (this.closed || this.practice !== p) return;
+      this.launch(meta, logic, p, 'practice');
+      p.goAt = this.clock() + this.t.opening * 1000;
+      this.dirty = true;
+    }).catch((err) => { if (!this.closed && this.practice === p) this.scrapGame(err); });
   }
 
   /** The game is beyond saving. The party is not: say what happened in the log and offer another channel. */
@@ -831,6 +907,7 @@ export class Room {
   }
 
   private stopGame() {
+    this.practice = undefined;
     if (!this.runner) return;
     this.runner = null;
     for (const s of this.seats) if (s.conn) this.sendTo(s.conn, { t: 'ctl', spec: null, time: 0 });
@@ -1124,7 +1201,7 @@ export class Room {
   /** Last resort for a fault outside the games: the same people, back in the lobby, instead of a frozen screen. */
   rescue(err: unknown) {
     console.error('[room] back to the lobby after', err);
-    this.paused = null; this.runner = null;
+    this.paused = null; this.runner = null; this.practice = undefined;
     this.toLobby();
   }
 
@@ -1135,6 +1212,8 @@ export class Room {
     if (this.endsAt !== null) this.endsAt += d;
     this.startedAt += d;
     if (this.game?.goAt) this.game.goAt += d;
+    if (this.practice) this.practice.goAt += d;
+    this.introEnds += d;
     if (this.twist?.k === 'antenna' && this.twist.state === 'live') { this.twist.at += d; this.twist.until += d; }
     this.lastBeat = 0;
     this.runner?.forgetTaps();
@@ -1149,8 +1228,8 @@ export class Room {
     this.lastBeat = t;
     this.watchSeats(now);
     if (!this.paused) {
-      if (this.phase === 'play') { try { this.updateGame(dt, now); } catch (err) { this.scrapGame(err); } }
-      else if (this.endsAt !== null && now >= this.endsAt) this.advance();
+      if (this.phase === 'play' || this.practice) { try { this.updateGame(dt, now); } catch (err) { this.scrapGame(err); } }
+      if (this.phase !== 'play' && this.endsAt !== null && now >= this.endsAt) this.advance();
     } else if (this.runner && [...this.conns].some((c) => c.view && c.needFull)) this.sendSnapshot(this.runner, now); // a screen that connects during a pause
     if (this.dirty) this.flush();
   }
@@ -1175,9 +1254,9 @@ export class Room {
   }
 
   private updateGame(dt: number, now: number) {
-    const runner = this.runner;
+    const runner = this.runner, goAt = (this.practice ?? this.game)?.goAt;
     if (!runner || !this.game) return;
-    if (runner.phase === 'ready' && this.game.goAt && now >= this.game.goAt) runner.begin();
+    if (runner.phase === 'ready' && goAt && now >= goAt) runner.begin();
     // Snapshots are counted in game steps, not in wall time: screens then get them evenly spaced on the clock they
     // interpolate with. During the countdown no steps are made, and real time stands in.
     if (runner.phase === 'ready') this.snapWait -= dt;
@@ -1190,8 +1269,8 @@ export class Room {
       this.snapWait = Math.max(0, this.snapWait + 1 / (this.metas.get(this.game.id)!.snapHz ?? 30));
       this.sendSnapshot(runner, now);
     }
-    this.watchAntenna(runner, now);
-    if (runner.phase === 'done') { this.sendEvents(); this.toResults(); }
+    if (!this.practice) this.watchAntenna(runner, now);
+    if (runner.phase === 'done') { this.sendEvents(); if (this.practice) this.rehearse(this.practice.pids); else this.toResults(); }
   }
 
   private sendEvents() { for (const ev of this.events.splice(0)) this.toViews(ev); }
@@ -1201,7 +1280,7 @@ export class Room {
     const delta = this.encoder.encode(runner.snapshot());
     // Nothing moved and the clock stands still (countdown, pause): only screens that lack the picture need a message.
     const still = delta === '{}' && (runner.phase === 'ready' || this.paused !== null);
-    const head = `{"t":"snap","g":${this.game!.run},"n":${this.snapN++},"time":${Math.round(runner.time * 1000) / 1000},"d":`;
+    const head = `{"t":"snap","g":${(this.practice ?? this.game!).run},"n":${this.snapN++},"time":${Math.round(runner.time * 1000) / 1000},"d":`;
     // Encoded once, however many screens there are.
     let full: Buffer | null = null, part: Buffer | null = null;
     for (const c of this.conns) {
@@ -1230,6 +1309,8 @@ export class Room {
       else if (this.runner && gone > this.t.dropToBot && !this.runner.ctx.isBot(s.id)) this.runner.setAuto(s.id, true);
       if (s.id === this.vip) this.electVip();
     }
+    // Whoever practised is gone for good. The computer needs no practice.
+    if (this.practice && !this.paused && !this.trying(true)) { this.stopGame(); this.dirty = true; this.hurry(); }
     // Nobody can see the action: hold it until a screen is back.
     if (this.phase !== 'lobby' && !seen && !this.paused) this.pause('noscreen', '');
     else if (this.paused?.reason === 'noscreen' && seen) this.resume();
@@ -1247,9 +1328,12 @@ export class Room {
       })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds, finaleFactor: lastGameFactor(this.rounds),
-      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...publicSides(this.metas.get(this.game.id)!, this.game.teams, this.game.solo) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
+      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...this.sidesOf(this.game) }, practice: this.practice && { run: this.practice.run, goAt: this.practice.goAt, pids: this.practice.pids, ...this.sidesOf(this.practice) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
     };
   }
+
+  /** Who is with whom, as far as everybody may know. */
+  private sidesOf({ teams, solo }: { teams: Pid[][]; solo: Pid | null }) { return publicSides(this.metas.get(this.game!.id)!, teams, solo); }
 
   private sendTo(conn: Conn, msg: ServerMsg) { conn.send(JSON.stringify(msg)); }
   private toViews(msg: ServerMsg) {

@@ -107,7 +107,7 @@ export default defineLogic<State>({
       // A computer artist needs a word it can draw, so its brave word is a second tricky one.
       const cpu = artists.some((id) => ctx.isBot(id)), taken = new Set(used);
       const fresh = (d: number): DrawWord => {
-        const w = rng.pick(DRAW_WORDS.filter((x) => !taken.has(x.word) && (cpu ? x.sketch && x.d === Math.min(2, d) : x.d === d)));
+        const w = rng.pick(ctx.stock(DRAW_WORDS, (x) => `${x.d}${!!x.sketch}`).filter((x) => !taken.has(x.word) && (cpu ? x.sketch && x.d === Math.min(2, d) : x.d === d)));
         taken.add(w.word);
         return w;
       };

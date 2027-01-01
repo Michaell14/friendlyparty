@@ -1,9 +1,9 @@
 /* As wide as the rows: the corner on the right belongs to the code. */
-.st-head { position: absolute; left: calc(var(--u) * 80); width: calc(var(--u) * 1230); top: calc(var(--u) * 38); display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 40); }
+.st-head { position: absolute; left: calc(var(--u) * 80); width: calc(var(--u) * min(1230, 1730 - var(--cp, 470))); top: calc(var(--u) * 38); display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 40); }
 .st-head h1 { font-size: calc(var(--u) * 112); font-weight: 400; white-space: nowrap; }
 .is-over .st-head h1 { font-size: calc(var(--u) * 76); }
 .st-far { flex: none; display: grid; justify-items: end; gap: calc(var(--u) * 12); font-size: calc(var(--u) * 50); line-height: 1; }
-.st-far .dial { --room: 660; }
+.st-far .dial { --room: min(660, 1178 - var(--cp, 470)); }
 .is-over .st-far { font-size: calc(var(--u) * 42); } .is-over .st-far .dial { --room: 500; }
 
 .st-rows { position: absolute; left: calc(var(--u) * 80); top: calc(var(--u) * 192); width: calc(var(--u) * 1230); }
