@@ -10,11 +10,14 @@
 .hud-side { position: relative; display: flex; gap: calc(var(--u) * 9); min-width: 0; }
 .hud-side.is-right { justify-content: flex-end; }
 
-.plate { position: relative; flex: 0 1 calc(var(--u) * 224); min-width: 0; height: calc(var(--u) * 78); animation: plate-in 380ms calc(var(--i) * 45ms) var(--out-back) backwards; }
+.plate { --face: 71; --face-x: 7; position: relative; flex: 0 1 calc(var(--u) * 224); min-width: 0; height: calc(var(--u) * 78); animation: plate-in 380ms calc(var(--i) * 45ms) var(--out-back) backwards; }
 .plate-body { position: absolute; inset: 0; border: calc(var(--u) * 4) solid var(--ink); border-radius: calc(var(--u) * 20); background: var(--me); box-shadow: 0 calc(var(--u) * 5) 0 var(--ink); }
-.plate-face { position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * -5); width: calc(var(--u) * 78); height: calc(var(--u) * 78); }
-.plate.no-score .plate-face { left: 50%; margin-left: calc(var(--u) * -39); }
-.plate-score { position: absolute; left: calc(var(--u) * 78); right: calc(var(--u) * 8); top: calc(var(--u) * -1); height: calc(var(--u) * 44); display: flex; justify-content: center; align-items: center; font: 400 calc(var(--u) * 44) / 1 var(--display); white-space: nowrap; }
+/* A narrow plate: the portrait makes room for the score. All plates of a strip are equally wide, so all of them change together. */
+.plate.is-slim:not(.no-score) { --face: 62; --face-x: 4; }
+.plate-face { position: absolute; left: calc(var(--u) * var(--face-x)); top: calc(var(--u) * -5); width: calc(var(--u) * var(--face)); height: calc(var(--u) * var(--face)); }
+.plate.no-score .plate-face { left: 50%; margin-left: calc(var(--u) * var(--face) / -2); }
+.plate-score { position: absolute; left: calc(var(--u) * (var(--face) + var(--face-x) + 2)); right: calc(var(--u) * 9); top: calc(var(--u) * -1); height: calc(var(--u) * 44); display: flex; justify-content: center; align-items: center; font: 400 calc(var(--u) * 44) / 1 var(--display); white-space: nowrap; }
+.plate.has-seam .plate-score { right: calc(var(--u) * 26); }
 .plate-score > span > span { display: flex; gap: calc(var(--u) * 3); transform-origin: 50% 88%; }
 .plate-score svg { width: calc(var(--u) * 29); height: calc(var(--u) * 29); margin-top: calc(var(--u) * 5); }
 .plate-score .off { opacity: 0.28; }
@@ -24,8 +27,8 @@
 .plate-name > span:not(.sr) { flex: none; display: block; width: calc(var(--u) * var(--w)); }
 .plate-name b { display: block; width: max-content; font-weight: 700; transform: scaleX(var(--k)); transform-origin: 0 50%; }
 .plate-crown { position: absolute; left: calc(var(--u) * -7); top: calc(var(--u) * -7); width: calc(var(--u) * 46); height: calc(var(--u) * 40); transform: rotate(-16deg) scale(0); transition: transform 300ms var(--out-back); }
-.plate.is-top .plate-crown { transform: rotate(-16deg) scale(1); }
-.plate-x { position: absolute; left: calc(var(--u) * 14); top: calc(var(--u) * -1); width: calc(var(--u) * 60); height: calc(var(--u) * 52); transform: scale(0); }
+.plate.is-top .plate-crown { transform: rotate(-16deg) scale(calc(0.4 + var(--face) / 130)); }
+.plate-x { position: absolute; left: calc(var(--u) * (var(--face-x) + var(--face) / 2 - 31)); top: calc(var(--u) * -1); width: calc(var(--u) * 60); height: calc(var(--u) * 52); transform: scale(0); }
 .plate.no-score .plate-x { left: 50%; margin-left: calc(var(--u) * -30); }
 .plate.is-out .plate-x { transform: scale(1); transition: transform 260ms var(--out-back); }
 .plate-box { position: absolute; inset: 0; transition: transform 260ms var(--out-back); }
@@ -33,7 +36,8 @@
 .plate.is-out .plate-body { background: color-mix(in srgb, var(--me) 30%, #5b5670); }
 .plate.is-out .plate-name { color: #b9b5cf; }
 .plate.is-away .plate-face { opacity: 0.35; }
-.plate-plug { position: absolute; left: calc(var(--u) * 24); top: calc(var(--u) * 6); width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.plate-plug { position: absolute; left: calc(var(--u) * (var(--face-x) + var(--face) / 2 - 21)); top: calc(var(--u) * 6); width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.plate.no-score .plate-plug { left: 50%; margin-left: calc(var(--u) * -20); }
 
 /* One against the rest: a badge on the seam between the solo player and the crew. */
 .plate-vs { position: relative; flex: none; align-self: center; width: calc(var(--u) * 52); height: calc(var(--u) * 52); margin: 0 calc(var(--u) * -22); display: grid; place-items: center; border-radius: 50%; border: calc(var(--u) * 4) solid var(--ink); background: var(--phosphor); font: 400 calc(var(--u) * 28) / 1 var(--display); z-index: 1; }
@@ -50,10 +54,14 @@
 .hud-mid > :last-child { border-top-right-radius: calc(var(--u) * 24); border-bottom-right-radius: calc(var(--u) * 24); }
 .hud-label { display: grid; place-content: center; justify-items: center; padding: 0 calc(var(--u) * 16) calc(var(--u) * 2); background: var(--phosphor); font-size: calc(var(--u) * 30); font-weight: 800; line-height: 1; white-space: nowrap; }
 .hud-mid.is-tight .hud-label { padding-inline: calc(var(--u) * 12); }
+/* The clock has gone and its 130 units go to the label, without one to the two scores, or stay empty. */
+.hud-mid.is-stopped .hud-label { padding-inline: calc(var(--u) * 77); }
+.hud-mid.is-stopped:empty { width: calc(var(--u) * 134); }
 .hud-label .pips { display: flex; gap: calc(var(--u) * 4); }
 .hud-label svg { width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
 .hud-label .off { opacity: 0.28; }
-.hud-team { min-width: calc(var(--u) * 88); display: grid; place-items: center; padding: 0 calc(var(--u) * 12); background: var(--team); color: var(--on-team); font: 400 calc(var(--u) * 56) / 1 var(--display); white-space: nowrap; }
+.hud-team { width: calc(var(--u) * var(--tw)); display: grid; place-items: center; background: var(--team); color: var(--on-team); font: 400 calc(var(--u) * var(--ts)) / 1 var(--display); white-space: nowrap; }
+.is-stopped > .hud-team:first-child:nth-last-child(2), .is-stopped > .hud-team:first-child + .hud-team { width: calc(var(--u) * (var(--tw) + 65)); }
 .hud-timer { position: relative; min-width: calc(var(--u) * 134); overflow: hidden; background: var(--ink); color: var(--phosphor); transform-origin: 50% 0; }
 .hud-timer .digits { position: absolute; inset: 0 0 calc(var(--u) * 14); display: grid; place-items: center; font: 400 calc(var(--u) * 60) / 1 var(--display); }
 .hud-timer .digits.long { font-size: calc(var(--u) * 48); }
@@ -76,9 +84,12 @@
 
 /* ------------------------------------------------------------ banner */
 .bn { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; font-family: var(--display); }
+/* The closing line hangs between the score strip and the head of whoever stands in the middle. */
+.bn.is-finish { place-content: start center; padding-top: calc(var(--u) * 116); }
 .bn.is-leaving { animation: bn-out 170ms var(--in) forwards; }
 .bn.is-go { animation: bn-out 170ms 580ms var(--in) forwards; }
 .bn-text { position: relative; transform: rotate(-2.5deg); font-size: calc(var(--u) * var(--size)); line-height: 0.98; white-space: nowrap; text-align: center; }
+.is-finish .bn-text { transform: rotate(-1deg); margin-top: calc(var(--u) * (118 - var(--size)) * 0.48); }
 .bn-text > div { display: block; }
 /* Outline and extrusion sit in a copy behind all letters; otherwise each letter's outline would cover its neighbour. */
 .bn-back { position: absolute; inset: 0; color: var(--edge); -webkit-text-stroke: 0.15em var(--edge); text-shadow: 0 0.03em 0 var(--edge), 0 0.06em 0 var(--edge), 0 0.09em 0 var(--edge); }
@@ -86,12 +97,12 @@
 .bn-text i { display: inline-block; font-style: normal; white-space: pre; animation: bn-punch 300ms calc(var(--i) * 26ms) var(--out-back) backwards; }
 .bn-sub { margin-top: calc(var(--u) * 26); padding: calc(var(--u) * 9) calc(var(--u) * 34) calc(var(--u) * 13); max-width: calc(var(--u) * 1500); background: var(--ink); color: var(--phosphor); border-radius: calc(var(--u) * 40); font: 700 calc(var(--u) * 44) / 1.1 var(--text); text-align: center; text-wrap: balance; animation: bn-sub 280ms 200ms var(--out-back) backwards; }
 /* Two classes: the shared .bars strip is horizontal and one line high. */
-.bn .bn-bars { position: absolute; left: calc(var(--u) * -20); right: calc(var(--u) * -20); top: 50%; height: calc(var(--u) * 300); margin-top: calc(var(--u) * -150); transform: rotate(-2.5deg); display: grid; grid-template: repeat(6, 1fr) / 1fr; border-block: calc(var(--u) * 8) solid var(--ink); background: var(--ink); animation: bn-open 200ms var(--out) backwards; }
+.bn .bn-bars { position: absolute; left: calc(var(--u) * -20); right: calc(var(--u) * -20); top: calc(var(--u) * 124); height: calc(var(--u) * 104); transform: rotate(-1deg); display: grid; grid-template: repeat(6, 1fr) / 1fr; border-block: calc(var(--u) * 6) solid var(--ink); background: var(--ink); animation: bn-open 200ms var(--out) backwards; }
 .bn .bn-bars i { margin-bottom: -1px; /* no hairlines between rotated bars */ animation: bn-sweep 320ms calc(var(--i) * 32ms) var(--out) backwards; transform-origin: 0 50%; }
 .bn .bn-bars i:nth-child(even) { transform-origin: 100% 50%; }
 @keyframes bn-punch { from { transform: scale(2.7) rotate(9deg); opacity: 0; } 45% { opacity: 1; } }
 @keyframes bn-sub { from { transform: translateY(calc(var(--u) * 50)) scale(0.6); opacity: 0; } }
-@keyframes bn-open { from { transform: rotate(-2.5deg) scaleY(0); } }
+@keyframes bn-open { from { transform: rotate(-1deg) scaleY(0); } }
 @keyframes bn-sweep { from { transform: scaleX(0); } }
 @keyframes bn-out { to { transform: scale(1.18); opacity: 0; } }
 

@@ -20,6 +20,6 @@ export default defineMeta({
   snapHz: 15,
   does: 'Draw, guess, pass on',
   howTo: ['Draw a sentence. The next one guesses it.', 'Then everyone hearts the funniest mix-ups.'],
-  tips: ['Before you guess, you may add one thing to the picture.', 'Hearts are points. You have three for every letter.', 'If the key word survives the trip, its whole crew gets two hearts.'],
+  tips: ['Guessed? Then you may add one thing to the picture.', 'Hearts are points. You have three for every letter.', 'If the key word survives the trip, its whole crew gets two hearts.'],
   controls: [{ icon: 'draw', label: 'Draw' }, { icon: 'type', label: 'Say what you see' }, { icon: 'choose', label: 'Send hearts' }],
 });

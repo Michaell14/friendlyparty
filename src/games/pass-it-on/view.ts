@@ -7,7 +7,7 @@ import * as A from './art';
 import type { State } from './logic';
 import { PASS, REPLAY, type Trip } from './timing';
 
-const TASK = [['Draw your sentence', 'Only you can see it'], ['What on earth is this?', 'Add one thing, then name it'], ['Draw what it says', 'No questions asked'], ['One last look', 'Add one thing, then name it']] as const;
+const TASK = [['Draw your sentence', 'Only you can see it'], ['What on earth is this?', 'Name it, then add one thing'], ['Draw what it says', 'No questions asked'], ['One last look', 'Name it, then add one thing']] as const;
 const DRAWING = ['How do legs work?', 'It had a face once.', 'That is a hat now.', 'Nobody look.', 'Is it too late to start over?', 'Art is hard.', 'I ran out of paper.', 'This line is load-bearing.', 'It looked better in my head.'];
 const GUESSING = ['Is that a horse?', 'I see a potato.', 'Interesting choice.', 'Which way is up?', 'Hmm. Hmmm.', 'I know this one. I do not.', 'It is looking at me.', 'Bold use of brown.', 'I need an adult.'];
 const OPEN = ['I posted this.', 'Simple enough, right?', 'What could go wrong?', 'My finest work.', 'Please be gentle.'], MID = ['Oh no.', 'Who did that?', 'Keep going.', 'I can explain.', 'Right. Yes. Sure.']; const LOST = ['That is not mine.', 'I want my stamp back.', 'Close enough.', 'So we meet again, stranger.'];

@@ -312,6 +312,18 @@ describe('seats', () => {
     expect(late.me).toMatchObject({ score: last, rank: place, prevRank: place });
   });
 
+  it('newcomers who only watched a game do not drop a place by it', async () => {
+    await start({ sec: 1.5 });
+    const { screen, people } = await gather(4);
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'start' });
+    await screen.inPhase('play');
+    const late = await player(screen.code);
+    await late.inPhase('results');
+    expect(late.me!.rank).toBeGreaterThan(1);
+    expect(late.me!.prevRank).toBe(late.me!.rank);
+  });
+
   it('can be left for good: the bot plays on, and the seat opens up in a full party', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(8);

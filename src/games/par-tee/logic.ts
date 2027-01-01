@@ -34,13 +34,15 @@ export interface State {
 interface Mind { wait: number; tries: number; best: { x: number; y: number; s: number } | null; goal: { x: number; y: number } | null; pull: number; beat: number }
 interface Man {
   b: Body; shots: number; wet: number; since: number; back: number; sx: number; sz: number;
-  shot: { x: number; y: number } | null; total: number; bumped: number; lip: number; time: number; hitBy: Pid | null; hitAt: number; mind: Mind;
+  shot: { x: number; y: number } | null; total: number; bumped: number; lip: number; time: number; hitBy: Pid | null; hitAt: number; clapped: number; mind: Mind;
 }
 
 const AIM: ControllerSpec = { kind: 'sling', label: 'Pull back, let go' };
 const LINE_UP: ControllerSpec = { kind: 'sling', label: 'Rolling. Line up the next one' };
 const HEAVY_AIM: ControllerSpec = { kind: 'sling', label: 'Heavy ball! Bump somebody', color: '#8f86a8' };
 const WET: ControllerSpec = { kind: 'sling', disabled: true, wait: 'Splash! Fishing it out' };
+/** Seconds from the cup to the tee with the heavy ball, and how late in the hole that is still worth the walk. */
+const BACK_SEC = 1.3, TOO_LATE = 2.5;
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -53,10 +55,20 @@ export default defineLogic<State>({
     const course = [calm, wild.find((id) => id !== showy[0])!, showy[0]!];
     const holes = course.map((id) => HOLES.find((h) => h.id === id)!);
     const state: State = { course, now: { hole: 0, ph: 'play', big: false }, balls: ctx.ids.map((id) => ({ id, x: 0, y: 0, z: 0, st: 'rest', ax: 0, az: 0, ready: false, heavy: false, tp: 0 })), got: {} };
-    const men = new Map<Pid, Man>(ctx.ids.map((id) => [id, { b: body(0, 0), shots: 0, wet: 0, since: 0, back: 0, sx: 0, sz: 0, shot: null, total: 0, bumped: 0, lip: -9, time: 0, hitBy: null, hitAt: -9, mind: { wait: rng.range(0.3, 1.1), tries: 0, best: null, goal: null, pull: 0, beat: 0 } }]));
-    let from = 0, inCup = 0, goAt = 0, lateFor = 0;
+    const men = new Map<Pid, Man>(ctx.ids.map((id) => [id, { b: body(0, 0), shots: 0, wet: 0, since: 0, back: 0, sx: 0, sz: 0, shot: null, total: 0, bumped: 0, lip: -9, time: 0, hitBy: null, hitAt: -9, clapped: -9, mind: { wait: rng.range(0.3, 1.1), tries: 0, best: null, goal: null, pull: 0, beat: 0 } }]));
+    let from = 0, inCup = 0, goAt = 0, lateFor = 0, heard = -9;
     const hole = () => holes[state.now.hole]!, clock = () => ctx.time - from, times = () => (state.now.hole === 2 ? 2 : 1), cup = () => (state.now.big ? BIG_CUP : CUP);
     const ballOf = (id: Pid) => state.balls.find((b) => b.id === id)!;
+
+    /** Nothing to shoot with for the moment, but a golfer who can jump up and down. */
+    const fan = (id: Pid, title: string, note?: string) => ctx.control(id, { kind: 'tap', key: `cheer${state.now.hole}`, title, note, label: 'CHEER', icon: 'hand' });
+    const isFan = (ball: Ball) => ball.st === 'in' || ball.st === 'off' || state.now.ph === 'late' || state.now.ph === 'sum';
+    function cheer(ball: Ball) {
+      const m = men.get(ball.id)!;
+      if (ctx.time - m.clapped < 0.28 || !ctx.pad(ball.id).taps) return;
+      m.clapped = ctx.time; ctx.emit('cheer', { id: ball.id });
+      if (ctx.time - heard > 0.12) { heard = ctx.time; ctx.sfx('clap', { vol: 0.3, rate: 0.85 + ctx.player(ball.id).slot * 0.05 }); }
+    }
 
     function hud() {
       const ph = state.now.ph, left = ph === 'play' ? Math.max(0, Math.ceil(HOLE_SEC - clock())) : ph === 'late' ? 0 : null;
@@ -100,13 +112,13 @@ export default defineLogic<State>({
       const place = inCup++, double = times(), ace = m.shots === 1, late = state.now.ph === 'late', pts = (PRIZE[place]! + (ace ? 3 : 0)) * double;
       const helper = tip(m, 2.5);
       m.total += pts; m.time = clock(); state.got[ball.id] = pts; state.got = { ...state.got };
-      ball.st = 'in'; ball.ax = ball.az = 0; ball.ready = false; m.back = 2; m.shot = null;
+      ball.st = 'in'; ball.ax = ball.az = 0; ball.ready = false; m.back = BACK_SEC; m.shot = null;
       ctx.sfx('ball_net'); ctx.sfx(place === 0 ? 'fanfare_small' : 'correct', { vol: 0.8 }); if (place < 3 || ace) ctx.sfx('cheer', { vol: 0.7 });
       ctx.buzz(ball.id, 'win');
       ctx.emit('sunk', { id: ball.id, pts, place, ace, by: helper, tip: double });
       if (late) { ctx.banner('In at the buzzer!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color }); ctx.sfx('cheer_big'); }
       else if (ace) ctx.banner('Hole in one!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color });
-      ctx.control(ball.id, { kind: 'info', icon: '⛳', title: ace ? 'Hole in one!' : `${ORD[place]} in the cup`, body: `+${pts} points${place === n - 1 ? '' : '. A heavy ball is on its way. Bump somebody.'}`, tone: 'good' });
+      fan(ball.id, `${ace ? 'Hole in one' : `${ORD[place]} in the cup`}. +${pts}`, place < n - 1 && !late && clock() + BACK_SEC < HOLE_SEC - TOO_LATE ? 'Heavy ball on its way' : undefined);
       showScores();
     }
 
@@ -116,7 +128,7 @@ export default defineLogic<State>({
       for (const ball of state.balls) {
         const m = men.get(ball.id)!;
         ball.ax = ball.az = 0; ball.ready = false; m.shot = null;
-        if (ball.st !== 'in' && !ball.heavy) ctx.control(ball.id, moving(ball) ? { kind: 'info', icon: '🤞', title: 'Still rolling', body: 'It counts if it drops.', tone: 'calm' } : { kind: 'info', icon: '⏱', title: 'Time!', body: 'Every inch counts.', tone: 'calm' });
+        if (ball.st !== 'in' && ball.st !== 'off') { if (moving(ball)) fan(ball.id, 'Still rolling', 'It counts if it drops.'); else fan(ball.id, ball.heavy ? 'Time!' : 'Time! Every inch counts.'); }
       }
       ctx.sfx('whistle');
       if (state.balls.some(moving)) { ctx.sfx('drumroll', { vol: 0.7 }); ctx.emit('late', {}); }
@@ -131,10 +143,10 @@ export default defineLogic<State>({
       for (const ball of state.balls) {
         const m = men.get(ball.id)!;
         ball.ax = ball.az = 0; ball.ready = false; m.shot = null;
-        if (state.got[ball.id] !== undefined) { ctx.control(ball.id, { kind: 'info', icon: '⛳', title: `+${state.got[ball.id]}`, body: 'Nicely rolled.', tone: 'good' }); continue; }
+        if (state.got[ball.id] !== undefined) { fan(ball.id, `+${state.got[ball.id]}. Nicely rolled.`); continue; }
         const wet = ball.st === 'wet', d = toGo(h, wet ? m.sx : m.b.x, wet ? m.sz : m.b.z), pts = near(d) * double;
         m.time = HOLE_SEC + d; m.total += pts; state.got[ball.id] = pts;
-        ctx.control(ball.id, { kind: 'info', icon: '📏', title: pts ? `+${pts}` : 'So far away', body: pts ? 'For being close. The cup sends its regards.' : 'The next hole is a new hole.', tone: 'calm' });
+        fan(ball.id, pts ? `+${pts} for being close` : state.now.hole === 2 ? 'So far away' : 'So far away. New hole next.');
       }
       state.got = { ...state.got };
       if (!late) ctx.sfx('whistle');
@@ -192,10 +204,11 @@ export default defineLogic<State>({
         const h = hole(), playing = state.now.ph === 'play' || state.now.ph === 'late';
         for (const ball of state.balls) {
           const m = men.get(ball.id)!, b = m.b;
+          if (isFan(ball) && !ctx.finished) cheer(ball);
           if (ball.st === 'off' || state.now.ph === 'fly') continue;
           if (ball.st === 'in') {
             if (!playing || (m.back -= dt) > 0) continue;
-            if (inCup >= n || clock() > HOLE_SEC - 4) { ball.st = 'off'; continue; }
+            if (inCup >= n || clock() > HOLE_SEC - TOO_LATE) { ball.st = 'off'; continue; }
             // Back on the tee with something much heavier.
             const [x, z] = tee(ctx.player(ball.id).slot % n, n);
             m.b = body(x, z); m.b.r = HEAVY; m.b.sinks = false;
@@ -271,6 +284,7 @@ export default defineLogic<State>({
 
       bot(pid, pad, dt) {
         const ball = ballOf(pid), m = men.get(pid)!, k = m.mind, skill = ctx.skill(pid);
+        if (isFan(ball)) { if (rng.chance(0.02)) pad.tapA(); }
         const early = state.now.ph === 'fly' && goAt - ctx.time < 1.4;
         if (ball.ready) return;
         if ((state.now.ph !== 'play' && !early) || ball.st !== 'rest') { k.goal = k.best = null; k.tries = 0; k.wait = state.now.ph === 'fly' ? k.wait : Math.max(k.wait, 0.12 + (1 - skill) * 0.35); return; }

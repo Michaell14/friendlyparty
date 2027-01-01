@@ -1,4 +1,4 @@
-/** Big words in the middle of the picture: calls during a game ("SUDDEN DEATH!") and the closing sting ("FINISH!"). */
+/** Big words: calls during a game ("SUDDEN DEATH!") in the middle of the picture, and the closing line ("FINISH!") under the score strip, clear of the winner. */
 import { useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { luminance, textWidth } from '@/engine/draw2d';
@@ -13,13 +13,11 @@ export interface BannerCall {
   sec?: number;
   /** Change it to show the same words again. */
   key?: number | string;
-  /** 'finish' sweeps the six bars behind the words. Default: decided by the text. */
+  /** 'finish' (the runner's, when a game ends): one line near the top, with the six bars swept behind it. */
   kind?: 'call' | 'finish';
 }
 
 const FACE = 'Bagel Fat One', WIDE = 1560, OUT_MS = 170;
-/** GameRunner closes a game with a 1.8 s banner, whatever words the game chose for it. */
-const isFinish = (b: BannerCall) => b.kind === 'finish' || (b.kind === undefined && (b.sec === 1.8 || /^(FINISH|TIME.?S UP)/i.test(b.text)));
 
 /** One line, or two of similar length when a single one would get too small. */
 function setLines(text: string, max: number): { lines: string[]; size: number } {
@@ -57,11 +55,11 @@ export function Banner({ banner }: { banner: ReadonlySignal<BannerCall | null> |
   });
 
   if (!now) return null;
-  const { b } = now, finish = isFinish(b), fill = b.color ?? (finish ? '#f6f7ff' : '#ffd60a');
-  const { lines, size } = setLines(b.text, finish ? 270 : 180);
+  const { b } = now, finish = b.kind === 'finish', fill = b.color ?? (finish ? '#f6f7ff' : '#ffd60a');
+  const { lines, size } = finish ? { lines: [b.text], size: Math.min(118, (WIDE * 100) / textWidth(b.text, 100, FACE)) } : setLines(b.text, 180);
   return (
     <div class="ov" key={now.id} role="status">
-      <div class={`bn ${now.leaving ? 'is-leaving' : ''}`} style={{ '--fill': fill, '--edge': luminance(fill) < 0.09 ? '#f6f7ff' : '#17122b', '--size': size.toFixed(1) }}>
+      <div class={`bn ${finish ? 'is-finish' : ''} ${now.leaving ? 'is-leaving' : ''}`} style={{ '--fill': fill, '--edge': luminance(fill) < 0.09 ? '#f6f7ff' : '#17122b', '--size': size.toFixed(1) }}>
         {finish && <div class="bn-bars bars" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} style={{ '--i': i }} />)}</div>}
         <div class="bn-text">
           <div class="bn-back" aria-hidden="true"><Words lines={lines} /></div>

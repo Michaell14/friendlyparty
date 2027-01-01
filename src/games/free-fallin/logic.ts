@@ -51,6 +51,11 @@ interface Body {
 
 const PAD_FALL: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DIVE', icon: 'down' }] };
 const PAD_CHUTE: ControllerSpec = { kind: 'pad', stick: true, note: 'Aim for the bullseye', buttons: [{ id: 'a', label: 'CUT LOOSE', color: '#ff7a4d' }] };
+/** Down already? Your points are safe, and those still in the air could use some trouble. */
+const PAD_DECK: ControllerSpec = { kind: 'pad', stick: true, note: 'Now get in their way', buttons: [{ id: 'a', label: 'HOP', icon: 'up' }] };
+const PAD_SEA: ControllerSpec = { kind: 'pad', stick: true, note: 'Now push the raft', buttons: [{ id: 'a', label: 'SPLASH', color: '#3fb7ef' }] };
+/** Walking and swimming speed, how far swimmers can push the raft off its course, and how far out they get. */
+const WALK = 2.7, SWIM = 3.4, SHOVE = 1.7, SHOAL = 11;
 
 export default defineLogic<State>({
   create(ctx) {
@@ -69,7 +74,7 @@ export default defineLogic<State>({
     }]));
     const B = (id: Pid) => bodies.get(id)!;
     let nextId = 1, nextWave = 78, speed = 0, waves = 0, doneAt = 0, flow = 0, sail = 0;
-    const gust = { x: 0, z: 0 };
+    const gust = { x: 0, z: 0 }, shove = { x: 0, z: 0 };
     ctx.control('all', PAD_FALL);
 
     const hud = () => {
@@ -243,20 +248,43 @@ export default defineLogic<State>({
         ctx.sfx('land'); ctx.sfx(zone === 0 ? 'bonus' : 'ding'); if (zone < 2) ctx.sfx('cheer', { vol: 0.5 });
       } else { d.st = 'swim'; d.y = -0.55; b.falls++; ctx.sfx('splash'); ctx.sfx('aww', { vol: 0.45 }); }
       ctx.buzz(d.id, zone === 0 ? 'win' : zone < 0 ? 'lose' : 'hit');
-      ctx.control(d.id, { kind: 'info', icon: zone < 0 ? 'drop' : 'target', title: zone < 0 ? 'Splash' : `+${pts}`, body: zone < 0 ? 'Lovely water, though.' : zone === 0 ? 'Dead centre. Look at you.' : 'Feet on wood. Good enough.', tone: zone < 0 ? 'calm' : 'good' });
+      ctx.control(d.id, zone < 0 ? PAD_SEA : PAD_DECK);
+      b.think = rng.range(0.5, 1); b.bold = rng.chance(0.4); b.ex = dx; b.ez = dz;
       ctx.emit('touch', { id: d.id, n: pts, zone });
       hud();
+    }
+    /** Those who are down potter about: on deck they can stand in the way, in the water they can push the whole target. */
+    function potter(d: Diver, b: Body, dt: number) {
+      const pad = ctx.pad(d.id), s = stick(pad), swim = d.st === 'swim', v = swim ? SWIM : WALK, raft = state.raft;
+      b.vx = damp(b.vx, s.x * v, swim ? 3.5 : 9, dt); b.vz = damp(b.vz, s.y * v, swim ? 3.5 : 9, dt);
+      d.x += b.vx * dt; d.z += b.vz * dt;
+      const dx = d.x - raft.x, dz = d.z - raft.z, far = Math.hypot(dx, dz) || 1e-3, nx = dx / far, nz = dz / far, edge = swim ? RAFT_R + 0.9 : RAFT_R - 0.4,
+        to = swim ? (far < edge ? Math.min(edge, far + 3 * dt) : Math.min(far, SHOAL)) : far > edge ? Math.max(edge, far - 3 * dt) : far;
+      d.x = raft.x + nx * to; d.z = raft.z + nz * to;
+      if (swim) {
+        const push = -(s.x * nx + s.y * nz);
+        if (far < edge + 0.05 && push > 0.2) { shove.x -= nx * push * 1.5 * dt; shove.z -= nz * push * 1.5 * dt; const m = Math.hypot(shove.x, shove.z); if (m > SHOVE) { shove.x *= SHOVE / m; shove.z *= SHOVE / m; } }
+        if (pad.aDown && ctx.time > b.streakAt + 0.45) { b.streakAt = ctx.time; ctx.sfx('splash_small', { vol: 0.35 }); ctx.emit('spray', { id: d.id, wet: state.divers.filter((o) => o.st === 'land' && Math.hypot(o.x - d.x, o.z - d.z) < 3.6).map((o) => o.id) }); }
+        return;
+      }
+      if (pad.aDown && d.y <= DECK) { b.vy = 6.4; ctx.sfx('jump', { vol: 0.25 }); }
+      if (b.vy > 0 || d.y > DECK) { b.vy -= 24 * dt; d.y += b.vy * dt; if (d.y <= DECK) { d.y = DECK; b.vy = 0; } }
+      for (const o of state.divers) {
+        if (o === d || o.st !== 'land') continue;
+        const ox = o.x - d.x, oz = o.z - d.z, q = Math.hypot(ox, oz) || 1e-3, over = 1.15 - q;
+        if (over > 0) { d.x -= (ox / q) * over * 0.5; d.z -= (oz / q) * over * 0.5; o.x += (ox / q) * over * 0.5; o.z += (oz / q) * over * 0.5; }
+      }
     }
     function float(dt: number) {
       const t = ctx.time, ox = state.raft.x, oz = state.raft.z;
       // It drifts, and comes to rest once everybody is down.
       flow = damp(flow, doneAt > 0 ? 0 : 1, 4, dt); sail += dt * flow;
-      state.raft.x = Math.sin(sail * 0.55) * 2.6; state.raft.z = Math.sin(sail * 0.41) * 1.3;
+      if (!doneAt) { shove.x = damp(shove.x, 0, 0.25, dt); shove.z = damp(shove.z, 0, 0.25, dt); }
+      state.raft.x = Math.sin(sail * 0.55) * 2.6 + shove.x; state.raft.z = Math.sin(sail * 0.41) * 1.3 + shove.z;
       gust.x = damp(gust.x, state.wind.x, 1.6, dt); gust.z = damp(gust.z, state.wind.z, 1.6, dt);
       for (const d of state.divers) {
         const b = B(d.id), pad = ctx.pad(d.id), s = stick(pad);
-        if (d.st === 'land') { d.x += state.raft.x - ox; d.z += state.raft.z - oz; continue; }
-        if (d.st === 'swim') continue;
+        if (d.st === 'land' || d.st === 'swim') { if (d.st === 'land') { d.x += state.raft.x - ox; d.z += state.raft.z - oz; } if (!ctx.finished) potter(d, b, dt); continue; }
         if (d.st === 'chute' && pad.aDown && t > CLOUD_AT + CLOUD_SEC + 0.7) { d.st = 'cut'; ctx.sfx('slice'); ctx.sfx('dive', { vol: 0.6 }); ctx.emit('cut', { id: d.id }); }
         const chute = d.st === 'chute';
         b.vy = chute ? approach(b.vy, -2.25, 20 * dt) : b.vy - 26 * dt;
@@ -314,7 +342,18 @@ export default defineLogic<State>({
         const d = state.divers.find((x) => x.id === pid)!, b = B(pid), skill = ctx.skill(pid);
         pad.a = false;
         if (state.phase === 'chute') {
-          if (d.st === 'land' || d.st === 'swim') return;
+          if (d.st === 'land' || d.st === 'swim') {
+            b.think -= dt;
+            if (b.think <= 0) {
+              b.think = rng.range(0.6, 1.6); if (rng.chance(0.45)) pad.tapA();
+              const a = rng.range(0, TAU), busy = state.divers.some((o) => o.st === 'chute' || o.st === 'cut'), q = d.st === 'swim' ? (b.bold ? RAFT_R : RAFT_R + 3) : b.bold && busy ? rng.range(0, 1) : rng.range(1.5, RAFT_R - 1);
+              b.ex = Math.cos(a) * q; b.ez = Math.sin(a) * q;
+            }
+            // Swimmers stay on their side and lean against it, or paddle about.
+            const swim = d.st === 'swim', gx = swim && b.bold ? state.raft.x : state.raft.x + b.ex, gz = swim && b.bold ? state.raft.z : state.raft.z + b.ez, q = Math.hypot(gx - d.x, gz - d.z);
+            pad.x = q < 0.4 ? 0 : ((gx - d.x) / q) * 0.75; pad.y = q < 0.4 ? 0 : ((gz - d.z) / q) * 0.75;
+            return;
+          }
           const lead = skill * 0.9, tx = state.raft.x + b.ex - gust.x * skill - b.vx * lead, tz = state.raft.z + b.ez - gust.z * skill - b.vz * lead;
           b.think -= dt;
           if (b.think <= 0) { b.think = 0.35; pad.x = clamp((tx - d.x) * 0.5, -1, 1) + rng.range(-0.2, 0.2); pad.y = clamp((tz - d.z) * 0.5, -1, 1) + rng.range(-0.2, 0.2); }

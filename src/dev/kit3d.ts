@@ -134,7 +134,7 @@ const scenes: Record<string, () => void> = {
     for (const s of [-1, 1]) c.forEach((color, i) => { const x = s * 6.4 + i * 3 - 4.5; kit.fx.dust({ x, y: 0, z: -3 }, { color: color as string }); kit.fx.burst({ x, y: 0.4, z: 0.6 }, { kind: 'smoke', color, n: 9, size: 0.7 }); });
     let last = 0;
     tick = (t) => { while (last < t) { last += 1 / 30; for (const s of [-1, 1]) kit.fx.burst({ x: s * 6.4 + Math.sin(last * 3) * 4, y: 0.3, z: 4.4 }, { n: 1, kind: 'smoke', color: ['#ffffff', '#ffd9a0'], speed: 1, size: 0.55, life: 0.4 }); } };
-    kit.cam.set([0, 11, 14], [0, 0, 0.4], 42);
+    if (url.has('close')) { const x = Number(url.get('close')) || -6.4; cast(3, (i) => [x - 2.6 + i * 2.6, 0, -1.2]); kit.cam.set([x, 2, 6.4], [x, 0.8, 0], 42); } else kit.cam.set([0, 11, 14], [0, 0, 0.4], 42);
   },
   /** Pools of light from faint to full, on a dark and on a pale floor. */
   beams() {

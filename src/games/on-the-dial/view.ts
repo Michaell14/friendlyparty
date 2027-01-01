@@ -19,7 +19,7 @@ export default defineView2D<State>((v) => {
   const mic = microphone(), tick = ready();
   const cast = players.map((p) => {
     const t = sides[0]!.includes(p.id) ? 0 : 1, team = sides[t]!, k = team.indexOf(p.id), gap = Math.min(n > 4 ? 236 : 310, DUO.w / team.length);
-    return { id: p.id, i: p.slot, t, x: DUO.xs[t]! + DUO.w / 2 + (k - (team.length - 1) / 2) * gap, disc: token(p), tx: 0, ty: 0, ts: 0, tick: 0, hop: new Spring(0, 3, 0.3), lean: 0, last: 50, say: { text: '', until: 0 }, fun: { pose: '' as Pose | '', mood: undefined as Mood | undefined, until: 0 } };
+    return { id: p.id, i: p.slot, t, x: DUO.xs[t]! + DUO.w / 2 + (k - (team.length - 1) / 2) * gap, disc: token(p), tx: 0, ty: 0, ts: 0, tick: 0, hop: new Spring(0, 3, 0.3), wave: new Spring(0, 5, 0.2), lean: 0, last: 50, say: { text: '', until: 0, soft: false }, fun: { pose: '' as Pose | '', mood: undefined as Mood | undefined, until: 0 } };
   });
   type Kid = (typeof cast)[number];
   const byId = new Map<Pid, Kid>(cast.map((k) => [k.id, k]));
@@ -49,7 +49,7 @@ export default defineView2D<State>((v) => {
       if (open > 0) { g.fillStyle = '#8c6424'; g.fillRect(PANE.x, y + PANE.h - up - 4, pw, 20); g.fillStyle = AMBER; g.fillRect(PANE.x, y + PANE.h - up - 4, pw, 8); }
     }
     // Before the clue nobody but the tuner knows where: a question mark wanders along the scale.
-    if (s.ph === 'clue') { const q = dialX(w, 50 + Math.sin(v.clock * 0.8 + r.id * 2) * 34), qy = y + 186; g.fillStyle = withAlpha('#ffe9b8', 0.16); g.fillRect(q - 62, y, 124, PANE.h); g.fillStyle = CREAM; g.beginPath(); g.arc(q, qy, 40, 0, TAU); g.fill(); g.fillStyle = NIGHT; g.font = font(58, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', q, qy + 3); }
+    if (s.ph === 'clue') { const q = dialX(w, 50 + Math.sin(v.clock * 0.8 + r.id * 2) * 34), qy = y + 176; g.fillStyle = withAlpha('#ffe9b8', 0.16); g.fillRect(q - 62, y, 124, PANE.h); g.fillStyle = CREAM; g.beginPath(); g.arc(q, qy, 40, 0, TAU); g.fill(); g.fillStyle = NIGHT; g.font = font(58, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', q, qy + 3); }
     // Bets on this radio: left half, right half.
     if (s.ph === 'bet') {
       const nx = dialX(w, needles[r.id]!.x), pop = clamp01(t / 0.3);
@@ -136,14 +136,14 @@ export default defineView2D<State>((v) => {
   function radio(s: State, r: Radio, t: number, x: number, y: number) {
     const w = DUO.w, sp = bump[r.id]!.x;
     g.save(); g.translate(x + w / 2, y + RADIO_H); g.scale(2 - sp, sp); g.translate(-w / 2, -RADIO_H);
-    g.drawImage(box[r.id]!, -30, -10); glass(s, r, w, t, lit[r.id]!, false); needle(dialX(w, clamp(needles[r.id]!.x, -3, 103)), RED, 12);
+    g.drawImage(box[r.id]!, -30, -10); glass(s, r, w, t, lit[r.id]!, false); needle(dialX(w, clamp(needles[r.id]!.x, -6, 106)), RED, 12);
     ends(r, w); card(s, r, PANE.x + 14, paneW(w) - 28, t, false); strip(s, r, PANE.x, paneW(w), t); g.restore();
   }
   function shared(s: State, t: number, y: number, sq: number) {
     const w = SOLO.w, half = paneW(w) / 2;
     g.save(); g.translate(SOLO.x + w / 2, y + RADIO_H); g.scale(2 - sq, sq); g.translate(-w / 2, -RADIO_H);
     g.drawImage(big, -30, -10); glass(s, s.radios[0]!, w, t, lit[0]!, true);
-    for (const q of [0, 1]) needle(dialX(w, clamp(needles[q]!.x, -3, 103)), meta[q]!, 14);
+    for (const q of [0, 1]) needle(dialX(w, clamp(needles[q]!.x, -6, 106)), meta[q]!, 14);
     ends(s.radios[0]!, w); lamp(g, w / 2, LABEL.y + LABEL.h / 2, 26, lit[0]!, AMBER);
     for (const q of [0, 1]) { card(s, s.radios[q]!, PANE.x + 14 + q * half, half - 28, t, true); strip(s, s.radios[q]!, PANE.x + q * half, half, t); }
     g.restore();
@@ -157,20 +157,20 @@ export default defineView2D<State>((v) => {
     for (const k of cast) {
       const m = s.marks.find((q) => q.id === k.id), bet = s.bets[k.id], own = place(k.t, last), other = place(1 - k.t, last);
       let x = k.x, y = FEET - 250, on = 0;
-      if (s.ph === 'tune' && m?.on) { x = own.x + dialX(own.w, m.x); y = TOP + PANE.y + [206, 170, 214][s.marks.filter((q) => byId.get(q.id)!.t === k.t).indexOf(m) % 3]!; on = m.set ? 1.12 : 0.95; }
+      if (s.ph === 'tune' && m?.on) { x = own.x + dialX(own.w, m.x); y = TOP + PANE.y + [200, 164, 208][s.marks.filter((q) => byId.get(q.id)!.t === k.t).indexOf(m) % 3]!; on = m.set ? 1.12 : 0.95; }
       else if ((s.ph === 'bet' || (s.ph === 'reveal' && !last)) && bet) {
         const c = (1 - k.t) * 2 + (bet === 'r' ? 1 : 0), i = count[c]!++, dir = bet === 'r' ? 1 : -1, nx = dialX(other.w, needles[1 - k.t]!.x);
-        x = other.x + clamp(nx + dir * (58 + Math.floor(i / 2) * 70), PANE.x + 40, other.w - PANE.x - 40); y = TOP + PANE.y + 214 - (i % 2) * 68; on = 0.95;
+        x = other.x + clamp(nx + dir * (58 + Math.floor(i / 2) * 70), PANE.x + 40, other.w - PANE.x - 40); y = TOP + PANE.y + 192 - (i % 2) * 68; on = 0.95;
       }
       if (on && k.ts < 0.03) { k.tx = k.x; k.ty = FEET - 250; }
       k.ts = damp(k.ts, on, 11, dt); if (on) { k.tx = damp(k.tx, x, 16, dt); k.ty = damp(k.ty, y, 14, dt); }
-      if (k.ts > 0.03) { const z = 74 * k.ts; g.drawImage(k.disc, k.tx - z / 2, k.ty - z / 2, z, z); }
+      if (k.ts > 0.03) { k.wave.step(0, dt); const z = 74 * k.ts * (1 + Math.abs(k.wave.x)); g.save(); g.translate(k.tx, k.ty - Math.abs(k.wave.x) * 40); g.rotate(k.wave.x * 1.1); g.drawImage(k.disc, -z / 2, -z / 2, z, z); g.restore(); }
     }
   }
 
   function person(s: State, k: Kid, dt: number) {
     const r = s.radios[k.t]!, tuner = r.tuner === k.id, m = s.marks.find((q) => q.id === k.id), done = s.done.includes(k.id) && (s.ph === 'clue' || s.ph === 'tune' || s.ph === 'bet');
-    let pose: Pose = 'idle', mood: Mood | undefined, x = k.x, y = FEET, h = n > 6 ? 268 : n > 4 ? 280 : 292, face: 1 | -1 = k.t ? -1 : 1, look: { x: number; y: number } | undefined = { x: 0, y: -0.8 };
+    let pose: Pose = 'idle', mood: Mood | undefined, x = k.x, y = FEET, h = n > 6 ? 256 : n > 4 ? 268 : 280, face: 1 | -1 = k.t ? -1 : 1, look: { x: number; y: number } | undefined = { x: 0, y: -0.8 };
     if (s.ph === 'clue') { pose = done ? (tuner ? 'shrug' : 'idle') : tuner ? 'think' : 'aim'; mood = done ? 'smug' : tuner ? 'focus' : 'smug'; look = done ? undefined : { x: tuner ? 0 : -(k.t * 2 - 1), y: -0.4 }; }
     else if (s.ph === 'air') { pose = tuner ? 'carry' : 'think'; mood = tuner ? 'happy' : 'focus'; }
     else if (s.ph === 'tune') { if (tuner) { pose = 'idle'; mood = 'normal'; look = { x: Math.sin(v.clock * 1.3 + k.i) > 0 ? 0.9 : -0.9, y: 0 }; } else { pose = m?.set ? 'idle' : 'aim'; mood = m?.set ? 'smug' : 'focus'; } }
@@ -190,7 +190,7 @@ export default defineView2D<State>((v) => {
     if (tuner && !over) { const mx = x + face * 84; g.drawImage(mic, mx - 48, y - 186, 96, 192); }
     k.tick = damp(k.tick, done && !over ? 1 : 0, 13, dt); if (k.tick > 0.03) { const z = 62 * (1.8 - 0.8 * k.tick); g.globalAlpha = k.tick; g.drawImage(tick, x + (tuner ? -face : 1) * 74 - z / 2, y - h * 0.94 - z / 2, z, z); g.globalAlpha = 1; }
     if (!over || over.win < 0 || k.t === over.win) v.tag(k.id, x, 1078, { size: 32 });
-    if (v.clock < k.say.until && !over) speech(g, k.say.text, x, y - h * 0.96, { size: 44, weight: 800, fill: '#ffffff', stroke: NIGHT, color: NIGHT, pop: ease.outBack(clamp01((k.say.until - v.clock) * 6)) });
+    if (v.clock < k.say.until && !over) speech(g, k.say.text, x, y - h * (k.say.soft ? 0.85 : 0.96), { size: k.say.soft ? 34 : 44, weight: 800, fill: '#ffffff', stroke: NIGHT, color: NIGHT, pop: ease.outBack(clamp01((k.say.until - v.clock) * 6)) });
   }
 
   return {
@@ -199,7 +199,7 @@ export default defineView2D<State>((v) => {
       g.drawImage(wall, 0, 0, 1920, 1080);
       solo = damp(solo, last && !(s.ph === 'clue' && t < 0.25) ? 1 : 0, 5.5, dt);
       for (const q of [0, 1]) {
-        const r = s.radios[q]!, own = s.marks.filter((m) => m.on && byId.get(m.id)!.t === q), aim = over ? 50 + Math.sin(v.clock * (v.calm ? 1 : 3.1) + q * 1.9) * (over.win < 0 || q === over.win ? 40 : 14) : r.stop ?? (s.ph === 'tune' && own.length ? own.reduce((a, m) => a + m.x, 0) / own.length : 50 + (s.ph === 'tune' ? Math.sin(v.clock * 2) * 1.5 : 0));
+        const r = s.radios[q]!, own = s.marks.filter((m) => m.on && byId.get(m.id)!.t === q), aim = over ? 50 + Math.sin(v.clock * (v.calm ? 1 : 3.1) + q * 1.9) * (over.win < 0 || q === over.win ? 40 : 14) : r.stop ?? (s.ph === 'tune' && own.length ? own.reduce((a, m) => a + m.x, 0) / own.length : s.ph === 'tune' ? 50 + Math.sin(v.clock * 2) * 1.5 : last && q ? 102.4 : last ? -2.4 : -5.6); // parked beside the scale, out of the way of the question mark
         needles[q]!.step(aim, dt); bump[q]!.step(1, dt);
         lit[q] = damp(lit[q]!, tuned ? 1 : s.ph === 'air' ? 0.35 : 0, 6, dt);
         const key = r.left + r.right; if (shownEnds[q] !== key) { shownEnds[q] = key; flip[q] = 0; } flip[q] = clamp01(flip[q]! + dt * 2.2);
@@ -223,14 +223,15 @@ export default defineView2D<State>((v) => {
       const last = s.round.last, at = (q: number) => { const p = place(q, last); return p.x + (last ? p.w * (q ? 0.75 : 0.25) : p.w / 2); };
       if (name === 'jam') {
         const k = byId.get(d.by)!, w = byId.get(s.radios[d.t]!.tuner)!; fx.shake(0.25); bump[d.t]!.kick(1.4);
-        k.say = { text: YES[(k.i + k.t * 2 + s.round.no) % YES.length]!, until: v.clock + 1.9 }; k.fun = { pose: 'cheer', mood: 'smug', until: v.clock + 2 }; k.hop.kick(-620); w.fun = { pose: 'hit', mood: 'shock', until: v.clock + 1.4 }; w.say = { text: SORRY[w.i % SORRY.length]!, until: v.clock + 1.7 };
-      } else if (name === 'crackle') { const k = byId.get(d.id)!; k.say = { text: POKER[Math.floor(v.rng.range(0, POKER.length))]!, until: v.clock + 1.3 }; k.hop.kick(-260); }
+        k.say = { text: YES[(k.i + k.t * 2 + s.round.no) % YES.length]!, until: v.clock + 1.9, soft: false }; k.fun = { pose: 'cheer', mood: 'smug', until: v.clock + 2 }; k.hop.kick(-620); w.fun = { pose: 'hit', mood: 'shock', until: v.clock + 1.4 }; w.say = { text: SORRY[w.i % SORRY.length]!, until: v.clock + 1.7, soft: false };
+      } else if (name === 'crackle') { const k = byId.get(d.id)!; if (d.say) k.say = { text: POKER[Math.floor(v.rng.range(0, POKER.length))]!, until: v.clock + 1.2, soft: true }; k.hop.kick(-260); }
+      else if (name === 'here') { const k = byId.get(d.id)!; k.wave.kick(9); k.hop.kick(-200); if (k.ts > 0.5) fx.ring(k.tx, k.ty, { color: v.player(d.id).color, to: 84, width: 9, life: 0.35 }); }
       else if (name === 'band') {
         const p = place(d.t, last), x = p.x + dialX(p.w, s.radios[d.t]!.stop ?? 50), y = TOP + PANE.y + 150; bump[last ? 0 : d.t]!.kick(d.pts ? 1.2 : 0.4);
         if (d.pts) { fx.burst({ x, y, n: d.pts * 9, kind: 'star', color: [AMBER, CREAM, meta[d.t]!], size: 30, speed: 620 }); fx.ring(x, y, { color: CREAM, to: 160 + d.pts * 40, width: 14 }); if (d.pts === BANDS[0].pts) fx.shake(0.4); }
-        fx.text(clamp(x, 330, 1590), TOP + LABEL.y + 34, d.pts === 4 ? 'Dead on! +4' : d.pts ? `+${d.pts}` : 'Static', { color: d.pts ? CREAM : '#c9c2d6', size: d.pts ? 118 : 84, life: 1.5 });
+        fx.text(clamp(x, 330, 1590), TOP + LABEL.y + 34, d.pts === 4 ? 'Dead on! +4' : d.pts ? `+${d.pts}` : 'Static', { color: d.pts ? CREAM : '#c9c2d6', size: d.pts ? 118 : 84, life: last ? 0.95 : 1.5 });
         cheer(d.t, d.pts ? 'cheer' : 'shrug', d.pts > 2 ? 'happy' : d.pts ? undefined : 'sad', 2);
-      } else if (name === 'bet') { fx.text(at(d.t), TOP + STRIP.y + 30, 'Good bet! +1', { color: CREAM, size: 76, life: 1.4 }); cheer(d.t, 'cheer', 'smug', 1.6); }
+      } else if (name === 'bet') { fx.text(at(d.t), TOP + LABEL.y + 40, 'Good bet! +1', { color: CREAM, size: 88, life: 1.1 }); cheer(d.t, 'cheer', 'smug', 1.6); }
       else if (name === 'close') { fx.text(at(d.t), TOP + CARD.y + 30, 'Closest! +3', { color: CREAM, size: 110, life: 1.8 }); cheer(d.t, 'cheer', 'happy', 2.4); cheer(1 - d.t, 'sad', 'sad', 2); fx.shake(0.5); }
       else if (name === 'finish') over = { at: v.clock, win: d.winner ?? -1 };
     },

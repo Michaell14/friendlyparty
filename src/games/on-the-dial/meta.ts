@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#f0682c',
   color2: '#3f9cc4',
   music: 'guide',
-  duration: 110,
+  duration: 105,
   maxTime: 320,
   countdown: false,
   snapHz: 20,

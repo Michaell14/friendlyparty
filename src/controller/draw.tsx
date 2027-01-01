@@ -30,6 +30,7 @@ export function Draw(p: WidgetProps<'draw'>) {
   const [count, setCount] = useState(0);
   const [ask, setAsk] = useState(false);
   const [sent, mark] = useSent(spec.submitted);
+  const skip = !spec.live && spec.skip, [passed, setPassed] = useState(false); // passed: nothing to draw
   const max = spec.maxStrokes ?? 160;
   // Finished strokes with the number of pieces each was streamed in, so undo can take all of them back.
   const done = useRef<{ s: Stroke; parts: number }[]>([]).current;
@@ -39,7 +40,8 @@ export function Draw(p: WidgetProps<'draw'>) {
   const wide = w > h * 1.1;
   // Eight inks get two rows and real gaps as long as the paper stays as wide as the phone; on a small one they share a row.
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, head = wide ? 0 : 2.75 * rem;
-  const rows = (perRow: number) => Math.ceil(colors.length / perRow), toolsFor = (perRow: number, gap: number) => (spec.live ? 2.1 : 4.6) * rem + 3.75 * rem + rows(perRow) * 3.25 * rem + (rows(perRow) - 1) * gap * rem + 0.5 * rem;
+  const few = !spec.live && max < 12; // then the strokes are counted from the start, on a line of their own
+  const rows = (perRow: number) => Math.ceil(colors.length / perRow), toolsFor = (perRow: number, gap: number) => (spec.live ? 2.1 : few ? 6.4 : 4.6) * rem + 3.75 * rem + rows(perRow) * 3.25 * rem + (rows(perRow) - 1) * gap * rem + 0.5 * rem;
   const roomy = colors.length <= 5 || h - head - toolsFor(4, 0.75) >= w, perRow = colors.length <= 5 ? colors.length : roomy ? 4 : 8;
   const tools = wide ? 0 : toolsFor(perRow, roomy ? 0.75 : 0.35);
   const size = Math.max(120, Math.floor(wide ? Math.min(h - 4, w * 0.62) : Math.min(w, h - tools - head)));
@@ -181,6 +183,7 @@ export function Draw(p: WidgetProps<'draw'>) {
     send({ k: 'draw', v: done.map((d) => d.s) });
     mark();
   };
+  const pass = () => { if (sent || done.length || pen.id !== -1) return; feel('ui_tap', 0.8, 1, 18); send({ k: 'draw', v: [] }); setPassed(true); mark(); };
   useLastCall(p, () => { finish(); submit(); });
   useKeys((c, e) => { if (tipKey(c, e)) return true; if (c === 'KeyZ' || c === 'Backspace') { if (!e.repeat) undo(); return true; } if (c === 'Enter' && !e.repeat) { submit(); return true; } const n = /^Digit([1-9])$/.exec(c), k = n && colors[Number(n[1]) - 1]; if (k) { setColor(k); return true; } return false; }, (c) => { held.delete(c); if (c === 'Space' && pen.id === BY_KEY) finish(); });
 
@@ -192,11 +195,11 @@ export function Draw(p: WidgetProps<'draw'>) {
         <canvas ref={canvas} role="img" aria-label="Your drawing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
         {!count && !sent && !spec.under?.length && <span class="ct-paper-hint" aria-hidden="true">Draw here{hasKeys() && <small>or <Caps keys={['Arrows', 'Space']} /></small>}</span>}
         <i class="ct-tip" ref={tip} hidden style={{ '--c': color } as CSSProperties} />
-        {sent && <span class="ct-stamp display">Sent</span>}
+        {sent && !passed && <span class="ct-stamp display">Sent</span>}
       </div>
-      {sent ? <div class="ct-draw-tools"><Done>Hung up.</Done></div> : (
+      {sent ? <div class="ct-draw-tools"><Done>{passed ? 'Good as it is.' : 'Hung up.'}</Done></div> : (
         <div class="ct-draw-tools">
-          <div class={`ct-inks${roomy || wide ? '' : ' tight'}`} role="group" aria-label="Colour" style={{ '--n': perRow, '--m': colors.length <= 5 ? colors.length : 4 } as CSSProperties}>
+          <div class={`ct-inks${wide ? (h < 20 * rem ? ' tight' : '') : roomy ? '' : ' tight'}`} role="group" aria-label="Colour" style={{ '--n': perRow, '--m': colors.length <= 5 || h < 20 * rem ? colors.length : 4 } as CSSProperties}>
             {colors.map((c, i) => <button type="button" key={c} class={`ct-ink${c === color ? ' on' : ''}`} aria-pressed={c === color} aria-label={COLOR_NAMES[c] ?? `Colour ${i + 1}`} style={{ '--c': c, '--t': textOn(c) } as CSSProperties} onClick={() => { feel('ui_tap', 0.4); setColor(c); }}>{c === color && <Icon name="check" />}</button>)}
           </div>
           <div class="ct-draw-row">
@@ -204,7 +207,7 @@ export function Draw(p: WidgetProps<'draw'>) {
             <button type="button" class="ct-tool" aria-label="Undo" disabled={!count} onClick={undo}><Icon name="undo" /></button>
             <button type="button" class={`ct-tool${ask ? ' sure' : ''}`} aria-label={ask ? 'Really clear everything' : 'Clear everything'} disabled={!count} onClick={clear}>{ask ? <b>Sure?</b> : <Icon name="trash" />}</button>
           </div>
-          {!spec.live && <Button class="ct-draw-send" color="yellow" wide disabled={!count} sound={null} onPress={submit}>Done</Button>}
+          {!spec.live && (skip && !count ? <Button class="ct-draw-send" color="phosphor" wide sound={null} onPress={pass}>{skip}</Button> : <Button class="ct-draw-send" color="yellow" wide disabled={!count} sound={null} onPress={submit}>Done</Button>)}
           {spec.live && <p class="ct-hint">Live {onScreen()}{left < 12 ? `, ${Math.max(0, left)} strokes left` : ''}</p>}
           {!spec.live && left < 12 && <p class="ct-hint">{left > 0 ? `${left} strokes left` : 'Out of ink. Undo to go on.'}</p>}
         </div>

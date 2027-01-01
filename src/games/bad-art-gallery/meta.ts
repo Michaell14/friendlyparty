@@ -18,7 +18,7 @@ export default defineMeta({
   countdown: false,
   snapHz: 15,
   does: 'Draw, then fake titles',
-  howTo: ['Draw your secret prompt. Badly is fine.', 'Then fake titles and spot the real one.'],
-  tips: ['Real titles start like "a sleepy clock". So should yours.', 'The more people spot your real title, the better your painting sells.', 'At the end everybody buys one favourite. That can change everything.'],
+  howTo: ['Paint badly and make the most money.', 'Your painting sells if people guess its title.'],
+  tips: ['Real titles start like "a sleepy clock". So should yours.', 'Everybody who falls for your fake title pays you, too.', 'At the end everybody buys one favourite. That can change everything.'],
   controls: [{ icon: 'draw', label: 'Draw' }, { icon: 'type', label: 'Fake a title' }, { icon: 'choose', label: 'Spot the real one' }],
 });

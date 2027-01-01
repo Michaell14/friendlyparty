@@ -6,7 +6,7 @@ import { approach, blink, clamp, clamp01, damp, ease, lerp, smoothstep } from '@
 import type { Pid } from '@/shared/types';
 import { beasts, board as boardArt, bubbles, chest, cocoon, coins, crown as crownSprite, flames, GOLD, heaps, INK, plinth, px, sacks, signs, slimeFrame } from './art';
 import { campImage, dither, fireLogs, gateImage, lightDisc, roomImage, RW, SIGN, THEMES, torch, VH, VW, wallImage } from './rooms';
-import { CROWN, DEPTH, DRAGON, MONSTERS, RUNS, SEC, type Room, type State } from './logic';
+import { CROWN, DEPTH, DRAGON, HOP, LOOSE, MONSTERS, RUNS, SEC, type Room, type State } from './logic';
 
 const U = 1920 / VW, FLOOR_Y = 200, EVENT_X = 346;
 const TORCH = [[168, 278], [128, 306], [156, 284], [88, 344]] as const;
@@ -16,13 +16,15 @@ const STAIN = ['', '#58c94a', '#eef2ff', '', '#1c1210'];
 interface Actor {
   id: Pid; x: number; y: number; tx: number; ty: number; speed: number; wait: number; face: 1 | -1; run: number;
   mode: 'camp' | 'in' | 'leave' | 'home' | 'bust'; hop: Spring; shown: number; bank: number; sign: number; fate: number; happy: number; homeAt: number; vx: number; vy: number; spin: number; slot: number; crown: boolean;
+  /** Last hop, and last laugh at the fire. */
+  hopAt: number; ha: number; says: string;
 }
 
 export default defineView2D<State>((v) => {
   const { fx } = v, ps = pixelStage(VW, VH), g = ps.g, n = v.players.length;
   fx.style({ pixel: U, outline: INK, font: 'Press Start 2P', textOutline: INK, textDepth: 0 });
   const H = n <= 4 ? 60 : n <= 6 ? 56 : 50, SMALL = 34;
-  for (const p of v.players) warmChar(p.char, { h: H, style: 'pixel', color: p.color }, ['idle', 'run', 'cheer', 'think']);
+  for (const p of v.players) warmChar(p.char, { h: H, style: 'pixel', color: p.color }, ['idle', 'run', 'jump', 'cheer', 'think']);
 
   // ---- Pictures, made once ------------------------------------------------------------------------------------------
   const B = beasts(), CH = chest(), FL = flames(), CO = coins(), HE = heaps(), SA = sacks(), CR = crownSprite(), SG = signs(), BU = bubbles(), CC = cocoon(), IRON = boardArt(), GATE = gateImage(), LOGS = fireLogs();
@@ -48,10 +50,12 @@ export default defineView2D<State>((v) => {
 
   // ---- Memory ------------------------------------------------------------------------------------------------------
   let roomy = n < 6;
-  const actors = new Map<Pid, Actor>(v.players.map((p) => [p.id, { id: p.id, x: 0, y: 0, tx: 0, ty: 0, speed: 0, wait: 0, face: 1, run: 0, mode: 'camp', hop: new Spring(1, 3.4, 0.36), shown: 0, bank: 0, sign: 0, fate: -1, happy: 0, homeAt: 0, vx: 0, vy: 0, spin: 0, slot: p.slot, crown: false }]));
+  const actors = new Map<Pid, Actor>(v.players.map((p) => [p.id, { id: p.id, x: 0, y: 0, tx: 0, ty: 0, speed: 0, wait: 0, face: 1, run: 0, mode: 'camp', hop: new Spring(1, 3.4, 0.36), shown: 0, bank: 0, sign: 0, fate: -1, happy: 0, homeAt: 0, vx: 0, vy: 0, spin: 0, slot: p.slot, crown: false, hopAt: -9, ha: -9, says: '' }]));
   const order = [...actors.values()];
   const hang = new Spring(0, 2.2, 0.42), eventPop = new Spring(0, 3, 0.4), boardPop = keyed(() => new Spring(1, 4, 0.35));
   let scene: 'camp' | 'room' = 'camp', phase: State['phase'] | '' = '', run = -1, cam = -20, camFrom = -20, camTo = -20, wipe = 9, wipeAt = { x: 240, y: 130 }, beat = 0, hurt = 0, finish: { t: number; win: Pid[] } | null = null, lootText: { v: number; each: number; t: number } | null = null, cueT = 0;
+  /** The coin that jumped out of the chest: since when, where it was caught, by whom. */
+  let loose: { t: number; x: number; y: number; by: Actor | null; k: number } | null = null;
   const cue = (t: number, at: number) => cueT < at && t >= at;
   const say = (text: string, x: number, y: number, color: string, size = 8) => pixelText(g, text, x, y, { size, color, outline: INK, align: 'center' });
   const roomX = (k: number) => (k - 1) * RW;
@@ -85,7 +89,7 @@ export default defineView2D<State>((v) => {
         roomOf(s.run, 1); wallOf(s.run); line(s, 1, 480);
         for (const a of order) a.wait += 0.36;
       } else { camFrom = cam; camTo = roomX(k) - 20; line(s, k, 640); v.sfx('step', { vol: 0.5 }); }
-      eventPop.x = 0; eventPop.v = 0; lootText = null;
+      eventPop.x = 0; eventPop.v = 0; lootText = null; loose = null;
     } else if (s.phase === 'show') { line(s, s.rooms.length, 90); cam = camTo; } else if (s.phase === 'bust') cam = camTo;
     phase = s.phase; cueT = 0;
   }
@@ -123,6 +127,31 @@ export default defineView2D<State>((v) => {
     if (d < 0.6) { a.run = damp(a.run, 0, 18, dt); return; }
     const m = Math.min(d, a.speed * dt); a.x += (dx / d) * m; a.y += (dy / d) * m; a.run = a.speed;
     if (Math.abs(dx) > 2) a.face = dx > 0 ? 1 : -1;
+  }
+
+  /** How high up somebody is who just pressed the key. */
+  const hopY = (a: Actor) => { const u = (v.clock - a.hopAt) / HOP; return u < 0 || u > 1 ? 0 : Math.sin(u * Math.PI) * 26; };
+  /** Out of the chest, over the heads, and down again if nobody wants it. */
+  function looseCoin(dt: number) {
+    if (!loose) return;
+    loose.t += dt; const t = loose.t, c = Math.round(cam);
+    if (t < 0.3) return;
+    if (loose.by) {
+      loose.k += dt / 0.22; const a = loose.by, u = clamp01(loose.k); if (u >= 1) { loose = null; return; }
+      spin(lerp(loose.x, a.x, u) - c, lerp(loose.y, a.y - H - hopY(a), u)); return;
+    }
+    let x = 0, m = 0; for (const a of order) if (a.mode === 'in') { x += a.x; m++; } x = m ? x / m : 0;
+    const up = clamp01((t - 0.3) / 0.34), down = clamp01((t - 0.72) / (LOOSE.to - 0.72));
+    if (down >= 1) { loose = null; return; }
+    loose.x = lerp(EVENT_X + roomX(Math.max(1, looseIn)), x, ease.outQuad(up)); loose.y = lerp(150, 92, up) - Math.sin(up * Math.PI) * 34 + down * down * 112;
+    spin(loose.x - c, loose.y);
+  }
+  let looseIn = 1;
+  /** Twice the size of the coins on the floor, in a little light of its own. */
+  function spin(x: number, y: number) {
+    const im = CO[Math.floor(v.clock * 12) % 4]!; x = Math.round(x); y = Math.round(y);
+    g.globalCompositeOperation = 'lighter'; disc(g, x, y, 30, 0.3, '#ffcf3f', 0.1); g.globalCompositeOperation = 'source-over';
+    g.drawImage(im, x - im.width, y - im.height, im.width * 2, im.height * 2);
   }
 
   // ---- Light -------------------------------------------------------------------------------------------------------
@@ -277,7 +306,7 @@ export default defineView2D<State>((v) => {
     if (!home.length) { pixelText(g, 'NOBODY HOME', 81, y0 + 12, { color: '#5a6aa8', align: 'center' }); pixelText(g, 'YET', 81, y0 + 22, { color: '#5a6aa8', align: 'center' }); } else {
       g.save(); g.beginPath(); g.rect(5, 212, 152, 54); g.clip();
       const gap = Math.min(24, 118 / Math.max(1, home.length - 1 || 1));
-      home.forEach((a, i) => { const c = s.crew.find((q) => q.id === a.id)!, x = 34 + i * gap + (home.length === 1 ? 14 : 0), drop = clamp01((v.clock - a.homeAt) / 0.3), laugh = s.phase === 'bust' && v.time - s.at > 0.8; a.face = 1; body(a, x, 263 - (1 - ease.outBounce(drop)) * 50, SMALL, laugh || a.happy > 0 ? 'cheer' : 'idle', laugh || a.happy > 0 ? 'happy' : 'smug'); if (a.crown) g.drawImage(CR, Math.round(x) - 12, 263 - SMALL - 15); if (s.phase === 'pick' && c.ready) g.drawImage(BU.set, Math.round(x) - 11, 218); });
+      home.forEach((a, i) => { const c = s.crew.find((q) => q.id === a.id)!, x = 34 + i * gap + (home.length === 1 ? 14 : 0), drop = clamp01((v.clock - a.homeAt) / 0.3), laugh = s.phase === 'bust' && v.time - s.at > 0.8, bob = v.clock - a.ha < 0.3 ? Math.round(Math.abs(Math.sin((v.clock - a.ha) * 21)) * 4) : 0; a.face = 1; body(a, x, 263 - bob - (1 - ease.outBounce(drop)) * 50, SMALL, laugh || a.happy > 0 ? 'cheer' : 'idle', laugh || a.happy > 0 ? 'happy' : 'smug'); if (a.crown) g.drawImage(CR, Math.round(x) - 12, 263 - SMALL - 15); if (c.ready && (s.phase === 'pick' || s.phase === 'tell' || s.phase === 'walk')) g.drawImage(BU.set, Math.round(x) - 11, 218); const ha = (v.clock - a.ha) / 0.45; if (ha < 1) say(a.says, Math.min(x + (i % 2 ? 3 : -3), 147), 232 - Math.round(ha * 8), '#ffe45c'); });
       g.restore();
       g.drawImage(FL[Math.floor(v.clock * 10) % 4]!, 10, 244);
     }
@@ -321,10 +350,10 @@ export default defineView2D<State>((v) => {
       const scared = s.phase === 'show' && s.rooms[cur - 1]?.k === 'monster' && t > 0.15, rich = s.phase === 'show' && s.rooms[cur - 1]?.k !== 'monster' && t > 0.35;
       for (const a of [...order].sort((p, q) => p.y - q.y)) {
         if (a.mode !== 'in' && a.mode !== 'leave') continue;
-        const c = list.find((x) => x.id === a.id)!, x = a.x - cam, moving = a.run > 60, jump = scared ? Math.sin(clamp01((t - 0.15 - a.slot * 0.015) / 0.34) * Math.PI) * 16 : rich ? Math.abs(Math.sin((t - 0.35) * 9 + a.slot)) * 6 : 0;
+        const c = list.find((x) => x.id === a.id)!, x = a.x - cam, moving = a.run > 60, glee = scared ? Math.sin(clamp01((t - 0.15 - a.slot * 0.015) / 0.34) * Math.PI) * 16 : rich ? Math.abs(Math.sin((t - 0.35) * 9 + a.slot)) * 6 : 0, up = hopY(a), jump = Math.max(up, glee);
         shadow(x, a.y, H * 0.3);
         if (!moving) sack(a, x, a.y - jump, a.shown || (a.mode === 'leave' ? c.sack : 0), s.run === RUNS - 1);
-        const pose: Pose = moving ? 'run' : scared ? 'hit' : rich ? 'cheer' : s.phase === 'pick' && !c.ready ? 'think' : a.sign > 0 ? 'cheer' : 'idle';
+        const pose: Pose = up > 2 && !scared ? 'jump' : moving ? 'run' : scared ? 'hit' : rich ? 'cheer' : s.phase === 'pick' && !c.ready ? 'think' : a.sign > 0 ? 'cheer' : 'idle';
         const mood: Mood | undefined = scared || (going && cur && s.seen.length > 1) ? 'shock' : rich ? 'happy' : a.mode === 'leave' ? 'happy' : s.phase === 'tell' ? (c.sign === 'go' && a.sign > 0 ? 'smug' : 'focus') : moving ? 'focus' : 'normal';
         body(a, x, a.y - jump, H, pose, mood, { view: moving ? 'side' : 'front' });
         if (moving) { sack(a, x - a.face * 3, a.y - 6 - Math.abs(Math.sin(v.clock * 14 + a.slot)) * 3, a.mode === 'leave' ? c.sack : a.shown, s.run === RUNS - 1); if (v.rng.chance(dt * 9)) fx.burst({ ...px2(a.x - a.face * 8, a.y), n: 1, kind: 'smoke', color: THEMES[s.run]!.c[4]!, size: 32, speed: 40, life: 0.4, gravity: -40, outline: null }); }
@@ -336,6 +365,7 @@ export default defineView2D<State>((v) => {
         a.sign = s.phase === 'tell' && t > SEC.sign - 0.12 ? approach(a.sign, 1, dt * 6) : 0;
         if (scared && t < 1) say('!', x, top - (roomy ? 24 : 14), '#ffe45c', 16);
       }
+      looseCoin(dt);
       // Signs go up together, in front of everything.
       for (const a of order) if (a.mode === 'in' && a.sign > 0) { const c = list.find((x) => x.id === a.id)!, im = c.sign === 'home' ? SG.home : SG.go, q = ease.outBack(a.sign), h = Math.round(40 * Math.min(1, q)); g.drawImage(im, 0, 0, 34, h, Math.round(a.x - cam) - 17, Math.round(a.y - H - 34 - (q - 1) * 20) + 40 - h - 6, 34, h); }
     }
@@ -358,11 +388,11 @@ export default defineView2D<State>((v) => {
       move(a, dt);
       const grow = over ? ease.outCubic(clamp01((t - 0.7) / 1.1)) : 1; a.bank = over ? Math.round(c.bank * grow) : c.bank;
       const tier = a.bank <= 0 ? -1 : over ? clamp(Math.round((a.bank / top) * 5), 0, 5) : clamp(Math.floor(a.bank / 9), 0, 4), heap = tier < 0 ? null : HE[tier]!;
-      const lift = over && win && heap ? heap.height - 5 : 0;
+      const up = over ? 0 : hopY(a), lift = over && win && heap ? heap.height - 5 : up;
       if (heap && over && win) g.drawImage(heap, Math.round(a.x - heap.width / 2), Math.round(a.y - heap.height + 4));
-      shadow(a.x, a.y - lift, H * 0.3);
+      shadow(a.x, a.y - (over ? lift : 0), H * 0.3);
       const bad = a.fate >= 0 && !over && t < 1.5, moving = a.run > 60, done = over && t > 1.7;
-      const pose: Pose = moving ? 'run' : bad ? (a.fate === 3 ? 'dizzy' : 'sad') : over ? (win ? (done ? 'cheer' : 'idle') : c.bank === 0 ? 'sad' : done ? (c.bank > top * 0.6 ? 'shrug' : 'sad') : 'idle') : v.time === 0 ? 'idle' : a.mode === 'camp' && c.bank === top && c.bank > 1 && t < 1.5 ? 'cheer' : 'idle';
+      const pose: Pose = up > 2 ? 'jump' : moving ? 'run' : bad ? (a.fate === 3 ? 'dizzy' : 'sad') : over ? (win ? (done ? 'cheer' : 'idle') : c.bank === 0 ? 'sad' : done ? (c.bank > top * 0.6 ? 'shrug' : 'sad') : 'idle') : v.time === 0 ? 'idle' : a.mode === 'camp' && c.bank === top && c.bank > 1 && t < 1.5 ? 'cheer' : 'idle';
       body(a, a.x, a.y - lift, H, pose, moving ? 'focus' : bad ? 'dead' : over ? (win ? 'happy' : done ? 'sad' : 'normal') : undefined, { view: moving ? 'side' : 'front' }, bad ? STAIN[a.fate] ?? '' : '', a.fate === DRAGON ? 0.8 : 0.5);
       if (heap && !(over && win) && !moving) { const w = Math.round(heap.width * 0.8), h = Math.round(heap.height * 0.8); g.drawImage(tier > 2 ? HE[tier - 1]! : heap, Math.round(a.x + 6), Math.round(a.y + 4) - (tier > 2 ? HE[tier - 1]!.height : heap.height), ...(tier > 2 ? [HE[tier - 1]!.width, HE[tier - 1]!.height] as const : [Math.max(w, heap.width), Math.max(h, heap.height)] as const)); }
       if (over && win && done) { const drop = ease.outBounce(clamp01((t - 1.7) / 0.5)); g.drawImage(CR, Math.round(a.x) - 12, Math.round(lerp(-20, a.y - lift - H - 13, drop))); }
@@ -387,7 +417,7 @@ export default defineView2D<State>((v) => {
       if (finish) finish.t += dt;
       const z = finish ? smoothstep(clamp01((finish.t - 1.5) / 1)) : 0, k = 1 + z * 0.42;
       ps.present(v.g, { x: -168 * U * (k - 1), y: -186 * U * (k - 1), w: 1920 * k });
-      if (scene === 'camp' && wipe > 0.6 && !finish && !(t > SEC.camp - 0.75 && v.time > 0)) for (const a of order) v.tag(a.id, a.x * U, (a.y - H) * U - 14, { size: n > 6 ? 32 : 38 });
+      if (scene === 'camp' && wipe > 0.6 && !finish && !(t > SEC.camp - 0.75 && v.time > 0)) for (const a of order) v.tag(a.id, a.x * U, (a.y - H - hopY(a)) * U - 14, { size: n > 6 ? 32 : 38 });
       if (finish && finish.t > 1.7) for (const id of finish.win) { const a = actors.get(id)!; v.tag(id, a.x * U * k - 168 * U * (k - 1), (a.y - 2) * U * k - 186 * U * (k - 1), { size: 40 }); }
     },
     event(name, d, s) {
@@ -399,6 +429,10 @@ export default defineView2D<State>((v) => {
       } else if (name === 'spot') { boardPop(d.m).kick(16); if (!v.calm) fx.shake(0.35, 0.25); } else if (name === 'bust') boardPop(d.m).kick(26);
       else if (name === 'leave') {
         (d.ids as Pid[]).forEach((id, i) => { const a = actors.get(id)!; a.crown = d.crown; a.happy = 1.6; const p = px2(a.x, a.y - H - 20); fx.text(clamp(p.x, 150, 1770), p.y, d.crown ? `CROWN +${d.haul[i]}` : `+${d.haul[i]}`, { color: GOLD, size: d.crown ? 60 : 48, life: 1.4 }); fx.burst({ ...px2(a.x, a.y - 20), n: 8, kind: 'coin', color: GOLD, size: 30, speed: 420, dir: -Math.PI / 2, spread: 0.8 }); });
+      } else if (name === 'hop') { const a = actors.get(d.id)!; a.hopAt = v.clock; a.hop.kick(1.6); } else if (name === 'ha') Object.assign(actors.get(d.id)!, { ha: v.clock, says: d.t });
+      else if (name === 'loose') { looseIn = s.rooms.length; loose = { t: 0, x: 0, y: 150, by: null, k: 0 }; } else if (name === 'catch') {
+        const a = actors.get(d.id)!, p = px2(a.x, a.y - H - 34); if (loose) loose.by = a; a.happy = 1;
+        fx.text(clamp(p.x, 150, 1770), p.y, `+${d.n}`, { color: GOLD, size: 60, life: 1 }); fx.burst({ ...px2(a.x, a.y - H - 8), n: 10, kind: 'star', color: ['#ffffff', GOLD], size: 30, speed: 460 });
       } else if (name === 'bet') { const a = actors.get(d.id)!; a.happy = 1.2; const i = order.filter((q) => q.mode === 'home').indexOf(a); fx.text((40 + i * 20) * U, 226 * U, '+1', { color: '#7af0ff', size: 40 }); } else if (name === 'finish') finish = { t: 0, win: d.winners };
     },
   };

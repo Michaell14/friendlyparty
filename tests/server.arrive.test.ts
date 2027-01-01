@@ -1,6 +1,6 @@
 /** Getting in and getting back in: names without typing, seats taken back on another phone, codes that can be said aloud. Real WebSockets. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Client, host, sleep, type Host } from './serverKit';
+import { Client, eventually, host, nobodyDozes, sleep, type Host } from './serverKit';
 import { roomCode, type PartyOptions } from '../server/app';
 import { charById } from '@/characters/roster';
 import script from '../scripts/audio/lines.json';
@@ -138,14 +138,17 @@ describe('coming back on another phone', () => {
     screen.ui({ a: 'start' });
     await screen.inPhase('guide');
     await screen.until(() => !screen.player(people[0]!.you)!.connected, 'locked phone noticed');
+    alive.forEach(clearInterval);
+    nobodyDozes(h, screen.code); // only hanging up can take a seat away from here on
     const other = await player(screen.code);
     claim(other, people[0]!.you);
     await other.until(() => other.you === people[0]!.you, 'the seat');
     await people[0]!.closed();
     expect(people[0]!.errors.map((e) => e.code)).toEqual(['moved']);
-    await sleep(30);
+    await eventually(() => h.party.stats().connections === 5, 'the server has seen the old phone hang up');
+    people[1]!.vanish(); // whatever the server made of that reaches the TV before this does
+    await screen.until(() => !screen.player(people[1]!.you)!.connected, 'somebody who does leave');
     expect(screen.player(other.you)!.connected).toBe(true); // the old phone hanging up does not count as leaving
-    alive.forEach(clearInterval);
   });
 
   it('waits a moment, so a page that is only reloading keeps its seat', async () => {

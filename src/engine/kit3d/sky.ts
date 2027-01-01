@@ -304,6 +304,9 @@ export class Sky {
   readonly hemi = new THREE.HemisphereLight('#fff', '#fff', 1);
   private dome: THREE.Mesh | null = null;
   private puffs: THREE.InstancedMesh | null = null;
+  /** Every cloud, and which of them are in the picture. */
+  private flock: THREE.Matrix4[] = [];
+  private seen = -1;
   private keyBase = new THREE.Color();
   private skyBase = new THREE.Color();
   private groundBase = new THREE.Color();
@@ -384,22 +387,43 @@ export class Sky {
     const mat = new THREE.ShaderMaterial({
       fog: false, uniforms: { uA: { value: new THREE.Color(top) }, uB: { value: new THREE.Color(belly) }, uTime: this.shared.uTime, uDim: { value: 1 }, uTint: { value: this.tint } },
       vertexShader: /* glsl */ `varying vec3 vN; varying float vY; uniform float uTime;
-        void main() { vN = normal; vY = position.y; vec4 p = instanceMatrix * vec4(position, 1.0); float a = uTime * 0.004, s = sin(a), c = cos(a); p.xz = mat2(c, s, -s, c) * p.xz; p.xz += cameraPosition.xz * 0.85; gl_Position = projectionMatrix * viewMatrix * p; }`,
+        void main() { vN = normal; vY = position.y; vec4 p = instanceMatrix * vec4(position, 1.0); float a = uTime * ${DRIFT}, s = sin(a), c = cos(a); p.xz = mat2(c, s, -s, c) * p.xz; p.xz += cameraPosition.xz * ${FOLLOW}; gl_Position = projectionMatrix * viewMatrix * p; }`,
       fragmentShader: /* glsl */ `varying vec3 vN; varying float vY; uniform vec3 uA, uB, uTint; uniform float uDim;
         void main() { float k = vN.y * 0.6 + vY * 0.42 + vN.x * -0.25, w = fwidth(k); gl_FragColor = vec4(mix(uB, uA, smoothstep(0.02 - w, 0.06 + w, k) * 0.75 + smoothstep(0.55 - w, 0.6 + w, k) * 0.25) * uDim * uTint, 1.0);
         #include <colorspace_fragment>
         }`,
     });
     const n = 15, m = new THREE.InstancedMesh(geo, mat, n), o = new THREE.Object3D();
+    this.flock = []; this.seen = -1;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.sin(i * 7.1) * 0.2, r = 78 + 34 * Math.abs(Math.sin(i * 3.3)), s = 4 + 4.5 * Math.abs(Math.sin(i * 5.7));
       o.position.set(Math.cos(a) * r, 17 + 26 * Math.abs(Math.sin(i * 2.9)), Math.sin(a) * r);
       o.rotation.y = -a - Math.PI / 2; o.scale.set(s, s * 0.92, s * 0.8); o.updateMatrix();
-      m.setMatrixAt(i, o.matrix);
+      this.flock.push(o.matrix.clone());
     }
     m.frustumCulled = false; m.renderOrder = 900; m.raycast = () => {};
     this.puffs = m;
     this.scene.add(m);
+  }
+
+  /** Draws only the clouds in the picture. They are 13,000 triangles, and a camera that looks down on the stage sees none of them. */
+  cull(cam: THREE.Camera) {
+    const m = this.puffs;
+    if (!m) return;
+    cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(toClip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const a = this.shared.uTime.value * DRIFT, s = Math.sin(a), c = Math.cos(a), e = cam.matrixWorld.elements;
+    let seen = 0, n = 0;
+    for (let i = 0; i < this.flock.length; i++) {
+      // The same way the shader moves them. The widest cloud reaches 3.8 units from its middle, before scaling.
+      const q = this.flock[i]!.elements, x = q[12]!, z = q[14]!;
+      ball.center.set(c * x - s * z + e[12]! * FOLLOW, q[13]!, s * x + c * z + e[14]! * FOLLOW); ball.radius = Math.hypot(q[0]!, q[1]!, q[2]!) * 3.9;
+      if (frustum.intersectsSphere(ball)) { seen |= 1 << i; n++; }
+    }
+    if (seen === this.seen) return;
+    this.seen = seen; m.count = n; m.visible = n > 0;
+    for (let i = 0, k = 0; i < this.flock.length; i++) if (seen & (1 << i)) m.setMatrixAt(k++, this.flock[i]!);
+    m.instanceMatrix.needsUpdate = true;
   }
 
   /** Eases the whole set to a brightness (1 = normal) and an optional tint. */
@@ -467,4 +491,7 @@ export class Sky {
   }
 }
 
+/** How fast the clouds go round, and how much of the way they come along with the camera. */
+const DRIFT = 0.004, FOLLOW = 0.85;
+const frustum = new THREE.Frustum(), toClip = new THREE.Matrix4(), ball = new THREE.Sphere();
 const up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(), upL = new THREE.Vector3();

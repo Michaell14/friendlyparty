@@ -1,14 +1,14 @@
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
-import { displayText, keyed, mix, onSteps, pulse, rand, speech, Spring, sunburst, textBox, withAlpha } from '@/engine/draw2d';
+import { displayText, keyed, layoutText, mix, onSteps, pulse, rand, speech, Spring, sunburst, textBox, textWidth, withAlpha } from '@/engine/draw2d';
 import { defineView2D, H, W } from '@/engine/view';
 import { clamp, clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { buildBack, buildBalcony, buildHoney, buildMidge, buildTile, C, CHAMBER, crown, drip, feelers, FLOOR, hex, levelY, mid, queen, ROW_Y, wings } from './hive';
+import { buildBack, buildBalcony, buildHoney, buildMidge, buildTile, C, CHAMBER, crown, drip, feelers, FLOOR, glob, hex, levelY, mid, queen, ROW_Y, wings } from './hive';
 import type { State, Tile } from './logic';
 
-const KNOW = ['I know it!', 'Ooh! Ooh!', 'Got it!', 'Easy one!', 'It’s a…'], BUZZ = ['BZZT!', 'NOT YET!', 'OOPS!'], THRONE = 588;
+const KNOW = ['I know it!', 'Ooh! Ooh!', 'Got it!', 'Easy one!', 'It’s a…'], BUZZ = ['BZZT!', 'NOT YET!', 'OOPS!'], POINT = ['You!', 'Your turn!', 'Go on!', 'Psst!', 'Now!'], THRONE = 588;
 
-interface Act { tap: number; bad: number; say: { text: string; at: number } | null; nap: number; home: { x: number; y: number }; h: number }
+interface Act { tap: number; bad: number; say: { text: string; at: number } | null; nap: number; /** pointing at a friend, being pointed at, tugging at the honey */ dash: number; to: Pid | null; prod: number; tug: number; mud: number; home: { x: number; y: number }; h: number }
 interface Fly { x: Spring; y: Spring; go: number }
 
 export default defineView2D<State>((v) => {
@@ -19,7 +19,7 @@ export default defineView2D<State>((v) => {
   const acts = new Map<Pid, Act>(), side = new Map<Pid, 0 | 1>(), R = Math.max(...v.teams.map((t) => t.length)) <= 2 ? 60 : 48;
   v.teams.forEach((team, t) => team.forEach((id, i) => {
     const n = team.length, h = n <= 2 ? 318 : n === 3 ? 268 : 232, gap = n <= 2 ? 400 : n === 3 ? 272 : 198;
-    side.set(id, t as 0 | 1); acts.set(id, { tap: -9, bad: -9, say: null, nap: -9, h, home: { x: mid(t) + (t ? 16 : -16) + (i - (n - 1) / 2) * gap, y: n <= 2 ? 850 + (i ? 18 : -18) : i % 2 ? 802 : 896 } });
+    side.set(id, t as 0 | 1); acts.set(id, { tap: -9, bad: -9, say: null, nap: -9, dash: -9, to: null, prod: -9, tug: -9, mud: 0, h, home: { x: mid(t) + (t ? 16 : -16) + (i - (n - 1) / 2) * gap, y: n <= 2 ? 850 + (i ? 18 : -18) : i % 2 ? 802 : 896 } });
     warmChar(v.player(id).char, { h: h * px, style: 'flat', color: v.player(id).color }, ['idle', 'think', 'cheer', 'throw']);
   }));
   const flies = new Map<string, Fly>(), level = [new Spring(0, 0.8, 0.75), new Spring(0, 0.8, 0.75)] as const, wave = [0, 0], filled = { t: -1, at: -9, worth: 1, wet: 0 };
@@ -27,13 +27,24 @@ export default defineView2D<State>((v) => {
   const nearly: ({ id: Pid; at: number } | null)[] = [null, null], tags = new Map<Pid, number>();
   let no = 0, born = -9, swarmAt = -9, over = -2, overAt = -9, lookAt = 0, up = 0, shock = -9;
 
+  /** The clue on as few lines as it needs, none of them a lone word. */
+  const split = keyed((key) => {
+    const [room, text] = String(key).split('|', 2) as [string, string], w = +room, o = { size: 64, min: 44, maxLines: 2, family: 'Bagel Fat One' }, l = layoutText(text, w, 134, o); if (l.lines.length !== 2) return text;
+    const words = text.split(' '), wide = (q: string[]) => textWidth(q.join(' '), l.size, 'Bagel Fat One'); let best = text, cost = Infinity;
+    for (let i = 1; i < words.length; i++) { const a = wide(words.slice(0, i)), b = wide(words.slice(i)); if (a <= w && b <= w && Math.abs(a - b) < cost) { cost = Math.abs(a - b); best = `${words.slice(0, i).join(' ')}\n${words.slice(i).join(' ')}`; } }
+    return best;
+  });
+
   const slot = (t: number, i: number, len: number) => { const r = Math.min(66, 790 / len / Math.sqrt(3)), w = r * Math.sqrt(3) + 4; return { x: mid(t) + (len > 6 ? (t ? 18 : -18) : 0) + (i - (len - 1) / 2) * w, y: ROW_Y, r: r - 3 }; };
 
   /** Where a player's bee is right now, hovering. */
-  function place(id: Pid, s: State) {
+  function place(id: Pid, s: State, stay = false) {
     const a = acts.get(id)!, t = side.get(id)!, seed = v.player(id).slot, now = v.clock, hurt = clamp01(1 - (now - a.bad) / 0.5), hop = clamp01((now - a.tap) / 0.45);
     let x = a.home.x + Math.sin(now * 1.3 + seed * 2.1) * 9 + Math.sin(now * 46) * 11 * hurt, y = a.home.y + Math.sin(now * 2.1 + seed * 1.7) * 11 - Math.sin(hop * Math.PI) * 34, h = a.h;
     const blown = clamp01((now - swarmAt) / 1.5); if (blown < 1) { x += Math.sin(blown * Math.PI) * 40; y -= Math.sin(blown * Math.PI) * 26 * Math.sin(now * 13 + seed); }
+    const run = (now - a.dash) / 0.42; if (run < 1 && a.to && !stay) { const o = acts.get(a.to)!.home, k = Math.sin(run * Math.PI) * 0.42; x = lerp(x, o.x, k); y = lerp(y, o.y, k) - 30 * Math.sin(run * Math.PI); }
+    const prod = clamp01((now - a.prod) / 0.4); if (prod < 1) { x += Math.sin(now * 40) * 9 * (1 - prod); y -= Math.sin(prod * Math.PI) * 22; }
+    const tug = clamp01((now - a.tug) / 0.16); if (a.mud > 0.02) { y += 26 * a.mud - Math.sin(tug * Math.PI) * 26; x += Math.sin(now * 31) * 5 * (1 - tug); }
     if (s.stage === 'won' && s.by === t) y -= Math.abs(Math.sin(now * 5 + seed)) * 30;
     if (over > -2) {
       const k = ease.inOutCubic(clamp01((now - overAt - 0.25 - seed * 0.05) / 1.1)), team = v.teams[t]!, i = team.indexOf(id), n = team.length;
@@ -50,14 +61,17 @@ export default defineView2D<State>((v) => {
     if (over > -2) { const won = over < 0 || over === t; pose = won ? (seed % 2 ? 'dance' : 'cheer') : 'shrug'; mood = won ? 'happy' : 'smug'; }
     else if (s.stage === 'won') { pose = s.by === t ? 'cheer' : 'shrug'; mood = s.by === t ? 'happy' : 'sad'; }
     else if (now - swarmAt < 1.5) { pose = 'fall'; mood = 'shock'; }
+    else if (b.stuck) { pose = 'climb'; mood = 'angry'; }
     else if (b.lock) { pose = 'dizzy'; mood = 'dead'; }
+    else if (now - a.dash < 0.42) { pose = 'point'; mood = 'shock'; }
     else if (since < 0.45) { pose = 'throw'; mood = 'happy'; }
     else if (now - a.nap < 2.4) { pose = 'sleep'; mood = 'sleepy'; }
     else if (!left) { pose = 'point'; mood = 'happy'; }
     else if (Math.sin(now * 0.7 + seed * 2.4) > -0.1) pose = 'think';
     wings(g, x, y, h, face, Math.sin(now * 58 + seed), p.color);
-    v.char(id, { x, y, h, pose, mood, face, t: since < 0.45 ? since : now + seed * 0.37, color: p.color, look: over > -2 ? undefined : { x: face * 0.4, y: -0.8 } });
+    v.char(id, { x, y, h, pose, mood, face: now - a.dash < 0.42 && a.to ? (acts.get(a.to)!.home.x < a.home.x ? -1 : 1) : face, t: since < 0.45 ? since : now + seed * 0.37, color: p.color, look: over > -2 ? undefined : { x: face * 0.4, y: -0.8 } });
     feelers(g, x, y - h * 0.95, h, now + seed);
+    if (a.mud > 0.02) glob(g, x, y, h, a.mud, now, seed);
     if (over === t && now - overAt > 1.5) { const k = clamp01((now - overAt - 1.5 - seed * 0.06) / 0.4); if (k > 0) crown(g, x, y - h * 1.08 - (1 - ease.outBounce(k)) * 300, h * 0.36); }
     const say = a.say; if (say && now - say.at < 1.5 && over === -2 && s.stage === 'play') speech(g, say.text, x, Math.max(ROW_Y + 166, y - h * 0.98), { lift: 16, size: 40, family: 'Bagel Fat One', fill: '#ffffff', stroke: C.dark, lw: 5, color: C.dark, pop: ease.outBack(clamp01((now - say.at) / 0.22)) * clamp01((1.5 - now + say.at) / 0.12) });
   }
@@ -79,6 +93,9 @@ export default defineView2D<State>((v) => {
       const now = v.clock, a = acts.get(d?.id);
       if (name === 'ok' && a) { a.tap = now; lookAt = d.t ? 1 : -1; const q = slot(d.t, d.i, s.len); fx.burst({ x: q.x, y: q.y, kind: 'star', n: 6, color: [C.honeyTop, '#ffffff'], speed: 380, size: 18, life: 0.45 }); }
       else if (name === 'bad' && a) { a.bad = now; shock = now; lookAt = side.get(d.id) ? 1 : -1; const p = place(d.id, s); fx.text(p.x, p.y - p.h * 1.08, BUZZ[v.rng.int(0, 2)]!, { color: C.no, size: 58, life: 0.95 }); fx.burst({ x: p.x, y: p.y - p.h * 0.5, kind: 'star', n: 7, color: C.no, speed: 380, size: 20, life: 0.5 }); fx.shake(0.12); }
+      else if (name === 'point' && a) { a.dash = now; a.to = d.to; acts.get(d.to)!.prod = now + 0.16; a.say = { text: POINT[v.rng.int(0, POINT.length - 1)]!, at: now - 0.5 }; }
+      else if (name === 'pull' && a) a.tug = now;
+      else if (name === 'free' && a) { a.tap = now; const p = place(d.id, s); fx.burst({ x: p.x, y: p.y - 20, kind: 'drop', n: 12, color: [C.honey2, C.honeyTop], dir: -Math.PI / 2, spread: 1.3, speed: 520, gravity: 1500, size: 20, life: 0.6 }); fx.ring(p.x, p.y, { color: C.honeyTop, to: 110, flat: 0.35, width: 9, life: 0.4 }); }
       else if (name === 'know' && a) a.say = { text: KNOW[v.rng.int(0, KNOW.length - 1)]!, at: now };
       else if (name === 'sleepy' && a) { a.nap = now; const p = place(d.id, s); fx.text(p.x, p.y - p.h, 'zzz', { color: C.wing, size: 60, life: 1.4 }); }
       else if (name === 'swarm') { swarmAt = now; fx.shake(0.4, 0.9); }
@@ -91,6 +108,7 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       const now = v.clock, late = clamp01((now - overAt - 0.2) / 0.9), done = over > -2 ? late : 0;
       if (s.no !== no) { no = s.no; born = now; up = 1; flies.clear(); nearly[0] = nearly[1] = null; }
+      for (const b of s.bees) { const a = acts.get(b.id)!; a.mud = lerp(a.mud, over > -2 || s.stage === 'won' ? 0 : b.stuck ? 0.35 + b.stuck * 0.165 : 0, 1 - Math.exp(-12 * dt)); }
       up = Math.max(0, up - dt * 1.4); if (now - shock > 1 && s.stage === 'play' && Math.sin(now * 0.9) > 0.97) lookAt = -lookAt;
       g.drawImage(back, 0, 0, W, H);
 
@@ -118,7 +136,7 @@ export default defineView2D<State>((v) => {
         g.fillStyle = s.last ? '#a85b0a' : withAlpha(C.dark, 0.55); g.beginPath(); g.roundRect(box.x, box.y + 10, box.w, box.h, 46); g.fill();
         g.fillStyle = s.last ? C.honeyTop : C.cream; g.beginPath(); g.roundRect(box.x, box.y, box.w, box.h, 46); g.fill(); g.beginPath(); g.moveTo(918, 258); g.lineTo(966, 322); g.lineTo(1006, 258); g.fill();
         if (s.answer) displayText(g, s.answer, W / 2, box.y + 80, { size: 122, family: 'Bagel Fat One', fill: tint[s.by as 0] ?? C.dark, outline: null, spacing: 12, scale: 1 + 0.12 * (1 - clamp01((now - filled.at) / 0.25)) });
-        else textBox(g, s.clue, box.x + 48, box.y + 12, box.w - 96 - (s.worth > 1 ? 130 : 0), box.h - 24, { size: 64, min: 44, maxLines: 2, family: 'Bagel Fat One', color: C.dark, align: 'center', valign: 'middle' });
+        else textBox(g, split(`${box.w - 96 - (s.worth > 1 ? 130 : 0)}|${s.clue}`), box.x + 48, box.y + 12, box.w - 96 - (s.worth > 1 ? 130 : 0), box.h - 24, { size: 64, min: 44, maxLines: 2, family: 'Bagel Fat One', color: C.dark, align: 'center', valign: 'middle' });
         if (s.worth > 1 && !s.answer) { hex(g, box.x + box.w - 92, box.y + 79, 68); g.fillStyle = C.rose; g.fill(); displayText(g, `×${s.worth}`, box.x + box.w - 92, box.y + 80, { size: 70, family: 'Bagel Fat One', fill: '#ffffff', outline: null }); }
         g.restore();
       }
@@ -159,7 +177,7 @@ export default defineView2D<State>((v) => {
         const u = (gone - rand(i, 1) * 0.55) / 1.05; if (u < 0 || u > 1) continue; const x = lerp(-90, W + 90, u), y = 660 + (rand(i, 2) - 0.5) * 560 + Math.sin(u * 9 + i) * 70, k = 0.9 + rand(i, 3) * 0.9; g.drawImage(midge[Math.floor(now * 20 + i) % 2]!, x - 32 * k, y - 28 * k, 64 * k, 56 * k);
       }
       if (done > 0 && over >= 0) { if (onSteps(now, 3) !== onSteps(now - dt, 3) && now - overAt < 4.6) fx.burst({ x: W / 2 + (v.rng.next() - 0.5) * 1100, y: 130, kind: 'confetti', n: 16, color: [tint[over as 0]!, C.honeyTop, '#ffffff'], speed: 320, gravity: 520, size: 22, life: 2.2, area: 160 }); }
-      for (const p of v.players) { const q = place(p.id, s), t = side.get(p.id)!; if (over > -2) v.tag(p.id, q.x, over === t || over < 0 ? q.y + 78 : q.y + 60); else { const want = s.tiles.some((o) => o.by === p.id && o.at < 0) ? R * 1.62 + 58 : 62, dy = lerp(tags.get(p.id) ?? want, want, 1 - Math.exp(-10 * dt)); tags.set(p.id, dy); v.tag(p.id, q.x, q.y + dy); } }
+      for (const p of v.players) { const q = place(p.id, s, true), t = side.get(p.id)!; if (over > -2) v.tag(p.id, q.x, over === t || over < 0 ? q.y + 78 : q.y + 60); else { const want = s.tiles.some((o) => o.by === p.id && o.at < 0) ? R * 1.62 + 58 : 62, dy = lerp(tags.get(p.id) ?? want, want, 1 - Math.exp(-10 * dt)); tags.set(p.id, dy); v.tag(p.id, q.x, q.y + dy); } }
     },
   };
 }, { fonts: ['Bagel Fat One'] });

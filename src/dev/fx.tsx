@@ -177,7 +177,7 @@ function hud() {
   const teams = mode === 'teams' ? [ids.slice(0, half), ids.slice(half)] : mode === '1vAll' ? [[ids[2]!], ids.filter((_, i) => i !== 2)] : ids.map((p) => [p]);
   const value = (i: number) => (kind === 'five' ? '●●●●●'.slice(i % 6) + '○○○○○'.slice(0, i % 6) : kind === 'pips' ? '♥♥♥'.slice(0, 3 - (i % 4)) + '♡♡♡'.slice(0, i % 4) : kind === 'text' ? ['1st', '2nd', '$1,250', '12.4 m', '3/5', '100%', '88', '0:42'][i]! : [12, 7, 230, 4, 0, 19, 1040, 3][i]!);
   const base: HudState = { timer: Number(q.get('timer') ?? 42), label: q.has('label') ? q.get('label') || null : 'Round 2/5', out: q.get('out')?.split(',') ?? ['p4'], plates: (q.get('plates') as any) ?? 'top', scores: kind === 'none' ? undefined : Object.fromEntries(ids.map((p, i) => [p, value(i)])), teamScores: mode !== 'ffa' && q.has('ts') ? [3, 12] : undefined, hidePlates: q.has('bare') };
-  const state = signal<HudState>(base), banner = signal<BannerCall | null>(q.has('banner') ? { text: q.get('banner')!, sub: q.get('sub') ?? undefined, color: q.get('color') ?? undefined, sec: Number(q.get('sec') ?? 1.4) } : null);
+  const state = signal<HudState>(base), banner = signal<BannerCall | null>(q.has('banner') ? { text: q.get('banner')!, sub: q.get('sub') ?? undefined, color: q.get('color') ?? undefined, sec: Number(q.get('sec') ?? 1.4), kind: q.has('finish') ? 'finish' : undefined } : null);
   const g = canvas().getContext('2d')!; const k = g.canvas.width / W; g.scale(k, k);
   g.fillStyle = q.get('bg') ?? '#7cc6a0'; g.fillRect(0, 0, W, H); D.sunburst(g, 960, 700, 1500, 16, 'rgba(255,255,255,.12)');
   // The strip games must keep free.
@@ -194,7 +194,7 @@ function hud() {
   if (!q.has('live')) return;
   let t = base.timer!, last = performance.now(); const scores = Object.fromEntries(ids.map((p) => [p, 0]));
   setInterval(() => {
-    const now = performance.now(); t -= (now - last) / 1000; last = now; if (t < 0) { t = 12; banner.value = { text: 'FINISH!', sec: 1.8 }; }
+    const now = performance.now(); t -= (now - last) / 1000; last = now; if (t < 0) { t = 12; banner.value = { text: 'FINISH!', sec: 1.4, kind: 'finish' }; }
     if (Math.random() < 0.08) scores[ids[Math.floor(Math.random() * n)]!]! += 1 + Math.floor(Math.random() * 3);
     if (Math.random() < 0.02) popReaction(ids[Math.floor(Math.random() * n)]!, ['😂', '🔥', '👏', '😱'][Math.floor(Math.random() * 4)]!);
     if (Math.random() < 0.004) banner.value = { text: 'SUDDEN DEATH!', sub: 'Next hit wins' };

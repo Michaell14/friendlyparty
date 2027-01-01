@@ -7,6 +7,7 @@ import { audio } from '@/engine/audio';
 import { luminance, textWidth } from '@/engine/draw2d';
 import type { GameMeta, HudState, Pid, PlayerInfo } from '@/shared/types';
 import { Shape } from '@/ui/bits';
+import { isPips, leaders, PIPS, show, worth } from './scores';
 import { calmNow, isSignal } from './util';
 
 /** A lobby player or an in-game player; `connected: false` marks a seat the computer is keeping warm. */
@@ -30,16 +31,15 @@ const NONE: HudState = {};
 
 /* ------------------------------------------------------------ scores */
 
-const PIPS: Record<string, [shape: string, on: boolean]> = {
-  '♥': ['M50 92C-14 44 16-6 50 28C84-6 114 44 50 92z', true], '♡': ['M50 92C-14 44 16-6 50 28C84-6 114 44 50 92z', false],
-  '★': ['M50 3l14 31 34 4-25 23 7 34-30-17-30 17 7-34L2 38l34-4z', true], '☆': ['M50 3l14 31 34 4-25 23 7 34-30-17-30 17 7-34L2 38l34-4z', false],
-  '●': ['M50 12a38 38 0 1 0 0 76a38 38 0 1 0 0-76z', true], '○': ['M50 12a38 38 0 1 0 0 76a38 38 0 1 0 0-76z', false],
-};
-const isPips = (s: string) => s.length > 0 && [...s].every((c) => c in PIPS);
 const pipSvg = (s: string) => [...s].map((c) => `<svg viewBox="0 0 100 100" class="${PIPS[c]![1] ? '' : 'off'}"><path d="${PIPS[c]![0]}" fill="#17122b"/></svg>`).join('');
 
 /** More pips than a narrow plate can show at a readable size: how many are lit, and one of them. */
 const pipCount = (s: string) => { const on = [...s].filter((c) => PIPS[c]![1]); return `${on.length}${pipSvg(on[0] ?? s[0]!)}`; };
+
+/** Scores are 44u high. One that is too long gets narrower first and only then smaller: height is what reads from the sofa. */
+const SCORE = 44, NARROW = 0.78;
+/** With seven or eight players, and at the sides, a plate is under this wide: then the portrait steps back a little and the score gets the room. */
+const SLIM = 216;
 
 /** The name band of a plate: letters are 30u high, never smaller. A long name is set a little tighter first, then cut. */
 const NAME = 30, TIGHT = 0.8;
@@ -64,31 +64,6 @@ function labelLines(text: string, tight: boolean): string[] {
   return best;
 }
 
-const show = (v: number | string) => (typeof v === 'string' ? v : Number.isInteger(v) ? String(v) : v.toFixed(1));
-
-/** Comparable value, higher = better. Strings only count when their order is unambiguous ("1st", "$1,200"); times and distances could go either way. */
-function worth(v: number | string | undefined): number | null {
-  if (typeof v === 'number') return v;
-  if (!v) return null;
-  const place = /^(\d+)(st|nd|rd|th)$/.exec(v);
-  if (place) return 1000 - Number(place[1]);
-  if (/^\$[\d,.]+$/.test(v)) return Number(v.slice(1).replace(/,/g, ''));
-  return isPips(v) ? [...v].filter((c) => PIPS[c]![1]).length : null;
-}
-
-/** "a b" = ids wearing the crown. A tie of many is not a lead, and neither is a tie at zero. */
-function leaders(h: HudState): string {
-  if (!h.scores || h.teamScores) return '';
-  let best = 0, ids: string[] = [], n = 0;
-  for (const pid in h.scores) {
-    const v = worth(h.scores[pid]);
-    if (v === null) continue;
-    n++;
-    if (v > best) { best = v; ids = [pid]; } else if (v === best && v > 0) ids.push(pid);
-  }
-  return n > 1 && ids.length <= Math.min(2, n - 1) ? ids.join(' ') : '';
-}
-
 /* ------------------------------------------------------------ plate */
 
 function drawFace(c: HTMLCanvasElement, p: HudPlayer, out: boolean) {
@@ -101,10 +76,10 @@ function drawFace(c: HTMLCanvasElement, p: HudPlayer, out: boolean) {
   if (out) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(91,86,112,.62)'; g.fillRect(0, 0, c.width, c.height); }
 }
 
-const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number; hud: Hud; top: ReadonlySignal<string> }) {
+const Plate = memo(function Plate({ p, i, hud, top, seam = false }: { p: HudPlayer; i: number; hud: Hud; top: ReadonlySignal<string>; /** the "vs" badge covers its right edge */ seam?: boolean }) {
   const cut = useSignal('');
   const root = useRef<HTMLDivElement>(null), face = useRef<HTMLCanvasElement>(null), score = useRef<HTMLSpanElement>(null), name = useRef<HTMLSpanElement>(null);
-  const mem = useRef({ v: undefined as number | string | undefined, out: false, popped: 0, changed: 0, room: 100 });
+  const mem = useRef({ v: undefined as number | string | undefined, out: false, popped: 0, changed: 0, room: 100, pop: 1.36 });
   const label = p.name || `Player ${p.slot + 1}`, away = p.connected === false && !p.bot;
 
   const fitScore = () => {
@@ -113,8 +88,10 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     const s = show(v), pips = isPips(s), few = pips && s.length > 4 && mem.current.room < 125, node = score.current;
     if (!pips) node.textContent = s; else if (node.dataset.pips !== s + few) node.innerHTML = few ? pipCount(s) : pipSvg(s);
     node.dataset.pips = pips ? s + few : '';
-    const w = few ? 62 : pips ? s.length * 32 : textWidth(s, 44, 'Bagel Fat One');
-    node.parentElement!.style.transform = `scale(${Math.min(1, mem.current.room / w)})`;
+    const w = few ? 62 : pips ? s.length * 32 : textWidth(s, SCORE, 'Bagel Fat One'), k = Math.min(1, mem.current.room / w);
+    node.parentElement!.style.transform = `scale(${k.toFixed(3)}, ${(pips ? k : Math.min(1, k / NARROW)).toFixed(3)})`;
+    // A score that fills its half of the plate has no room to jump: it would land on the portrait.
+    mem.current.pop = Math.min(1.36, Math.max(1.06, (mem.current.room + 14) / (w * k)));
   };
 
   // Names and scores are fitted by arithmetic: one read of the plate's size per layout change, none while playing.
@@ -128,7 +105,9 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
       cut.value = text;
       name.current!.style.setProperty('--k', k.toFixed(3));
       name.current!.style.setProperty('--w', (textWidth(text, NAME, 'Gabarito', 700) * k + 1).toFixed(1));
-      mem.current.room = plate - 78 - 12;
+      const slim = plate < SLIM;
+      el.classList.toggle('is-slim', slim);
+      mem.current.room = plate - (slim ? 69 : 81) - (seam ? 28 : 11);
       fitScore();
     };
     fit();
@@ -137,9 +116,11 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => { document.fonts?.removeEventListener('loadingdone', fit); ro.disconnect(); };
-  }, [label]);
+  }, [label, seam]);
 
   useLayoutEffect(() => { drawFace(face.current!, p, mem.current.out); }, [p.char, p.color]);
+  // Not in the class attribute: writing that again, when a phone drops out, would wipe what the effects below have set.
+  useLayoutEffect(() => { root.current!.classList.toggle('is-away', away); root.current!.classList.toggle('has-seam', seam); }, [away, seam]);
 
   useSignalEffect(() => {
     const h = hud.value, m = mem.current, v = h.scores?.[p.id], out = !!h.out?.includes(p.id), el = root.current;
@@ -160,16 +141,15 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     // Scores that tick many times a second (distance, area) would twitch non-stop, so only real events pop.
     if (before === undefined || v === undefined || rapid || now - m.popped < 260 || calmNow()) return;
     m.popped = now;
-    // Long scores already fill their half of the plate: a big pop would land on the portrait.
-    const wide = show(v).length > 3;
+    const { pop } = m, tilt = pop > 1.2 ? -6 : -1.5;
     const a = worth(before), b = worth(v), down = a !== null && b !== null && b < a;
-    node.animate(down ? [{ transform: 'translateX(-14%)' }, { transform: 'translateX(12%)' }, { transform: 'translateX(-7%)' }, { transform: 'none' }] : [{ transform: `scale(${wide ? 1.14 : 1.36}) rotate(${wide ? -2 : -6}deg)` }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
+    node.animate(down ? [{ transform: 'translateX(-.12em)' }, { transform: 'translateX(.1em)' }, { transform: 'translateX(-.06em)' }, { transform: 'none' }] : [{ transform: `scale(${pop.toFixed(2)}) rotate(${tilt}deg)` }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
   });
 
   useSignalEffect(() => { root.current?.classList.toggle('is-top', top.value.split(' ').includes(p.id)); });
 
   return (
-    <div ref={root} class={`plate no-score ${away ? 'is-away' : ''}`} data-plate={p.id} style={{ '--me': p.color, '--i': i }}>
+    <div ref={root} class="plate no-score" data-plate={p.id} style={{ '--me': p.color, '--i': i }}>
       <div class="plate-box">
         <div class="plate-body" />
         <canvas ref={face} class="plate-face" width={156} height={156} />
@@ -181,7 +161,7 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
       </div>
     </div>
   );
-}, (a, b) => a.i === b.i && a.hud === b.hud && a.top === b.top && a.p.id === b.p.id && a.p.name === b.p.name && a.p.char === b.p.char && a.p.color === b.p.color && a.p.shape === b.p.shape && a.p.connected === b.p.connected && a.p.bot === b.p.bot);
+}, (a, b) => a.i === b.i && a.seam === b.seam && a.hud === b.hud && a.top === b.top && a.p.id === b.p.id && a.p.name === b.p.name && a.p.char === b.p.char && a.p.color === b.p.color && a.p.shape === b.p.shape && a.p.connected === b.p.connected && a.p.bot === b.p.bot);
 
 /* ------------------------------------------------------------ scoreboard */
 
@@ -218,6 +198,15 @@ function Timer({ hud, sounds }: { hud: Hud; sounds: boolean }) {
   );
 }
 
+/**
+ * How big the two team scores are written and how wide their boxes stand: the same for both, and the same for every number with as many
+ * digits. So the clock stays in the middle and no plate moves when somebody scores.
+ */
+function teamBox(scores: readonly (number | string)[], tight: boolean): { size: number; width: number } {
+  const text = scores.map((v) => show(v).replace(/\d/g, '4')), size = tight && text.some((s) => s.length > 2) ? 46 : 56;
+  return { size, width: Math.ceil(Math.max(88, ...text.map((s) => textWidth(s, size, 'Bagel Fat One') + 30))) };
+}
+
 function TeamScore({ hud, i, color }: { hud: Hud; i: number; color: string }) {
   const ref = useRef<HTMLSpanElement>(null), last = useRef<number | string | undefined>(undefined), changed = useRef(0);
   useSignalEffect(() => {
@@ -234,10 +223,14 @@ function TeamScore({ hud, i, color }: { hud: Hud; i: number; color: string }) {
 }
 
 function Middle({ hud, colors, sounds, tight }: { hud: Hud; colors: readonly string[]; sounds: boolean; /** many plates: the label wraps to give them room */ tight: boolean }) {
+  const box = useComputed(() => { const t = hud.value.teamScores; if (!t?.length) return ''; const { size, width } = teamBox(t, tight); return `--ts:${size};--tw:${width}`; });
   const label = useComputed(() => hud.value.label || ''), timed = useComputed(() => typeof hud.value.timer === 'number'), teams = useComputed(() => hud.value.teamScores?.length ?? 0);
-  if (!label.value && !timed.value && !teams.value) return <div />;
+  // Many plates share the width with this box. When the clock leaves, between rounds or at the end, the box stays as wide as it was, or all of them would jump.
+  const ran = useRef(false);
+  if (timed.value) ran.current = true;
+  if (!label.value && !teams.value && !ran.current) return <div />;
   return (
-    <div class={`hud-mid ${tight ? 'is-tight' : ''}`}>
+    <div class={`hud-mid ${tight ? 'is-tight' : ''} ${tight && ran.current && !timed.value ? 'is-stopped' : ''}`} style={box.value}>
       {teams.value > 0 && <TeamScore hud={hud} i={0} color={colors[0]!} />}
       {label.value && <div class="hud-label">{isPips(label.value) ? <span class="pips" dangerouslySetInnerHTML={{ __html: pipSvg(label.value) }} /> : labelLines(label.value, tight).map((l) => <span key={l}>{l}</span>)}</div>}
       {timed.value && <Timer hud={hud} sounds={sounds} />}
@@ -256,7 +249,7 @@ export function GameHud({ hud, players, teams, solo, meta, teamColors, sounds = 
   const source = isSignal<HudState | null | undefined>(hud) ? hud : local;
   const state = useComputed(() => source.value ?? NONE);
   const place = useComputed(() => (state.value.hidePlates ? 'none' : state.value.plates ?? 'top'));
-  const top = useComputed(() => leaders(state.value));
+  const top = useComputed(() => leaders(state.value, meta.mode, solo));
 
   const colors = teamColors ?? [meta.color, meta.color2];
   const split = meta.mode === 'teams' && teams && teams.length === 2 ? teams : null;
@@ -270,7 +263,7 @@ export function GameHud({ hud, players, teams, solo, meta, teamColors, sounds = 
   }
   const plates = (list: HudPlayer[], from: number) => list.map((p, i) => [
     solo && !split && p.id !== solo && from + i === 1 && <span class="plate-vs" key="vs">vs</span>,
-    <Plate key={p.id} p={p} i={from + i} hud={state} top={top} />,
+    <Plate key={p.id} p={p} i={from + i} hud={state} top={top} seam={!!solo && !split && p.id === solo && list.length > 1} />,
   ]);
   const middle = <Middle hud={state} colors={colors} sounds={sounds} tight={players.length > 6 && place.value === 'top'} />;
   const rail = (i: number) => split && <div class="hud-rail" style={{ '--team': colors[i] }} />;

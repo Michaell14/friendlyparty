@@ -42,9 +42,13 @@ export interface State {
   first: Pid | null;
 }
 /** `fools` counts the people who copied a lie; `lie` and `lieAt` are the latest one told. */
-interface Mind { total: number; clean: number; right: number; slips: number; fools: number; lie: number; lieAt: number; quiet: number; plan: number[]; next: number; litAt: number }
+interface Mind { total: number; clean: number; right: number; slips: number; fools: number; lie: number; lieAt: number; quiet: number; plan: number[]; next: number; litAt: number; /** last step between the dances */ step: number; stepAt: number }
 
 const WATCH: ControllerSpec = { kind: 'info', title: 'Watch', body: 'Eyes on the maestro', tone: 'calm' };
+/** Between the dances the stage belongs to the puppets. Nothing counts, but moving together is noticed. */
+const FREE: ControllerSpec = { kind: 'swipe', title: 'Warm up', note: 'Try to move in step', key: 'free' };
+/** So close together that it looks planned. */
+const IN_STEP = 0.35;
 const flip = (d: number) => (d === 1 ? 3 : d === 3 ? 1 : d);
 
 export default defineLogic<State>({
@@ -55,10 +59,10 @@ export default defineLogic<State>({
       act: { n: 0, twist: 'plain', len: LENGTH[0]!, cost: 1 }, phase: { k: 'intro', until: 0, sec: 0 }, crown: 0, answer: [], first: null,
       p: ctx.players.map((p) => ({ id: p.id, c: CANDLES, k: 0, st: 'watch', d: -1, m: 0, t: 0 })),
     };
-    const minds = new Map<Pid, Mind>(ctx.players.map((p) => [p.id, { total: 0, clean: 0, right: 0, slips: 0, fools: 0, lie: -1, lieAt: -9, quiet: 0, plan: [], next: 0, litAt: 0 }]));
+    const minds = new Map<Pid, Mind>(ctx.players.map((p) => [p.id, { total: 0, clean: 0, right: 0, slips: 0, fools: 0, lie: -1, lieAt: -9, quiet: 0, plan: [], next: 0, litAt: 0, step: -1, stepAt: -9 }]));
     /** What has to be swiped (already swapped in the mirror act). */
-    let dance: number[] = [], began = 0, lastVoice = -1, lastLie = -9, lieDir = 0;
-    ctx.control('all', WATCH);
+    let dance: number[] = [], began = 0, lastVoice = -1, lastLie = -9, lieDir = 0, lead = -1, leadAt = -9, praised = -9;
+    ctx.control('all', FREE);
 
     const hud = () => ctx.hud({ label: state.act.n === ACTS - 1 ? 'Last dance' : `Act ${state.act.n + 1} of ${ACTS}`, scores: Object.fromEntries(state.p.map((p) => [p.id, '♥'.repeat(p.c) || '0'])) });
     hud();
@@ -79,7 +83,7 @@ export default defineLogic<State>({
       state.act = { n, twist, len, cost: twist === 'last' ? 2 : 1 };
       state.answer = []; state.first = null; state.crown = rng.int(0, 1);
       for (const p of state.p) { p.k = 0; p.st = 'watch'; p.t = 0; }
-      ctx.control('all', WATCH); hud();
+      ctx.control('all', FREE); hud();
       const beats = twist !== 'plain' ? 5 : n ? 3 : 4, start = Math.ceil(ctx.time / BEAT + beats - 0.4) * BEAT;
       state.phase = { k: 'intro', until: start, sec: start - ctx.time };
       ctx.sfx(n ? 'page' : 'gong', { vol: n ? 0.7 : 0.5 }); if (twist !== 'plain') ctx.sfx(twist === 'last' ? 'drumroll' : 'magic', { vol: 0.6 });
@@ -89,6 +93,7 @@ export default defineLogic<State>({
 
     function show(twist: Twist, len: number) {
       const moves = compose(len, twist);
+      ctx.control('all', WATCH);
       dance = twist === 'mirror' ? moves.map(flip) : moves;
       // Lights out for half of the moves, in one go; the crown changes heads once, on a beat of its own.
       const out = twist === 'dark' ? Math.ceil(len / 2) : twist === 'last' ? 2 : 0, from = out ? rng.int(1, len - out) : 99, toss = twist === 'crown' ? rng.int(2, len - 2) : 99;
@@ -126,6 +131,17 @@ export default defineLogic<State>({
       }
     }
 
+    /** A step of their own, before or after a dance. A crowd that makes the same one at once gets a clap for it. */
+    function free(p: Dancer, d: number) {
+      const m = minds.get(p.id)!; if (ctx.time < m.quiet) return;
+      m.quiet = ctx.time + 0.24; m.step = lead = d; m.stepAt = leadAt = ctx.time; p.d = d; p.m++;
+      if (ctx.time - lastVoice > 0.12) { lastVoice = ctx.time; voice(d, 0.18); }
+      const ids = ctx.ids.filter((id) => { const q = minds.get(id)!; return q.step === d && ctx.time - q.stepAt < IN_STEP; }), n = ctx.ids.length;
+      if (ids.length < Math.max(3, Math.ceil(n * 0.6)) || ctx.time - praised < 1) return;
+      // A moment for the slowest of them, then everybody who made it is in the picture.
+      praised = ctx.time; ctx.after(0.18, () => { if (state.phase.k === 'show') return; const all = ctx.ids.filter((id) => { const q = minds.get(id)!; return q.step === d && ctx.time - q.stepAt < IN_STEP + 0.18; }); ctx.emit('step', { ids: all, all: all.length === n }); ctx.sfx('clap', { vol: 0.7 }); if (all.length === n) ctx.sfx('applause', { vol: 0.5 }); ctx.buzz(all, 'tick'); });
+    }
+
     /** Whoever has just shown the very move somebody trips over gets the credit for it. */
     function liar(p: Dancer, d: number): Dancer | null {
       let by: Dancer | null = null, at = ctx.time - 0.8;
@@ -152,7 +168,7 @@ export default defineLogic<State>({
       for (const p of state.p) if (p.st === 'dance') slip(p, -1);
       state.answer = dance.slice();
       const lit = state.p.filter((p) => p.c > 0).length, n = state.act.n;
-      ctx.control('all', { kind: 'info', title: lit <= 1 || n === ACTS - 1 ? 'Curtain' : 'Next act', body: 'Eyes on the stage', tone: 'calm' });
+      ctx.control('all', lit <= 1 || n === ACTS - 1 ? { kind: 'info', title: 'Curtain', body: 'Eyes on the stage', tone: 'calm' } : FREE);
       ctx.sfx(state.p.every((p) => p.st === 'clean') ? 'applause' : 'ooh', { vol: 0.4 });
       ctx.after(3.4 * BEAT, () => (n === ACTS - 1 || lit <= 1 ? end() : intro(n + 1)));
     }
@@ -181,7 +197,8 @@ export default defineLogic<State>({
         if (!state.p.some((p) => p.st === 'dance')) { state.phase = { ...state.phase, k: 'end' }; ctx.after(0.5, curtain); }
       },
       onAction(pid, a) {
-        if (a.k !== 'swipe' || state.phase.k !== 'dance') return;
+        if (a.k !== 'swipe' || state.phase.k === 'show') return;
+        if (state.phase.k !== 'dance') { free(state.p.find((x) => x.id === pid)!, DIRS.indexOf(a.v)); return; }
         const p = state.p.find((x) => x.id === pid)!, m = minds.get(pid)!, d = DIRS.indexOf(a.v);
         if (p.st !== 'dance') {
           // Done early: every further move is a lie for the others to fall for.
@@ -206,9 +223,15 @@ export default defineLogic<State>({
         ctx.control(pid, { kind: 'swipe', title: 'Perfect! Mislead the rest', key: state.act.n, endsAt: state.phase.until });
       },
       bot(pid, pad) {
-        if (state.phase.k !== 'dance') return;
+        if (state.phase.k === 'show') return;
         const p = state.p.find((x) => x.id === pid)!, m = minds.get(pid)!, skill = ctx.skill(pid);
         if (ctx.time < m.next) return;
+        if (state.phase.k !== 'dance') {
+          // Stretches a little, and likes to fall in with whoever moved last.
+          const join = ctx.time - leadAt < 0.3 && m.stepAt < leadAt && rng.chance(0.6); m.next = ctx.time + (join ? rng.range(0.5, 1) : rng.range(0.05, 0.5));
+          if (join || rng.chance(0.14)) pad.act({ k: 'swipe', v: DIRS[join ? lead : rng.int(0, 3)]! });
+          return;
+        }
         if (p.st === 'dance') {
           let d = m.plan[p.k]!;
           // A liar next door can still throw a shaky memory off.

@@ -1,7 +1,7 @@
 /** Awards night on the phone: your prizes, your place and something good about your evening, each when the TV gets there. Then another party, or home. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isVip, me, shell, ui, vibrate } from '@/engine/net';
-import { cues, DEAF, placeOf, winnersOf } from '@/shared/night';
+import { cues, DEAF, leftEarly, placeOf, winnersOf } from '@/shared/night';
 import { anotherSeason } from '@/shell/season';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
@@ -31,12 +31,12 @@ function Ways({ bye }: { bye: boolean }) {
 
 export function Finale() {
   const s = shell.value!, m = me.value!, f = s.finale!, react = useReacting(), watch = useWatch();
-  const place = placeOf(f, m.id), top = winnersOf(f), bye = f.bye !== null, q = cues(f);
+  const place = placeOf(f, m.id), early = leftEarly(f, m.id), top = winnersOf(f), bye = f.bye !== null, q = cues(f);
   const givenAt = f.awards.map((a, i) => ({ a, at: q.awards + i * q.each + q.reveal + AFTER_TV })).filter((x) => x.a.pid === m.id);
   const at = { place: ([0, q.first, q.second, q.third][place] ?? q.podium + 1.2) + AFTER_TV, winner: q.first + AFTER_TV + 0.4, over: q.table + AFTER_TV };
   const moments = [...givenAt.map((x) => x.at), ...Object.values(at)].sort((a, b) => a - b), passed = useMoments(moments), since = passed ? moments[passed - 1]! : -1;
   const mine = givenAt.filter((x) => x.at <= since).map((x) => x.a), placed = place > 0 && at.place <= since, told = at.winner <= since, over = at.over <= since || bye;
-  const awake = useMoments([DEAF.start]) > 0;
+  const awake = useMoments([DEAF.start]) > 0, kind = placed || (early && told);
 
   // Drawn ahead of the tap: browsers only open the share sheet straight from a touch.
   const card = useRef<Promise<File> | null>(null), [state, setState] = useState<'idle' | 'busy' | 'saved' | 'error'>('idle');
@@ -61,10 +61,10 @@ export function Finale() {
   const others = top.filter((id) => id !== m.id).map(nameOf), some = (l: string[]) => (l.length > 3 ? `${l.length} others` : listNames(l));
   const ahead = !told ? 'And the winner is…'
     // Level at the top looks like a mistake until somebody says what decided it.
-    : s.players.find((p) => p.id === top[0])?.score === m.score ? `As many as ${some(others)}, but fewer wins`
+    : !early && s.players.find((p) => p.id === top[0])?.score === m.score ? `As many as ${some(others)}, but fewer wins`
     : `${some(others)} ${others.length > 1 ? 'win' : 'wins'} the season`;
   const strap = bye ? <Strap top="Thanks for playing" bottom="See you next time" />
-    : !place ? <Strap top="Awards night" bottom={told ? ahead : watch.eyes} />
+    : !place ? <Strap top={early && told ? `${points}, then you had to go` : 'Awards night'} bottom={told ? ahead : watch.eyes} />
     : !placed ? <Strap top="Awards night" bottom={mine.length ? 'That one is yours' : watch.eyes} />
     : first ? <Strap top={all ? 'Everybody wins the season' : `You${others.length ? ` and ${some(others)}` : ''} win the season`} bottom={others.length ? `${points} each. One trophy. Good luck` : `${points}. Unbearable, isn’t it`} />
     : <Strap top={points} bottom={ahead} />;
@@ -76,9 +76,9 @@ export function Finale() {
         {placed && <p class={`rm-place display${first ? ' is-first' : ''}`}>{ordinal(place)}</p>}
         <div class="rm-stage-strap" role="status">{strap}</div>
       </section>
-      {(mine.length > 0 || (placed && f.praise[m.id])) && <ul class="rm-awards">
+      {(mine.length > 0 || (kind && f.praise[m.id])) && <ul class="rm-awards">
         {mine.map((a) => <li key={a.id} class="rm-card"><Icon name="crown" /><span><b class="display">{a.title}</b><small>{a.blurb}</small></span><i>+{a.points}</i></li>)}
-        {placed && f.praise[m.id] && <li key="praise" class="rm-card is-praise"><Shape shape={m.shape} color={m.color} /><span><small>Your evening</small><b>{f.praise[m.id]!.replace(/-/g, '-\u2060')}</b></span></li>}
+        {kind && f.praise[m.id] && <li key="praise" class="rm-card is-praise"><Shape shape={m.shape} color={m.color} /><span><small>Your evening</small><b>{f.praise[m.id]!.replace(/-/g, '-\u2060')}</b></span></li>}
       </ul>}
       <Reactions row />
       <div class="rm-finale-end">

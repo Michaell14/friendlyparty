@@ -12,17 +12,18 @@
  */
 import type { ComponentType, CSSProperties } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { controller, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { ControllerKind, ControllerSpec } from '@/shared/types';
-import { dropQueue, feel, hasKeys, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
+import { dropQueue, feel, hasKeys, pictureHere, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
 import { Choice, Info, Slider, Text } from './forms';
 import { Lanes, Shake, StripLanes, StripShake, StripSwipe, Swipe } from './moves';
 import { easy, leftHanded } from './comfort';
 import { easyWords } from './easy';
 import { Pad } from './pad';
 import { StripPad } from './strip';
+import { worded } from './words';
 import './controller.css';
 
 export { pictureHere } from './core';
@@ -107,8 +108,11 @@ function Say({ note }: { note?: string }) {
   return <div class="ct-say" role="status"><p key={text} class={on ? 'on' : ''} aria-hidden={note ? undefined : 'true'}>{text}</p></div>;
 }
 
-export function Controller({ spec, time, at, player }: { spec: ControllerSpec; time: number; at: number; player: RoomPlayer }) {
-  const [box, w, h] = useSize<HTMLElement>();
+/** What the game says, in the words that are right for this machine (words.ts). */
+const useWords = (spec: ControllerSpec) => { const keys = hasKeys(), picture = pictureHere.value; return useMemo(() => worded(spec, { keys, picture }), [spec, keys, picture]); };
+
+export function Controller({ spec: raw, time, at, player }: { spec: ControllerSpec; time: number; at: number; player: RoomPlayer }) {
+  const spec = useWords(raw), [box, w, h] = useSize<HTMLElement>();
   const Widget = WIDGETS[spec.kind];
   const field = spec.color ?? player.color;
   const wide = w > h * 1.15;
@@ -142,8 +146,8 @@ export function Controller({ spec, time, at, player }: { spec: ControllerSpec; t
 }
 
 /** Compact line for people on a computer: key caps that light up. They can be clicked too. The keys come first and keep their places. */
-export function PadStrip({ spec, player }: { spec: ControllerSpec; player: RoomPlayer }) {
-  const { time, at } = controller.value;
+export function PadStrip({ spec: raw, player }: { spec: ControllerSpec; player: RoomPlayer }) {
+  const { time, at } = controller.value, spec = useWords(raw);
   const field = spec.color ?? player.color;
   const props: WidgetProps<any> = { spec, time, at, player, field };
   const Body: ComponentType<any> = spec.kind === 'lanes' ? StripLanes : spec.kind === 'swipe' ? StripSwipe : spec.kind === 'shake' ? StripShake : StripPad;

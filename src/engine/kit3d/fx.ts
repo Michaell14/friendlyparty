@@ -78,6 +78,8 @@ void main() {
       // Puffs keep their light side up, everything else spins.
       if (kind > 2.5 && kind < 3.5) q = mat2(c, n, -n, c) * q;
       mvPosition.xy += q * s;
+      // Smoke: how far above the floor this corner is, in half sizes. It thins out towards it instead of ending in a straight line.
+      if (kind > 1.5 && kind < 2.5) vW = (p.y + s * dot(q, vec2(viewMatrix[1][0], viewMatrix[1][1])) - iPos.y + iPar.w) / (size * 0.5);
     }
     // Hover in front of the floor they were born on instead of being sliced by it.
     if (kind < 4.5 || kind > 6.5) mvPosition.xyz *= 1.0 - min(0.3, size * 0.85 / max(1.0, -mvPosition.z));
@@ -103,10 +105,14 @@ void main() {
   } else if (vKind < 2.5) {
     // Cartoon puff: a round ball with a crescent of shade below. Many of them together have to read as one cloud, and dust in light
     // colours would look like popcorn with a dark belly and a lumpy edge on every ball: the lighter the colour, the fainter the shade.
-    float ang = atan(p.y, p.x), pale = smoothstep(0.25, 0.8, dot(vC, vec3(0.3, 0.6, 0.1))), r = 0.93 + 0.035 * sin(ang * 3.0 - vSeed * 50.0);
-    a = cut(l - r); float sh = 0.74 - length(p - vec2(-0.17, 0.24)), w = fwidth(sh) + 0.05;
+    // That is for puffs the size of a thumb. Close to the camera the same ball is a scoop of whipped cream, so the larger it is on the
+    // screen, the softer its edge and the more one sees through it. With age every puff wears through and ends as wisps.
+    float pale = smoothstep(0.25, 0.8, dot(vC, vec3(0.3, 0.6, 0.1))), big = smoothstep(26.0, 110.0, 1.0 / fwidth(l)), n = texture2D(uDetail, p * 0.13 + vec2(vSeed * 7.0, vSeed * 3.0 - vK * 0.06)).r;
+    float edge = max(l + (n - 0.5) * mix(0.16, 0.7, big), l * l), soft = mix(fwidth(l) * 1.5, 0.3, big), wear = mix(-0.35, 1.05, smoothstep(0.05, 0.95, vK));
+    a = (1.0 - smoothstep(0.96 - soft, 0.96, edge)) * smoothstep(wear - 0.16, wear + 0.16, n + 0.3 * (1.0 - l)) * mix(1.0, 0.52, big) * smoothstep(0.0, 1.0, vW);
+    float sh = 0.74 - length(p - vec2(-0.17, 0.24)) + (n - 0.5) * 0.5 * big, w = fwidth(sh) + mix(0.05, 0.3, big);
     c *= mix(mix(uHemiC * 1.25 + uKeyC * 0.25, lit, 0.15 + 0.5 * pale), lit, smoothstep(-w, w, sh)); c = mix(c, vec3(1.0), 0.3 * (1.0 - pale) * smoothstep(0.34 - w, 0.34 + w, sh) * min(1.0, lit.g));
-    a *= 0.96 * (1.0 - smoothstep(0.55, 1.0, vK));
+    a *= 0.96 * (1.0 - smoothstep(0.7, 1.0, vK));
   } else if (vKind < 3.5) {
     float ang = atan(p.x, p.y), sec = 1.2566371, m = abs(mod(ang + sec * 0.5, sec) - sec * 0.5), d = l * cos(m) * 0.62 + l * sin(m) * 1.02 - 0.56;
     a = cut(d - 0.0); c = mix(vec3(0.0086, 0.006, 0.024), mix(c, vec3(1.0), smoothstep(-0.3, -0.52, d) * 0.55), cut(d + 0.13));
@@ -320,7 +326,9 @@ export class Fx implements Fx3D {
   private rnd() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
   private col(c: string) { let v = this.colors.get(c); if (!v) this.colors.set(c, (v = new THREE.Color(c))); return v; }
 
+  /** `par`: width of a ring; for smoke how high above the floor it starts, if that is not the floor of the stage. */
   private put(kind: Kind, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: string, size: number, g: number, delay = 0, par = 0) {
+    if (kind === 'smoke' && !par) { const up = y - this.shared.uGround.value; par = up < 0 ? 1e3 : up + 0.01; }
     this.sprites.add(this.now, this.limit, x, y, z, delay, vx, vy, vz, life, this.col(color), KIND[kind], size, g, this.rnd(), par);
   }
 
@@ -349,7 +357,7 @@ export class Fx implements Fx3D {
     const n = Math.max(2, Math.round((o.n ?? 6) * this.rate)), size = o.size ?? 0.26;
     for (let i = 0; i < n; i++) {
       const a = ((i + this.rnd()) / n) * Math.PI * 2, v = 1.6 + this.rnd() * 2;
-      this.put('smoke', p.x + Math.cos(a) * 0.16, p.y + size * 0.4, p.z + Math.sin(a) * 0.16, Math.cos(a) * v, 0.5 + this.rnd() * 0.9, Math.sin(a) * v, 0.35 + this.rnd() * 0.3, o.color ?? '#f6ead8', size * (0.6 + this.rnd() * 0.7), -0.6);
+      this.put('smoke', p.x + Math.cos(a) * 0.16, p.y + size * 0.4, p.z + Math.sin(a) * 0.16, Math.cos(a) * v, 0.5 + this.rnd() * 0.9, Math.sin(a) * v, 0.35 + this.rnd() * 0.3, o.color ?? '#f6ead8', size * (0.6 + this.rnd() * 0.7), -0.6, 0, size * 0.4 + 0.01);
     }
   }
 

@@ -28,6 +28,9 @@
 .tv .fn-table { border-radius: calc(var(--u) * 32); overflow: hidden; }
 .fn-table li { display: grid; grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 34) minmax(0, 1fr) auto calc(var(--u) * 92); align-items: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 16); height: calc(var(--u) * min(84, 600 / var(--rows))); font-size: calc(var(--u) * 36); font-weight: 700; border-bottom: calc(var(--u) * 4) solid var(--phosphor-2); }
 .fn-table li:last-child { border: 0; }
+.fn-gone { display: grid; min-width: 0; line-height: 1; }
+.fn-gone .fn-name { font-size: calc(var(--u) * 34); line-height: 1.05; }
+.fn-gone small { font-size: calc(var(--u) * 30); font-weight: 600; line-height: 1; color: #5d5680; }
 .fn-table .is-first { background: var(--yellow); border-color: var(--ink); }
 .fn-table li > b { text-align: center; font-weight: 800; font-size: calc(var(--u) * 40); }
 .fn-table .shape { width: calc(var(--u) * 32); height: calc(var(--u) * 32); overflow: visible; stroke: var(--ink); stroke-width: 12; paint-order: stroke; }

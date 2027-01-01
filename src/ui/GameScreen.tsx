@@ -38,7 +38,7 @@ export function GameScreen() {
       else if (m.t === 'ev' && m.g === game.run) stage!.buffer.pushEvent(m.time, m.ev);
     };
     const off = onStream((m) => { if (stage) feed(m); else if (m.t === 'snap' || m.t === 'ev') early.push(m); });
-    audio.music(meta.music);
+    if (meta.music === 'none') audio.music(null, { fade: 0.5 }); else audio.music(meta.music);
     loadView(game.id).then(async (factory) => {
       if (dead) return;
       const st = new Stage(box.current!, {

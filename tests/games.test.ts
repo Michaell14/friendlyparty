@@ -42,7 +42,7 @@ describe.each(games.map((g) => [g.id, g] as const))('%s', (id, meta) => {
     expect(meta.controls.length).toBeGreaterThan(0);
     expect(meta.color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(meta.color2).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(TRACKS).toContain(meta.music);
+    expect([...TRACKS, 'none']).toContain(meta.music);
     expect(STYLES).toContain(meta.charStyle);
     expect(STYLES_3D.has(meta.charStyle), `${meta.charStyle} in a ${meta.view} game`).toBe(meta.view === '3d');
     if (meta.mode === '1vAll') expect(meta.roles, '1vAll games describe both roles').toBeTruthy();

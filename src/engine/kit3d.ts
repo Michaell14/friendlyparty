@@ -68,8 +68,11 @@ export interface Marker { /** progress 0..1 fills the disc until impact */ set(x
 
 export interface InstancePool {
   readonly mesh: THREE.InstancedMesh;
-  /** Cheap per-frame update. `s` uniform scale or [x,y,z]; 0 hides it. */
-  set(i: number, x: number, y: number, z: number, o?: { rx?: number; ry?: number; rz?: number; s?: number | [number, number, number]; color?: THREE.ColorRepresentation }): void;
+  /**
+   * Cheap per-frame update. `s` uniform scale or [x,y,z]; 0 hides it. `order` is the order of the turns, 'XYZ' like an Object3D unless given:
+   * use 'YXZ' for things that face somewhere (ry) and then lean forward (rx), whichever way they face.
+   */
+  set(i: number, x: number, y: number, z: number, o?: { rx?: number; ry?: number; rz?: number; order?: THREE.EulerOrder; s?: number | [number, number, number]; color?: THREE.ColorRepresentation }): void;
   hide(i: number): void;
   /** Upload once after a batch of set() calls. */
   commit(): void;
@@ -276,7 +279,7 @@ export function createKit3D(env: { scene: THREE.Scene; camera: THREE.Perspective
           const s = p?.s ?? 1, k = i * 16;
           if (typeof s === 'number') tmpS.set(s, s, s); else tmpS.set(s[0], s[1], s[2]);
           if (s === 0) { this.hide(i); return; }
-          tmpM.compose(tmpV.set(x, y, z), tmpQ.setFromEuler(tmpE.set(p?.rx ?? 0, p?.ry ?? 0, p?.rz ?? 0)), tmpS).toArray(M, k);
+          tmpM.compose(tmpV.set(x, y, z), tmpQ.setFromEuler(tmpE.set(p?.rx ?? 0, p?.ry ?? 0, p?.rz ?? 0, p?.order ?? 'XYZ')), tmpS).toArray(M, k);
           touch(i);
           if (p?.color !== undefined) {
             let c: THREE.Color;
@@ -376,6 +379,7 @@ export function createKit3D(env: { scene: THREE.Scene; camera: THREE.Perspective
       // World matrices are needed for batching anyway, so three does not have to compute them a second time.
       scene.matrixWorldAutoUpdate = false;
       scene.updateMatrixWorld();
+      sky.cull(camera);
       batch.sync(q);
       // Build every shader now, also those of effects nobody has seen yet, so the first explosion does not stutter.
       if (!warm) { warm = true; env.renderer.compile(scene, camera); }

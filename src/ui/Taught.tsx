@@ -4,6 +4,7 @@
  */
 import type { Taught as Lesson } from '@/controller/teach';
 import { Caps, KeyArt, StickArt } from '@/controller/look';
+import { fits } from '@/controller/words';
 import { caption } from '@/shared/intro';
 import { ControlIcon } from '@/shell/parts/icons';
 import './taught.css';
@@ -31,7 +32,9 @@ const spoken = (t: Lesson, caps: boolean) => {
 };
 
 /** `caps`: for somebody at a keyboard. `say`: the keys are drawn so small that their words have to stand beside them. `live`: the one that shows how it is used right now. `size`: how wide a key is on screen, in px; its word stays readable. */
-export function Taught({ list, caps = false, say = false, live = -1, dot, size = 100, class: cls = '' }: { list: Lesson[]; caps?: boolean; say?: boolean; live?: number; dot?: string; size?: number; class?: string }) {
+export function Taught({ list: said, caps = false, say = false, live = -1, dot, size = 100, class: cls = '' }: { list: Lesson[]; caps?: boolean; say?: boolean; live?: number; dot?: string; size?: number; class?: string }) {
+  // "Tap a lane" is for a thumb. Somebody at a keyboard presses it.
+  const list = caps ? said.map((t) => ({ ...t, label: fits(t.label, { keys: true, picture: false }, t.icon !== 'choose') })) : said;
   return (
     <ul class={`te ${cls}`} aria-label="Controls" style={{ '--m': list.find((t) => t.keys.length)?.keys[0]!.color }}>
       {list.map((t, i) => {

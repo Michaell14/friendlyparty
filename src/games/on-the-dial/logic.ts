@@ -29,7 +29,9 @@ export interface State {
   traps: [number, number];
 }
 
-const WRITE = 40, TUNE = 21, BET = 11, HURRY = 12;
+const WRITE = 40, TUNE = 21, BET = 11;
+/** What is left for the last clue once the other one is in (shorter if nobody else has work), for the last hand on a dial, and for second thoughts about a bet. */
+const SECOND = 20, HURRY = 12, LAST_HAND = 6, THINK_TWICE = 3;
 /** Jammers keep typing until the clues are in, up to this many words each. */
 const JAMS = 3;
 /** Too small to be worth jamming. */
@@ -53,27 +55,34 @@ export default defineLogic<State>({
     const score = [0, 0], miss = [0, 0];
     /** Secrets stay here until the reveal: where the target is and what the clue really said. */
     let secret: { set: Spectrum; target: number; clue: string; at: number | null }[] = [];
-    let ends = 0, over = false;
+    let ends = 0, over = false, heard = 0;
+    /** When each team may be heard crackling again. */
+    const hush = [0, 0];
     /** A smaller team has fewer heads to average, so its bands are a little wider. The shared dial has one size for both. */
     const width = (t: number) => (!state.round.last && teams[t]!.length < teams[1 - t]!.length ? 1.12 : 1);
 
     /* ---------------------------------------------------------- phones */
 
+    /** Nothing left to write or jam, so all that remains is a noise. In the last round both tuners know the same spot, and must not jam. */
+    const free = (pid: Pid) => {
+      const h = hand(pid), t = side(pid);
+      if (state.ph === 'clue') return h.words.length >= JAMS || (state.radios[t]!.tuner === pid && h.text !== null && (state.round.last || state.radios.every((r) => hand(r.tuner).text !== null)));
+      return state.ph === 'tune' && state.round.last && state.radios[t]!.tuner === pid;
+    };
     const gauge = (x: number) => { const i = Math.round((x / 100) * 10); return `${'○'.repeat(i)}●${'○'.repeat(10 - i)}  ${Math.round(x)} of 100`; };
     function phone(pid: Pid) {
       const t = side(pid), r = state.radios[t]!, o = state.radios[1 - t]!, h = hand(pid), tuner = r.tuner === pid, key = `${state.ph}${state.round.no}`;
       let spec: ControllerSpec;
       if (state.ph === 'clue') {
-        const list = h.words.join(', '), rest = JAMS - h.words.length;
-        if (tuner) spec = h.text !== null ? { kind: 'info', icon: 'mask', tone: 'secret', title: 'Now look innocent', body: 'Not a word. Not even a face.' }
-          : { kind: 'text', key, title: 'You have the microphone', prompt: `${r.left} ↔ ${r.right}. Write a clue for your spot.`, note: h.tries ? 'No numbers, no sides, no words from the dial.' : undefined, secret: { label: 'Your spot', text: gauge(secret[t]!.target) }, placeholder: 'For example: a wet Tuesday', maxLen: 32, submitLabel: 'On air', endsAt: ends, feedback: h.tries ? { ok: false, text: `Again, please (${h.tries})` } : undefined };
-        else spec = rest <= 0 ? { kind: 'info', icon: 'bolt', tone: 'calm', title: 'All jammers armed', body: `${list}. Now hope.` }
-          : { kind: 'text', key, rapid: true, title: 'Jam the other radio', prompt: `${o.left} ↔ ${o.right}. Which words will ${ctx.player(o.tuner).name} use?`, placeholder: 'One word', maxLen: 16, submitLabel: 'Jam it', endsAt: ends, feedback: h.say ?? undefined };
+        const list = h.words.join(', ');
+        if (free(pid)) spec = { kind: 'tap', key: `noise${state.round.no}`, title: tuner ? 'Now look innocent' : list.length > 30 ? 'All jammers armed' : `Armed: ${list}`, note: 'No words. Just crackle.', label: 'CRACKLE', icon: 'bolt' };
+        else if (tuner && h.text === null) spec = { kind: 'text', key, title: 'You have the microphone', prompt: `${r.left} ↔ ${r.right}. Write a clue for your spot.`, note: h.tries ? 'No numbers, no sides, no words from the dial.' : undefined, secret: { label: 'Your spot', text: gauge(secret[t]!.target) }, placeholder: 'For example: a wet Tuesday', maxLen: 32, submitLabel: 'On air', endsAt: ends, feedback: h.tries ? { ok: false, text: `Again, please (${h.tries})` } : undefined };
+        else spec = { kind: 'text', key: tuner ? `jam${state.round.no}` : key, rapid: true, title: 'Jam the other radio', prompt: `${o.left} ↔ ${o.right}. Which words will ${ctx.player(o.tuner).name} use?`, placeholder: 'One word', maxLen: 16, submitLabel: 'Jam it', endsAt: ends, feedback: h.say ?? undefined };
       } else if (state.ph === 'air') spec = { kind: 'info', icon: 'bell', title: 'On air', body: 'Read the clues on the TV.' };
-      else if (state.ph === 'tune' && !tuner) { const m = state.marks.find((q) => q.id === pid)!; spec = { kind: 'slider', key, prompt: r.clue ?? '', min: 0, max: 100, left: r.left, right: r.right, live: true, value: m.on ? Math.round(m.x) : 50, submitted: m.set, endsAt: ends }; }
+      else if (state.ph === 'tune' && !tuner && (state.round.last || !state.marks.find((q) => q.id === pid)!.set)) { const m = state.marks.find((q) => q.id === pid)!; spec = m.set ? { kind: 'tap', key: `here${state.round.no}`, title: 'Locked in', note: 'Wave your friends over.', label: 'HERE', icon: 'hand' } : { kind: 'slider', key, prompt: r.clue ?? '', min: 0, max: 100, left: r.left, right: r.right, live: true, value: m.on ? Math.round(m.x) : 50, endsAt: ends }; }
       else if (state.ph === 'tune' && state.round.last) spec = { kind: 'tap', key, title: 'Poker face', note: 'No words. Just crackle.', label: 'CRACKLE', icon: 'bolt' };
       else if (state.ph === 'tune' || state.ph === 'bet') {
-        // Whoever holds the microphone has seen their own spot, never the other one, and may bet from the start.
+        // Nobody here knows the other spot. Whoever is done with the own dial may bet, and think again until the needles stand.
         const mine = state.bets[pid];
         spec = { kind: 'choice', key: `bet${state.round.no}`, layout: 'big', changeable: true, title: 'The other radio', prompt: 'Their spot: left or right of their needle?', picked: mine ? [mine] : [], endsAt: ends, options: [{ id: 'l', label: 'Left', icon: 'left', color: '#ffc75a' }, { id: 'r', label: 'Right', icon: 'right', color: '#7fd6c2' }] };
       } else spec = { kind: 'info', icon: 'eye', title: 'Eyes on the TV' };
@@ -94,7 +103,7 @@ export default defineLogic<State>({
       state.marks = [0, 1].flatMap((t) => mates(t).map((id) => ({ id, x: 50, on: false, set: false })));
       state.bets = {}; state.traps = [0, 0];
       phase('clue', WRITE * ctx.patience);
-      for (const pid of ids) { const h = hand(pid); h.text = null; h.words = []; h.say = null; h.want = 1 + Math.floor(rng.next() * 1.6 + ctx.skill(pid) * 1.2); h.tries = 0; h.plan = ctx.time + rng.range(4, 8.5) + (1 - ctx.skill(pid)) * 3 + (state.radios[side(pid)]!.tuner === pid ? 1.5 : 0); }
+      for (const pid of ids) { const h = hand(pid); h.text = null; h.next = 0; h.words = []; h.say = null; h.want = state.radios[side(pid)]!.tuner === pid ? Number(rng.chance(0.5)) : 1 + Math.floor(rng.next() * 1.6 + ctx.skill(pid) * 1.2); h.tries = 0; h.plan = ctx.time + rng.range(4, 8.5) + (1 - ctx.skill(pid)) * 3 + (state.radios[side(pid)]!.tuner === pid ? 1.5 : 0); }
       ctx.sfx(last ? 'sting_reveal' : 'channel_flip', { vol: 0.7 }); ctx.sfx('static_burst', { vol: 0.35 });
       if (last) ctx.banner('ONE RADIO FOR ALL', { sub: 'Same spot. The closest team takes three extra.', color: '#ffd98a', sec: 2.2 });
       hud(); phones();
@@ -105,12 +114,15 @@ export default defineLogic<State>({
       if (state.ph === 'clue') {
         // Jammers have something to do as long as somebody writes. Once both clues are in, only a last word is left.
         const open = state.radios.filter((r) => hand(r.tuner).text === null), idle = ids.filter((q) => !state.done.includes(q)), hurry = (sec: number) => { if (ends > ctx.time + sec) { ends = ctx.time + sec; phones(idle); } };
-        if (!open.length) hurry(idle.length ? 5 * ctx.patience : 1.2); else if (open.length === 1 && idle.length === 1) hurry(HURRY * ctx.patience);
+        if (!open.length) hurry(idle.length ? 5 * ctx.patience : 1.2); else if (open.length === 1) hurry((idle.length === 1 ? HURRY : SECOND) * ctx.patience);
         return;
       }
-      const wait = state.ph === 'tune' ? state.marks.map((m) => m.id) : ids;
-      if (wait.every((q) => state.done.includes(q))) ends = Math.min(ends, ctx.time + 0.6);
+      if (state.ph === 'bet') { settle(); return; }
+      const wait = state.marks.filter((m) => !m.set).map((m) => m.id);
+      if (!wait.length) ends = Math.min(ends, ctx.time + 0.6); else if (wait.length === 1 && ends > ctx.time + LAST_HAND * ctx.patience) { ends = ctx.time + LAST_HAND * ctx.patience; phones(wait); }
     }
+    /** Everybody has bet, perhaps long before the needles stood: a moment to change their minds, then go. */
+    function settle() { if (ids.every((q) => state.bets[q])) ends = Math.min(ends, Math.max(state.at + THINK_TWICE * ctx.patience, ctx.time + 0.6)); }
 
     /** The clues go out. Whatever the others jammed is bleeped, except for its first letter. */
     function onAir() {
@@ -121,7 +133,7 @@ export default defineLogic<State>({
         s.clue = said ?? near.clue;
         const known = s.set.samples.find((q) => plain(q.clue) === plain(s.clue)); s.at = known ? known.at * 100 : null;
         let clue = s.clue;
-        for (const pid of mates(1 - t)) {
+        for (const pid of teams[1 - t]!) {
           if (r.jam) continue;
           const w = hand(pid).words.map(plain), hit = clue.split(/([\s\-/]+)/).map((part) => (w.some((q) => same(plain(part), q)) ? ((r.jam = { by: pid }), part[0]! + '▒'.repeat(Math.max(2, part.length - 1))) : part)).join('');
           if (r.jam) { clue = hit; hand(pid).jams++; hand(pid).share += 2; }
@@ -157,7 +169,7 @@ export default defineLogic<State>({
       state.marks = state.marks.map((m) => ({ ...m, set: true }));
       ctx.sfx('clank', { vol: 0.6 });
       if (state.round.last) { reveal(); return; }
-      phase('bet', BET * ctx.patience); state.done = Object.keys(state.bets); hud(); phones();
+      phase('bet', BET * ctx.patience); state.done = Object.keys(state.bets); settle(); hud(); phones();
       ctx.banner('LEFT OR RIGHT?', { sub: 'Bet on the other radio.', color: '#ffd98a', sec: 1.3 });
       for (const pid of ids) if (!state.bets[pid]) hand(pid).plan = ctx.time + rng.range(1.4, 4.4);
     }
@@ -206,10 +218,14 @@ export default defineLogic<State>({
       ctx.finish({ scores, winner, display, stats }, { outro: 5, banner: '' });
     }
 
-    /** In the last round everybody listens to the same radio, so a noise from the microphone helps or fools both teams alike. */
-    function crackle(pid: Pid) {
-      const h = hand(pid); if (ctx.time < h.next || !ctx.pad(pid).aDown) return;
-      h.next = ctx.time + 0.6; ctx.sfx('static_burst', { vol: 0.5, rate: rng.range(0.9, 1.5) }); ctx.emit('crackle', { id: pid });
+    /** Small noises for those who wait. In the last round everybody listens to the same radio, so they help or fool both teams alike; before that only one voice per team gets through, so nobody can count them. */
+    function noise(pid: Pid) {
+      const h = hand(pid), t = side(pid); if (ctx.time < h.next || !ctx.pad(pid).taps) return;
+      const loud = ctx.time > heard + 0.25; if (loud) heard = ctx.time;
+      if (free(pid)) {
+        const say = ctx.time >= hush[t]!; if (say) hush[t] = ctx.time + rng.range(0.9, 1.7);
+        h.next = ctx.time + 0.35; if (say && loud) ctx.sfx('static_burst', { vol: state.ph === 'clue' ? 0.25 : 0.45, rate: rng.range(0.9, 1.5) }); ctx.emit('crackle', { id: pid, say });
+      } else if (state.ph === 'tune' && state.round.last) { h.next = ctx.time + 0.3; if (loud) ctx.sfx('pop', { vol: 0.35, rate: 0.9 + t * 0.25 }); ctx.emit('here', { id: pid }); }
     }
 
     /* ---------------------------------------------------------- answers */
@@ -217,12 +233,12 @@ export default defineLogic<State>({
     /** Numbers and the words on the dial itself give it away. */
     const taboo = (text: string, r: Radio) => { const own = wordsOf(`${r.left} ${r.right}`); return /\d|%|per ?cent|\b(left|right|middle|cent(re|er)|half(way)?|quarter|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/i.test(text) || wordsOf(text).some((w) => own.some((o) => same(o, w))); };
     function write(pid: Pid, text: string) {
-      const h = hand(pid), t = side(pid), r = state.radios[t]!; if (h.text !== null) return;
-      if (r.tuner === pid) {
+      const h = hand(pid), t = side(pid), r = state.radios[t]!; if (free(pid)) return;
+      if (r.tuner === pid && h.text === null) {
         if (taboo(text, r)) { h.tries++; phone(pid); return; }
       } else {
-        const word = text.split(/\s+/)[0]!, w = plain(word); if (h.words.length >= JAMS) return;
-        const bad = w.length < 3 || SMALL.has(w) ? 'Too small to jam.' : mates(t).some((q) => hand(q).words.some((x) => plain(x) === w)) ? 'Your team has that one.' : null, more = JAMS - h.words.length - 1;
+        const word = text.split(/\s+/)[0]!, w = plain(word);
+        const bad = w.length < 3 || SMALL.has(w) ? 'Too small to jam.' : teams[t]!.some((q) => hand(q).words.some((x) => plain(x) === w)) ? 'Your team has that one.' : null, more = JAMS - h.words.length - 1;
         h.say = bad ? { ok: false, text: bad } : { ok: true, text: `Armed. ${more > 1 ? `${more} more` : 'One more'}, if you like.` };
         if (!bad) { h.words.push(word); state.traps = state.traps.map((q, i) => q + Number(i === 1 - t)) as [number, number]; ctx.sfx('ui_lock', { vol: 0.35, rate: 1.1 }); }
         phone(pid); if (!bad) done(pid); return;
@@ -232,7 +248,7 @@ export default defineLogic<State>({
     function slide(pid: Pid, x: number, final: boolean) {
       const m = state.marks.find((q) => q.id === pid); if (!m || m.set) return;
       state.marks = state.marks.map((q) => (q === m ? { ...q, x, on: true, set: final } : q));
-      if (final) { ctx.sfx('place', { vol: 0.5 }); done(pid); phone(pid); }
+      if (final) { const h = hand(pid); h.next = 0; h.plan = rng.chance(0.5) ? ctx.time + rng.range(1, 3.5) : Infinity; ctx.sfx('place', { vol: 0.5 }); done(pid); phone(pid); }
     }
     function bet(pid: Pid, v: 'l' | 'r') {
       if (state.bets[pid] !== v) { state.bets = { ...state.bets, [pid]: v }; ctx.sfx('ui_toggle', { vol: 0.4 }); }
@@ -273,7 +289,7 @@ export default defineLogic<State>({
         if (over || state.ph === 'reveal') return;
         const left = ends - ctx.time;
         if (state.ph !== 'air') hud(Math.max(0, Math.ceil(left)));
-        if (state.ph === 'tune' && state.round.last) for (const r of state.radios) crackle(r.tuner);
+        if (state.ph === 'clue' || state.ph === 'tune') for (const pid of ids) if (free(pid) || (state.ph === 'tune' && state.round.last && state.done.includes(pid))) noise(pid);
         if (left > 0) return;
         if (state.ph === 'clue') onAir(); else if (state.ph === 'air') tune(); else if (state.ph === 'tune') lock(); else reveal();
       },
@@ -286,8 +302,8 @@ export default defineLogic<State>({
       bot(pid, pad) {
         if (over) return;
         const h = hand(pid), tuner = state.radios[side(pid)]!.tuner === pid;
-        if (state.ph === 'clue') { if (ctx.time < h.plan || (tuner ? h.text !== null : h.words.length >= h.want)) return; if (!tuner) h.plan = ctx.time + rng.range(2.2, 5); pad.act({ k: 'text', v: think(pid) }); }
-        else if (state.ph === 'tune') { if (!tuner) fiddle(pid, pad); else if (ctx.time < h.plan) return; else if (!state.round.last) { if (!state.bets[pid]) pad.act({ k: 'choice', v: [wager(pid)] }); } else { pad.tapA(); h.plan = ctx.time + rng.range(1.2, 5); } }
+        if (state.ph === 'clue') { if (free(pid)) { if (rng.chance(0.01)) pad.tapA(); return; } const own = tuner && h.text === null; if (ctx.time < h.plan || (!own && h.words.length >= h.want)) return; if (!own || h.want) h.plan = ctx.time + rng.range(2.2, 5); pad.act({ k: 'text', v: think(pid) }); }
+        else if (state.ph === 'tune') { if (!tuner && !state.done.includes(pid)) fiddle(pid, pad); else if (ctx.time < h.plan) return; else if (!state.round.last) { if (!state.bets[pid]) pad.act({ k: 'choice', v: [wager(pid)] }); } else { pad.tapA(); h.plan = ctx.time + rng.range(1.2, 5); } }
         else if (state.ph === 'bet' && !state.done.includes(pid) && ctx.time >= h.plan) pad.act({ k: 'choice', v: [wager(pid)] });
       },
       timeout: () => { end(); return { scores: Object.fromEntries(ids.map((pid) => [pid, score[side(pid)]!])), winner: score[0]! >= score[1]! ? 0 : 1 }; },

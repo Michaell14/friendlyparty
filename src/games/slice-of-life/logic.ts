@@ -14,11 +14,15 @@ const COURSES: { rule: Rule; pick: DishId[]; sec: number; turn: number; hard: nu
 export const ROUNDS = COURSES.length;
 /** When everybody else is done, the cat's boss may take this long to point at a plate. */
 const POINT_SEC = 4;
+/** The last one with a knife in hand gets this long, and a lot of noise. */
+const LAST_SEC = 5;
+/** One bang of the spoon per cook, and one you can hear for the whole kitchen. */
+const BANG = 0.22, LOUD = 0.11;
 /** Phones hand in a line at the last moment; wait for the post. */
 const GRACE = 0.55;
 
 /** Seconds into the unveiling: first lid, gap between lids, the best cut takes a bow, the cat helps itself, all done. */
-export const SHOW = { first: 0.65, gap: (n: number) => Math.min(0.26, 1.35 / n), best: (n: number) => 0.65 + (n - 1) * SHOW.gap(n) + 0.45, cat: (n: number) => SHOW.best(n) + 1.15, end: (n: number) => SHOW.best(n) + 3 };
+export const SHOW = { first: 0.65, gap: (n: number) => Math.min(0.26, 1.35 / n), best: (n: number) => 0.65 + (n - 1) * SHOW.gap(n) + 0.45, cat: (n: number) => SHOW.best(n) + 1.15, end: (n: number) => SHOW.best(n) + 2.8 };
 
 export interface Cut extends Line { id: Pid; /** percent on the positive side of the line */ a: number; err: number; pts: number; squint: boolean; /** no line at all */ none: boolean }
 export interface State {
@@ -49,20 +53,29 @@ export default defineLogic<State>({
     const deck = COURSES.map((c) => ({ id: rng.pick(c.pick), rule: c.rule, turn: one(rng.range(0.12, c.turn) * rng.sign() * 100) / 100 }));
     const state: State = { phase: 'cut', at: 0, round: 0, dish: deck[0]!, double: false, done: [], cuts: [], boss: null, sent: false, raid: null, next: null };
     const total = new Map<Pid, number>(ids.map((id) => [id, 0])), sumErr = new Map<Pid, number>(ids.map((id) => [id, 0])), spotOn = new Map<Pid, number>(ids.map((id) => [id, 0])), robbed = new Map<Pid, number>(ids.map((id) => [id, 0]));
-    let board: Placed = place(deck[0]!), lines = new Map<Pid, Line>(), closes = 0, plans = new Map<Pid, { at: number; line: Line }>(), hurry = false, target: Pid | null = null, pointBy = 0;
+    let board: Placed = place(deck[0]!), lines = new Map<Pid, Line>(), closes = 0, plans = new Map<Pid, { at: number; line: Line }>(), hurry = false, target: Pid | null = null, pointBy = 0, heard = 0, shook = 0;
+    const banged = new Map<Pid, number>();
     /** Who raided whom last: computer players bear a grudge. */
     const grudge = new Map<Pid, Pid>();
 
     const hud = () => ctx.hud({ label: `Dish ${state.round + 1}/${ROUNDS}`, scores: Object.fromEntries(ids.map((id) => [id, total.get(id)!])) });
     const pad = (id: Pid) => {
       const m = MENU[state.dish.id];
-      if (id === state.boss && lines.has(id)) { point(id); return; }
-      ctx.control(id, { kind: 'cut', key: state.round, title: m.name, prompt: m.prompt, note: id === state.boss ? 'The cat is yours. Cut first, then send it.' : state.double ? 'Counts double' : undefined, shape: board.shape, endsAt: one(closes), submitted: lines.has(id) });
+      if (lines.has(id)) { if (id === state.boss && !target) point(id); else ctx.control(id, { kind: 'tap', key: `spoon${state.round}`, title: id === state.boss ? 'The cat is on it' : 'Done. Rattle the others', label: 'BANG' }); return; }
+      ctx.control(id, { kind: 'cut', key: state.round, title: m.name, prompt: m.prompt, note: id === state.boss ? 'The cat is yours. Cut first, then send it.' : state.double ? 'Counts double' : undefined, shape: board.shape, endsAt: one(closes) });
     };
+    /** Whoever is done bangs a spoon on the counter until the last knife is down. */
+    function spoons() {
+      for (const id of lines.keys()) {
+        if (!ctx.pad(id).taps || ctx.time - (banged.get(id) ?? -9) < BANG || (id === state.boss && !target)) continue;
+        banged.set(id, ctx.time); ctx.emit('bang', { id });
+        if (ctx.time - heard > LOUD) { heard = ctx.time; ctx.sfx('wood', { vol: 0.3, rate: 0.8 + ids.indexOf(id) * 0.07 }); }
+        if (ctx.time - shook > 1.2) { shook = ctx.time; const busy = ids.filter((q) => !lines.has(q)); if (busy.length) ctx.buzz(busy, 'tick'); }
+      }
+    }
 
     /** The boss of the cat has cut and now picks a victim. */
     function point(id: Pid) {
-      if (target) { ctx.control(id, { kind: 'info', icon: 'mask', title: 'The cat is on it', body: 'Look innocent.', tone: 'secret' }); return; }
       ctx.control(id, { kind: 'choice', key: `cat${state.round}`, title: 'Send the cat', prompt: 'It steals half a plate for you. Whose?', layout: 'grid', endsAt: one(closes), options: ids.filter((q) => q !== id).map((q) => ({ id: q, label: ctx.player(q).name, char: ctx.player(q).char, color: ctx.player(q).color, sub: `${total.get(q)} points` })) });
     }
     /** Without an order the cat goes where the good food is. */
@@ -148,7 +161,7 @@ export default defineLogic<State>({
       state,
       tick() {
         if (ctx.finished || state.phase !== 'cut') return;
-        const left = closes - ctx.time;
+        const left = closes - ctx.time; spoons();
         ctx.hud({ timer: Math.max(0, Math.ceil(left)) });
         if (!hurry && left < 3) { hurry = true; ctx.sfx('time_low', { vol: 0.6 }); }
         const all = lines.size === n;
@@ -161,7 +174,7 @@ export default defineLogic<State>({
         if (action.k === 'choice') {
           const v = action.v[0]!;
           if (pid !== state.boss || target || v === pid || !total.has(v)) return;
-          target = v; state.sent = true; ctx.sfx('cat', { vol: 0.5, rate: 1.25 }); point(pid);
+          target = v; state.sent = true; ctx.sfx('cat', { vol: 0.5, rate: 1.25 }); pad(pid);
           return;
         }
         if (action.k !== 'cut' || lines.has(pid)) return;
@@ -169,9 +182,11 @@ export default defineLogic<State>({
         state.done = [...state.done, pid];
         ctx.sfx('slice', { rate: rng.range(0.92, 1.12) }); ctx.emit('chop', { id: pid });
         pad(pid);
+        const left = ids.filter((q) => !lines.has(q)); if (left.length === 1 && closes > ctx.time + LAST_SEC * ctx.patience) { closes = ctx.time + LAST_SEC * ctx.patience; pad(left[0]!); }
       },
       bot(pid, bp) {
         const p = plans.get(pid);
+        if (state.phase === 'cut' && lines.has(pid) && rng.chance(0.022)) bp.tapA();
         if (pid === state.boss && state.phase === 'cut' && lines.has(pid) && !target && rng.chance(0.014)) {
           const others = ids.filter((q) => q !== pid), old = grudge.get(pid);
           bp.act({ k: 'choice', v: [old && rng.chance(0.45) ? old : rng.chance(0.7) ? others.reduce((a, b) => (total.get(b)! > total.get(a)! ? b : a)) : rng.pick(others)] });

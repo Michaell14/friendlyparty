@@ -24,7 +24,8 @@ export interface Photo extends Rated {
 /** Photos worth keeping so far, oldest first. A few more than the album holds, so the choice at the end can be a good one. */
 const roll = signal<Photo[]>([]);
 const ROLL_MAX = ALBUM_MAX + 4;
-const isBot = (id: string) => !!shell.peek()?.players.find((p) => p.id === id)?.bot;
+/** Nobody in the room is in the picture: a computer player, or somebody who has gone home. */
+const isBot = (id: string) => { const p = shell.peek()?.players.find((x) => x.id === id); return !!p && (p.bot || !p.connected); };
 
 /** The ones that make it into the album. */
 export const album = computed(() => choose(roll.value, ALBUM_MAX, isBot));

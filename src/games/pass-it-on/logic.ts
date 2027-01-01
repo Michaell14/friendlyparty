@@ -1,7 +1,7 @@
 import { DRAW_PROMPTS, type DoodlePrompt } from '@/content/drawPrompts';
 import { defineLogic, type ChoiceOption, type ControllerSpec, type Pid, type Stroke } from '@/shared/types';
 import { arrived, botDrawing, botTouch, describe, drawables, firstGuess, keyOf, keySpan, pack, tidy } from './mail';
-import { HURRY, LOOK, PASS, SHOW, STAMPS, STEP, WALL, type Card, type Trip } from './timing';
+import { ADD, HURRY, PASS, SHOW, STAMPS, STEP, WALL, type Card, type Trip } from './timing';
 
 export type { Card, Link, Trip } from './timing';
 /** Hearts everybody may give per letter, and what a surviving key word is worth to each of its crew. */
@@ -32,7 +32,9 @@ export default defineLogic<State>({
     const chains: Chain[] = ids.map((from, i) => ({ from, prompt: prompts[i]!, key: keyOf(prompts[i]!.text), crew: [0, 1, 2, 3].map((k) => ids[(i + k) % n]!), art: [[], []], touch: [[], []], say: ['', ''], seen: [], hearts: [0, 0, 0, 0] }));
     const state: State = { now: { st: 'pass', at: 0, step: -1 }, done: [], last: [], stamps: Object.fromEntries(ids.map((id) => [id, []])), trip: null, trips: 0, wall: [], hearts: Object.fromEntries(ids.map((id) => [id, 0])), best: null };
     const tally = new Map(ids.map((id) => [id, { kept: 0, hearts: 0 }]));
-    let ends = Infinity, lookEnds = Infinity, looking = new Set<Pid>(), queue: Chain[] = [], rest: Chain[] = [], now: Chain | null = null, purse = new Map<Pid, number>(), taps = 0, whole = -1, budget = false;
+    let ends = Infinity, queue: Chain[] = [], rest: Chain[] = [], now: Chain | null = null, purse = new Map<Pid, number>(), taps = 0, whole = -1, budget = false;
+    /** Have guessed and may add one thing to the picture, and until when. */
+    const adding = new Map<Pid, number>();
     const away = new Set<Pid>(), plans = new Map<Pid, { key: string; at: number }>(), desk = new Map<Pid, { n: number; list: number[]; next: number }>();
 
     /** Whose letter lies in front of this player in this step. */
@@ -42,21 +44,26 @@ export default defineLogic<State>({
 
     /* ------------------------------------------------------------ writing and drawing */
     const paper = (id: Pid, submitted = false): ControllerSpec => { const c = chainOf(id), text = state.now.step === 0 ? c.prompt.text : c.say[0]; return { kind: 'draw', prompt: `Draw ${text}`, endsAt: ends, maxStrokes: 120, key: `d${state.now.step}`, submitted }; };
-    const look = (id: Pid): ControllerSpec => ({ kind: 'draw', prompt: 'Add one thing. What is this?', under: chainOf(id).art[state.now.step === 1 ? 0 : 1], endsAt: lookEnds, maxStrokes: 4, key: `l${state.now.step}` });
-    const ask = (submitted = false): ControllerSpec => ({ kind: 'text', prompt: 'So what was it?', placeholder: 'a ... with a ...', maxLen: MAX_TEXT, submitLabel: 'Post it', endsAt: ends, key: `t${state.now.step}`, submitted });
+    const picture = (id: Pid) => chainOf(id).art[state.now.step === 1 ? 0 : 1];
+    const ask = (id: Pid): ControllerSpec => ({ kind: 'text', prompt: 'What is this?', picture: picture(id), placeholder: 'a ... with a ...', maxLen: MAX_TEXT, submitLabel: 'Post it', endsAt: ends, key: `t${state.now.step}` });
+    const more = (id: Pid): ControllerSpec => ({ kind: 'draw', prompt: 'Now add one thing', under: picture(id), skip: 'Nothing to add', endsAt: adding.get(id), maxStrokes: 4, key: `m${state.now.step}` });
 
     function work(step: number) {
       go('work', step); state.done = []; state.last = []; desk.clear(); budget = false; whole = -1;
       for (const id of ids) state.stamps[id] = [];
       state.stamps = { ...state.stamps };
-      ends = ctx.time + T(STEP[step]!); lookEnds = step % 2 ? ctx.time + T(LOOK) : Infinity; looking = new Set(step % 2 ? ids : []);
+      adding.clear(); ends = ctx.time + T(STEP[step]!);
       ctx.hud({ label: `Step ${step + 1}/4`, hidePlates: true });
-      for (const id of ids) ctx.control(id, step % 2 ? look(id) : paper(id));
+      for (const id of ids) ctx.control(id, step % 2 ? ask(id) : paper(id));
       ctx.buzz('all', 'tick'); ctx.sfx(step % 2 ? 'page' : 'pencil');
     }
-    function toText(id: Pid) { if (!looking.delete(id)) return; ctx.control(id, ask()); }
+    /** The guess is in. What is left of the time may go into the picture. */
+    function guessed(id: Pid) {
+      const until = Math.min(ends, ctx.time + T(ADD)); if (until - ctx.time < 2.5) { ctx.control(id, { kind: 'info', icon: 'check', title: 'Posted', tone: 'good' }); finished(id); return; }
+      adding.set(id, until); ctx.control(id, more(id)); ctx.sfx('ui_lock', { vol: 0.4 });
+    }
     function finished(id: Pid) {
-      away.delete(id); state.done = [...state.done, id];
+      adding.delete(id); away.delete(id); state.done = [...state.done, id];
       ctx.emit('sealed', { id }); ctx.sfx('stamp', { vol: 0.5, rate: 0.9 + state.done.length * 0.03 });
       const step = state.now.step; ctx.after(1.5, () => { if (state.now.st === 'work' && state.now.step === step && state.done.includes(id)) stampDesk(id); });
     }
@@ -73,9 +80,9 @@ export default defineLogic<State>({
     }
     function pass() {
       const step = state.now.step;
-      for (const id of ids) if (!state.done.includes(id)) { away.add(id); fill(id); }
+      for (const id of ids) if (!state.done.includes(id) && !adding.has(id)) { away.add(id); fill(id); }
       for (const c of chains) if (step === 2 && !c.seen.length) c.seen = drawables(c.say[0]);
-      ends = lookEnds = Infinity; state.last = []; go('pass'); ctx.hud({ timer: null });
+      ends = Infinity; adding.clear(); state.last = []; go('pass'); ctx.hud({ timer: null });
       ctx.control('all', { kind: 'info', icon: 'eye', title: step < 3 ? 'Pass it on!' : 'All letters are in', body: step < 3 ? 'Another one is on its way to you.' : 'Let us see what became of them.', tone: 'calm' });
       ctx.sfx('whoosh_big', { vol: 0.7 }); ctx.after(0.5, () => ctx.sfx('card'));
       if (step < 3) ctx.after(PASS, () => work(step + 1)); else ctx.after(PASS, curtain);
@@ -177,11 +184,11 @@ export default defineLogic<State>({
       tick() {
         if (state.now.st !== 'work') return;
         const t = ctx.time, step = state.now.step;
-        if (looking.size && t > lookEnds + 0.3) for (const id of [...looking]) toText(id);
+        for (const [id, until] of [...adding]) if (t > until + 0.4) finished(id);
         const open = ids.filter((id) => !state.done.includes(id)), waiting = open.filter((id) => !away.has(id) || ctx.isBot(id));
         if (open.length && open.length <= Math.max(1, n >> 2) && !budget && ends - t > T(HURRY[step]!) + 1) {
-          budget = true; ends = t + T(HURRY[step]!); state.last = open; if (step % 2) lookEnds = Math.min(lookEnds, t + T(HURRY[step]!) * 0.4); ctx.sfx('time_low', { vol: 0.6 });
-          for (const id of open) { ctx.control(id, step % 2 === 0 ? paper(id) : looking.has(id) ? look(id) : ask()); ctx.buzz(id, 'hit'); }
+          budget = true; ends = t + T(HURRY[step]!); state.last = open; ctx.sfx('time_low', { vol: 0.6 });
+          for (const id of open) { if (adding.has(id)) adding.set(id, Math.min(adding.get(id)!, ends)); ctx.control(id, step % 2 === 0 ? paper(id) : adding.has(id) ? more(id) : ask(id)); ctx.buzz(id, 'hit'); }
         }
         const s = Math.max(0, Math.ceil(ends - t)); if (s !== whole) { whole = s; ctx.hud({ timer: s }); }
         // A moment of grace: phones hand in by themselves when the clock runs out.
@@ -197,24 +204,24 @@ export default defineLogic<State>({
           d.next = ctx.time + 0.5; state.stamps = { ...state.stamps, [id]: [...state.stamps[id]!, pick] }; ctx.sfx('stamp', { vol: 0.35, rate: rng.range(1, 1.3) }); ctx.emit('stamp', { id }); stampDesk(id);
           return;
         }
-        if (a.k === 'draw' && a.v.length) {
-          if (step % 2) { if (!looking.has(id)) return; c.touch[half] = pack(a.v, 500); toText(id); return; }
+        if (a.k === 'draw' && step % 2) { if (!adding.has(id)) return; if (a.v.length) c.touch[half] = pack(a.v, 500); finished(id); }
+        else if (a.k === 'draw' && a.v.length) {
           c.art[half] = pack(a.v); ctx.control(id, paper(id, true)); finished(id);
-        } else if (a.k === 'text' && step % 2 && tidy(a.v)) { looking.delete(id); c.say[half] = tidy(a.v); ctx.control(id, ask(true)); finished(id); }
+        } else if (a.k === 'text' && step % 2 && !adding.has(id) && tidy(a.v)) { c.say[half] = tidy(a.v); guessed(id); }
       },
       bot(id, pad) {
         const { st, step } = state.now, skill = ctx.skill(id), t = ctx.time, done = state.done.includes(id);
-        const key = st === 'work' ? `${step}${looking.has(id) ? 'l' : done ? `s${state.stamps[id]!.length}` : 'w'}` : st === 'show' ? `h${state.trip!.no}-${purse.get(id)}-${state.trip!.links.length}` : st === 'wall' ? `w${purse.get(id)}` : '';
+        const key = st === 'work' ? `${step}${adding.has(id) ? 'm' : done ? `s${state.stamps[id]!.length}` : 'w'}` : st === 'show' ? `h${state.trip!.no}-${purse.get(id)}-${state.trip!.links.length}` : st === 'wall' ? `w${purse.get(id)}` : '';
         let p = plans.get(id);
         if (!p || p.key !== key) {
-          const [a, b] = st !== 'work' ? [0.5, 2.6] : looking.has(id) ? [3, 8] : done ? [2.5, 8] : step % 2 ? [4.5, 10.5] : step ? [12, 25] : [14, 30];
+          const [a, b] = st !== 'work' ? [0.5, 2.6] : adding.has(id) ? [2, 6.5] : done ? [2.5, 8] : step % 2 ? [6, 13] : step ? [12, 25] : [14, 30];
           p = { key, at: t + rng.range(a, b) * (st === 'work' ? 1.1 - skill * 0.2 : 1) }; plans.set(id, p);
         }
         if (t < p.at) return;
         p.at = Infinity;
         if (st === 'work') {
           const c = chainOf(id), half = step < 2 ? 0 : 1;
-          if (done) { const d = desk.get(id); if (d && state.stamps[id]!.length < 3) pad.act({ k: 'choice', v: [String(rng.pick(d.list))] }); else p.at = t + 1; } else if (looking.has(id)) pad.act({ k: 'draw', v: botTouch(c.art[half], ctx.player(id).color, rng) });
+          if (done) { const d = desk.get(id); if (d && state.stamps[id]!.length < 3) pad.act({ k: 'choice', v: [String(rng.pick(d.list))] }); else p.at = t + 1; } else if (adding.has(id)) pad.act({ k: 'draw', v: rng.chance(0.3) ? [] : botTouch(c.art[half], ctx.player(id).color, rng) });
           else if (step % 2 === 0) { const b = botDrawing(half ? c.say[0] : c.prompt.text, rng, c.prompt); if (half) c.seen = b.seen; pad.act({ k: 'draw', v: b.art }); } else pad.act({ k: 'text', v: half ? (rng.chance(0.18 + skill * 0.2) ? c.say[0] : describe(c.seen.length ? c.seen : drawables(c.say[0]), rng)) : firstGuess(c.prompt, skill, rng) });
         } else if (st === 'wall') { if (purse.get(id)) pad.act({ k: 'choice', v: [String(rng.int(0, state.wall.length - 1))] }); } else if (st === 'show' && purse.get(id)) {
           const l = state.trip!.links, can = l.map((q, i) => ({ q, i })).filter(({ q }) => q.by !== id);

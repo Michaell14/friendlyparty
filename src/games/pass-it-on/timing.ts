@@ -3,8 +3,8 @@ import type { Pid } from '@/shared/types';
 
 /** Seconds for: first drawing, first guess, second drawing, last guess. A step ends as soon as everybody is done. */
 export const STEP = [36, 24, 29, 22] as const;
-/** Seconds of a guessing step for looking at the picture and adding something to it. */
-export const LOOK = 9;
+/** Seconds to add one thing to the picture, for those who have guessed. Never more than the step has left. */
+export const ADD = 9;
 /** What is left once everybody waits for the last one (two, at a full table). */
 export const HURRY = [12, 9, 11, 8] as const;
 /** Everybody hands the envelope on at the same moment. */

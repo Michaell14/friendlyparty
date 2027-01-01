@@ -38,13 +38,18 @@
 .ct-clock { position: relative; flex: none; height: 0.7rem; margin: 0 0.1rem; }
 .ct-clock-bar { position: absolute; inset: 0; border: 0.18rem solid var(--ink); border-radius: 0.5rem; background: var(--bars); overflow: hidden; }
 .ct-clock-bar i { position: absolute; inset: -1px; background: var(--ink); transform: scaleX(0); transform-origin: right; }
-.ct-clock-n { position: absolute; z-index: 5; right: -0.1rem; top: -0.55rem; min-width: 2.6rem; height: 2.6rem; padding: 0 0.5rem; display: grid; place-items: center; font-size: 1.6rem; color: var(--phosphor); background: var(--red); border: 0.22rem solid var(--ink); border-radius: 0.95rem; animation: ct-pop 260ms var(--out-back); }
+/* Hangs over the edge of the bar above, not into the headline below. */
+.ct-clock-n { position: absolute; z-index: 5; pointer-events: none; right: -0.1rem; top: -1.05rem; min-width: 2.4rem; height: 2.3rem; padding: 0 0.45rem; display: grid; place-items: center; font-size: 1.6rem; color: var(--phosphor); background: var(--red); border: 0.22rem solid var(--ink); border-radius: 0.95rem; animation: ct-pop 260ms var(--out-back); }
 @keyframes ct-pop { from { transform: scale(1.5); } }
 
-/* The card's cover is hinged at the top edge and swings up while a finger holds it. */
-.ct-secret { position: relative; align-self: stretch; max-width: 26rem; margin: 0.2rem auto 0.1rem; width: 100%; min-height: 3.75rem; color: var(--ink); perspective: 40rem; touch-action: none; z-index: 4; }
+/*
+ * The card's cover is hinged at the top edge and swings up while a finger holds it. A closed card has the same size for
+ * everybody: a longer text must not make a taller card, or the height alone tells who has the special one. Only while it
+ * is open it grows, over whatever is below.
+ */
+.ct-secret { position: relative; align-self: stretch; max-width: 26rem; margin: 0.2rem auto 0.1rem; width: 100%; height: 3.75rem; flex: none; color: var(--ink); perspective: 40rem; touch-action: none; z-index: 4; }
 .ct-secret > span { display: flex; border: 0.22rem solid var(--ink); border-radius: 1.1rem; }
-.ct-secret-under { flex-direction: column; justify-content: center; align-items: center; min-height: 3.75rem; padding: 0.45rem 0.9rem 0.5rem; background: var(--phosphor); text-align: center; }
+.ct-secret-under { position: absolute; inset: 0 0 auto; flex-direction: column; justify-content: center; align-items: center; min-height: 100%; height: 100%; overflow: hidden; padding: 0.45rem 0.9rem 0.5rem; background: var(--phosphor); text-align: center; }
 .ct-secret-under small { font-size: 0.95rem; font-weight: 650; color: var(--ink-3); }
 .ct-secret-under b { font-size: 1.25rem; font-weight: 800; line-height: 1.12; text-wrap: balance; }
 .ct-hush { visibility: hidden; }
@@ -53,7 +58,8 @@
 .ct-secret-cover b { font-size: 1.15rem; font-weight: 800; text-align: left; line-height: 1.1; }
 .ct-secret-cover small { font-size: 0.95rem; font-weight: 600; color: var(--phosphor-2); padding-right: 0.9rem; white-space: nowrap; }
 .ct-secret.open .ct-secret-cover { transform: rotateX(97deg); opacity: 0; transition: transform 240ms var(--out), opacity 60ms 190ms linear; }
-.ct.short .ct-secret, .ct.short .ct-secret-under { min-height: 3rem; }
+.ct-secret.open .ct-secret-under { height: auto; }
+.ct.short .ct-secret { height: 3.4rem; }
 .ct.float .ct-secret-cover { flex-direction: column; justify-content: center; gap: 0; align-items: flex-start; }
 
 /* Key caps, only shown where there are keys; drawn in look.css. */
@@ -119,69 +125,121 @@
 .ct-prompt { flex: none; font-weight: 750; text-align: center; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
 .ct-prompt.l { font-size: 1.75rem; } .ct-prompt.m { font-size: 1.4rem; } .ct-prompt.s { font-size: 1.15rem; }
 .ct.short .ct-prompt.l { font-size: 1.35rem; } .ct.short .ct-prompt.m { font-size: 1.15rem; } .ct.short .ct-prompt.s { font-size: 1rem; }
-.ct-hint { flex: none; text-align: center; font-size: 1.05rem; font-weight: 600; min-height: 1.4rem; }
+.ct-hint { flex: none; text-align: center; font-size: 1.05rem; font-weight: 600; min-height: 1.4rem; } .ct-hint.is-early { visibility: hidden; }
 .ct-done { flex: none; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 1.15rem; font-weight: 750; min-height: 3.2rem; animation: ct-rise 260ms var(--out-back); }
 .ct-done .ct-icon { width: 1.7rem; height: 1.7rem; padding: 0.35rem; border-radius: 50%; background: var(--ink); color: var(--green); }
 @keyframes ct-rise { from { transform: translateY(0.8rem); opacity: 0; } }
 
 /* ------------------------------------------------------------------ choice */
+/*
+ * Everything is on the screen at once as long as it can be read. ChoiceBody tries three sizes and keeps the first that
+ * fits: data-fit 0 is the roomy one, 1 takes smaller keys and puts big ones side by side, 2 takes two columns for
+ * everything and the smallest type. Only what does not fit then scrolls.
+ */
 .ct-choice { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; }
 .ct-options { flex: 1; min-height: 0; display: grid; gap: 0.75rem; padding: 0.15rem 0.15rem 0.5rem; margin: 0 -0.15rem; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; align-content: start; }
 .ct-options.low { align-content: end; }
 .ct-options[data-over] { -webkit-mask: linear-gradient(transparent, #000 1rem calc(100% - 1.6rem), transparent); mask: linear-gradient(transparent, #000 1rem calc(100% - 1.6rem), transparent); padding-block: 0.8rem 1.4rem; }
 .ct-options::-webkit-scrollbar { display: none; }
 .ct-choice[data-layout='list'] .ct-options { grid-auto-rows: minmax(min-content, 7rem); }
-.ct-choice[data-layout='grid'] .ct-options { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(min-content, 11.5rem); }
-.ct-choice[data-layout='big'] .ct-options { grid-auto-rows: minmax(4.5rem, 1fr); align-content: stretch; }
-.wide .ct-choice[data-layout='list'] .ct-options { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(min-content, 6rem); }
-.wide .ct-choice[data-layout='grid'] .ct-options { grid-template-columns: repeat(4, 1fr); }
-.wide .ct-choice[data-layout='grid'][data-n='3'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='6'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='5'] .ct-options { grid-template-columns: repeat(3, 1fr); }
-.wide .ct-choice[data-layout='big'] .ct-options { grid-auto-flow: column; grid-auto-columns: 1fr; grid-auto-rows: 1fr; }
+.ct-choice[data-layout='grid'] .ct-options { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 11.5rem); }
+.ct-choice[data-layout='grid'][data-many] .ct-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ct-choice[data-layout='big'] .ct-options { grid-auto-rows: minmax(min-content, 1fr); align-content: stretch; }
+.wide .ct-choice[data-layout='list'] .ct-options { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 6rem); }
+.wide .ct-choice[data-layout='grid'] .ct-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wide .ct-choice[data-layout='grid'][data-n='3'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='6'] .ct-options, .wide .ct-choice[data-layout='grid'][data-n='5'] .ct-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wide .ct-choice[data-layout='grid'][data-many] .ct-options { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wide .ct-choice[data-layout='big'] .ct-options { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 .ct-opt { position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 3.75rem; padding-bottom: 0.32rem; border-radius: 1.25rem; background: var(--ink); color: var(--t); touch-action: inherit; transition: opacity 160ms linear; }
 .ct-opt-face { position: relative; display: flex; align-items: center; gap: 0.75rem; height: 100%; padding: 0.3rem 0.85rem 0.3rem 0.6rem; background: var(--c); border: 0.25rem solid var(--ink); border-radius: inherit; transition: transform 90ms var(--out); }
 .ct-opt:active:not(:disabled):not([aria-disabled]) .ct-opt-face { transform: translateY(0.28rem); transition-duration: 0ms; }
-.ct-opt-text { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 0.05rem; }
-.ct-opt-text b { font-weight: 750; font-size: 1.3rem; line-height: 1.08; overflow-wrap: anywhere; }
-.ct-opt-text small { font-size: 1rem; font-weight: 600; line-height: 1.15; opacity: 0.85; }
-.ct-badge { flex: none; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 0.85rem; background: var(--b); color: var(--ink); border: 0.2rem solid var(--ink); font: 400 1.35rem/1 var(--display); }
+/* --w is the longest word in em of the display type; the text type is slimmer. A name gets smaller before it breaks in two. */
+.ct-opt-text { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 0.05rem; container-type: inline-size; }
+.ct-opt-text b { --size: 1.3rem; font-weight: 750; font-size: clamp(0.85rem, calc(100cqw / var(--w) * var(--slim, 1.04)), var(--size)); line-height: 1.08; overflow-wrap: anywhere; }
+.ct-opt-text small { font-size: 1rem; font-weight: 600; line-height: 1.15; opacity: 0.85; overflow-wrap: anywhere; }
+.ct-badge { --s: 2.5rem; flex: none; width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 0.85rem; background: var(--b); color: var(--ink); border: 0.2rem solid var(--ink); font: 400 calc(var(--s) * 0.54)/1 var(--display); }
 .ct-opt:nth-child(4n + 2) .ct-badge { border-radius: 50%; } .ct-opt:nth-child(4n + 3) .ct-badge { border-radius: 0.3rem; } .ct-opt:nth-child(4n) .ct-badge { border-radius: 1.2rem 0.3rem; }
-.ct-tickmark { flex: none; width: 2.1rem; height: 2.1rem; display: grid; place-items: center; border-radius: 50%; background: var(--green); color: var(--ink); border: 0.2rem solid var(--ink); animation: ct-pop 240ms var(--out-back); }
-.ct-tickmark .ct-icon { width: 1.1rem; height: 1.1rem; }
+.ct-tickmark { --s: 2.1rem; flex: none; width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 50%; background: var(--green); color: var(--ink); border: 0.2rem solid var(--ink); animation: ct-pop 240ms var(--out-back); }
+.ct-tickmark .ct-icon { width: 52%; height: 52%; }
 .ct-opt.on { --c: var(--ink) !important; --t: var(--phosphor) !important; }
 .ct-opt.on .ct-opt-face { box-shadow: inset 0 0 0 0.2rem var(--phosphor); transform: translateY(0.14rem); }
 .ct-opt.dim { opacity: 0.42; }
 .ct-opt:disabled { cursor: not-allowed; opacity: 0.42; }
 .ct-opt:disabled b { text-decoration: line-through; text-decoration-thickness: 0.12em; }
 .ct-choice.is-closed .ct-opt { opacity: 0.66; } .ct-choice.is-closed .ct-opt b { text-decoration: none; }
-.ct-opt-cap { position: absolute; right: 0.5rem; bottom: 0.45rem; }
+/* The key to press sits in the corner where no word ever is: over the picture, or in front of the words. */
+.ct-opt-cap { position: absolute; z-index: 1; left: 0.3rem; top: 0.3rem; }
 .ct-opt-bust { width: auto; height: 100%; max-height: 6.4rem; aspect-ratio: 1; flex: none; }
-.ct-choice[data-layout='grid'] .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.35rem 0.5rem; }
 .ct-choice[data-layout='grid'] .ct-opt { min-height: 5rem; }
-.ct.short .ct-opt { min-height: 3.75rem !important; }
-.ct-choice[data-layout='grid']:not([data-n='5']):not([data-n='6']) .ct-badge { width: 3.4rem; height: 3.4rem; font-size: 1.9rem; }
-.ct-choice[data-layout='grid'] .ct-opt-text { flex: none; text-align: center; max-width: 100%; }
-.ct-choice[data-layout='grid'] .ct-opt-text b { font-size: 1.15rem; }
-.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-bust { flex: 1 1 0; min-height: 2.4rem; height: 0; width: 100%; max-height: none; aspect-ratio: auto; }
-.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-face { padding: 0.15rem 0 0; gap: 0; overflow: hidden; }
-/* The portrait looks out from behind its name plate. */
-.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-text { width: 100%; padding: 0.3rem 0.4rem 0.38rem; border-top: 0.2rem solid var(--ink); background: var(--phosphor); color: var(--ink); }
-.ct-choice[data-layout='grid'] .ct-opt.face.on .ct-opt-text { background: var(--ink); color: var(--phosphor); }
+.ct-choice[data-layout='grid'] .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.35rem 0.5rem; }
+.ct-choice[data-layout='grid'][data-fit='0']:not([data-n='5']):not([data-n='6']) .ct-badge { --s: 3.4rem; }
+.ct-choice[data-layout='grid'] .ct-opt-text { flex: none; text-align: center; width: 100%; }
+.ct-choice[data-layout='grid'] .ct-opt-text b { --size: 1.15rem; }
 .ct-choice[data-layout='grid'] .ct-tickmark { position: absolute; right: 0.35rem; top: 0.35rem; }
+/* The portrait looks out from behind its name plate. */
+.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-face { padding: 0.15rem 0 0; gap: 0; overflow: hidden; }
+.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-bust { flex: 1 1 0; min-height: 2.4rem; height: 0; width: 100%; max-height: none; aspect-ratio: auto; }
+.ct-choice[data-layout='grid'] .ct-opt.face .ct-opt-text { padding: 0.3rem 0.4rem 0.38rem; border-top: 0.2rem solid var(--ink); background: var(--phosphor); color: var(--ink); }
+.ct-choice[data-layout='grid'] .ct-opt.face.on .ct-opt-text { background: var(--ink); color: var(--phosphor); }
+.ct-choice[data-layout='big'] .ct-opt { min-height: 4.5rem; }
 .ct-choice[data-layout='big'] .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.4rem; padding: 0.4rem 0.8rem; }
-.ct-choice[data-layout='big'] .ct-opt-text { flex: none; text-align: center; max-width: 100%; }
-.ct-choice[data-layout='big'] .ct-opt-text b { font: 400 2.1rem/0.98 var(--display); }
+.ct-choice[data-layout='big'] .ct-opt-face:has(> .ct-opt-cap) { padding-inline: 2.1rem; }
+.ct-choice[data-layout='big'] .ct-opt-text { flex: none; text-align: center; width: 100%; }
+.ct-choice[data-layout='big'] .ct-opt-text b { --size: 2.1rem; --slim: 1; font-family: var(--display); font-weight: 400; line-height: 0.98; }
 .ct-choice[data-layout='big'] .ct-opt-text small { font-size: 1.1rem; }
-.ct-choice[data-layout='big'] .ct-badge { width: 3.6rem; height: 3.6rem; font-size: 1.9rem; background: var(--phosphor); }
+.ct-choice[data-layout='big'] .ct-badge { --s: 3.6rem; background: var(--phosphor); }
 .ct-choice[data-layout='big'] .ct-opt-bust { flex: 0 1 auto; min-height: 0; height: 60%; max-height: 9rem; }
 .ct-choice[data-layout='big'] .ct-tickmark { position: absolute; right: 0.6rem; top: 0.6rem; }
-.ct.short .ct-choice[data-layout='big'] .ct-opt-text b { font-size: 1.6rem; }
-.ct .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { font-size: 4.2rem; } .ct.short .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { font-size: 3rem; }
-.ct.short .ct-choice[data-layout='list'] .ct-options { gap: 0.6rem 0.75rem; }
-.ct.short .ct-opt-text b { font-size: 1.12rem; }
-.short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-face { flex-direction: row; justify-content: flex-start; gap: 0.6rem; padding: 0.2rem 0.6rem 0.2rem 0.45rem; }
-.short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-badge { width: 2.2rem !important; height: 2.2rem !important; font-size: 1.2rem !important; }
-.short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-text { text-align: left; flex: 1; }
+.ct .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { --size: 4.2rem; }
 .ct-choice > .ct-done { min-height: 2.4rem; }
+
+/* A flat phone: less height for everything, and keys without a face lie down. */
+.ct.short .ct-opt { min-height: 3.75rem; }
+.ct.short .ct-opt-text b { --size: 1.12rem; }
+.ct.short .ct-choice[data-layout='list'] .ct-options { gap: 0.6rem 0.75rem; }
+.ct.short .ct-choice[data-layout='big'] .ct-opt-text b { --size: 1.6rem; }
+.ct.short .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { --size: 3rem; }
+
+/* Smaller keys. */
+.ct-choice[data-fit='1'] { gap: 0.45rem; } .ct-choice[data-fit='2'] { gap: 0.35rem; }
+.ct-choice:is([data-fit='1'], [data-fit='2']) .ct-opt { min-height: 3rem; padding-bottom: 0.25rem; border-radius: 1rem; }
+.ct .ct-choice:is([data-fit='1'], [data-fit='2']) .ct-options { gap: 0.5rem; padding-bottom: 0.3rem; }
+.ct .ct-choice[data-fit='2'] .ct-options { gap: 0.35rem; }
+.ct-choice:is([data-fit='1'], [data-fit='2']) .ct-opt-face { gap: 0.5rem; padding: 0.15rem 0.5rem 0.15rem 0.4rem; border-width: 0.2rem; }
+.ct .ct-choice:is([data-fit='1'], [data-fit='2']) .ct-badge { --s: 2rem; } .ct .ct-choice[data-fit='2'] .ct-badge { --s: 1.7rem; }
+.ct .ct-choice[data-fit='1'] .ct-opt-text b { --size: 1.15rem; } .ct .ct-choice[data-fit='2'] .ct-opt-text b { --size: 1rem; }
+.ct-choice[data-fit='1'] .ct-opt-text small { font-size: 0.95rem; line-height: 1.1; } .ct-choice[data-fit='2'] .ct-opt-text small { font-size: 0.875rem; line-height: 1.08; }
+.ct-choice[data-fit='2'] .ct-prompt { font-size: 1.1rem; }
+.ct-choice:is([data-fit='1'], [data-fit='2']) > .btn { font-size: 1.15rem; }
+/* Keys without a face lie down: badge in front, words behind it. The tick takes the place of the badge, so nothing moves or is covered. */
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt:not(.face) .ct-opt-face, .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-face { flex-direction: row; justify-content: flex-start; gap: 0.5rem; padding: 0.15rem 0.5rem 0.15rem 0.4rem; }
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt:not(.face) .ct-opt-text, .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-text { flex: 1; text-align: left; width: auto; }
+.short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-badge { --s: 2.2rem; }
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt:not(.face) .ct-tickmark, .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-tickmark, .ct-choice[data-layout='list']:is([data-fit='1'], [data-fit='2']) .ct-tickmark { position: static; order: -1; --s: 2rem; }
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt.on .ct-badge, .short .ct-choice[data-layout='grid'] .ct-opt.on .ct-badge, .ct-choice[data-layout='list']:is([data-fit='1'], [data-fit='2']) .ct-opt.on .ct-badge { display: none; }
+.short .ct-choice[data-layout='grid'][data-fit='0'] .ct-opt:not(.face) .ct-tickmark { --s: 2.2rem; }
+/* Three or more to a row leave no room beside a badge. */
+.ct:not(.wide) .ct-choice[data-layout='grid'][data-many]:is([data-fit='1'], [data-fit='2']) .ct-opt:not(.face) .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.15rem; padding: 0.2rem 0.3rem; }
+.ct:not(.wide) .ct-choice[data-layout='grid'][data-many]:is([data-fit='1'], [data-fit='2']) .ct-opt:not(.face) .ct-opt-text { flex: none; width: 100%; text-align: center; }
+/* Faces keep their eyes over the plate. */
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt.face { min-height: 4.5rem; }
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt.face .ct-opt-bust { min-height: 2rem; }
+.ct-choice[data-layout='grid']:is([data-fit='1'], [data-fit='2']) .ct-opt.face .ct-opt-text { padding: 0.15rem 0.3rem 0.2rem; }
+.ct .ct-choice[data-layout][data-fit='2'] .ct-opt .ct-tickmark { --s: 1.7rem; }
+.short .ct-choice[data-layout='grid'][data-fit='2'] .ct-opt.face { min-height: 3.6rem; } .short .ct-choice[data-layout='grid'][data-fit='2'] .ct-opt.face .ct-opt-bust { min-height: 1.5rem; }
+/* Big ones side by side. What is picked is turned inside out, which needs no tick. */
+.ct:not(.wide) .ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']):not([data-n='2']):not([data-n='3']) .ct-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ct:not(.wide) .ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']):not([data-n='3']) .ct-opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ct .ct-choice[data-layout='big'][data-fit='1'] .ct-opt-text b { --size: 1.5rem; } .ct .ct-choice[data-layout='big'][data-fit='2'] .ct-opt-text b { --size: 1.25rem; }
+.ct .ct-choice.is-letters[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-text b { --size: 2.6rem; }
+.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-face { padding: 0.2rem 0.5rem; }
+.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-face:has(> .ct-opt-cap) { padding-inline: 1.6rem 0.25rem; }
+.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-cap { left: 0.15rem; top: 50%; translate: 0 -50%; }
+.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-tickmark { display: none; }
+/* Headlines in two columns. */
+.wide .ct-choice[data-layout='list'][data-fit='2']:is([data-n='7'], [data-n='8'], [data-n='9']) .ct-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ct:not(.wide) .ct-choice[data-layout='list'][data-fit='2']:not([data-n='2']):not([data-n='3']):not([data-n='4']) .ct-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ct:not(.wide) .ct-choice[data-layout='list'][data-fit='2']:not([data-n='3']) .ct-opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* ------------------------------------------------------------------ text */
 .ct-text { display: flex; flex-direction: column; justify-content: center; gap: 0.75rem; min-height: 0; }
@@ -196,6 +254,9 @@
 .ct-box.num .ct-field { text-align: center; padding-right: 1rem; font: 400 2.4rem/1 var(--display); }
 .ct-count { position: absolute; right: 0.8rem; bottom: 0.7rem; font-weight: 750; font-size: 1rem; color: #5a5480; font-variant-numeric: tabular-nums; }
 .ct-count.low { color: #c21f16; }
+/* The number as it is understood. It fits into the same box, so nothing moves while somebody types. */
+.ct-box.num.has-reads .ct-field { padding-block: 0.2rem 1.3rem; }
+.ct-reads { position: absolute; inset: auto 0 0.2rem; text-align: center; font-weight: 750; font-size: 1rem; line-height: 1.1; color: #5a5480; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ct-box.no1 { animation: ct-no1 260ms linear; } .ct-box.no2 { animation: ct-no2 260ms linear; }
 @keyframes ct-no1 { 25% { transform: translateX(-0.5rem); } 60% { transform: translateX(0.4rem); } 80% { transform: translateX(-0.2rem); } }
 @keyframes ct-no2 { 25% { transform: translateX(-0.5rem); } 60% { transform: translateX(0.4rem); } 80% { transform: translateX(-0.2rem); } }
@@ -221,6 +282,21 @@
 .short .ct-guesses { min-height: 0; }
 .short .ct-guesses ul { display: none; }
 .ct.short.ct-is-text .ct-kicker, .ct.short.ct-is-text .ct-note { display: none; }
+/* A picture to describe takes all the room there is, above the keyboard too. On its side a phone has it next to the field. */
+.ct .ct-text.has-art { justify-content: flex-start; padding-top: 0; }
+.ct-sheet { flex: 1 1 0; min-height: 5rem; min-width: 0; display: grid; place-items: center; }
+.ct-sheet canvas { display: block; background: #fff; border: 0.25rem solid var(--ink); border-radius: 1.2rem; }
+.ct-text.has-art .ct-prompt { order: -1; }
+.short .ct-text.has-art .ct-prompt { max-height: 1.2em; overflow: hidden; }
+.ct-art-side { display: contents; }
+/* A phone on end with its keyboard open is wider than high as well, but not this wide. */
+@media (min-width: 520px) {
+  .wide .ct-text.has-art { flex-direction: row; align-items: stretch; gap: 1rem; }
+  .wide .ct-text.has-art .ct-sheet { min-height: 0; }
+  .wide .ct-art-side { flex: 1.2 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.45rem; }
+}
+@media (max-height: 230px) { .ct-text.has-art .ct-prompt { display: none; } }
+.ct-text.sent.has-art .ct-quote { flex: none; margin-block: 0; font-size: 1.5rem; padding: 0.5rem 1rem 0.6rem; }
 
 /* ------------------------------------------------------------------ slider */
 .ct-slider { display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; min-height: 0; }
@@ -359,7 +435,7 @@
 .ct-draw.side .ct-paper { grid-row: 1 / 3; }
 .ct-draw.side .ct-draw-prompt { max-height: none; align-self: start; grid-column: 2; grid-row: 1; }
 .ct-draw.side .ct-draw-tools { grid-column: 2; align-self: end; }
-.ct-draw.side .ct-inks { grid-template-columns: repeat(var(--m), 1fr); gap: 0.5rem; }
+.ct-draw.side .ct-inks { grid-template-columns: repeat(var(--m), 1fr); gap: 0.5rem; } .ct-draw.side .ct-inks.tight { gap: 0.35rem; }
 
 /* ------------------------------------------------------------------ cut */
 .ct-cut { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 0; }
@@ -427,7 +503,7 @@
 /* ------------------------------------------------------------------ laptop strip; sits on the player's colour, scales with its font size */
 /* The keys start at the left and each has a place of fixed width. Words that come and go stand behind them, so a key never moves. */
 .cs { position: relative; display: flex; flex-direction: column; gap: 0.3em; color: var(--ink); user-select: none; -webkit-user-select: none; }
-.cs .ct-clock { margin: 0; }
+.cs .ct-clock { margin: 0; } .cs .ct-clock-n { top: -0.55rem; }
 .cs-row { display: flex; align-items: center; gap: 1.1em; min-height: 3.4em; }
 .cs-text { order: 2; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; font-weight: 650; }
 .cs-text .display { font-size: 1.25em; line-height: 1.1; padding-bottom: 0.12em; }
@@ -456,8 +532,8 @@
 .cs-dot { position: absolute; left: 50%; top: 50%; width: 0.8em; height: 0.8em; margin: -0.4em; border-radius: 50%; background: var(--phosphor); border: 0.14em solid var(--ink); }
 .cs-meter { position: relative; width: 12em; height: 1.4em; border: 0.17em solid var(--ink); border-radius: 0.8em; overflow: hidden; background: rgb(23 18 43 / 0.2); }
 .cs-meter i { position: absolute; inset: 0; background: var(--phosphor); transform: scaleX(0); transform-origin: left; transition: transform 110ms linear; }
-.cs .ct-secret { order: 3; width: 13em; margin: 0; flex: none; align-self: center; min-height: 3em; }
-.cs .ct-secret-under { min-height: 3em; padding-block: 0.2em; }
+.cs .ct-secret { order: 3; width: 13em; margin: 0; flex: none; align-self: center; height: 3.5em; }
+.cs .ct-secret-under { inset: auto 0 0; padding-block: 0.2em; } /* the strip lies at the bottom edge: there is only room above */
 .cs .ct-secret-cover { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; }
 .cs .ct-secret b { font-size: 1.05em; }
 

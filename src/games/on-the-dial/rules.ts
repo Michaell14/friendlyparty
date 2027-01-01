@@ -7,13 +7,13 @@ export const beats = {
   /** Both clues are typed out, one after the other. */
   air(lengths: number[]) {
     const key = 0.045, start = (t: number) => 0.5 + (t ? lengths[0]! * key + 0.8 : 0);
-    return { key, start, end: start(1) + lengths[1]! * key + 1.9 };
+    return { key, start, end: start(1) + lengths[1]! * key + 1.5 };
   },
   /** The shutter goes up, the needle is judged, then the side bet (or, in the last round, the closest needle). */
   reveal(last: boolean) {
-    const base = (t: number) => 0.7 + t * 3.1;
+    const base = (t: number) => 0.5 + t * 2.5;
     return last
-      ? { open: (_t: number) => 0.9, band: (t: number) => 2.4 + t * 1.1, extra: (_t: number) => 5, end: 7 }
-      : { open: base, band: (t: number) => base(t) + 1.15, extra: (t: number) => base(t) + 2.15, end: 7.6 };
+      ? { open: (_t: number) => 0.9, band: (t: number) => 2.2 + t, extra: (_t: number) => 4.3, end: 5.8 }
+      : { open: base, band: (t: number) => base(t) + 0.95, extra: (t: number) => base(t) + 1.8, end: 5.8 };
   },
 };

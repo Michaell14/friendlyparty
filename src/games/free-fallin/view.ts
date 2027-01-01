@@ -16,7 +16,7 @@ interface Actor {
   id: Pid; color: string;
   root: THREE.Group; tilt: THREE.Group; rig: ReturnType<import('@/engine/view').View3D['char']>;
   chute: THREE.Group; open: number; spin: number;
-  px: number; pz: number; py: number; vx: number; vz: number; tp: number; happy: number; sore: number;
+  px: number; pz: number; py: number; vx: number; vz: number; tp: number; happy: number; sore: number; yaw: number; moved: number;
   trail: { add(x: number, y: number, z: number): void };
   mark: THREE.Group;
   /** Set at the finish: hops from where it is to its place in the group picture. */
@@ -73,7 +73,7 @@ export default defineView3D<State>((v) => {
     chute.visible = false;
     kit.ringMesh(0.92, 0.11, p.color, { parent: mark, rx: Math.PI / 2, cast: false }); kit.ringMesh(0.3, 0.1, p.color, { parent: mark, rx: Math.PI / 2, cast: false });
     mark.visible = false;
-    return { id: p.id, color: p.color, root, tilt, rig, chute, open: 0, spin: 0, px: 0, pz: 0, py: 0, vx: 0, vz: 0, tp: -1, happy: 0, sore: 0, trail: kit.fx.trail({ color: p.color, width: 0.9, life: 0.35, opacity: 0.6 }), mark, hop: null };
+    return { id: p.id, color: p.color, root, tilt, rig, chute, open: 0, spin: 0, px: 0, pz: 0, py: 0, vx: 0, vz: 0, tp: -1, happy: 0, sore: 0, yaw: 0, moved: 0, trail: kit.fx.trail({ color: p.color, width: 0.9, life: 0.35, opacity: 0.6 }), mark, hop: null };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const crown = kit.prop('crown', { scale: 0.62 });
@@ -86,6 +86,8 @@ export default defineView3D<State>((v) => {
   fallCam();
   kit.cam.drift(0.4);
   let alt = 0, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, prime = 0, sockYaw = 0;
+  /** Where the raft is heading, so that standing on it does not look like walking. */
+  const swell = { x: 0, z: 0, vx: 0, vz: 0 };
   const framed = Array.from({ length: n + 4 }, () => ({ x: 0, y: 0, z: 0 }));
 
   const rim = document.createElement('canvas');
@@ -199,7 +201,13 @@ export default defineView3D<State>((v) => {
     if (d.st === 'land' || d.st === 'swim') {
       a.chute.visible = false;
       lift = 0.8 * a.rig.group.scale.x;
-      if (d.st === 'land') { rig.play(a.happy > 0 ? 'cheer' : 'idle'); rig.mood(a.happy > 0 ? 'happy' : 'normal'); } else { rig.play('swim', { speed: 0.6 }); rig.mood('sad'); lift = 0.75; ry = Math.sin(v.clock * 0.5 + a.px) * 0.7; rx = -0.75; }
+      if (d.st === 'land') {
+        const wx = a.vx - swell.vx, wz = a.vz - swell.vz, go = Math.hypot(wx, wz), walk = go > 0.8;
+        if (walk) a.yaw = Math.atan2(wx, wz);
+        if (!walk && v.time - a.moved > 1.2) a.yaw = 0; if (walk) { a.moved = v.time; a.happy = Math.min(a.happy, 0.4); }
+        ry = a.tilt.rotation.y + Math.atan2(Math.sin(a.yaw - a.tilt.rotation.y), Math.cos(a.yaw - a.tilt.rotation.y));
+        rig.play(d.y > DECK + 0.08 ? 'jump' : walk ? 'walk' : a.happy > 0 ? 'cheer' : 'idle', { speed: walk ? clamp(go * 0.5, 0.7, 1.5) : 1 }); rig.mood(a.sore > 0 ? 'shock' : walk || a.happy > 0 ? 'happy' : 'normal');
+      } else { const go = Math.hypot(a.vx, a.vz); rig.play('swim', { speed: 0.6 + go * 0.25 }); rig.mood(a.sore > 0 ? 'happy' : go > 1 ? 'focus' : 'sad'); lift = 0.75; ry = go > 0.6 ? clamp(a.vx * 0.4, -1.1, 1.1) : Math.sin(v.clock * 0.5 + a.px) * 0.7; rx = -0.75; }
     } else if (s.phase === 'chute') {
       const cut = d.st === 'cut';
       if (!cut && !a.chute.visible) { a.chute.visible = true; a.open = 0; }
@@ -244,6 +252,7 @@ export default defineView3D<State>((v) => {
       } else {
         drawSky(false); drawRings(s, speed);
         nearSea.position.y = 0;
+        if (dt > 1e-4) { swell.vx = damp(swell.vx, (s.raft.x - swell.x) / dt, 10, dt); swell.vz = damp(swell.vz, (s.raft.z - swell.z) / dt, 10, dt); swell.x = s.raft.x; swell.z = s.raft.z; }
         shore[0]!.x = s.raft.x; shore[0]!.z = s.raft.z;
         raft.position.set(s.raft.x, Math.sin(v.clock * 1.3) * 0.05, s.raft.z); raft.scale.setScalar(1);
         const yaw = Math.atan2(-s.wind.z, s.wind.x);
@@ -329,6 +338,9 @@ export default defineView3D<State>((v) => {
         const o = byId.get(d.on)!, p = o.root.position;
         kit.fx.burst({ x: p.x, y: p.y + 2.4, z: p.z }, { n: 14, kind: 'star', speed: 8 }); o.rig.squash(0.45); o.sore = 0.6; a.rig.squash(1.4);
         const q = v.project({ x: p.x, y: p.y + 3.4, z: p.z }); v.fx.text(q.x, q.y, 'BOING!', { color: '#ffffff', size: 60 });
+      } else if (name === 'spray' && a) {
+        const p = a.root.position; kit.fx.splash({ x: p.x, y: 0.1, z: p.z }, { size: 1.5, color: '#8fe6ff' }); a.sore = 0.5; a.rig.squash(0.7);
+        for (const id of d.wet as Pid[]) { const o = byId.get(id)!, q = o.root.position; o.sore = 0.7; o.rig.squash(0.75); kit.fx.burst({ x: q.x, y: q.y + 1.3, z: q.z }, { n: 7, kind: 'spark', color: ['#bff1ff', '#ffffff'], speed: 5, size: 0.24 }); }
       } else if (name === 'touch' && a) {
         const p = a.root.position, at = { x: p.x, y: d.zone < 0 ? 0.1 : DECK + 0.1, z: p.z }, q = v.project({ x: p.x, y: p.y + 3.2, z: p.z });
         if (d.zone < 0) { kit.fx.splash(at, { size: 2.1, color: '#8fe6ff' }); v.fx.text(q.x, q.y, 'SPLASH', { color: '#bff1ff', size: 50 }); } else {

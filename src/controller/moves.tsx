@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { act } from '@/engine/net';
 import { Bust, Figure } from '@/ui/Portrait';
 import { easy } from './comfort';
-import { accents, calm, capture, clamp, feel, hasKeys, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { accents, calm, capture, clamp, feel, hasKeys, Tap, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
 import { HABIT_MS } from './easy';
 import { LANE_KEYS, laneCaps } from './hints';
 import { Icon } from './icons';
@@ -106,7 +106,7 @@ function Zone({ spec, player }: WidgetProps<'swipe'>) {
         <Bust char={player.char} color={player.color} class="ct-puck-bust" />
         {spec.rest && <button type="button" class="ct-puck-word" onClick={(e) => { if (e.detail === 0) rest(); }}>{spec.rest}</button>}
       </div>
-      <p class="ct-swipe-label">{spec.label ?? 'Swipe'}{hasKeys() && <><kbd class="ct-cap">Arrows</kbd>{spec.rest && <kbd class="ct-cap">Space</kbd>}</>}</p>
+      <p class="ct-swipe-label">{spec.label ?? (hasKeys() ? 'Move' : 'Swipe')}{hasKeys() && <><kbd class="ct-cap">Arrows</kbd>{spec.rest && <kbd class="ct-cap">Space</kbd>}</>}</p>
     </div>
   );
 }
@@ -298,7 +298,7 @@ export function Shake({ spec, player }: WidgetProps<'shake'>) {
       <p class="ct-shake-label display">{spec.label ?? 'Shake it'}</p>
       {once
         ? <button type="button" class={`ct-chip big${runs ? ' stop' : ''}`} aria-pressed={runs} onClick={(e) => { if (e.detail === 0) tap(); }}>{runs ? 'Stop shaking' : 'Shake for me'}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</button>
-        : <p class="ct-hint">{heard ? 'Shake the phone, or tap fast.' : 'Tap as fast as you can.'}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</p>}
+        : <p class="ct-hint">{heard ? 'Shake the phone, or tap fast.' : `${Tap()} as fast as you can.`}{hasKeys() && <> <kbd class="ct-cap">Space</kbd></>}</p>}
       {ask && !heard && <button type="button" class="ct-ask" onClick={() => { void askMotion('motion').then(() => setAsk(false)); }} onTouchStart={(e) => e.stopPropagation()}>Use the motion sensor</button>}
     </div>
   );
@@ -309,7 +309,7 @@ export function StripShake({ spec }: WidgetProps<'shake'>) {
   const { tap, runs } = useShake((v) => { if (bar.current) bar.current.style.transform = `scaleX(${v})`; });
   return (
     <div class="cs-keys">
-      <StripKey cap="Space" label={spec.label ?? 'Tap fast'} class={runs ? 'on runs' : ''} onPointerDown={tap} />
+      <StripKey cap="Space" label={spec.label ?? 'Press fast'} class={runs ? 'on runs' : ''} onPointerDown={tap} />
       <span class="cs-meter" aria-hidden="true"><i ref={bar} /></span>
     </div>
   );

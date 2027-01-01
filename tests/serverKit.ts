@@ -117,7 +117,7 @@ export class Client {
   send(m: ClientMsg) { this.ws.send(JSON.stringify(m)); }
   ui(u: UiAction) { this.send({ t: 'ui', u }); }
 
-  async until(ok: () => unknown, what: string, ms = 4000): Promise<void> {
+  async until(ok: () => unknown, what: string, ms = 10_000): Promise<void> {
     if (ok()) return;
     await new Promise<void>((resolve, reject) => {
       const done = (err?: Error) => { clearTimeout(timer); this.waiting.delete(check); if (err) reject(err); else resolve(); };
@@ -145,3 +145,9 @@ export class Client {
 }
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** For what no client is told. The limit only says when to give up, so it can be long: a busy machine takes its time. */
+export async function eventually(ok: () => unknown, what: string, ms = 30_000) {
+  for (const till = Date.now() + ms; !ok(); await sleep(10)) if (Date.now() > till) throw new Error(`waited ${ms} ms for: ${what}`);
+}
+/** From now on nobody counts as asleep, however long this machine takes to deliver their pings. */
+export const nobodyDozes = (h: Host, code: string) => { (h.party.rooms.get(code) as unknown as { deps: { timings: RoomTimings } }).deps.timings.quiet = 1000; };

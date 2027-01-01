@@ -39,7 +39,7 @@ export default defineView2D<State>((v) => {
 
   const sign = new Spring(-420, 1.7, 0.6), boardW = new Spring(560, 2, 0.8), hang = new Spring(BOARD, 1.4, 0.8), press = new Spring(0, 5, 0.35);
   let act = -1, twist: Twist = 'plain', scene = sceneOf('plain', 0), old: HTMLCanvasElement | null = null, slide = 1, night = 0, dark = false, darkLeft = 0, tick = 0, step = -1, heard = 0, answered = 0, tiles = 0;
-  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null, spray = { a: 0, t: 0 };
+  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null, spray = { a: 0, t: 0 }, told = false;
 
   /** The crab laughs with its eyes shut, and on a shadow that leaves no face at all. */
   const glad = (i: number): Mood => (v.players[i]!.char === 'crabonara' ? 'normal' : 'happy');
@@ -260,7 +260,11 @@ export default defineView2D<State>((v) => {
         const m = at[two ? s.crown : 0]!.x; if (d.d === 2 && !d.dark) fx.burst({ x: m, y: BOARD - 4, n: 8, kind: 'smoke', color: '#c98a4e', speed: 160, size: 26, flat: 0.3, life: 0.4 });
         // In the dark the lantern throws its sparks the way it goes.
         if (d.dark) spray = { a: ANGLE[d.d]!, t: 0.34 };
-      } else if (name === 'go') step = s.act.len;
+      } else if (name === 'go') { step = s.act.len; told = false; }
+      else if (name === 'step') {
+        for (const id of d.ids) { const q = actors[v.players.findIndex((p) => p.id === id)]!; if (!q.loose) q.joy = 0.7; fx.burst({ x: q.x, y: GROUND - h * 0.75, n: 5, kind: 'star', color: ['#ffd45e', CREAM], speed: 260, size: 22, life: 0.6 }); }
+        if (d.all || !told) fx.text(960, BOARD + 22, d.all ? 'All together!' : 'In step!', { color: d.all ? '#ffd45e' : CREAM, size: d.all ? 76 : 56, rise: 14, tilt: 0 }); told = true;
+      }
       else if (name === 'slip' && a) {
         shatter(a); fx.burst({ x: a.x, y: GROUND - h * 0.5, n: 14, kind: 'shard', color: [LEATHER, v.players[i]!.color], speed: 420, size: 22 }); fx.shake(0.22, 0.25);
         const j = d.by ? v.players.findIndex((p) => p.id === d.by) : -1;

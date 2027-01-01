@@ -1,7 +1,7 @@
 /** The TV guide: three listings, tap the one you want. */
 import { lazy, Suspense } from 'preact/compat';
-import { useContext } from 'preact/hooks';
-import { useKeys } from '@/controller/core';
+import { useContext, useEffect, useRef } from 'preact/hooks';
+import { listen, type KeyUser } from '@/controller/keyboard';
 import { me, shell, ui } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { drawn, PICK_CUES, pickedAt, tally, undecided } from '@/shared/between';
@@ -26,12 +26,15 @@ function Listings({ g }: { g: NonNullable<ShellState['guide']> }) {
   const shuffled = s.settings.pick === 'shuffle', mine = g.votes[m.id];
   const open = !g.picked && !s.paused && !shuffled && (!g.chooser || g.chooser === m.id);
   const vote = (id: string) => ui({ a: 'vote', id });
-  useKeys((code, e) => {
+  // Number keys for a laptop, straight from the keyboard: the controllers themselves are not needed to vote.
+  const keys = useRef<KeyUser>({ down: () => false });
+  keys.current = { down: (code, e) => {
     const id = /^(Digit|Numpad)[1-9]$/.test(code) ? g.options[Number(code.at(-1)) - 1] : undefined;
     if (!id || !open || !picture) return false;
     if (!e.repeat) press(() => vote(id), 'vote')();
     return true;
-  });
+  } };
+  useEffect(() => listen(keys), []);
   // The TV tells who won; in a tie it takes its time.
   const chance = !!g.picked && !shuffled && drawn(g), at = (pickedAt(s) - s.startedAt) / 1000 + PICK_CUES[chance ? 'tie' : 'clear'].win + AFTER_TV;
   const told = useMoments([g.picked ? at : Infinity]) > 0, done = !g.chooser && !undecided(s).length;
@@ -40,7 +43,7 @@ function Listings({ g }: { g: NonNullable<ShellState['guide']> }) {
     : shuffled ? ['Surprise coming', 'The TV picks tonight.']
     : g.chooser === m.id ? ['Your pick', 'You hold the remote.']
     : chooser ? [`${chooser.name} picks`, `${chooser.name} holds the remote.`]
-    : mine ? ['Vote is in', done ? 'All votes are in.' : 'You can still change it.'] : ['What’s on next?', 'Tap the game you want.'];
+    : mine ? ['Vote is in', done ? 'All votes are in.' : 'You can still change it.'] : ['What’s on next?', picture ? 'Click the game you want.' : 'Tap the game you want.'];
   return (
     <div class={`rm-guide${told ? ' has-pick' : ''}`}>
       <Motif kind="grid" />

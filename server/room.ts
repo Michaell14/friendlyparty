@@ -107,8 +107,10 @@ interface Seat extends RoomPlayer {
   door: { was: Place | null; run: number } | null;
   /** Bot that finishes the running game for a newcomer who turned out to be somebody else. Gone after it. */
   passing: boolean;
+  /** Somebody's seat, and they were not in it when the last game began (or were sent away). Cleared the moment they are back. */
+  left: boolean;
 }
-type Place = Pick<Seat, 'bot' | 'name' | 'char' | 'filler' | 'stats' | 'outings' | 'token' | 'entered' | 'ready' | 'connected' | 'droppedAt'>;
+type Place = Pick<Seat, 'bot' | 'name' | 'char' | 'filler' | 'stats' | 'outings' | 'token' | 'entered' | 'ready' | 'connected' | 'droppedAt' | 'left'>;
 
 /** Screens show the action this much later than the server simulates it (interpolation buffer). */
 const VIEW_LAG = 0.07;
@@ -253,6 +255,8 @@ export class Room {
 
   private present(seat: Seat) {
     seat.connected = true; seat.droppedAt = 0;
+    // Back before the winner is called: then they are in it again.
+    if (seat.left && !seat.door) { seat.left = false; if (this.finale && this.finale.bye === null && this.sinceStart() < cues(this.finale).podium) Object.assign(this.finale, this.finalTable()); }
     // Somebody who is still choosing a hat cannot see the game yet, so the computer plays on until they are in.
     if (seat.entered) this.runner?.setAuto(seat.id, false);
     this.electVip();
@@ -321,9 +325,9 @@ export class Room {
     let seat: Seat | undefined = this.seats.filter((s) => s.bot).sort((a, b) => a.score - b.score)[0];
     if (!seat && this.seats.length >= MAX_PLAYERS) seat = this.seats.find((s) => !s.connected && !s.door && (s.droppedAt === LEFT || (asks && Date.now() - s.droppedAt > this.t.abandoned * 1000)));
     if (seat) {
-      const { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt } = seat;
-      seat.door = { was: { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt }, run: 0 };
-      seat.bot = false; seat.filler = false; seat.passing = false; seat.token = newToken(); seat.stats = {}; seat.outings = [];
+      const { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt, left } = seat;
+      seat.door = { was: { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt, left }, run: 0 };
+      seat.bot = false; seat.filler = false; seat.passing = false; seat.left = false; seat.token = newToken(); seat.stats = {}; seat.outings = [];
       this.runner?.setAuto(seat.id, true); // see present()
     } else {
       if (this.seats.length >= MAX_PLAYERS) return undefined;
@@ -410,7 +414,7 @@ export class Room {
     const place = this.phase === 'lobby' ? 1 : 1 + this.seats.filter((s) => s.score > lowest).length;
     const seat: Seat = {
       id: `p${randomBytes(4).toString('hex')}`, token: bot ? '' : newToken(),
-      name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler, door: null, passing: false,
+      name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler, door: null, passing: false, left: false,
       connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: place, prevRank: place, gained: 0,
       conn: null, droppedAt: 0, stats: {}, outings: [], lastReact: 0, lastPhoto: 0, streak: { win: 0, last: 0, seconds: 0 },
     };
@@ -521,7 +525,7 @@ export class Room {
         if (this.phase === 'lobby') this.removeSeat(target);
         else if (!target.bot) {
           // The seat plays on as a bot under a bot's name: the old one may be the reason for the kick.
-          target.bot = true; target.token = ''; target.conn = null; target.name = botName(target.char); target.entered = true; target.ready = true; target.door = null;
+          target.bot = true; target.left = true; target.token = ''; target.conn = null; target.name = botName(target.char); target.entered = true; target.ready = true; target.door = null;
           if (this.guide) delete this.guide.votes[target.id];
           this.absent(target, 0);
           target.connected = true;
@@ -646,7 +650,7 @@ export class Room {
   }
 
   private resetScores() {
-    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; s.outings = []; s.streak = { win: 0, last: 0, seconds: 0 }; }
+    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; s.outings = []; s.streak = { win: 0, last: 0, seconds: 0 }; s.left = false; }
     this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined; this.duel = undefined;
     this.twists.clear(); this.kinds = []; this.pending = null; this.lastKind = null; this.duelled = []; this.titlesUsed.clear(); this.album = []; this.albumFrom = null;
     this.clearTwist();
@@ -789,6 +793,7 @@ export class Room {
       // Somewhere in the middle, when everybody is busy.
       this.antenna = { at: this.twist?.k === 'antenna' ? meta.duration * this.rng.range(0.3, 0.6) : Infinity, ends: 0, bot: 0 };
       for (const c of this.conns) { c.needFull = true; c.fullAt = 0; }
+      for (const s of this.seats) for (const who of [s, s.door?.was]) if (who && !who.bot) who.left = !who.connected;
       game.goAt = this.clock() + (meta.countdown === false ? this.t.opening : this.t.countdown) * 1000;
       this.go('play', null);
     } catch (err) {
@@ -835,6 +840,7 @@ export class Room {
     const bonus = this.bonuses(ids, points, game.teams, result.scores);
     for (const b of bonus) { const s = this.seats.find((x) => x.id === b.pid)!; s.gained += b.points; s.score += b.points; }
     this.rankSeats();
+    for (const s of this.seats) if (!ids.includes(s.id)) s.prevRank = s.rank; // only watched this one: no way up, and above all none down
     const titles = this.freePlay || this.settings.surprises === 'off' ? {} : this.makeTitles(meta, ids, points, result, game.solo);
     for (const s of this.seats) s.stats.climb = Math.max(s.stats.climb ?? 0, s.prevRank - s.rank);
     if (game.solo) this.soloCount[game.solo] = (this.soloCount[game.solo] ?? 0) + 1;
@@ -1020,20 +1026,35 @@ export class Room {
     this.dirty = true;
   }
 
+  /**
+   * Gone for good: left before the last game began and not back since, so the computer played it for them. They keep their points and
+   * their line in the table, but prizes and the title go to somebody who is in the room. With nobody in the room there is nobody to give them to.
+   */
+  private goneHome(s: Seat) { return s.left && (s.bot || !s.connected) && this.humans.some((p) => p.connected && p.entered); }
+
+  /** Same points and same number of won games: same place. Who sat down first decides nothing but who is listed first. */
+  private finalTable(): { order: Pid[]; places: number[] } {
+    const out = new Set(this.seats.filter((s) => this.goneHome(s)));
+    const order = this.seats.slice().sort((a, b) => b.score - a.score || Number(out.has(a)) - Number(out.has(b)) || b.wins - a.wins || a.slot - b.slot);
+    let up: Seat | undefined, n = 0;
+    order.forEach((s, i) => {
+      if (out.has(s)) { s.rank = i + 1; return; }
+      n++;
+      s.rank = up && up.score === s.score && up.wins === s.wins ? up.rank : n;
+      up = s;
+    });
+    return { order: order.map((s) => s.id), places: order.map((s) => (out.has(s) ? 0 : s.rank)) };
+  }
+
   private toFinale() {
     this.dropPassing();
     const awards = this.makeAwards();
     for (const a of awards) this.seats.find((s) => s.id === a.pid)!.score += a.points;
-    // Same points and same number of won games: same place. Who sat down first decides nothing but who is listed first.
-    const order = this.seats.slice().sort((a, b) => b.score - a.score || b.wins - a.wins || a.slot - b.slot), places: number[] = [];
-    order.forEach((s, i) => {
-      const up = order[i - 1];
-      places.push(up && up.score === s.score && up.wins === s.wins ? places[i - 1]! : i + 1);
-      s.prevRank = s.rank; s.rank = places[i]!;
-    });
+    for (const s of this.seats) s.prevRank = s.rank;
+    const table = this.finalTable(), order = table.order.map((id) => this.seats.find((s) => s.id === id)!);
     const evening = (s: Seat) => ({ outings: s.outings, stats: s.stats, awards: awards.filter((a) => a.pid === s.id).map((a) => a.id) });
     const kind = Object.fromEntries(order.map((s) => [s.id, praise(evening(s), order.filter((o) => o !== s).map(evening))]));
-    this.finale = { order: order.map((s) => s.id), places, awards, praise: kind, album: [], bye: null };
+    this.finale = { ...table, awards, praise: kind, album: [], bye: null };
     this.clearTwist(); this.duel = undefined; this.album = []; this.albumFrom = null;
     this.go('finale', null);
   }
@@ -1062,7 +1083,8 @@ export class Room {
       if (out.length >= 3) break;
       const ranked = this.seats.filter((s) => !taken.has(s.id)).sort((a, b) => d.stat(b) - d.stat(a));
       const top = ranked[0];
-      if (!top || d.stat(top) <= 0 || (ranked[1] && d.stat(ranked[1]) === d.stat(top))) continue;
+      // "Most games won" has to be true, so a prize that belongs to somebody who has gone home is not handed on. There are others.
+      if (!top || d.stat(top) <= 0 || (ranked[1] && d.stat(ranked[1]) === d.stat(top)) || this.goneHome(top)) continue;
       taken.add(top.id);
       out.push({ id: d.id, title: d.title, blurb: d.blurb, pid: top.id, points: AWARD_POINTS });
     }

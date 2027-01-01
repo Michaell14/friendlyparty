@@ -14,6 +14,10 @@ export const SEC = { camp: 2.2, enter: 1.25, walk: 0.9, loot: 1, monster: 1.15, 
 const PICK = [5.5, 5, 4.6, 4.2], COPIES = 3, LOOT_CARDS = 5, LAST_LOOT = 8;
 /** An answer given at the last moment still counts, although it needs a moment to get here. */
 const GRACE = 0.2;
+/** Until the first monster shows up there is nothing to decide: everybody can hop, and one coin jumps out of the chest for the quickest.
+ *  Seconds since the lid went up; `take` is how long a close finish stays open. */
+export const LOOSE = { from: 0.42, to: 1.3, show: 1.45, take: 0.1 } as const;
+export const HOP = 0.42;
 
 export interface Goblin {
   id: Pid;
@@ -42,7 +46,7 @@ export interface State {
 }
 
 interface Card { k: 'loot' | 'monster'; v: number }
-interface Mind { bold: number; pace: number; at: number; rooms: number; slow: number; want: 'go' | 'home' | 'loot' | 'monster' | null; choice: string | null; busts: number; best: number; bets: number }
+interface Mind { bold: number; pace: number; at: number; rooms: number; slow: number; want: 'go' | 'home' | 'loot' | 'monster' | null; choice: string | null; busts: number; best: number; bets: number; /** on the ground again at this time, and when a bot presses next */ air: number; press: number }
 
 export default defineLogic<State>({
   create(ctx) {
@@ -51,8 +55,10 @@ export default defineLogic<State>({
       run: 0, phase: 'camp', at: 0, rooms: [], risk: 0, seen: [], kinds: [],
       crew: ctx.ids.map((id) => ({ id, at: 'in', sack: 0, bank: 0, ready: false, sign: '', crown: false })),
     };
-    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { bold: clamp(ctx.rng.gauss() * 0.16, -0.3, 0.34), pace: ctx.rng.range(0.6, 1.25), at: 0, rooms: 0, slow: 0, want: null, choice: null, busts: 0, best: 0, bets: 0 }]));
+    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { bold: clamp(ctx.rng.gauss() * 0.16, -0.3, 0.34), pace: ctx.rng.range(0.6, 1.25), at: 0, rooms: 0, slow: 0, want: null, choice: null, busts: 0, best: 0, bets: 0, air: 0, press: 0 }]));
     let deck: Card[] = [], crownRoom = 0, next = 0, asked = 0, closing = false;
+    /** What the big key does right now: hop (those in the cave), laugh, or sigh at somebody else's hoard (those at home). */
+    let key: '' | 'hop' | 'laugh' | 'sigh' = '', /** bets can be changed until the door opens */ betting = false, loose = -1, noise = 0, grabs: { id: Pid; at: number }[] = [];
 
     const worth = () => (state.run === RUNS - 1 ? 2 : 1);
     const inside = () => state.crew.filter((c) => c.at === 'in');
@@ -85,7 +91,8 @@ export default defineLogic<State>({
       for (const c of state.crew) Object.assign(c, { at: 'in', sack: 0, ready: false, sign: '', crown: false });
       shuffleDeck(); hud();
       const last = run === RUNS - 1;
-      info(ctx.ids, last ? 'fire' : 'coin', last ? 'The dragon’s lair' : `Run ${run + 1}`, last ? 'Everything counts double. In you go.' : 'In you go. Stay close.');
+      if (!run) info(ctx.ids, 'coin', 'Run 1', 'In you go. Stay close.');
+      key = '';
       if (run) ctx.sfx('horn', { vol: 0.5 });
       if (run) ctx.banner(last ? 'THE DRAGON’S LAIR' : `RUN ${run + 1}`, { sub: last ? 'Everything counts double' : run === 1 ? 'New: a crown for anyone who leaves alone' : 'Deeper this time?', color: last ? '#ff7a3c' : '#ffcf3f', sec: 1.7 });
       go('camp', SEC.camp);
@@ -93,7 +100,7 @@ export default defineLogic<State>({
 
     function walk() {
       ctx.sfx('crank', { vol: 0.7 });
-      for (const c of state.crew) { c.ready = false; c.sign = ''; }
+      for (const c of state.crew) { if (c.at === 'in') c.ready = false; c.sign = ''; }
       go('walk', state.rooms.length ? SEC.walk : SEC.enter);
     }
 
@@ -106,7 +113,8 @@ export default defineLogic<State>({
         for (const c of crew) { c.sack += each; c.bank += c.sack; note(c); }
         ctx.sfx('fanfare_big'); ctx.sfx('coin_many');
         ctx.emit('loot', { each, v }); ctx.buzz(crew.map((c) => c.id), 'win');
-        info(crew.map((c) => c.id), 'crown', 'You found the hoard', 'All of it is yours, via the back door.', 'good');
+        key = 'sigh'; ctx.control(crew.map((c) => c.id), { kind: 'tap', label: 'HOP', title: 'You found the hoard', note: 'All of it is yours' });
+        ctx.control(state.crew.filter((c) => c.at === 'home').map((c) => c.id), { kind: 'tap', label: 'SIGH', title: 'They found the hoard' });
         hud(); go('show', SEC.hoard);
         return;
       }
@@ -119,21 +127,45 @@ export default defineLogic<State>({
         ctx.sfx('chest'); ctx.sfx('coin_many', { vol: 0.8 });
         ctx.emit('loot', { each, v }); ctx.buzz(crew.map((c) => c.id), 'tick');
       } else {
-        const again = state.seen.includes(card.v);
+        const again = state.seen.includes(card.v), first = !state.seen.length;
         state.rooms.push({ k: 'monster', v: card.v, left: 0, crown: false });
         if (again) return caught(card.v);
         state.seen.push(card.v);
         ctx.sfx(card.v === DRAGON ? 'snore' : 'monster', { rate: [1.25, 0.8, 1.5, 1, 0.8][card.v] }); ctx.sfx('gasp', { vol: 0.7 });
         ctx.emit('spot', { m: card.v }); ctx.buzz(crew.map((c) => c.id), 'hit');
+        if (first) { key = ''; info(crew.map((c) => c.id), 'eye', `${card.v === DRAGON ? 'The' : 'A'} ${MONSTERS[card.v]}`, 'Once is fine. Twice is not.'); }
       }
       if (depth === crownRoom + 1 && crownRoom) { room()!.crown = true; ctx.sfx('sparkle'); }
-      settleBets();
-      go('show', card.k === 'loot' ? SEC.loot : SEC.monster);
+      for (const [id, hit] of settleBets()) if (hit) info([id], 'gem', 'You called it', `${worth() === 1 ? 'One more coin' : 'Two more coins'} for you.`, 'good'); else info([id], card.k === 'loot' ? 'coin' : 'eye', card.k === 'loot' ? 'They found gold' : 'They found teeth', 'The next door is already waiting.');
+      // Nothing seen yet, so nothing to decide: one coin is up for grabs instead.
+      const free = card.k === 'loot' && !state.seen.length; if (free) { loose = ctx.time; grabs = []; ctx.emit('loose'); }
+      go('show', free ? LOOSE.show : card.k === 'loot' ? SEC.loot : SEC.monster);
+    }
+
+    /** Small noises of many thumbs: a few of them are funny, all of them are a headache. */
+    function noisy(name: 'jump' | 'laugh' | 'aww', id: Pid, vol: number) { if (ctx.time < noise) return; noise = ctx.time + (name === 'jump' ? 0.09 : 0.45); ctx.sfx(name, { vol, rate: 0.9 + ctx.player(id).slot * 0.06 }); }
+    function press(c: Goblin) {
+      const m = minds.get(c.id)!;
+      if (ctx.time < m.air) return;
+      if (key !== 'laugh' && c.at === 'in') {
+        m.air = ctx.time + HOP; ctx.emit('hop', { id: c.id }); noisy('jump', c.id, 0.22);
+        const t = ctx.time - loose; if (loose >= 0 && t >= LOOSE.from && t < LOOSE.to) grabs.push({ id: c.id, at: ctx.pad(c.id).aAt });
+      } else if (c.at === 'home') { m.air = ctx.time + 0.3; const sigh = key === 'sigh'; ctx.emit('ha', { id: c.id, t: sigh ? 'AW' : 'HA' }); noisy(sigh ? 'aww' : 'laugh', c.id, 0.3); }
+    }
+    /** The quickest hop gets the loose coin. Nobody? Then it lies there for whoever runs home first. */
+    function looseCoin() {
+      if (loose < 0) return;
+      const quick = grabs.reduce<{ id: Pid; at: number } | null>((a, b) => (!a || b.at < a.at ? b : a), null);
+      if (quick && ctx.time - quick.at >= LOOSE.take) {
+        const c = state.crew.find((x) => x.id === quick.id)!; c.sack += worth(); loose = -1;
+        ctx.emit('catch', { id: c.id, n: worth() }); ctx.sfx('coin'); ctx.buzz(c.id, 'win'); next = Math.max(state.at + SEC.loot, ctx.time + 0.4);
+      } else if (!quick && ctx.time - loose >= LOOSE.to) { loose = -1; room()!.left += worth(); ctx.sfx('drop', { vol: 0.4 }); }
     }
 
     function caught(m: number) {
-      settleBets();
-      const crew = inside();
+      const bets = settleBets(), crew = inside(), safe = state.crew.filter((c) => c.at === 'home').map((c) => c.id);
+      key = 'laugh';
+      for (const id of safe) ctx.control(id, { kind: 'tap', label: 'LAUGH', title: bets.get(id) ? 'You called it' : 'Good thing you left' });
       for (const c of crew) { c.at = 'bust'; minds.get(c.id)!.busts++; }
       ctx.emit('bust', { m, ids: crew.map((c) => c.id) });
       ctx.sfx('record_scratch'); ctx.sfx(m === DRAGON ? 'monster_big' : 'sting_bad');
@@ -144,12 +176,12 @@ export default defineLogic<State>({
 
     function openPick() {
       const crew = inside(), sec = Math.max(3.2, PICK[state.run]! - 0.5 * asked++) * ctx.patience, crumbs = floor();
-      closing = false; state.risk = Math.round(risk() * 100);
+      closing = false; betting = true; state.risk = Math.round(risk() * 100);
       for (const c of state.crew) { const m = minds.get(c.id)!; c.ready = false; m.choice = null; m.want = null; m.at = ctx.time + m.pace * ctx.rng.range(0.7, 1.9); }
       go('pick', sec + GRACE);
-      const key = `${state.run}.${state.rooms.length}`, endsAt = ctx.time + sec;
+      const no = `${state.run}.${state.rooms.length}`, endsAt = ctx.time + sec;
       for (const c of crew) ctx.control(c.id, {
-        kind: 'choice', key, endsAt, layout: 'big', changeable: true, title: `${c.sack} ${c.sack === 1 ? 'coin' : 'coins'} in your sack`, note: 'No answer means you run home.',
+        kind: 'choice', key: no, endsAt, layout: 'big', changeable: true, title: `${c.sack} ${c.sack === 1 ? 'coin' : 'coins'} in your sack`, note: 'No answer means you run home.',
         options: [
           { id: 'go', label: 'Deeper', sub: `Share the next room. Risk ${state.risk}%`, icon: 'right', color: '#35d07f' },
           { id: 'home', label: 'Run home', sub: crownHere() ? 'Keep it all. Alone: crown too' : crumbs ? `Keep it, plus ${crumbs} on the way` : 'Keep what you carry', icon: 'home', color: '#ffd60a' },
@@ -157,20 +189,22 @@ export default defineLogic<State>({
       });
       const out = state.crew.filter((c) => c.at !== 'in').map((c) => c.id);
       if (out.length) ctx.control(out, {
-        kind: 'choice', key: `b${key}`, endsAt, layout: 'big', changeable: true, title: 'You are safe. Care for a bet?', note: `Guess right for ${worth()} more ${worth() === 1 ? 'coin' : 'coins'}.`,
+        kind: 'choice', key: `b${no}`, endsAt: endsAt + GRACE + SEC.tell + SEC.walk, layout: 'big', changeable: true, title: 'You are safe. Care for a bet?', note: `Guess right for ${worth()} more ${worth() === 1 ? 'coin' : 'coins'}.`,
         options: [{ id: 'loot', label: 'Treasure', sub: 'They find gold next', icon: 'gem', color: '#12d6df' }, { id: 'monster', label: 'Trouble', sub: 'They find teeth next', icon: 'skull', color: '#f53d9b' }],
       });
     }
 
+    /** Who of those at home was right about the door. */
     function settleBets() {
-      const k = room()!.k;
+      const k = room()!.k, out = new Map<Pid, boolean>();
       for (const c of state.crew) {
         const m = minds.get(c.id)!;
-        if (c.at === 'in' || !m.choice) continue;
-        if (m.choice === k) { c.bank += worth(); m.bets++; ctx.emit('bet', { id: c.id }); }
-        m.choice = null;
+        if (c.at === 'in') continue;
+        const hit = m.choice === k; out.set(c.id, hit); c.ready = false; m.choice = null;
+        if (hit) { c.bank += worth(); m.bets++; ctx.emit('bet', { id: c.id }); }
       }
-      hud();
+      betting = false; hud();
+      return out;
     }
 
     function closePick() {
@@ -197,7 +231,7 @@ export default defineLogic<State>({
         c.sack += each;
         if (crown) { c.sack += CROWN * worth(); c.crown = true; for (const r of state.rooms) r.crown = false; }
         c.bank += c.sack; note(c);
-        c.at = 'home';
+        c.at = 'home'; c.ready = false;
         info([c.id], crown ? 'crown' : 'home', crown ? 'The crown is yours' : 'Home safe', `${c.sack} more in the bank.`, 'good');
       }
       ctx.emit('leave', { ids: out.map((c) => c.id), haul: out.map((c) => c.sack), crown });
@@ -216,7 +250,8 @@ export default defineLogic<State>({
         display[c.id] = `${c.bank} ${c.bank === 1 ? 'coin' : 'coins'}`;
         stats[c.id] = { coins: c.bank, falls: m.busts, correct: m.bets };
       }
-      go('over', 99);
+      go('over', 99); key = '';
+      info(state.crew.filter((c) => c.at !== 'bust').map((c) => c.id), 'coin', 'The cave is closed', 'Now we count.');
       ctx.sfx('cheer_big');
       ctx.finish({ scores, display, stats }, { outro: 4.2 });
     }
@@ -227,6 +262,9 @@ export default defineLogic<State>({
       state,
       tick() {
         if (ctx.finished) return;
+        if (!key && state.phase === 'camp') { key = 'hop'; ctx.control('all', { kind: 'tap', label: 'HOP', title: state.run === RUNS - 1 ? 'Everything counts double' : `Run ${state.run + 1}`, note: 'Hop for the loose coin' }); }
+        if (key) for (const c of state.crew) if (ctx.pad(c.id).aDown) press(c);
+        looseCoin();
         const left = next - ctx.time;
         if (state.phase === 'pick') {
           ctx.hud({ timer: Math.max(0, Math.ceil(left - GRACE)) });
@@ -248,15 +286,22 @@ export default defineLogic<State>({
         }
       },
       onAction(pid, a) {
-        if (a.k !== 'choice' || state.phase !== 'pick') return;
+        if (a.k !== 'choice') return;
         const c = state.crew.find((x) => x.id === pid)!;
+        if (c.at === 'in' ? state.phase !== 'pick' : !betting) return;
         const m = minds.get(pid)!;
         m.choice = a.v[0]!;
         if (!c.ready) { c.ready = true; m.slow += ctx.time - state.at; ctx.sfx('answer_lock', { vol: 0.35 }); }
       },
       bot(pid, pad) {
-        if (state.phase !== 'pick') return;
         const m = minds.get(pid)!, c = state.crew.find((x) => x.id === pid)!;
+        if (key) {
+          // Sees the coin, thinks about it, hops. In between for no reason at all.
+          const seen = loose >= 0 && m.at < loose; if (seen) { m.at = loose; m.press = loose + LOOSE.from + ctx.rng.range(0.16, 0.5) + (1 - ctx.skill(pid)) * 0.35; }
+          if (ctx.time >= m.press) { m.press = ctx.time + (key === 'hop' ? ctx.rng.range(0.7, 3) : ctx.rng.range(0.4, 1.1)); pad.tapA(); }
+          return;
+        }
+        if (state.phase !== 'pick') return;
         if (m.want || ctx.time < m.at) return;
         if (c.at !== 'in') {
           // From the sofa: whoever keeps count knows which kind of room is more likely, the others guess.

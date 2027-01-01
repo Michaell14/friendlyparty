@@ -45,12 +45,11 @@ paused.subscribe((p) => {
 });
 
 /** performance.now() at which the game reaches `t`; Infinity while paused. */
-function whenIs(t: number, time: number, at: number): number {
-  let start = at;
-  // Controllers appear during the 3-2-1, when game time has not started to run.
-  if (time <= 0 && goAt.value) start = Math.max(start, performance.now() + goAt.value - serverNow());
-  let due = start + (t - time) * 1000;
-  for (const p of pauses) if (p.to > start) due += p.to - Math.max(p.from, start);
+export function whenIs(t: number, time: number, at: number): number {
+  // Controllers appear during the 3-2-1, when game time has not started to run. The server moves the "GO" along with every pause, so those are in it already.
+  if (time <= 0 && goAt.value) return paused.value ? Infinity : performance.now() + goAt.value - serverNow() + t * 1000;
+  let due = at + (t - time) * 1000;
+  for (const p of pauses) if (p.to > at) due += p.to - Math.max(p.from, at);
   return due;
 }
 
@@ -213,6 +212,6 @@ export function accents(field: string): string[] {
 
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 /** Width of a word in Bagel Fat One, in em; a close guess that needs no canvas and works before the font has arrived. */
-const wide = (w: string) => { let n = 0; for (const c of w) n += /[MWÄ@%]/.test(c) ? 0.98 : /[mw]/.test(c) ? 0.9 : /[IJil1!.,:;'’|]/.test(c) ? 0.4 : /[A-Z0-9?&]/.test(c) ? 0.72 : c === ' ' ? 0.3 : 0.6; return Math.max(0.5, n); };
+export const wide = (w: string) => { let n = 0; for (const c of w) n += /[MWÄ@%]/.test(c) ? 0.98 : /[mw]/.test(c) ? 0.9 : /[IJil1!.,:;'’|]/.test(c) ? 0.4 : /[A-Z0-9?&]/.test(c) ? 0.72 : c === ' ' ? 0.3 : 0.6; return Math.max(0.5, n); };
 /** Font size at which every line fits into `width` px. */
 export const fit = (lines: string[], width: number, max: number, min = 12) => clamp(width / Math.max(...lines.map(wide)), min, max);

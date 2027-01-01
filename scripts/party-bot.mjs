@@ -11,13 +11,17 @@
  *          --idle        join only: no votes, no ready, no play        --no-ready   leave the intro to its timer
  *          --finale N    the first player ends the party after N games  --secs 600  leave after this time
  * Stop with Ctrl+C: the players keep their seats for a while, as phones with a dead battery would.
+ * scripts/soak.mjs borrows fiddle() from here; the party itself only starts when this file is run by hand.
  */
+import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
+
+const alone = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 const args = process.argv.slice(2), has = (k) => args.includes(`--${k}`), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const base = opt('url', process.env.FP_URL ?? 'http://localhost:5199').replace(/\/$/, ''), n = Math.min(8, Math.max(1, Number(opt('n', '4'))));
 const code = args.find((a, i) => /^[a-z]{4}$/i.test(a) && !args[i - 1]?.startsWith('--'))?.toUpperCase();
-if (!code && !has('new')) { console.error('Which party? Pass its four letters, or --new to open one.'); process.exit(1); }
+if (alone && !code && !has('new')) { console.error('Which party? Pass its four letters, or --new to open one.'); process.exit(1); }
 
 const NAMES = opt('names', has('long') ? 'Maximiliana,WWWWWWWWWWWW,Bartholomew,Christopher,Wilhelmina W,Konstantinos,Montgomery M,Gwendolynnnn' : 'Zoe,Marcus,Ines,Big Dave,Pip,Lou,Theo,Anouk').split(',');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pick = (list) => list[Math.floor(Math.random() * list.length)], rnd = (a, b) => a + Math.random() * (b - a);
@@ -37,17 +41,20 @@ const welcome = (ws) => new Promise((resolve) => ws.on('message', (raw) => {
   if (m.t === 'error') { console.error(m.text); if (m.code === 'no-room') process.exit(1); }
 }));
 
-/** Something plausible for every kind of controller. Not clever: it only has to exercise the screens. */
-function fiddle(ws, spec, now) {
+/** Something plausible for every kind of controller. Not clever: it only has to exercise the screens. Returns the pause until the next go, in ms. */
+export function fiddle(ws, spec, now) {
   const act = (a) => ws.say({ t: 'act', act: a, at: now });
   switch (spec.kind) {
     case 'pad': case 'tap': case 'alternate': case 'tilt': {
-      const a = Math.random() * Math.PI * 2, r = Math.random() < 0.8 ? 1 : 0, b = Math.random() < 0.35 ? 1 : Math.random() < 0.15 ? 2 : 0;
+      const a = Math.random() * Math.PI * 2, r = Math.random() < 0.8 ? 1 : 0, keys = spec.kind === 'tap' ? [1] : spec.kind === 'alternate' ? [1, 2] : (spec.buttons ?? []).filter((k) => !k.disabled).map((k) => 1 << 'abcd'.indexOf(k.id));
+      const b = keys.length && Math.random() < 0.45 ? (Math.random() < 0.6 ? keys[0] : pick(keys)) : 0;
       ws.say({ t: 'p', x: Math.round(Math.cos(a) * r * 100) / 100, y: Math.round(Math.sin(a) * r * 100) / 100, b, at: now });
-      if (b) setTimeout(() => ws.say({ t: 'p', x: 0, y: 0, b: 0, at: now + 120 }), 120);
-      return rnd(200, 700);
+      // Mostly taps, now and then a key that is held: some games charge with it.
+      const down = Math.random() < 0.2 ? rnd(400, 900) : 120;
+      if (b) setTimeout(() => ws.say({ t: 'p', x: 0, y: 0, b: 0, at: now + down }), down);
+      return rnd(200, 700) + (b ? down - 120 : 0);
     }
-    case 'choice': { const open = spec.options?.filter((o) => !o.disabled) ?? []; if (open.length && !spec.picked?.length) act({ k: 'choice', v: [pick(open).id] }); return rnd(1500, 4000); }
+    case 'choice': { const open = spec.options?.filter((o) => !o.disabled) ?? []; if (open.length && !spec.picked?.length) act({ k: 'choice', v: open.sort(() => Math.random() - 0.5).slice(0, spec.multi ?? 1).map((o) => o.id) }); return rnd(1500, 4000); }
     case 'text': if (!spec.submitted) act({ k: 'text', v: spec.numeric ? String(Math.floor(rnd(1, 2000))) : pick(['a very small horse', 'my landlord', 'soup', 'regret', 'the good scissors', 'nobody']).slice(0, spec.maxLen) }); return rnd(2500, 6000);
     case 'draw': if (!spec.submitted) { const at = rnd(200, 700); act({ k: 'draw', v: [{ c: spec.colors?.[0] ?? '#17122b', w: 12, p: Array.from({ length: 40 }, (_, i) => Math.round(at + (i % 2 ? Math.sin(i / 6) : Math.cos(i / 6)) * 200)) }] }); } return 9000;
     case 'slider': if (!spec.submitted) act({ k: 'slide', v: Math.round(rnd(spec.min, spec.max)), final: true }); return 4000;
@@ -102,17 +109,20 @@ async function player(i, room) {
   return { ws, ui, ready: () => done };
 }
 
-let room = code;
-if (!room) {
-  const tv = connect({ t: 'create', view: true });
-  ({ code: room } = await welcome(tv));
-  console.log(`Party ${room} is open. Watch it at ${base}/tv/${room}`);
+async function party() {
+  let room = code;
+  if (!room) {
+    const tv = connect({ t: 'create', view: true });
+    ({ code: room } = await welcome(tv));
+    console.log(`Party ${room} is open. Watch it at ${base}/tv/${room}`);
+  }
+  const crowd = [];
+  for (let i = 0; i < n; i++) { crowd.push(await player(i, room)); await sleep(250); }
+  console.log(`${crowd.filter(Boolean).length} players are in party ${room}.`);
+  await sleep(1500);
+  if (opt('surprise')) { const r = await fetch(`${base}/api/dev/surprise?code=${room}&kind=${opt('surprise')}`); if (!r.ok) console.error('No surprise: that only works with the dev server.'); }
+  if (crowd[0] && opt('rounds')) crowd[0].ui({ a: 'settings', patch: { rounds: Number(opt('rounds')) } });
+  if (crowd[0] && opt('game')) crowd[0].ui({ a: 'playGame', id: opt('game') }); else if (crowd[0] && has('start')) crowd[0].ui({ a: 'start' });
+  setTimeout(() => process.exit(0), Number(opt('secs', '3600')) * 1000);
 }
-const crowd = [];
-for (let i = 0; i < n; i++) { crowd.push(await player(i, room)); await sleep(250); }
-console.log(`${crowd.filter(Boolean).length} players are in party ${room}.`);
-await sleep(1500);
-if (opt('surprise')) { const r = await fetch(`${base}/api/dev/surprise?code=${room}&kind=${opt('surprise')}`); if (!r.ok) console.error('No surprise: that only works with the dev server.'); }
-if (crowd[0] && opt('rounds')) crowd[0].ui({ a: 'settings', patch: { rounds: Number(opt('rounds')) } });
-if (crowd[0] && opt('game')) crowd[0].ui({ a: 'playGame', id: opt('game') }); else if (crowd[0] && has('start')) crowd[0].ui({ a: 'start' });
-setTimeout(() => process.exit(0), Number(opt('secs', '3600')) * 1000);
+if (alone) await party();

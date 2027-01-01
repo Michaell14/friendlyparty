@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { isVip, ui } from '@/engine/net';
-import { beats, cues, DEAF, decidedBy } from '@/shared/night';
+import { aheadOf, beats, cues, DEAF, decidedBy } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { Bars, Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
@@ -23,7 +23,9 @@ export function Finale({ s }: { s: ShellState }) {
   const f = s.finale!, prizes = f.awards, photos = shown.value;
   // People and their places, side by side. A seat can vanish while the credits roll.
   const ranked = useMemo(() => f.order.map((id, i) => ({ p: byId(s, id)!, place: f.places[i]! })).filter((r) => r.p), [f, s.players]);
-  const order = useMemo(() => ranked.map((r) => r.p), [ranked]), night = useMemo(() => ({ awards: f.awards, bye: f.bye, places: ranked.map((r) => r.place) }), [ranked]);
+  // On stage whoever left early stands in the row with the others, behind everybody who has a place.
+  const cast = useMemo(() => [...ranked.filter((r) => r.place), ...ranked.filter((r) => !r.place).map((r) => ({ ...r, place: NO_STEP }))], [ranked]);
+  const order = useMemo(() => cast.map((r) => r.p), [cast]), night = useMemo(() => ({ awards: f.awards, bye: f.bye, places: cast.map((r) => r.place) }), [cast]);
   const q = useMemo(() => cues(night), [night]), script = useMemo(() => beats(night, photos.length), [night, photos.length]);
   const room = useSpill<HTMLElement>(), clock = useClock(s);
 
@@ -80,7 +82,7 @@ export function Finale({ s }: { s: ShellState }) {
   const who = all ? 'Everybody' : someNames(winners.map(nameOf)), wins = many && !all ? 'win the season' : 'wins the season';
   // Close up the name comes in below, as big as it goes; when the picture opens it moves out of the way of the others.
   const close = beat.k === 'first' && !calm.value, titled = beat.k === 'wide' || table || (beat.k === 'first' && calm.value);
-  const decided = decidedBy(f, s.players), why = decided === 'wins' ? `Level on points. ${listOr(winners)} won more games.` : decided === 'level' ? 'Same points, same number of wins.' : '';
+  const decided = decidedBy(f, s.players), why = decided === 'wins' ? `Level on points. ${listOr(winners)} won more games.` : decided === 'level' ? 'Same points, same number of wins.' : decided === 'early' ? wentHome(aheadOf(f, s.players).map((id) => byId(s, id)!)) : '';
   return (
     <section ref={room.ref} class={`fn${table ? ' is-table' : ''}${shot >= 0 || wall ? ' is-album' : ''}${bye ? ' is-bye' : ''}`} aria-label="Finale">
       <FinaleStage night={night} order={order} photos={photos.length} clock={clock} spill={room} />
@@ -119,6 +121,9 @@ export function Finale({ s }: { s: ShellState }) {
     </section>
   );
 }
+/** The place of people without one: no step has this number. */
+const NO_STEP = 99;
+const wentHome = (l: RoomPlayer[]) => `${l.length > 2 ? 'Some' : listNames(l.map(nameOf))} ${l.length > 1 ? 'were' : 'was'} ahead, but had to leave early.`;
 /** How long third place is on stage before second place is called. */
 const CALL_MS = 1900;
 const listOr = (l: RoomPlayer[]) => (l.length > 2 ? 'The winners' : listNames(l.map(nameOf)));
@@ -183,8 +188,8 @@ function Table({ s, ranked, photos, runs, last }: { s: ShellState; ranked: { p: 
     <aside class="fn-side" ref={side}>
       <ol class="fn-table card in" style={{ '--wait': `${wait}ms`, '--rows': ranked.length }} aria-label="Final table">
         {ranked.map(({ p, place }) => (
-          <li key={p.id} data-plate={p.id} class={place === 1 ? 'is-first' : ''}>
-            <b>{place}</b><Shape shape={p.shape} color={p.color} /><Fit text={nameOf(p)} class="fn-name" />
+          <li key={p.id} data-plate={p.id} class={place === 1 ? 'is-first' : place ? '' : 'is-gone'}>
+            <b>{place || <span class="sr">No place</span>}</b><Shape shape={p.shape} color={p.color} />{place ? <Fit text={nameOf(p)} class="fn-name" /> : <span class="fn-gone"><Fit text={nameOf(p)} class="fn-name" /><small>left early</small></span>}
             <span class="fn-wins">{p.wins > 0 && <><Icon name="trophy" />{p.wins}</>}</span><strong class="display">{p.score}</strong>
           </li>
         ))}

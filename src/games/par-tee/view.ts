@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bake, displayText } from '@/engine/draw2d';
+import { bake, displayText, textWidth } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -7,7 +7,8 @@ import { BALL, body, CUP, height, HEAVY, HOLES, launch, onGreen, step, type Hole
 import { BIG_CUP, SEA, type Ball, type State } from './logic';
 import { buildHole, type Course } from './set';
 
-const APART = 60;       // distance between the holes
+const APART = 38;       // distance between the holes: just out of each other's picture, and on the way there is always one in sight
+const FLIGHT = 2.1;     // seconds of camera flight from one to the next
 const DOTS = 11;        // aiming dots per player
 const BACK = -2.4;        // where golfers wait: up and to the left of their ball
 const STEP_UP = 0.95;   // height of the winner's podium
@@ -30,6 +31,8 @@ interface Actor {
   /** Leap in progress: 0..1, from and to. */
   leap: number; fx: number; fz: number; fy: number; tx: number; tz: number; time: number;
   swing: 'none' | 'up' | 'hit'; swingT: number; mood: number; happy: number;
+  /** seconds since the last jump for joy */
+  cheer: number;
   /** seconds the club has been held back */
   held: number; aimed: string; dots: number; dx: Float32Array; dy: Float32Array; dz: Float32Array;
 }
@@ -65,7 +68,7 @@ export default defineView3D<State>((v) => {
     kit.ball(HEAVY, '#5b5670', { parent: iron, segments: 18, outline: true, kind: 'metal' });
     kit.ringMesh(HEAVY * 0.98, 0.085, p.color, { parent: iron, segments: 22, rx: Math.PI / 2, outline: 0.02 });
     const ring = kit.ringMesh(0.72, 0.055, p.color, { rx: Math.PI / 2, segments: 24, cast: false, kind: 'glow' });
-    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: BACK, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
+    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: BACK, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, cheer: 9, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
   });
   // The winner rises out of the last cup.
   const podium = new THREE.Group(); scene.add(podium); podium.visible = false;
@@ -74,6 +77,8 @@ export default defineView3D<State>((v) => {
   const byId = new Map(actors.map((a) => [a.id, a]));
   /** Fireworks over the last cup. */
   let rocket = 0;
+  /** When the flight to the next hole should be over, and how much of it has been shown. */
+  let arrive = 0, flown = 0;
   let cur = -1, over = false, champ: Pid | null = null, big = CUP, stage = 0;
 
   const SHOT: [number, number, number] = [0, 16.9, 16.6], LOOK: [number, number, number] = [0, 0, -1.2], FOV = 38;
@@ -105,14 +110,19 @@ export default defineView3D<State>((v) => {
     }, 1);
     boardOf = i; boardT = 0;
   }
-  /** Floating words that arrive together take the next free line instead of piling up. */
-  const lines: { x: number; y: number; t: number }[] = [];
+  /** Floating words never cover each other: a new one takes the nearest line that is free now and stays free while both rise. */
+  const LIFE = 0.95, RISE = 70, lines: { x: number; y: number; w: number; h: number; t: number }[] = [];
   function say(x: number, y: number, text: string, color: string, size: number) {
-    x = clamp(x, 220, 1700); y = clamp(y, 170, 1000);
-    const up = y > 420 ? -1 : 1, near = (yy: number) => lines.some((l) => v.clock - l.t < 1.1 && Math.abs(l.x - x) < 330 && Math.abs(l.y - yy) < 62);
-    for (let i = 0; i < 6 && near(y); i++) y += up * 66;
-    if (lines.length > 11) lines.shift();
-    lines.push({ x, y, t: v.clock }); v.fx.text(x, y, text, { color, size });
+    const w = textWidth(text, size, 'Bagel Fat One') + 34, h = size * 1.12, left = lines.filter((l) => v.clock - l.t < LIFE);
+    x = clamp(x, w / 2 + 20, 1900 - w / 2); y = clamp(y, 190, 1000);
+    const taken = (yy: number) => left.some((l) => {
+      if (Math.abs(l.x - x) >= (l.w + w) / 2) return false;
+      const gap = (l.h + h) / 2, now = l.y - RISE * (1 - (1 - (v.clock - l.t) / LIFE) ** 3);
+      return yy > now - gap && yy < l.y + gap;
+    });
+    const way = y > 420 ? -1 : 1, top = 150 + RISE;
+    for (let i = 1, y0 = y; i < 24 && taken(y); i++) y = clamp(y0 + way * (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 34, top, 1010);
+    lines.length = 0; lines.push(...left, { x, y, w, h, t: v.clock }); v.fx.text(x, y, text, { color, size, life: LIFE, rise: RISE, tilt: 0 });
   }
 
   /** A free place to stand next to the ball: behind the shot and on the far side, so that nobody hides a ball, and not on somebody's toes. */
@@ -166,7 +176,9 @@ export default defineView3D<State>((v) => {
         s.course.forEach((id, i) => { const h = HOLES.find((q) => q.id === id)!; holes.push(h); const c = buildHole(kit, h, i * APART, i); scene.add(c.group); courses.push(c); });
         goTo(0, 0);
       }
-      if (s.now.hole !== cur) { goTo(s.now.hole, 2.1); big = CUP; }
+      if (s.now.hole !== cur) { goTo(s.now.hole, FLIGHT); big = CUP; arrive = t + FLIGHT; flown = 0; }
+      // A television that drops below ten pictures a second shows less time than passes. The game does not wait, so neither may the camera.
+      if (arrive) { flown += dt; if (flown >= FLIGHT) arrive = 0; else if (t > arrive + 0.15) { arrive = 0; kit.cam.set([cur * APART + SHOT[0], SHOT[1], SHOT[2]], [cur * APART + LOOK[0], LOOK[1], LOOK[2]], FOV); } }
       courses.forEach((c, i) => { c.group.visible = i === cur || (s.now.ph === 'fly' && i === cur - 1); });
       const h = holes[cur]!, course = courses[cur]!, at = cur * APART;
       course.update(t, clock, dt);
@@ -188,7 +200,7 @@ export default defineView3D<State>((v) => {
         if (fresh) {
           a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = 0; a.side = BACK; a.look = 0;
           place(h, b, a, t, at, dt);
-          if (Math.abs(a.x - at - a.tx) > 14 || a.x === 0) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
+          if (s.now.ph === 'fly' || Math.abs(a.x - at - a.tx) > 14 || a.x === 0) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
         }
         // ---- Ball
         const gone = b.st === 'off' || (b.st === 'in' && a.sink > 1), moved = Math.hypot(b.x - a.bx, b.z - a.bz);
@@ -204,7 +216,7 @@ export default defineView3D<State>((v) => {
         aimDots(a, b, h, t, at);
 
         // ---- Golfer
-        a.mood -= dt; a.happy -= dt; a.swingT -= dt;
+        a.mood -= dt; a.happy -= dt; a.swingT -= dt; a.cheer += dt;
         const aiming = b.st === 'rest' && Math.hypot(b.ax, b.az) > 0.1;
         if (over) { a.ball.visible = a.ring.visible = false; staged(a, at, h, dt); continue; }
         if (a.leap < 1) {
@@ -227,7 +239,7 @@ export default defineView3D<State>((v) => {
             }
           }
           if (h.ferry && Math.abs(a.x - at) < 2.8) a.z += (Math.sin((t + dt) * h.ferry.w) - Math.sin(t * h.ferry.w)) * h.ferry.swing;
-          a.y = height(h, a.x - at, a.z);
+          const up = clamp(a.cheer / 0.34, 0, 1); a.y = height(h, a.x - at, a.z) + 2.6 * up * (1 - up);
           const face = walking > 1.4 && b.st === 'roll' ? Math.atan2(at + a.tx - a.x, a.tz - a.z) : Math.atan2(at + b.x - a.x, b.z - a.z);
           if (b.st !== 'off') a.face = dampAngle(a.face, face, 12, dt); else a.face = dampAngle(a.face, 0, 6, dt);
           if (a.swing === 'hit') { rig.play('swing', { speed: 1.5 }); rig.mood('focus'); if (a.swingT <= 0) a.swing = 'none'; }
@@ -237,7 +249,8 @@ export default defineView3D<State>((v) => {
             a.held += dt; rig.play('swing', { speed: a.held < 0.23 ? 1 : 0.0001 }); rig.mood('focus');
           } else {
             a.swing = 'none';
-            if (a.happy > 0) { rig.play(b.st === 'in' ? 'dance' : 'cheer'); rig.mood('happy'); }
+            if (a.cheer < 0.6) { rig.play('cheer', { speed: 1.5 }); rig.mood('happy'); }
+            else if (a.happy > 0) { rig.play(b.st === 'in' ? 'dance' : 'cheer'); rig.mood('happy'); }
             else if (b.st === 'wet') { rig.play(a.mood > 0 ? 'hit' : 'sad'); rig.mood('sad'); }
             else if (b.st === 'in' || b.st === 'off') { rig.play('cheer'); rig.mood('happy'); }
             else if (a.mood > 0) { rig.play('shrug'); rig.mood('angry'); }
@@ -279,7 +292,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'wet') {
         const a = byId.get(d.id)!; a.mood = 0.8; a.happy = 0;
         splashes.push({ due: v.clock + 0.34, x: at + d.x, z: d.z });
-        if (d.by) { const b = byId.get(d.by)!, q = v.project({ x: at + d.x, y: 1.2, z: d.z }); b.happy = 1.3; say(q.x, q.y, `Splash! ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 52); }
+        if (d.by) { const b = byId.get(d.by)!, q = v.project({ x: at + d.x, y: 1.2, z: d.z }); b.happy = 1.3; say(q.x, q.y, `${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 50); }
       } else if (name === 'sunk') {
         const a = byId.get(d.id)!, p = { x: at + h.cup[0], y: height(h, h.cup[0], h.cup[1]) + 0.3, z: h.cup[1] };
         a.happy = 2.2; a.rig.flash(0.12);
@@ -291,6 +304,9 @@ export default defineView3D<State>((v) => {
         say(q.x, q.y, `+${d.pts}`, a.color, d.place ? 72 : 100);
         if (d.by) { say(q.x, q.y + 74, `Shoved in by ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 44); byId.get(d.by)!.mood = 0.9; }
         if (!d.place || d.ace) kit.cam.shake(0.3, 0.25);
+      } else if (name === 'cheer') {
+        const a = byId.get(d.id)!; if (over || a.leap < 1) return;
+        a.cheer = 0; a.rig.squash(1.18); kit.fx.burst({ x: a.x, y: a.y + a.rig.height * a.rig.group.scale.x, z: a.z }, { n: 4, kind: 'confetti', color: [a.color, '#ffffff'], speed: 4.5, up: 1.4, size: 0.2, life: 0.7 });
       } else if (name === 'heavy') { const a = byId.get(d.id)!, b = s.balls.find((q) => q.id === d.id)!; kit.fx.ring({ x: at + b.x, y: 0.05, z: b.z }, { color: '#5b5670', to: 2.2 }); kit.fx.dust({ x: at + b.x, y: 0.05, z: b.z }, { n: 8 }); a.happy = 0; }
       else if (name === 'sum') {
         boardT = Math.max(boardT, 3.9);

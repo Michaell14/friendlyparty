@@ -64,6 +64,13 @@ export const knife = () => bake(100, 300, (g) => {
   g.beginPath(); g.roundRect(32, 6, 38, 106, 14); g.fillStyle = '#6b3426'; g.fill(); g.stroke(); g.fillStyle = '#e9c48e'; for (const y of [36, 74]) { g.beginPath(); g.arc(51, y, 6, 0, TAU); g.fill(); }
 });
 
+/** Wooden spoon, held at the bottom centre, 90 wide and 260 tall. */
+export const spoon = () => bake(90, 260, (g) => {
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = LINE; g.lineWidth = 27; g.beginPath(); g.moveTo(45, 80); g.lineTo(45, 244); g.stroke();
+  g.beginPath(); g.ellipse(45, 54, 33, 44, 0, 0, TAU); g.lineWidth = 15; g.stroke(); g.fillStyle = '#e2a863'; g.fill(); g.strokeStyle = '#e2a863'; g.lineWidth = 14; g.beginPath(); g.moveTo(45, 80); g.lineTo(45, 244); g.stroke();
+  g.fillStyle = '#b9793f'; g.beginPath(); g.ellipse(46, 56, 20, 30, 0, 0, TAU); g.fill(); g.fillStyle = RED; g.fillRect(38, 214, 14, 22);
+});
+
 export interface CatLook { /** 0 asleep in a loaf, 1 up and about */ up: number; walk?: number; /** seconds into a meal, or below zero */ eat?: number; face?: 1 | -1; alert?: boolean }
 /** The house cat, about `h` tall when it stands, sitting on x,y. */
 export function cat(g: G, x: number, y: number, h: number, t: number, o: CatLook) {

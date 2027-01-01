@@ -60,7 +60,7 @@ export default defineView3D<State>((v) => {
     g.fillStyle = first ? '#ffc21a' : shade(colors[t], 0.15); g.beginPath(); g.roundRect(-TW / 2 + 3, 3, TW - 6, 24, [15, 15, 4, 4]); g.fill();
     bar(g, -TW / 2 + 14, 9, TW - 28, 13, q.left, { fill: q.left > 0.5 ? '#3fae5a' : q.left > 0.25 ? '#ff9d1c' : '#e5352b', back: withAlpha(INK, 0.28), stroke: null, r: 6 });
     for (let j = 0; j < n; j++) {
-      const row = rows === 1 || j < 2 ? 0 : 1, cols = rows === 1 ? 2 : row ? n - 2 : 2, cx = ((rows === 1 || !row ? j : j - 2) - (cols - 1) / 2) * (CELL + 8), cy = 34 + row * CELL + CELL / 2, k = q.want[j]!, got = q.got[j]!, fresh = Math.max(0, 1 - since(`p${t}${i}${j}`) / 0.3), z = CELL * (1 + fresh * 0.4), job = JOB[k];
+      const row = rows === 1 || j < 2 ? 0 : 1, cols = rows === 1 ? n : row ? n - 2 : 2, cx = ((rows === 1 || !row ? j : j - 2) - (cols - 1) / 2) * (CELL + 8), cy = 34 + row * CELL + CELL / 2, k = q.want[j]!, got = q.got[j]!, fresh = Math.max(0, 1 - since(`p${t}${i}${j}`) / 0.3), z = CELL * (1 + fresh * 0.4), job = JOB[k];
       g.globalAlpha = got ? 0.32 : 1; g.drawImage(pantry.icon(k), cx - z / 2, cy - z / 2, z, z); g.globalAlpha = 1;
       if (got) { g.strokeStyle = INK; g.lineWidth = 16; g.lineCap = g.lineJoin = 'round'; for (const w of [16, 9]) { g.lineWidth = w; g.strokeStyle = w > 10 ? INK : '#4fd06c'; g.beginPath(); g.moveTo(cx - 17, cy + 2); g.lineTo(cx - 4, cy + 15); g.lineTo(cx + 20, cy - 15); g.stroke(); } } else if (job) badge(g, job, cx + CELL * 0.33, cy + CELL * 0.29, 15);
     }
@@ -189,7 +189,7 @@ export default defineView3D<State>((v) => {
           kit.fx.burst({ x: plateX(d.t, d.slot), y: TOP + 0.8, z: PASS_Z }, { n: 14, kind: 'star', color: ['#ffe066', '#ffffff', colors[d.t as 0]], speed: 6, size: 0.32 });
           for (const a of actors) if (a.t === d.t) a.joy = 1.2; break;
         }
-        case 'late': { const p = at(plateX(d.t, d.slot), TOP + 0.6, PASS_Z); v.fx.text(clamp(p.x, 170, 1750), p.y + 90, 'They left', { color: '#ffb0a0', size: 52, life: 1.2 }); for (const a of actors) if (a.t === d.t) a.oops = 1.2; break; }
+        case 'late': { const p = at(plateX(d.t, d.slot), TOP + 0.6, PASS_Z); v.fx.text(clamp(p.x, 170, 1750), p.y + 90 + d.slot * 56, 'They left', { color: '#ffb0a0', size: 52, life: 1.2 }); for (const a of actors) if (a.t === d.t) a.oops = 1.2; break; }
         case 'fire': { const q = s.stations[d.s]!, x = spotX(q); kit.fx.explode({ x, y: TOP + 0.3, z: SPOTS[q.s]!.z }, { size: 0.55, color: '#ff8a2b' }); kit.cam.shake(0.45); const p = at(x, TOP + 2.2, SPOTS[q.s]!.z); v.fx.text(clamp(p.x, 170, 1750), p.y, 'Fire!', { color: '#ff7a3c', size: 84, life: 1.1 }); for (const a of actors) if (a.t === q.t) a.oops = 1.5; break; }
         case 'out': { const q = s.stations[d.s]!; kit.fx.burst({ x: spotX(q), y: TOP + 0.5, z: SPOTS[q.s]!.z }, { n: 14, kind: 'smoke', color: '#ffffff', speed: 3, size: 0.6 }); break; }
         case 'swim': { const a = byId.get(d.id)!; kit.fx.splash({ x: a.x, y: SOUP_Y, z: a.z }, { color: '#ff8a4c', size: 1.1 }); break; }
@@ -198,6 +198,7 @@ export default defineView3D<State>((v) => {
         case 'bonk': { const a = byId.get(d.id)!; a.oops = 1.2; a.rig.flash(0.15); a.rig.squash(0.5); kit.fx.burst({ x: a.x, y: 1.7, z: a.z }, { n: 12, kind: 'chunk', color: ['#e5352b', '#ffb35c', '#ffffff'], speed: 5, size: 0.17 }); const p = at(a.x, 2.8, a.z); v.fx.text(clamp(p.x, 170, 1750), p.y, 'Splat!', { color: '#ffffff', size: 64, life: 0.8 }); break; }
         case 'swept': kit.fx.dust(world(d.x, d.z), { n: 6, color: '#fff1d6' }); break;
         case 'off': chew = 1; break;
+        case 'spit': chew = 1; kit.fx.burst({ x: 0, y: 0.8, z: BELT_TO + 0.4 }, { n: 8, kind: 'smoke', color: ['#a8e0b8', '#ffffff'], speed: 2.6, size: 0.4, life: 0.6, up: 1.4 }); break;
         case 'creak': creak = v.clock; kit.cam.shake(0.25, 0.7); break;
         case 'split': split = v.clock; kit.cam.to(...shot(0, 0, -1.34, DIST + 1.7, PITCH), 2); kit.cam.shake(0.9, 0.7); for (const t of [-1, 1]) for (let i = 0; i < 7; i++) kit.fx.burst({ x: t * 3.1, y: 0, z: -3.6 + i * 1.2 }, { n: 5, color: ['#fbeed6', '#e9c9a0'], speed: 4, size: 0.2 }); for (const a of actors) a.oops = 1.4; break;
         case 'finish': {

@@ -5,6 +5,8 @@ import { BELT_FROM, BELT_SPEED, BELT_TO, BELT_W, GAP, HOOK, INNER, ISLAND, JOB, 
 const LENGTH = 90, SPLIT = 45, RUSH = 68, SPEED = 4.7, REACH = 1.45, R = 0.4;
 /** Seconds of work. Pans need nobody, but they are quicker when somebody tosses. */
 const WORK = 1.5, FRY = 4.6, TOSS = 2.4, BURN = 5, SPREAD = 7, BLAZE = 13, SPRAY = 1.15;
+/** How long somebody cut off from the belt stands there with empty hands before the bin helps out. */
+const PATIENCE = 2.4;
 const STUN = 0.75, GUARD = 3.5, SWIM = 1.15, LEAVE = 14;
 const GOLD_AT = [17, 37, 57, 76];
 
@@ -58,9 +60,9 @@ export default defineLogic<State>({
     const orders: Kind[][] = [];
     const order = (no: number): Kind[] => {
       while (orders.length < no) {
-        const i = orders.length, m = small <= 2 ? (i < 3 ? 2 : i % 3 ? 2 : 3) : i < 2 ? 2 : i < 6 ? 3 : rng.int(2, 4), last = orders.at(-1) ?? [];
-        // One thing that needs nothing at most, and not the same pair twice in a row.
-        for (;;) { const o = rng.sample(KINDS, m); if (o.filter((k) => !JOB[k]).length <= 1 && o.filter((k) => last.includes(k)).length < 2 && new Set(o.map((k) => JOB[k])).size >= Math.min(m, 2)) { orders.push(o); break; } }
+        const i = orders.length, m = !i ? 1 : small <= 2 ? (i < 3 ? 2 : i % 3 ? 2 : 3) : i < 2 ? 2 : i < 6 ? 3 : rng.int(2, 4), last = orders.at(-1) ?? [];
+        // One thing that needs nothing at most, and not the same pair twice in a row. The very first one is only that: off the belt, onto the plate, first coins.
+        for (;;) { const o = rng.sample(KINDS, m); if ((i ? o.filter((k) => !JOB[k]).length <= 1 : !JOB[o[0]!]) && o.filter((k) => last.includes(k)).length < 2 && new Set(o.map((k) => JOB[k])).size >= Math.min(m, 2)) { orders.push(o); break; } }
       }
       return orders[no - 1]!;
     };
@@ -74,6 +76,8 @@ export default defineLogic<State>({
     const brains = new Map<Pid, Brain>(ctx.ids.map((id) => [id, { think: rng.range(0, 0.4), goal: { k: 'none', i: 0 }, press: 0, swim: 0, lazy: rng.range(3, 9) }]));
     const flights: Flight[] = [], floorSince = new Map<number, number>();
     let serial = 1, spawnAt = 0.2, gold = 0, warned = false;
+    // The belt is not empty when the doors open: one for each kitchen, and something to chop, fry or wash behind it.
+    state.belt = [order(1)[0]!, order(2)[0]!, order(1)[0]!, order(2)[1]!].map((k, i) => ({ id: serial++, k, z: 0.6 - i * 1.3 }));
     ctx.hud({ teamScores: [0, 0], timer: LENGTH });
 
     /* ------------------------------------------------------------ what goes where */
@@ -235,8 +239,11 @@ export default defineLogic<State>({
         spawnAt = clamp(1.62 - n * 0.115, 0.7, 1.2);
         let k: Kind;
         if (gold < GOLD_AT.length && ctx.time > GOLD_AT[gold]!) { gold++; k = 'gold'; ctx.sfx('sparkle'); ctx.emit('gold'); } else {
-          const need = [...missing(0), ...missing(1)]; for (const b of state.belt) { const i = need.indexOf(b.k); if (i >= 0) need.splice(i, 1); }
-          k = need.length && rng.chance(0.86) ? rng.pick(need) : rng.pick(KINDS);
+          // Turn by turn: the next thing is for the kitchen that has less coming its way.
+          const need = [missing(0), missing(1)] as const, coming = [0, 0];
+          for (const b of state.belt) { const who = [0, 1].filter((q) => need[q]!.includes(b.k)); for (const q of who) { coming[q]! += 1 / who.length; need[q]!.splice(need[q]!.indexOf(b.k), 1); } }
+          const first = coming[0] === coming[1] ? rng.int(0, 1) : coming[0]! < coming[1]! ? 0 : 1, pool = need[first].length ? need[first] : need[1 - first]!;
+          k = pool.length && rng.chance(small <= 2 ? 0.94 : 0.88) ? rng.pick(pool) : rng.pick(KINDS);
         }
         state.belt = [...state.belt, { id: serial++, k, z: BELT_FROM }];
       }
@@ -245,6 +252,19 @@ export default defineLogic<State>({
       const off = state.belt.filter((b) => b.z > BELT_TO);
       state.belt = off.length ? state.belt.filter((b) => b.z <= BELT_TO) : [...state.belt];
       for (const b of off) ctx.emit('off', { k: b.k });
+    }
+
+    /** Empty hands beyond the soup and nothing there to do: the bin at the end of the belt gives something back. */
+    const waiting = [0, 0];
+    function spit(t: 0 | 1, dt: number) {
+      const far = (x: number) => Math.sign(x) === sideOf(t) && !inside(x), c = cooks.find((o) => o.t === t && o.st === 'ok' && !o.hold && far(o.x));
+      const busy = !c || state.stations.some((s) => s.t === t && far(spotX(s)) && (s.food || s.fire > 0)) || state.loose.some((l) => far(l.x) && wanted(t, l.k) >= 0) || flights.some((f) => far(f.x1));
+      waiting[t] = busy || state.phase === 0 ? 0 : waiting[t]! + dt; if (!c || waiting[t]! < PATIENCE) return;
+      const pool = missing(t).filter((k) => JOB[k] !== 'wash'); if (!pool.length) return;
+      waiting[t] = 0;
+      const f: Food = { k: rng.pick(pool), d: false }, at = onFloor(c.x + rng.pick([-0.9, 0.9]), c.z + 0.7, 0.2), l = drop(f, 0, BELT_TO); l.y = 1;
+      flights.push({ id: l.id, f, t, x0: 0, z0: BELT_TO, x1: at.x, z1: at.z, at: ctx.time, sec: 0.85, aim: { k: 'floor', i: 0 }, by: cooks.indexOf(c) });
+      ctx.sfx('burp', { vol: 0.5 }); ctx.emit('spit', { t });
     }
 
     function stations(dt: number) {
@@ -437,13 +457,14 @@ export default defineLogic<State>({
           l.x = f.x0 + (f.x1 - f.x0) * k; l.z = f.z0 + (f.z1 - f.z0) * k; l.y = 1 + Math.sin(k * Math.PI) * (0.7 + f.sec * 1.4);
           if (k >= 1) { flights.splice(q, 1); land(f); }
         }
+        spit(0, dt); spit(1, dt);
         if (flights.length) state.loose = [...state.loose];
         // Whatever lies about too long is swept up.
         for (const l of state.loose) if (l.y === 0 && ctx.time - (floorSince.get(l.id) ?? 0) > LEAVE) { state.loose = state.loose.filter((o) => o !== l); ctx.emit('swept', { x: l.x, z: l.z }); break; }
         for (const t of [0, 1] as const) {
           for (let k = 0; k < 3; k++) {
-            const q = state.tickets[t][k]!; // Guests wait longer where few people cook, and for a dish that is nearly there.
-            q.left -= (dt / ((small <= 2 ? 50 : 41) + q.want.length * 3)) * (q.got.filter((o) => !o).length === 1 ? 0.6 : 1);
+            const q = state.tickets[t][k]!; // Guests wait longer where few people cook, and for a dish that is nearly there. They never all get up at once.
+            q.left -= (dt / ((small <= 2 ? 46 : 37) + q.want.length * 3 + (q.no % 3) * 6)) * (q.got.filter((o) => !o).length === 1 ? 0.6 : 1);
             if (q.left <= 0) { state.combo[t] = 0; state.combo = [...state.combo]; ctx.sfx('sting_bad', { vol: 0.5 }); ctx.emit('late', { t, slot: k }); renew(t, k); }
           }
         }
@@ -457,7 +478,9 @@ export default defineLogic<State>({
         if (c.st !== 'ok') { p.x = p.y = 0; return; }
         // Now and then somebody admires the wallpaper.
         if (q.lazy < 0) { q.lazy = rng.range(6, 13) + skill * 6; q.think = rng.range(0.4, 1) + (1 - skill) * 0.7; q.goal = { k: 'none', i: 0 }; p.x = p.y = 0; return; }
-        if (q.think <= 0) { q.think = rng.range(0.14, 0.3) + (1 - skill) * 0.32; q.goal = decide(i); }
+        // Whoever has made up their mind to swim does not stop at the edge to think it over.
+        const wading = q.goal.k === 'cross' && inside(c.x) === !!q.goal.i && ctx.time < q.swim - 2;
+        if (q.think <= 0 && !wading) { q.think = rng.range(0.14, 0.3) + (1 - skill) * 0.32; q.goal = decide(i); }
         // Somebody was quicker, or put something into these hands.
         if (['throw', 'put', 'plate', 'drop'].includes(q.goal.k) ? !c.hold : ['belt', 'loose', 'take', 'work', 'ext'].includes(q.goal.k) && c.hold) q.goal = decide(i);
         const g = q.goal, at = place(i, g);

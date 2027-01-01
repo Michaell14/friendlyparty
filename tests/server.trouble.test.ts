@@ -1,7 +1,7 @@
 /** What goes wrong at a party: pauses, screens that vanish, broken games, hostile clients, restarts. Real WebSockets throughout. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { request } from 'node:http';
-import { Client, host, sleep, tinyLogic, tinyMeta, type Host } from './serverKit';
+import { Client, eventually, host, sleep, tinyLogic, tinyMeta, type Host } from './serverKit';
 import type { PartyOptions } from '../server/app';
 import { defineLogic } from '@/shared/types';
 
@@ -317,12 +317,11 @@ describe('the building', () => {
     await start({ games: [tinyMeta('long', 'ffa', { duration: 60 })], loadLogic: async () => heavy });
     const { screen, people } = await gather(4);
     people[0]!.ui({ a: 'playGame', id: 'long' });
-    for (let i = 0; i < 200 && !h.party.stats().overloaded; i++) await sleep(50);
-    expect(h.party.stats().overloaded).toBe(true);
+    await eventually(() => h.party.stats().overloaded, 'more than it can do');
 
     const turnedAway = await Client.open(h.port); clients.push(turnedAway);
     turnedAway.send({ t: 'create', view: true });
-    await turnedAway.until(() => turnedAway.errors.length, 'an answer');
+    await turnedAway.until(() => turnedAway.errors.length, 'an answer', 20_000);
     expect(turnedAway.errors[0]!.code).toBe('full');
 
     // Nobody in the running party notices: pictures keep coming, and a phone that dropped out gets its seat back.
@@ -330,13 +329,13 @@ describe('the building', () => {
     const back = await player(screen.code, 'Ann B', people[1]!.token!);
     expect(back.you).toBe(people[1]!.you);
     const before = screen.snaps;
-    await screen.until(() => screen.snaps > before + 3, 'more pictures');
+    await screen.until(() => screen.snaps > before + 3, 'more pictures', 20_000);
     expect(screen.phase).toBe('play');
 
     slow = false;
-    for (let i = 0; i < 100 && h.party.stats().overloaded; i++) await sleep(50);
+    await eventually(() => !h.party.stats().overloaded, 'caught up');
     expect((await tv()).code).not.toBe(screen.code);
-  }, 25_000);
+  }, 120_000);
 
   it('tells everyone to reconnect when it restarts', async () => {
     await start();

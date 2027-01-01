@@ -226,8 +226,10 @@ function chalk(g: G, list: Sh[], e: Env) {
 
 /** Backlit cut-out: black, the player's colour, and eyes. */
 function shadow(g: G, list: Sh[], e: Env) {
-  const K0 = '#120d22';
+  const K0 = '#120d22', thin = list.filter((s) => s.t === 2 && s.eye);
   for (const s of list) {
+    // Eyes that are only a line sit on a dark patch: on stalks there is nothing but the bright sky behind them.
+    if (s === thin[0]) for (const q of thin) line(g, path(q), q.w * 1.15 + 5.5, K0);
     if (s.t === 2) { line(g, path(s), s.eye ? s.w * 1.15 : s.w, s.eye ? '#fff6d8' : K0); continue; }
     if (s.t === 1) { area(g, path(s), K0); continue; }
     const on = s.c === e.c;
@@ -237,19 +239,22 @@ function shadow(g: G, list: Sh[], e: Env) {
   }
 }
 
-/** Technical drawing: thin white lines, hatching instead of shade, centre line and height marks. */
+/**
+ * Technical drawing: thin white lines, hatching instead of shade, centre line and height marks. The parts are washed in with dark ink and a
+ * trace of their own colour: on a sheet of the same blue, lines alone fall apart into eyes and teeth.
+ */
 function blueprint(g: G, list: Sh[], e: Env) {
-  const W = '#f1f7ff', blue = '#1b4aa8', lw = Math.max(1.15, 1.1 / e.k), full = !e.bust && e.k > 0.8;
+  const W = '#f1f7ff', blue = '#1b4aa8', lw = Math.max(1.15, 1.1 / e.k), full = !e.bust && e.k > 0.8, wash = (c: string) => mix('#0c2a6b', c, lum(c) > 0.72 ? 0.1 : lum(c) < 0.24 ? 0 : 0.3);
   if (full) { g.setLineDash([6, 2, 1.4, 2]); g.globalAlpha = 0.5; const p = new Path2D(); p.moveTo(0, -108); p.lineTo(0, 4); line(g, p, 0.6, W); g.setLineDash([]); g.globalAlpha = 1; }
   for (const s of list) {
     if (s.t === 2) { g.globalAlpha = s.a; line(g, path(s), s.c === INK || s.a < 1 ? Math.max(lw, s.w * 0.55) : lw, W); g.globalAlpha = 1; continue; }
     if (s.t === 1) { g.globalAlpha = 0.9 * s.a; area(g, path(s), W); g.globalAlpha = 1; continue; }
     if (s.c !== 'none') {
-      punch(g, s); g.globalAlpha = s.eye ? 0.95 : lum(s.c) < 0.24 ? 0.05 : 0.13; area(g, path(s), W); g.globalAlpha = 1;
+      punch(g, s); g.globalAlpha = 0.95; area(g, path(s), s.eye ? W : wash(s.c)); g.globalAlpha = 1;
       inside(g, s, () => {
         if (s.c === e.c) { g.globalAlpha = 0.85; area(g, path(s), mix(e.c, '#ffffff', 0.12)); }
         g.globalAlpha = 0.42; if (shadeFor(s) || lum(s.c) < 0.24) area(g, lum(s.c) < 0.24 && s.c !== e.c ? path(s) : crescent(s, 1.25), pattern(g, 'hatch', 0.16, W), lum(s.c) < 0.24 && s.c !== e.c ? undefined : 'evenodd');
-        for (const k of s.kids) { if (k.eye) { g.globalAlpha = 1; area(g, path(k), k.c === '#ffffff' ? '#fff' : blue); } else if (k.c === e.c) { g.globalAlpha = 0.85; if (k.t === 2) line(g, path(k), k.w, mix(k.c, '#ffffff', 0.12)); else area(g, path(k), mix(k.c, '#ffffff', 0.12)); } else if (k.t === 2) { g.globalAlpha = 0.75; line(g, path(k), s.eye ? k.w * 0.7 : lw * 0.75, s.eye ? blue : W); } else if (k.t === 1) { g.globalAlpha = 0.6; line(g, path(k), lw * 0.75, s.eye ? blue : W); } }
+        for (const k of s.kids) { if (k.eye) { g.globalAlpha = 1; area(g, path(k), k.c === '#ffffff' ? '#fff' : blue); } else if (k.c === e.c) { g.globalAlpha = 0.85; if (k.t === 2) line(g, path(k), k.w, mix(k.c, '#ffffff', 0.12)); else area(g, path(k), mix(k.c, '#ffffff', 0.12)); } else if (k.t === 2) { g.globalAlpha = 0.75; line(g, path(k), s.eye ? k.w * 0.7 : lw * 0.75, s.eye ? blue : W); } else if (k.t === 1) { if (!s.eye && k.a === 1) { g.globalAlpha = 0.7; area(g, path(k), lum(k.c) > 0.9 ? W : wash(k.c)); } g.globalAlpha = 0.6; line(g, path(k), lw * 0.75, s.eye ? blue : W); } }
       });
       g.globalAlpha = 1;
     }

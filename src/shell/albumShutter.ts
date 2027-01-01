@@ -83,7 +83,7 @@ export function openShutter(s: ShellState, meta: GameMeta): Camera | undefined {
           plan({ kind: 'close', who: [], score: 60, wait: 0.05 });
         } else offer(momentOf(ev.name, ev.data, isPlayer));
       } else if (ev.e === 'sfx') offer(soundMoment(ev.name));
-      else if (ev.text && ev.sec !== 1.8) offer(callMoment(ev.text, ev.sub, names));
+      else if (ev.text && ev.kind !== 'finish') offer(callMoment(ev.text, ev.sub, names));
     },
     hud(h: HudState) {
       const before = hud, list = numbers(h);

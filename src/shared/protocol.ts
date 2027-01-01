@@ -113,7 +113,10 @@ export interface ShellState {
   /** Split or Steal, in the 'duel' phase. */
   duel?: Duel;
   finale?: { order: Pid[];
-    /** The place of everybody in `order`. Same points and same number of won games: same place (1, 1, 3). */
+    /**
+     * The place of everybody in `order`. Same points and same number of won games: same place (1, 1, 3). 0: gone home before the last game
+     * began. They are listed where their points put them, but the places, and the title, are for those who are there.
+     */
     places: number[];
     awards: FinaleAward[];
     /** Something good and true about everybody's evening, one sentence each. */

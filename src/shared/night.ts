@@ -45,14 +45,24 @@ export function skipTo(f: Night, t: number, all: boolean, deaf: Deaf): number | 
   return t - at < (beat.k === 'first' ? deaf.winner : deaf.moment) ? null : list[i + 1]?.at ?? null;
 }
 
-/** 0 for somebody who came in too late to be ranked. */
-export const placeOf = (f: Night, id: Pid): number => f.places[f.order.indexOf(id)] ?? 0;
+/** 0 for somebody who came in too late to be ranked, or left too early. */
+export const placeOf = (f: Pick<Night, 'order' | 'places'>, id: Pid): number => f.places[f.order.indexOf(id)] ?? 0;
+/** Went home before the last game: in the table with all their points, but not in the running. */
+export const leftEarly = (f: Pick<Night, 'order' | 'places'>, id: Pid): boolean => f.places[f.order.indexOf(id)] === 0;
 /** Everybody on the top step, in the order of the table. Usually one. */
 export const winnersOf = (f: Night): Pid[] => f.order.filter((_, i) => f.places[i] === 1);
-/** What put them there, if not the points: "wins" when somebody below has as many points, "level" when they share the step. */
-export function decidedBy(f: Night, players: ShellState['players']): 'points' | 'wins' | 'level' {
-  const at = (id: Pid | undefined) => players.find((p) => p.id === id), top = winnersOf(f);
-  return at(f.order[top.length])?.score === at(top[0])?.score && f.order[top.length] ? 'wins' : top.length > 1 ? 'level' : 'points';
+/**
+ * What put them there, if not the points: "wins" when somebody below has as many points, "level" when they share the step, "early" when
+ * somebody with more points is no longer there.
+ */
+export function decidedBy(f: Night, players: ShellState['players']): 'points' | 'wins' | 'level' | 'early' {
+  const at = (id: Pid | undefined) => players.find((p) => p.id === id), top = winnersOf(f), next = f.order.filter((id) => !leftEarly(f, id))[top.length];
+  return next && at(next)?.score === at(top[0])?.score ? 'wins' : top.length > 1 ? 'level' : aheadOf(f, players).length ? 'early' : 'points';
+}
+/** Who had more points than the winners but went home before the last game. */
+export function aheadOf(f: Night, players: ShellState['players']): Pid[] {
+  const score = (id: Pid) => players.find((p) => p.id === id)?.score ?? 0, best = score(winnersOf(f)[0] ?? '');
+  return f.order.filter((id) => leftEarly(f, id) && score(id) > best);
 }
 
 /** The results, second by second: the winner, the envelope, the points, the surprise's extra points one by one, tonight's titles. */

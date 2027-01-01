@@ -5,7 +5,7 @@ import { clamp, clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { MENU, place, type Placed } from './dishes';
 import { bakeDish, boardPath, LINE } from './food';
-import { backdrop, balance, cat, CREAM, cuttingBoard, EDGE, GOLD, knife, lid, paw, plate, RED } from './kitchen';
+import { backdrop, balance, cat, CREAM, cuttingBoard, EDGE, GOLD, knife, lid, paw, plate, RED, spoon } from './kitchen';
 import { SHOW, type Cut, type State } from './logic';
 
 const DISH = 560, BOARD = { x: 960, y: 752 }, HOME = { x: 1600, y: 942 };
@@ -32,18 +32,20 @@ export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length, few = n <= 5, cw = few ? 1840 / n : 1880 / n, wide = Math.min(cw, 400), size = few ? 348 : Math.min(290, cw + 6), R = few ? 172 : Math.min(140, cw * 0.487), plateY = EDGE + (few ? 46 : 62) + R, chefH = few ? 300 : 262;
   const slot = (id: Pid) => v.players.findIndex((p) => p.id === id), chefX = (i: number) => 960 + (i - (n - 1) / 2) * cw;
   const stabX = (i: number) => (chefX(i) < 960 ? -1 : 1) * (few ? 128 : 88);
-  const back = backdrop(), board = cuttingBoard(), cover = lid(R), blade = knife(), plates = new Map(v.players.map((p) => [p.id, plate(R, p.color)]));
+  const back = backdrop(), board = cuttingBoard(), cover = lid(R), blade = knife(), ladle = spoon(), plates = new Map(v.players.map((p) => [p.id, plate(R, p.color)]));
   const slip = bake(400, 470, (q) => paper(q, 14, 14, 372, 432, { fill: '#fffaf0', edge: 'torn', sides: 'b', lines: null, shadow: 9 }));
   fx.style({ outline: LINE, textOutline: LINE, textDepth: 7 });
-  for (const p of v.players) warmChar(p.char, { h: chefH, style: 'toon', color: p.color }, ['think', 'idle', 'cheer', 'sad']);
+  for (const p of v.players) warmChar(p.char, { h: chefH, style: 'toon', color: p.color }, ['think', 'idle', 'cheer', 'sad', 'throw']);
 
-  const anim = keyed(() => ({ tilt: new Spring(0, 1.3, 0.24), stab: -9, split: null as Split | null, opened: false }));
+  const anim = keyed(() => ({ tilt: new Spring(0, 1.3, 0.24), stab: -9, bang: -9, split: null as Split | null, opened: false }));
   let round = -1, img: HTMLCanvasElement | null = null, small: HTMLCanvasElement | null = null, shape = new Path2D(), placed: Placed | null = null, splitFor = -1, swipeAt = -9, victim: Pid | null = null, bowed = false, catX = HOME.x, gait = 0, adoptAt = -9;
+  /** The dish jumps whenever somebody bangs a spoon on the counter. */
+  const hop = new Spring(0, 5, 0.22);
   let finishAt = -1, won: Pid[] = [], still: HTMLCanvasElement | null = null;
 
   function newDish(s: State) {
     round = s.round; placed = place(s.dish); img = bakeDish(s.dish.id, placed, DISH); small = bakeDish(s.dish.id, placed, size * 1.15); shape = boardPath(placed.shape, 1000);
-    for (const p of v.players) { const a = anim(p.id); a.stab = -9; a.split = null; a.opened = false; a.tilt.set(0); }
+    for (const p of v.players) { const a = anim(p.id); a.stab = a.bang = -9; a.split = null; a.opened = false; a.tilt.set(0); }
     bowed = false; victim = null; swipeAt = -9; adoptAt = -9;
   }
 
@@ -53,6 +55,14 @@ export default defineView2D<State>((v) => {
     if (!armed) return;
     const q = handOf(p.char, { ...o, style: 'toon', color: p.color }, armed), k = h / (armed === 'rear' ? 390 : 300);
     g.save(); g.translate(q.x, q.y); g.rotate((o.face ?? 1) * (armed === 'rear' ? -0.62 : 0.5) + Math.PI); g.drawImage(blade, -34 * k, -46 * k, 68 * k, 204 * k); g.restore();
+  }
+
+  /** Done, so there is a hand free for a wooden spoon. `q` seconds since it hit the counter. */
+  function drum(id: Pid, x: number, h: number, q: number, mood: Mood) {
+    const p = v.player(id), hit = q < 0.24, k = clamp01(q / 0.24), face = x < 960 ? 1 : -1, o: PaintOpts = { x, y: EDGE + h * 0.16, h, pose: hit ? 'throw' : 'cheer', mood, t: hit ? q * 1.4 : v.clock * 0.4 + p.slot * 0.37, face, squash: hit ? 1 - 0.1 * Math.sin(k * Math.PI) : 1 };
+    v.char(id, o);
+    const a = handOf(p.char, { ...o, style: 'toon', color: p.color }, 'lead'), z = h / (few ? 330 : 390);
+    g.save(); g.translate(a.x, a.y); g.rotate(face * (hit ? lerp(2.1, 0.35, ease.outCubic(k)) : (few ? 0.35 : -0.1) + Math.sin(v.clock * 3 + p.slot) * 0.12)); g.drawImage(ladle, -45 * z, -215 * z, 90 * z, 260 * z); g.restore();
   }
 
   function ticket(s: State, k: number) {
@@ -95,12 +105,14 @@ export default defineView2D<State>((v) => {
   /** Name tags for the first seconds, a glyph afterwards. */
   const names = (i: number, y: number) => { const p = v.players[i]!; v.tag(p.id, chefX(i), y, { size: few ? 34 : 28, compact: v.time > 3.5 }); };
 
-  function cutting(s: State) {
+  function cutting(s: State, dt: number) {
+    hop.step(0, dt);
     const t = v.time - s.at, k = s.round === 0 ? 1 : ease.outBack(clamp01(t / 0.5)), hot = v.time > 0 && s.done.length < n && t > 5.4;
     v.players.forEach((p, i) => {
       const done = s.done.includes(p.id), a = anim(p.id), since = v.clock - a.stab;
       const pose: Pose = done ? (since < 0.35 ? 'throw' : 'idle') : 'think', mood: Mood = done ? (since < 0.35 ? 'angry' : 'smug') : hot ? 'shock' : 'focus';
-      cook(p.id, chefX(i), EDGE + chefH * 0.16, chefH, pose, mood, done ? null : 'rear', { look: done ? undefined : { x: clamp((960 - chefX(i)) / 700, -1, 1), y: 1 } }); names(i, EDGE - chefH * 0.86); if (s.boss === p.id) paw(g, chefX(i) + 62, EDGE - chefH * 0.86 - 22, 25);
+      if (done && since > 0.5) drum(p.id, chefX(i), chefH, v.clock - a.bang, v.clock - a.bang < 1.2 ? 'happy' : 'smug');
+      else cook(p.id, chefX(i), EDGE + chefH * 0.16, chefH, pose, mood, done ? null : 'rear', { look: done ? undefined : { x: clamp((960 - chefX(i)) / 700, -1, 1), y: 1 } }); names(i, EDGE - chefH * 0.86); if (s.boss === p.id) paw(g, chefX(i) + 62, EDGE - chefH * 0.86 - 22, 25);
     });
     g.drawImage(back, 0, EDGE - 6, 1920, 1080 - EDGE + 6, 0, EDGE - 6, 1920, 1080 - EDGE + 6);
     v.players.forEach((p, i) => {
@@ -108,8 +120,8 @@ export default defineView2D<State>((v) => {
       const q = v.clock - a.stab, drop = 1 - ease.outCubic(clamp01(q / 0.12)), wob = Math.exp(-q * 5) * Math.sin(q * 34) * 0.24;
       g.save(); g.translate(chefX(i) + stabX(i), EDGE + 44 - drop * 160); g.rotate(wob + (i % 2 ? 0.12 : -0.08)); g.drawImage(blade, -25, -144, 50, 150); g.restore();
     });
-    const by = lerp(1500, BOARD.y, k); g.drawImage(board, BOARD.x - 350, by - 312, 700, 640);
-    g.save(); g.translate(BOARD.x, by - 8); const sq = 1 + (1 - clamp01((t - 0.35) / 0.4)) * (s.round ? 0.06 : 0); g.scale(1 / sq, sq);
+    const jump = Math.min(0, hop.x), by = lerp(1500, BOARD.y, k); g.drawImage(board, BOARD.x - 350, by - 312, 700, 640);
+    g.save(); g.translate(BOARD.x, by - 8 + jump); g.rotate(hop.x * 0.0011); const sq = 1 + (1 - clamp01((t - 0.35) / 0.4)) * (s.round ? 0.06 : 0); g.scale(1 / sq, sq);
     g.save(); g.translate(-DISH / 2 + 10, -DISH / 2 + 15); g.scale(DISH / 1000, DISH / 1000); g.fillStyle = 'rgba(90,40,30,.3)'; g.fill(shape); g.restore();
     g.drawImage(img!, -DISH / 2, -DISH / 2, DISH, DISH); g.restore();
     ticket(s, s.round === 0 ? 1 : ease.outCubic(clamp01((t - 0.12) / 0.45)));
@@ -216,11 +228,12 @@ export default defineView2D<State>((v) => {
       const t = finishAt < 0 ? -1 : v.clock - finishAt;
       if (t >= 0 && still) { finale(t); return; }
       g.drawImage(back, 0, 0);
-      if (s.phase === 'cut') cutting(s); else showing(s, dt);
+      if (s.phase === 'cut') cutting(s, dt); else showing(s, dt);
       if (t >= 0) { still = makeCanvas(1920, 1080); still.getContext('2d')!.drawImage((g as G).canvas, 0, 0, 1920, 1080); }
     },
     event(name, d) {
       if (name === 'chop') { const i = slot(d.id); anim(d.id).stab = v.clock; fx.burst({ x: chefX(i) + stabX(i), y: EDGE + 40, n: 7, kind: 'shard', color: ['#e9b978', '#fff0d0'], speed: 300, size: 16, life: 0.45, gravity: 900, dir: -Math.PI / 2, spread: 1.1 }); }
+      if (name === 'bang') { const i = slot(d.id), x = chefX(i) - stabX(i) * 0.9; anim(d.id).bang = v.clock; if (!v.calm) hop.kick(-150); fx.burst({ x, y: EDGE + 14, n: 5, kind: 'star', color: [GOLD, '#ffffff'], speed: 260, size: 16, life: 0.35, gravity: 700, dir: -Math.PI / 2, spread: 1.2 }); fx.ring(x, EDGE + 18, { color: '#fff0d0', to: 62, width: 8, life: 0.25, flat: 0.4 }); }
       if (name === 'raid' && d.id) { victim = d.id; swipeAt = v.clock; fx.shake(0.25, 0.2); }
       if (name === 'adopt') adoptAt = v.clock;
       if (name === 'finish') { finishAt = v.clock; won = d.winners; for (const id of won) { const p = v.player(id); warmChar(p.char, { h: won.length > 1 ? 520 : 660, style: 'toon', color: p.color, mood: 'happy' }, ['cheer']); } for (const p of v.players) if (!won.includes(p.id)) warmChar(p.char, { h: few ? 330 : 290, style: 'toon', color: p.color, mood: 'happy' }, ['idle', 'cheer']); v.sfx('slice', { rate: 0.7 }); v.sfx('whoosh_big'); fx.burst({ x: 960, y: 300, n: 60, kind: 'confetti', color: [GOLD, '#ffffff', '#ff8a5c', '#8fdc7a'], speed: 900, size: 24, life: 2.4, gravity: 520, area: 300 }); }

@@ -40,8 +40,8 @@ export default defineLogic<State>({
       if (state.ph === 'guess') spec = { kind: 'text', key, numeric: true, title: 'Your best guess', prompt: q.text, note: `Between ${full(c.min, q.year)} and ${full(c.max, q.year)}${q.year || q.unit === 'in total' ? '' : ` ${q.unit}`}`, placeholder: 'A number', maxLen: 11, submitLabel: 'That’s my guess', submitted: g !== undefined, endsAt: ends };
       else if (state.ph === 'bet') {
         const mine = state.bets[pid];
-        spec = { kind: 'choice', key, layout: 'grid', changeable: true, multi: 2, // Nine bases need the room of a heading on a small phone.
-          title: state.bases.length > 7 ? undefined : round.last ? 'Two chips, double!' : 'Your two chips', prompt: state.bases.length > 7 ? (round.last ? 'Double! Closest, but not over' : 'Two chips: closest, but not over') : 'Closest, but not over', picked: mine ? [...new Set(mine)].map(String) : [], endsAt: ends,
+        spec = { kind: 'choice', key, layout: 'grid', multi: 2, live: true, // Every chip lies on the board as soon as it is down.
+          title: mine && mine[0] === mine[1] ? 'Both chips on one' : round.last ? 'Two chips, double!' : 'Your two chips', prompt: 'Closest, but not over', picked: mine ? [...new Set(mine)].map(String) : [], endsAt: ends,
           options: state.bases.map((b, i) => ({ id: String(i), label: b.v === null ? (q.year ? 'Even earlier' : 'Even lower') : short(b.v, q.year), sub: `pays ${b.pays}${b.by.includes(pid) ? ' · yours' : ''}`, icon: b.v === null ? 'down' : undefined, char: b.by[0] && ctx.player(b.by[0]).char, color: b.by[0] && ctx.player(b.by[0]).color })) };
       } else if (state.ph === 'line') spec = { kind: 'info', icon: 'dash', title: g === undefined ? 'To the stands' : 'Everyone to their base', body: state.bases.length > 1 ? (g === undefined ? 'No guess, but still two chips.' : 'Smallest number on the left.') : 'Nobody dared to guess.' };
       else { const got = (state.gain[pid] ?? 0) + (sold[pid] ?? 0); spec = paid ? { kind: 'info', icon: got ? 'star' : 'ghost', tone: got ? 'good' : 'calm', title: got ? `+${got}` : 'Not this time', body: g === card().answer ? 'To the dot. Home run.' : `It was ${full(card().answer, q.year)}.` } : { kind: 'info', icon: 'eye', title: 'Watch the ball' }; }
@@ -68,7 +68,7 @@ export default defineLogic<State>({
       if (!state.done.includes(pid)) state.done = [...state.done, pid];
       const left = ids.filter((id) => !state.done.includes(id));
       // Chips can still move after the last one is down: a change buys everybody another moment, up to the bell.
-      if (!left.length) ends = Math.min(latest, ctx.time + (state.ph === 'bet' ? 2.4 : 0.7));
+      if (!left.length) ends = Math.min(latest, ctx.time + (state.ph === 'bet' ? 2.8 : 0.7));
       else if (left.length <= Math.max(1, ids.length >> 2) && ends > ctx.time + HURRY * ctx.patience) { ends = latest = ctx.time + HURRY * ctx.patience; phones(state.ph === 'bet' ? ids : left); }
     }
 
@@ -137,10 +137,13 @@ export default defineLogic<State>({
 
     /* ---------------------------------------------------------- answers */
 
-    /** All answers are whole numbers, so 1.500 and 1.500000 are thousands and a million, not one and a half. */
-    function read(raw: string): number | null {
-      const [a = '', b = ''] = raw.replace(/[^\d.]/g, '').split('.'), n = b.length > 2 ? Number(a + b) : Math.round(Number(`${a || 0}.${b || 0}`));
-      return /\d/.test(raw) && Number.isFinite(n) ? clamp(n, 0, 999_000_000) : null;
+    /** Plain digits come in, however they were typed. All answers are whole numbers. */
+    const read = (text: string): number | null => { const n = Math.round(Number(text)); return Number.isFinite(n) ? clamp(n, 0, 999_000_000) : null; };
+    /** One pick takes both chips, two picks one each, none takes them back into the hand. */
+    function chips(pid: Pid, picks: number[]) {
+      const [i, j = i] = picks.filter((k) => state.bases[k]), { [pid]: _old, ...others } = state.bets;
+      if (i === undefined || j === undefined) { state.bets = others; state.done = state.done.filter((id) => id !== pid); ends = latest; ctx.sfx('ui_toggle', { vol: 0.35 }); phone(pid); return; }
+      state.bets = { ...others, [pid]: [i, j] }; ctx.sfx('place', { vol: 0.6, rate: rng.range(0.95, 1.15) }); done(pid); phone(pid);
     }
 
     /* ---------------------------------------------------------- computer players */
@@ -175,10 +178,7 @@ export default defineLogic<State>({
       onAction(pid, a) {
         if (over) return;
         if (a.k === 'text' && state.ph === 'guess' && guesses[pid] === undefined) { const n = read(a.v); if (n === null) return; guesses[pid] = n; ctx.sfx('ui_lock', { vol: 0.5 }); done(pid); phone(pid); }
-        else if (a.k === 'choice' && state.ph === 'bet') {
-          const [i = -1, j = i] = a.v.map(Number); if (!state.bases[i] || !state.bases[j]) return;
-          state.bets = { ...state.bets, [pid]: [i, j] }; ctx.sfx('place', { vol: 0.6, rate: rng.range(0.95, 1.15) }); done(pid); phone(pid);
-        }
+        else if (a.k === 'choice' && state.ph === 'bet') chips(pid, a.v.map(Number));
       },
       bot(pid, pad) {
         if (over || ctx.time < head(pid).plan) return;

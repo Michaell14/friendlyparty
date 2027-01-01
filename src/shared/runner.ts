@@ -8,15 +8,21 @@ import type {
 import type { SfxName } from './sounds';
 import { createRng } from './rng';
 import { clamp } from './math';
+import { readNumber } from './number';
 
 export const STEP = 1 / 60;
 export const COUNTDOWN_SEC = 3.6;
+/** "GO!" stands in the middle of the picture until this much game time has passed. A banner that comes earlier, even from create(), waits. */
+const GO_GONE = 0.8;
+/** How long the closing banner stays: read at a glance, and gone before the winner has done anything. */
+const FINISH_SEC = 1.4;
 
 /** Everything a game pushes outward besides its state. */
 export type GameEvent =
   | { e: 'fx'; name: string; data?: unknown }
   | { e: 'sfx'; name: SfxName; vol?: number; rate?: number; pan?: number }
-  | { e: 'banner'; text: string; sub?: string; color?: string; sec: number };
+  /** `kind: 'finish'` closes the game. It hangs under the score strip, clear of the winner; all others stand in the middle of the picture. */
+  | { e: 'banner'; text: string; sub?: string; color?: string; sec: number; kind?: 'finish' };
 
 export interface RunnerHooks {
   control(pid: Pid, spec: ControllerSpec): void;
@@ -83,13 +89,16 @@ export class GameRunner {
   private timers: TimerEntry[] = [];
   private outroLeft = 0;
   private hudState: HudState = {};
-  private hudDirty = true;
+  /** The banner that came too early, and from when on they are shown at once. */
+  private early: Extract<GameEvent, { e: 'banner' }> | null = null;
+  private readonly bannersFrom: number;
   private errors = 0;
   private readonly opts: RunnerOptions;
 
   constructor(opts: RunnerOptions) {
     this.opts = opts;
     const { meta, players, teams, solo, hooks } = opts;
+    this.bannersFrom = meta.countdown === false ? 0 : GO_GONE;
     const byId = new Map(players.map((p) => [p.id, p]));
     const teamIndex = new Map<Pid, number>();
     teams.forEach((t, i) => t.forEach((pid) => teamIndex.set(pid, i)));
@@ -128,8 +137,16 @@ export class GameRunner {
       emit: (name, data) => hooks.event({ e: 'fx', name, data }),
       sfx: (name, o) => hooks.event({ e: 'sfx', name, ...o }),
       buzz: (who, pattern = 'tick') => { for (const pid of list(who)) if (byId.has(pid) && !self.autos.has(pid)) hooks.buzz(pid, pattern); },
-      banner: (text, o) => hooks.event({ e: 'banner', text, sub: o?.sub, color: o?.color, sec: o?.sec ?? 1.4 }),
-      hud(patch) { Object.assign(self.hudState, patch); self.hudDirty = true; },
+      banner(text, o) {
+        const ev = { e: 'banner' as const, text, sub: o?.sub, color: o?.color, sec: o?.sec ?? 1.4 };
+        if (self.phase === 'ready' || self.time < self.bannersFrom) self.early = ev; else hooks.event(ev);
+      },
+      hud(patch) {
+        Object.assign(self.hudState, patch);
+        // Nobody sees more than whole seconds and a thin bar; every other digit would only be sent.
+        if (typeof patch.timer === 'number') self.hudState.timer = Math.round(patch.timer * 10) / 10;
+        if (self.result) self.hudState.timer = null; // see finish()
+      },
       after: (sec, fn) => self.addTimer(sec, 0, fn),
       every: (sec, fn) => self.addTimer(sec, sec, fn),
       finish(result, o) {
@@ -144,8 +161,11 @@ export class GameRunner {
         self.timers.length = 0;
         self.outroLeft = o?.outro ?? 2.5;
         if (self.phase !== 'done') self.phase = 'outro';
+        // A clock that stands still, mostly at a red 0, only takes eyes off the winner. Scores stay.
+        self.hudState.timer = null;
+        self.early = null;
         const banner = o?.banner ?? 'FINISH!';
-        if (banner) hooks.event({ e: 'banner', text: banner, sec: 1.8 });
+        if (banner) hooks.event({ e: 'banner', text: banner, sec: FINISH_SEC, kind: 'finish' });
         // Views get this without the game asking, so every game can stage its winner.
         const best = Math.max(...this.ids.map((pid) => result.scores[pid]!));
         const winners = meta.mode === 'coop' ? (result.success === false ? [] : [...this.ids])
@@ -230,6 +250,7 @@ export class GameRunner {
   step() {
     if (this.phase === 'ready' || this.phase === 'done') return;
     this.time += STEP;
+    if (this.early && this.time >= this.bannersFrom) { const ev = this.early; this.early = null; this.opts.hooks.event(ev); }
     if (this.phase === 'run') {
       for (const pid of this.autos) {
         const pad = this.pads.get(pid)!;
@@ -293,12 +314,16 @@ export function sanitizeAction(spec: ControllerSpec, action: Action): Action | n
       if (spec.kind !== 'choice' || !Array.isArray(action.v)) return null;
       const open = new Set(spec.options.filter((o) => !o.disabled).map((o) => o.id));
       const v = [...new Set(action.v)].filter((id) => open.has(id)).slice(0, spec.multi ?? 1);
-      return v.length ? { k: 'choice', v } : null;
+      // An empty list is a pick taken back. Only games that said they can handle one ever get it.
+      if (!v.length && (action.v.length || !(spec.clearable || (spec.live && (spec.multi ?? 1) > 1)))) return null;
+      return { k: 'choice', v };
     }
     case 'text': {
       if (spec.kind !== 'text' || spec.submitted || typeof action.v !== 'string') return null;
-      const v = action.v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, spec.maxLen);
-      return v ? { k: 'text', v } : null;
+      const v = action.v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e<>]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!spec.numeric) return v ? { k: 'text', v: v.slice(0, spec.maxLen).trimEnd() } : null;
+      const n = readNumber(v.slice(0, spec.maxLen * 2)); // the phone counts digits, and there are commas between them
+      return n === null ? null : { k: 'text', v: n };
     }
     case 'draw': {
       if (spec.kind !== 'draw' || spec.submitted || !Array.isArray(action.v)) return null;

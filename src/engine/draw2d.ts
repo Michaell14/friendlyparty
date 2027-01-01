@@ -401,12 +401,24 @@ export interface DisplayOpts {
 export interface TextSprite { c: HTMLCanvasElement; /** size in stage units */ w: number; h: number; /** anchor (text centre) inside the sprite */ ax: number; ay: number }
 
 const titles = new Map<string, TextSprite>();
-/** Title lettering as a cached sprite: outline, extrusion, two-tone fill, arc, jitter. */
+/** Development: the same words drawn anew many times within a second are being animated the expensive way. Said once for each text. */
+const remade = new Map<string, { since: number; n: number; told: boolean }>();
+function tellOff(text: string, size: number) {
+  const now = performance.now();
+  let r = remade.get(text);
+  if (!r) remade.set(text, (r = { since: now, n: 0, told: false }));
+  if (now - r.since > 1000) { r.since = now; r.n = 0; }
+  if (++r.n < 8 || r.told) return;
+  r.told = true;
+  console.warn(`displayText: "${text}" was drawn anew ${r.n} times within a second, now at size ${Math.round(size * 10) / 10}. Every size, colour and depth is a canvas of its own: keep them fixed and animate scale, sx, sy, rot or alpha.`);
+}
+/** Title lettering as a cached sprite: outline, extrusion, two-tone fill, arc, jitter. Every other size is a new sprite, so never animate `size`. */
 export function displaySprite(text: string, o: DisplayOpts = {}): TextSprite {
   const size = o.size ?? 96, family = o.family ?? 'Bagel Fat One', outline = o.outline === undefined ? INK : o.outline;
   const ow = outline ? o.outlineW ?? size * 0.07 : 0, depth = o.depth ?? size * 0.08, dir = o.depthDir ?? Math.PI / 2;
   const key = `${text}|${size}|${family}|${o.weight ?? ''}|${o.fill}|${o.fill2}|${outline}|${ow}|${depth}|${o.depthColor}|${dir}|${o.shine}|${o.spacing}|${o.jitter}|${o.arc}`;
   return remember(titles, key, 160, () => {
+    if (import.meta.env?.DEV) tellOff(text, size);
     const mid0 = size * capMiddle(family, o.weight);
     const loose = !!(o.spacing || o.jitter || o.arc), chars = loose ? [...text] : [text];
     const xs: number[] = []; // left edge of every piece, kerning included
@@ -446,7 +458,7 @@ export function displaySprite(text: string, o: DisplayOpts = {}): TextSprite {
 }
 
 export interface DisplayDrawOpts extends DisplayOpts { /** shrink to this width */ maxW?: number; align?: 'left' | 'center' | 'right'; rot?: number; scale?: number; /** independent stretch, for squash and stretch */ sx?: number; sy?: number; alpha?: number }
-/** Title lettering centred on x,y (vertical middle of the letters). Animate with rot / scale / sx / sy: the sprite is reused. */
+/** Title lettering centred on x,y (vertical middle of the letters). Animate with rot / scale / sx / sy: the sprite is reused. A changing `size` makes a new canvas every frame. */
 export function displayText(g: G, text: string, x: number, y: number, o: DisplayDrawOpts = {}) {
   const s = displaySprite(text, o);
   const k = (o.scale ?? 1) * (o.maxW && s.w > o.maxW ? o.maxW / s.w : 1), kx = k * (o.sx ?? 1), ky = k * (o.sy ?? 1);
@@ -723,6 +735,7 @@ export function halftoneFade(g: G, x: number, y: number, w: number, h: number, c
     if (r > 0.6) { g.moveTo(px + r, py); g.arc(px, py, r, 0, TAU); }
   }
   g.fillStyle = color; g.fill();
+  g.beginPath(); // thousands of dots, not something for the caller's next stroke()
 }
 
 /** Tile of parallel 45° lines; `cross` adds the other direction. Slightly uneven, like pen hatching. */

@@ -13,6 +13,9 @@ const SPEED = 7.4, BODY = 0.62, SHOVE_CD = 1.4, SHOVE_SEC = 0.22, SHOVE_V = 13, 
 const CREDIT = 2.2;
 /** Late packets still count: the wall needs a moment to come up. */
 const GRACE = 0.18;
+/** In the decider the others float in front of the stage and shout advice. Good advice is not guaranteed. */
+const SWIM = { speed: 4.2, z0: 3.95, z1: 4.8, every: 0.45 };
+const PROMPT: ControllerSpec = { kind: 'pad', stick: true, title: 'Shout the answer. Or a lie.', buttons: [{ id: 'a', label: 'TRUE', color: '#0fb5a4' }, { id: 'b', label: 'FALSE', color: '#f2385f' }] };
 
 export interface Contestant { id: Pid; x: number; y: number; z: number; ang: number; st: 'run' | 'shove' | 'stagger' | 'fall' | 'foam' | 'up' | 'pose'; tp: number }
 export interface State {
@@ -53,13 +56,13 @@ export default defineLogic<State>({
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, vy: 0, cd: 0, lunge: 0, stagger: 0, safe: 0, hit: [], pts: 0, correct: 0, falls: 0, shoves: 0, by: null, from: 0, byAt: -9, at: [0, 0] }]));
     const minds = new Map<Pid, Mind>();
     /** Who is playing: everybody, or in the decider only the leaders. */
-    let on = state.p, opened = 0, closed = false, sprung = false, lastTick = 99;
+    let on = state.p, opened = 0, closed = false, sprung = false, lastTick = 99, noise = 0;
 
     const pads = new Map<string, ControllerSpec>();
     function control(id: Pid) {
-      const off = bodies.get(id)!.cd > 0, key = `${state.n}${off}`;
+      const off = bodies.get(id)!.cd > 0, key = `${state.n}${off}`, end = state.phase === 'last';
       let spec = pads.get(key);
-      if (!spec) pads.set(key, spec = { kind: 'pad', stick: true, title: 'Run to TRUE or FALSE', note: state.n > ROUNDS ? 'Decider: wrong costs nothing' : state.n === ROUNDS ? 'Last one: double points' : `Statement ${state.n} of ${ROUNDS}`, buttons: [{ id: 'a', label: 'SHOVE', disabled: off }] });
+      if (!spec) pads.set(key, spec = { kind: 'pad', stick: true, title: end ? 'One more thing' : 'Run to TRUE or FALSE', note: end ? undefined : state.n > ROUNDS ? 'Decider: wrong costs nothing' : state.n === ROUNDS ? 'Last one: double points' : `Statement ${state.n} of ${ROUNDS}`, buttons: [{ id: 'a', label: 'SHOVE', disabled: off }] });
       ctx.control(id, spec);
     }
     const scores = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, bodies.get(id)!.pts])) });
@@ -90,7 +93,7 @@ export default defineLogic<State>({
       on = top;
       top.forEach((q, i) => Object.assign(q, { x: (i - (top.length - 1) / 2) * Math.min(2.6, 9 / top.length), z: 0.4, ang: 0, tp: q.tp + 1 }));
       const rest = state.p.filter((q) => !top.includes(q));
-      rest.forEach((q, i) => { Object.assign(q, { x: (i - (rest.length - 1) / 2) * 2, y: PIT, z: 1.6, ang: 0, st: 'foam', tp: q.tp + 1 }); ctx.control(q.id, { kind: 'info', title: 'A decider', body: 'You have the best seat. It is foam.', tone: 'calm' }); });
+      rest.forEach((q, i) => { Object.assign(q, { x: (i - (rest.length - 1) / 2) * 2.3, y: PIT, z: i % 2 ? SWIM.z0 : SWIM.z1, ang: 0, st: 'foam', tp: q.tp + 1 }); ctx.control(q.id, PROMPT); });
       for (const q of top) { const b = bodies.get(q.id)!; b.vx = b.vz = 0; }
       ctx.hud({ out: rest.map((q) => q.id) });
       ask(ROUNDS + 1);
@@ -140,6 +143,17 @@ export default defineLogic<State>({
       });
     }
 
+    function float(q: Contestant, dt: number) {
+      const b = bodies.get(q.id)!, pad = ctx.pad(q.id), s = stick(pad), e = 1 - Math.exp(-6 * dt), mx = HALF_W - BODY;
+      // Nobody hides behind somebody else's hat.
+      for (const o of state.p) { const d = q.x - o.x; if (o !== q && !on.includes(o) && Math.abs(d) < 1.5) b.vx += Math.sign(d || ctx.player(q.id).slot - ctx.player(o.id).slot) * (1.5 - Math.abs(d)) * 40 * dt; }
+      b.vx += (s.x * SWIM.speed - b.vx) * e; b.vz += (s.y * SWIM.speed - b.vz) * e; b.cd = Math.max(0, b.cd - dt);
+      q.x = clamp(q.x + b.vx * dt, -mx, mx); q.z = clamp(q.z + b.vz * dt, SWIM.z0, SWIM.z1);
+      if ((!pad.aDown && !pad.bDown) || b.cd > 0) return;
+      b.cd = SWIM.every; ctx.emit('shout', { id: q.id, ans: pad.aDown ? 0 : 1 });
+      if (ctx.time > noise) { noise = ctx.time + 0.25; ctx.sfx('ooh', { vol: 0.25, rate: 1.1 + ctx.player(q.id).slot * 0.05 }); }
+    }
+
     /** One more statement: "X wins." It happens to be true. */
     function last() {
       const best = Math.max(...ctx.ids.map(rank)), win = state.p.filter((q) => rank(q.id) === best), rest = state.p.filter((q) => rank(q.id) !== best);
@@ -148,13 +162,18 @@ export default defineLogic<State>({
       const sgn = state.flip ? -1 : 1;
       win.forEach((q, i) => Object.assign(q, { x: sgn * (-HALF_W / 2 - (win.length < 3 ? 1.3 : 0)) + (i - (win.length - 1) / 2) * Math.min(1.8, 6.2 / win.length), z: 0.6 }));
       rest.forEach((q, i) => { const row = rest.length > 4 ? i % 2 : 0, col = rest.length > 4 ? i >> 1 : i, cols = rest.length > 4 ? Math.ceil(rest.length / 2) : rest.length; Object.assign(q, { x: sgn * HALF_W / 2 + (col - (cols - 1) / 2) * 1.75 + row * 0.6 * sgn, z: row ? -0.9 : 1.1 }); });
-      for (const q of state.p) { q.y = 0; q.ang = 0; q.st = 'pose'; q.tp++; ctx.control(q.id, { kind: 'info', title: 'One more thing', body: 'Please look at the big screen.', tone: 'calm' }); }
+      // Everybody can read where this is going. Running does not help, but it has to be tried.
+      on = state.p;
+      for (const q of state.p) { const b = bodies.get(q.id)!; q.y = 0; q.ang = 0; q.st = 'run'; q.tp++; Object.assign(b, { vx: 0, vz: 0, cd: 0, lunge: 0, stagger: 0, safe: 0, at: [sideOf(q), 0] }); control(q.id); }
+      minds.clear();
       ctx.hud({ label: null, timer: null, out: [] });
       ctx.emit('last', { win: win.map((q) => q.id) });
       ctx.sfx('sting_suspense'); ctx.after(1, () => ctx.sfx('drumroll'));
       ctx.after(2.9, () => {
         state.ans = 0; opened = ctx.time; closed = true; sprung = true;
+        for (const q of win) q.st = 'pose';
         for (const q of rest) { q.st = 'fall'; bodies.get(q.id)!.vy = 2.5; bodies.get(q.id)!.vx = bodies.get(q.id)!.vz = 0; }
+        ctx.control(win.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Well stood.', tone: 'good' }); ctx.control(rest.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Enjoy the foam.', tone: 'calm' });
         ctx.sfx('cymbal'); ctx.sfx('cheer_big'); if (rest.length) ctx.sfx('fall_scream');
         ctx.finish({
           scores: Object.fromEntries(ctx.ids.map((id) => [id, rank(id)])),
@@ -194,7 +213,7 @@ export default defineLogic<State>({
       if (Math.abs(q.x) > mx) { q.x = clamp(q.x, -mx, mx); if (b.stagger > 0) b.vx *= -0.5; }
       if (Math.abs(q.z) > mz) { q.z = clamp(q.z, -mz, mz); if (b.stagger > 0) b.vz *= -0.5; }
       // Once the wall is up everybody stays on their side.
-      if (state.phase === 'lock') { const min = BODY - 0.1; if (b.at[0] === 0) q.x = Math.min(q.x, -min); else q.x = Math.max(q.x, min); }
+      if (state.phase !== 'ask') { const min = BODY - 0.1; if (b.at[0] === 0) q.x = Math.min(q.x, -min); else q.x = Math.max(q.x, min); }
     }
 
     function contacts() {
@@ -214,7 +233,7 @@ export default defineLogic<State>({
       }
       for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
         const p = on[i]!, q = on[j]!, a = { x: p.x, y: p.z }, c = { x: q.x, y: q.z };
-        if (state.phase === 'lock' && bodies.get(p.id)!.at[0] !== bodies.get(q.id)!.at[0]) continue;
+        if (state.phase !== 'ask' && bodies.get(p.id)!.at[0] !== bodies.get(q.id)!.at[0]) continue;
         if (separateCircles(a, BODY, c, BODY) > 0) { p.x = a.x; p.z = a.y; q.x = c.x; q.z = c.y; }
       }
     }
@@ -243,7 +262,8 @@ export default defineLogic<State>({
     return {
       state,
       tick(dt) {
-        if (state.phase === 'ask' || state.phase === 'lock') { for (const q of on) move(q, dt); contacts(); }
+        if (state.phase === 'ask' || state.phase === 'lock' || (state.phase === 'last' && !ctx.finished)) { for (const q of on) move(q, dt); contacts(); }
+        if (on !== state.p) for (const q of state.p) if (!on.includes(q)) float(q, dt);
         if (state.phase === 'ask') {
           const left = state.ends - ctx.time;
           const sec = Math.max(0, Math.ceil(left));
@@ -255,7 +275,18 @@ export default defineLogic<State>({
 
       bot(pid, pad, dt) {
         const q = state.p.find((x) => x.id === pid)!, b = bodies.get(pid)!, skill = ctx.skill(pid);
-        if (state.phase !== 'ask' || !on.includes(q)) { pad.x = pad.y = 0; return; }
+        pad.a = pad.b = false;
+        if (!on.includes(q) || state.phase === 'last') {
+          // Shouting from the foam, or looking for a way out that is not there.
+          let m = minds.get(pid); if (!m) minds.set(pid, (m = { go: ctx.rng.range(0.4, 2), side: !on.includes(q) && ctx.rng.chance(0.3 + skill * 0.6) ? truth() : ctx.rng.chance(0.5) ? 0 : 1, flip: -1, seen: false, slow: 0, tx: q.x, tz: q.z, wait: 0 }));
+          m.wait -= dt; m.go -= dt;
+          if (on.includes(q)) { if (m.wait <= 0) { m.wait = ctx.rng.range(0.25, 0.7); m.tx = (b.at[0] ? 1 : -1) * ctx.rng.range(0.7, 6.6); m.tz = ctx.rng.range(-2, 2.2); } } else {
+            if (m.wait <= 0) { m.wait = ctx.rng.range(1, 2.4); m.tx = clamp(q.x + ctx.rng.range(-1.5, 1.5), -6.5, 6.5); m.tz = ctx.rng.range(SWIM.z0, SWIM.z1); }
+            if (m.go <= 0 && state.phase === 'ask') { m.go = ctx.rng.range(0.9, 2.4); if (m.side) pad.b = true; else pad.a = true; }
+          }
+          const dx = m.tx - q.x, dz = m.tz - q.z, l = Math.hypot(dx, dz); pad.x = l < 0.3 ? 0 : dx / l; pad.y = l < 0.3 ? 0 : dz / l; return;
+        }
+        if (state.phase !== 'ask') { pad.x = pad.y = 0; return; }
         const left = state.ends - ctx.time, right = truth(), wrong = (1 - right) as 0 | 1;
         let m = minds.get(pid);
         if (!m) {

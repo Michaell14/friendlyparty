@@ -14,12 +14,15 @@ import { Controller, easy, keyHints, leftHanded, PadStrip } from '@/controller';
 import { ICON_NAMES } from '@/controller/icons';
 import { controller, joinParty } from '@/engine/net';
 import { PLAYER_COLORS, type RoomPlayer } from '@/shared/protocol';
-import type { ControllerKind, ControllerSpec } from '@/shared/types';
+import type { ControllerKind, ControllerSpec, Stroke } from '@/shared/types';
 import { ROSTER } from '@/characters/roster';
 
 const TOAST = [180, 220, 320, 120, 500, 180, 680, 120, 820, 220, 830, 420, 780, 560, 790, 860, 210, 860, 220, 560, 170, 420];
 const PEANUT = [120, 520, 160, 330, 300, 250, 450, 320, 560, 340, 690, 250, 850, 330, 900, 520, 840, 700, 700, 760, 560, 660, 450, 660, 300, 760, 160, 690];
 const face = (i: number, sub?: string) => ({ id: `p${i}`, label: ROSTER[i]!.name, char: ROSTER[i]!.id, color: PLAYER_COLORS[i]!.color, sub });
+
+/** A cactus in a hat, more or less. */
+const DOODLE: Stroke[] = [{ c: '#35d07f', w: 46, p: [500, 860, 500, 380] }, { c: '#35d07f', w: 46, p: [500, 640, 340, 640, 330, 480] }, { c: '#35d07f', w: 46, p: [500, 560, 660, 560, 670, 420] }, { c: '#8a5a33', w: 46, p: [330, 330, 670, 330] }, { c: '#8a5a33', w: 46, p: [420, 290, 430, 190, 570, 190, 580, 290] }, { c: '#17122b', w: 20, p: [470, 430, 472, 432] }, { c: '#17122b', w: 20, p: [535, 430, 537, 432] }, { c: '#17122b', w: 9, p: [460, 490, 500, 515, 540, 490] }, { c: '#ff8b2b', w: 46, p: [380, 870, 620, 870] }];
 
 const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } = {
   pad: [
@@ -39,7 +42,9 @@ const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } =
   choice: [
     { kind: 'choice', prompt: 'Which planet spins the wrong way round?', options: ['Venus', 'Neptune', 'Mars', 'The one with the rings'].map((label, i) => ({ id: 'abcd'[i]!, label })), endsAt: 14 },
     { kind: 'choice', prompt: 'Deeper into the dungeon?', options: [{ id: 'on', label: 'Deeper', icon: 'down', sub: '12 gems so far' }, { id: 'home', label: 'Run home', icon: 'home', sub: 'Keep what you have' }], endsAt: 9 },
-    { kind: 'choice', title: 'Who is the impostor?', options: [0, 1, 2, 3, 4, 5].map((i) => face(i)), changeable: true },
+    { kind: 'choice', title: 'Who is the impostor?', options: [0, 1, 2, 3, 4, 5].map((i) => face(i)), changeable: true, clearable: true, endsAt: 30 },
+    { kind: 'choice', prompt: 'Mark what sounds shaky', layout: 'list', multi: 4, live: true, options: ['What did you eat?', 'Who drove?', 'Which animal was awake?', 'What was the weather like?', 'Who lost the map?', 'What did it cost?', 'Who sang?', 'When did you leave?'].map((label, i) => ({ id: `${i}`, label })), endsAt: 30 },
+    { kind: 'choice', title: 'Your dial', prompt: 'Set it to what the others shout', layout: 'big', changeable: true, picked: ['2'], options: ['1', '2', '3', '4', '5', '6', '7', '8'].map((label) => ({ id: label, label })) },
     { kind: 'choice', prompt: 'Pick up to three toppings', multi: 3, options: ['Pineapple', 'Socks', 'Regret', 'Glitter', 'Olives', 'More regret'].map((label) => ({ id: label, label })) },
     { kind: 'choice', title: 'Pick a chest', layout: 'grid', options: [{ id: 'a', label: '5 coins', icon: 'chest' }, { id: 'b', label: '3 coins', icon: 'chest' }, { id: 'c', label: '???', icon: 'question' }, { id: 'd', label: 'Cursed', icon: 'skull', disabled: true }] },
     { kind: 'choice', prompt: 'Which one is real?', layout: 'list', options: Array.from({ length: 11 }, (_, i) => ({ id: `${i}`, label: ['Man arrested for impersonating a lamp', 'Town elects goose', 'Scientists discover that naps are good', 'Local pie declared too round'][i % 4]!, sub: i % 3 ? undefined : 'Written in a hurry' })) },
@@ -49,11 +54,13 @@ const SPECS: { [K in ControllerKind]: Extract<ControllerSpec, { kind: K }>[] } =
     { kind: 'text', prompt: 'Finish the headline: “Mayor apologises after ______ found in town fountain”', maxLen: 40, endsAt: 60 },
     { kind: 'text', prompt: 'What is it?', maxLen: 24, rapid: true, placeholder: 'Guess fast', feedback: { ok: false, text: 'So close!' } },
     { kind: 'text', prompt: 'How many bones does a shark have?', maxLen: 9, numeric: true, submitLabel: 'Lock in' },
+    { kind: 'text', prompt: 'What is this?', maxLen: 48, placeholder: 'a ... with a ...', submitLabel: 'Post it', endsAt: 30, picture: DOODLE },
     { kind: 'text', title: 'Prompt 1 of 2', prompt: 'The worst thing to say at a wedding', maxLen: 80, note: 'Make the others laugh.' },
   ],
   draw: [
     { kind: 'draw', prompt: 'A haunted sandwich', endsAt: 60 },
     { kind: 'draw', prompt: 'Draw: volcano', live: true, colors: ['#f4f4ee', '#ffe08a', '#ff9db0', '#9ad8ff', '#a8e6a1'], under: [{ c: '#f4f4ee', w: 20, p: [200, 800, 500, 300, 800, 800] }] },
+    { kind: 'draw', prompt: 'Now add one thing', maxStrokes: 4, under: DOODLE, skip: 'Nothing to add' },
   ],
   slider: [
     { kind: 'slider', prompt: 'How many sheep?', min: 0, max: 60, endsAt: 20 },

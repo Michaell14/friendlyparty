@@ -15,7 +15,7 @@ export default defineMeta({
   music: 'sneaky',
   duration: 75,
   does: 'Steal the neighbours’ cats',
-  howTo: ['Carry the most cats into your own garden.', 'Touch a cat to grab it. POUNCE rivals.'],
-  tips: ['A pounce in your own garden sends them home.', 'WHISTLE, and loose cats come running.'],
+  howTo: ['Carry the most cats into your own garden.', 'Touch a cat and it comes along.'],
+  tips: ['POUNCE on a rival and the cat jumps free.', 'A pounce in your own garden sends them home.', 'WHISTLE, and loose cats come running.'],
   controls: [{ icon: 'stick', label: 'Sneak' }, { icon: 'a', label: 'Pounce' }, { icon: 'b', label: 'Whistle' }],
 });

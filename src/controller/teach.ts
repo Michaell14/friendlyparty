@@ -17,6 +17,10 @@ export interface Taught {
 
 const KEY_ICONS = new Set<ControlHint['icon']>(['a', 'b', 'tap', 'mash', 'hold']);
 const GESTURES: Partial<Record<ControlHint['icon'], string[]>> = { swipe: ['←', '↑', '↓', '→'], tilt: ['W', 'A', 'S', 'D'], shake: ['Space'], draw: ['Mouse'], choose: ['1', '2', '3'], slide: ['←', '→'], sling: ['Mouse'], cut: ['Mouse'], pin: ['Mouse'] };
+/** The key a line is about, if it says so: `key`, or 'a' and 'b' as the icon. */
+const keyOf = (h: ControlHint) => h.key ?? (h.icon === 'a' || h.icon === 'b' ? h.icon : undefined);
+/** Whether a line talks about keys at all. */
+const keyed = (h: ControlHint) => !!h.key || KEY_ICONS.has(h.icon);
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/ +/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w));
 
 /**
@@ -24,23 +28,24 @@ const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/
  * missing: then the keys come without words), `field` the colour the keys will stand on (the player's colour).
  */
 export function teach(hints: ControlHint[], hand: HandKeys | undefined, field: string): Taught[] {
-  if (hand?.kind === 'lanes') return hints.map((h) => ({ icon: h.icon, label: h.label, caps: laneCaps(hand.buttons.length), keys: KEY_ICONS.has(h.icon) ? hand.buttons.map((b, i) => ({ shape: 'b' as const, label: b.label, color: b.color!, cap: laneCaps(hand.buttons.length)[i] ?? '' })) : [] }));
+  if (hand?.kind === 'lanes') return hints.map((h) => ({ icon: h.icon, label: h.label, caps: laneCaps(hand.buttons.length), keys: keyed(h) ? hand.buttons.map((b, i) => ({ shape: 'b' as const, label: b.label, color: b.color!, cap: laneCaps(hand.buttons.length)[i] ?? '' })) : [] }));
   const steers = hints.find((h) => h.icon.startsWith('stick') || h.icon === 'tilt');
   const stick = hand ? hand.stick : steers ? (steers.icon === 'stick-x' ? 'x' : steers.icon === 'stick-y' ? 'y' : true) : false;
   let buttons: HandKeys['buttons'] = hand?.buttons ?? [];
   if (!buttons.length) {
     // Nothing known: one key per line that talks about one, in the usual order.
-    const free = (['a', 'b', 'c', 'd'] as const).filter((id) => !hints.some((h) => h.icon === id));
-    buttons = hints.filter((h) => KEY_ICONS.has(h.icon)).map((h) => ({ id: h.icon === 'a' || h.icon === 'b' ? h.icon : free.shift() ?? 'd', label: '' }));
+    const free = (['a', 'b', 'c', 'd'] as const).filter((id) => !hints.some((h) => keyOf(h) === id));
+    buttons = hints.filter(keyed).map((h) => ({ id: keyOf(h) ?? free.shift() ?? 'd', label: '' }));
   }
   const caps = padKeyCaps({ stick, buttons: buttons as PadButton[] }), colors = keyColors(buttons, field);
   const mine = hints.map((h) => {
-    if (!KEY_ICONS.has(h.icon)) return [];
-    const said = new Set(words(h.label));
-    return buttons.flatMap((b, i) => (b.id === h.icon || (b.label && words(b.label).every((w) => said.has(w))) ? [i] : []));
+    if (!keyed(h)) return [];
+    const said = new Set(words(h.label)), id = keyOf(h);
+    if (h.key) return buttons.flatMap((b, i) => (b.id === id ? [i] : []));
+    return buttons.flatMap((b, i) => (b.id === id || (b.label && words(b.label).every((w) => said.has(w))) ? [i] : []));
   });
   hints.forEach((h, i) => {
-    if (!KEY_ICONS.has(h.icon) || mine[i]!.length) return;
+    if (!keyed(h) || mine[i]!.length) return;
     // "Drift", "Dive": the first key nobody else talks about.
     const next = buttons.findIndex((_, k) => !mine.some((m) => m.includes(k)));
     mine[i] = [next >= 0 ? next : 0];

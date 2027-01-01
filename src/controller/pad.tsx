@@ -91,9 +91,9 @@ function mateSpot(L: Layout, stick: boolean, n: number, w: number, h: number, se
   const top = Math.min(...L.keys.map((k) => k.y - k.d / 2), stick ? L.home.y - L.r * 1.25 : Infinity);
   if (!L.wide) {
     // Leaves room for a note above its head.
-    const d = Math.min(Math.max(Math.min(top - 20, 110), top - 58), 230);
+    const d = Math.min(Math.max(Math.min(top - 38, 110), top - 58), 230);
     // On the giant button it stands right on top; otherwise it keeps a little distance.
-    return d < 96 ? null : { x: w / 2, y: top - (!stick && n <= 1 ? -4 : stick ? 12 : 4), d };
+    return d < 78 ? null : { x: w / 2, y: top - (!stick && n <= 1 ? -4 : stick ? 12 : 4), d };
   }
   if (!stick && n === 4) { const [a, b] = [L.keys[0]!, L.keys[1]!], d = Math.min(h * 0.72, (b.x - a.x - a.d) * 0.9, 260); return secret || d < 96 ? null : { x: w / 2, y: h - 6, d }; }
   if (!stick || secret || !n) return null;

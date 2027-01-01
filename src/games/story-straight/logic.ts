@@ -54,7 +54,7 @@ export default defineLogic<State>({
     const plan = deck.map(() => -1), marks = new Set<number>(), said = new Map<Pid, number>(), right = new Map<Pid, number>(crew.map((id) => [id, 0])), odd = new Map<Pid, number>(crew.map((id) => [id, 0]));
     /** Everybody who has pressed anything yet. Whoever has not is asleep, and that costs the others nothing as long as most are awake. */
     const awake = new Set<Pid>();
-    let ends = 0, opened = 0, dealt = 0, busy = false, next = -1, asked = -1, tapped: string[] = [], united = false, pardon: Pid | null = null;
+    let ends = 0, opened = 0, dealt = 0, busy = false, next = -1, asked = -1, united = false, pardon: Pid | null = null;
 
     const name = (id: Pid) => ctx.player(id).name;
     const face = (id: Pid): ChoiceOption => ({ id, label: name(id), char: ctx.player(id).char, color: ctx.player(id).color });
@@ -75,17 +75,15 @@ export default defineLogic<State>({
     }
     function notebook() {
       ctx.control(solo, {
-        kind: 'choice', title: 'Listen', prompt: 'Tap what sounds shaky', changeable: true, picked: tapped, layout: 'list', endsAt: ends, key: 'notebook',
-        options: deck.map((c, i) => ({ id: `${i}`, label: state.live[i]!.st ? c.ask : 'Next card', disabled: !state.live[i]!.st, ...(marks.has(i) ? { sub: 'Marked', color: '#ffcf33' } : {}) })),
+        kind: 'choice', title: 'Listen', prompt: 'Tap what sounds shaky', multi: 4, live: true, picked: [...marks].map(String), layout: 'list', endsAt: ends, key: 'notebook',
+        options: deck.map((c, i) => ({ id: `${i}`, label: state.live[i]!.st ? c.ask : 'Next card', disabled: !state.live[i]!.st })),
       });
     }
-    /** One tap, one line in the notebook, and the whole room hears the pencil. Tapped again it comes off; a fifth one pushes out the oldest. */
-    function mark(i: number) {
-      if (marks.has(i)) marks.delete(i);
-      else { marks.add(i); if (marks.size > 4) marks.delete([...marks][0]!); ctx.sfx('pencil', { vol: 0.5, rate: rng.range(0.9, 1.15) }); }
-      ctx.emit('mark', { n: marks.size });
-      // The phone remembers its own tap until it hears it back. After that the yellow lines say everything.
-      tapped = [`${i}`]; notebook(); ctx.after(0.12, () => { tapped = []; if (state.phase === 'plan') notebook(); });
+    /** All the marks of the moment, after every tap. The whole room hears a new one. */
+    function mark(now: number[]) {
+      if (now.some((i) => !marks.has(i))) ctx.sfx('pencil', { vol: 0.5, rate: rng.range(0.9, 1.15) });
+      marks.clear(); for (const i of now) marks.add(i);
+      ctx.emit('mark', { n: marks.size }); notebook();
     }
     function deal() {
       const i = dealt++; set(i, { st: 1 });
@@ -237,10 +235,10 @@ export default defineLogic<State>({
 
       onAction(id, a) {
         if (a.k !== 'choice' || ctx.finished) return;
-        const v = a.v[0]!;
+        if (id === solo && state.phase === 'plan') { mark(a.v.map(Number).filter((i) => state.live[i]?.st)); return; }
+        const v = a.v[0]; if (v === undefined) return;
         if (id === solo) {
-          if (state.phase === 'plan') { if (deck[Number(v)]) mark(Number(v)); }
-          else if (state.phase === 'ask') { state.stare = v; ctx.buzz(v, 'tick'); ctx.sfx('clank', { vol: 0.25, rate: 1.3 }); }
+          if (state.phase === 'ask') { state.stare = v; ctx.buzz(v, 'tick'); ctx.sfx('clank', { vol: 0.25, rate: 1.3 }); }
           else if ((state.phase === 'show' && state.q === 3) || (state.phase === 'whisper' && state.chance)) pardon = v;
           else if (left().includes(Number(v))) next = Number(v);
           return;
@@ -261,7 +259,7 @@ export default defineLogic<State>({
         if (p?.key !== key) todo.set(id, p = { key, at: t + (state.phase === 'ask' ? rng.range(1.1, 4.2 - sk) : state.phase === 'plan' && id !== solo ? rng.range(0.9, 2.3) : rng.range(1, 2.8)), talk: t + rng.range(0.6, 3) });
         if (id === solo) {
           if (t < p.at) return; p.at = Infinity;
-          if (state.phase === 'plan') { p.at = t + rng.range(2, 3.6); const shaky = left().filter((i) => state.live[i]!.st >= 3 && !marks.has(i)).map((i) => [i, doubt(i)] as const).sort((a, b) => b[1] - a[1])[0]; if (shaky && marks.size < Math.min(4, Math.ceil(dealt / 2))) tap(`${shaky[0]}`); }
+          if (state.phase === 'plan') { p.at = t + rng.range(2, 3.6); const shaky = left().filter((i) => state.live[i]!.st >= 3 && !marks.has(i)).map((i) => [i, doubt(i)] as const).sort((a, b) => b[1] - a[1])[0]; if (shaky && marks.size < Math.min(4, Math.ceil(dealt / 2))) pad.act({ k: 'choice', v: [...marks, shaky[0]].map(String) }); }
           else if (state.phase === 'ask') { tap(rng.pick(crew)); p.at = t + rng.range(1.6, 2.6); }
           else if ((state.phase === 'show' && state.q === 3) || (state.phase === 'whisper' && state.chance)) tap(plurality()[0] && rng.chance(0.4 + sk * 0.4) ? plurality()[0]! : rng.pick(crew));
           else if (state.phase === 'hush' || state.phase === 'whisper' || (state.phase === 'show' && state.q === 1)) { const l = left().map((i) => [i, doubt(i)] as const).sort((a, b) => b[1] - a[1]); tap(`${l[0]![0]}`); }

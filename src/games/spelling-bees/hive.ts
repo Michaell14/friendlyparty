@@ -119,3 +119,10 @@ export const buildMidge = (px: number, up: boolean) => bake(64, 56, (g) => {
 }, px);
 
 export const drip = (g: G, x: number, y: number, r: number) => { g.fillStyle = C.honey2; g.beginPath(); dropPath(g, x, y, r); g.fill(); };
+
+/** Honey up to the knees, or to the chest: `k` 0..1. Feet at x,y. */
+export function glob(g: G, x: number, y: number, h: number, k: number, t: number, seed: number) {
+  const w = h * (0.3 + k * 0.12), top = y - h * 0.46 * k; g.fillStyle = C.side; g.beginPath(); g.ellipse(x, y + 8, w * 1.18, h * 0.085, 0, 0, TAU); g.fill();
+  g.fillStyle = C.honey; g.beginPath(); g.moveTo(x - w, y + 4); g.bezierCurveTo(x - w * 0.94, top + h * 0.08, x - w * 0.8, top, x - w * 0.5, top + Math.sin(t * 5 + seed) * 5); g.quadraticCurveTo(x - w * 0.24, top + h * 0.1, x, top + h * 0.03); g.quadraticCurveTo(x + w * 0.26, top - h * 0.05, x + w * 0.52, top + Math.cos(t * 5 + seed) * 5); g.bezierCurveTo(x + w * 0.8, top + h * 0.02, x + w * 0.94, top + h * 0.1, x + w, y + 4); g.closePath(); g.fill();
+  g.beginPath(); g.ellipse(x, y + 4, w, h * 0.075, 0, 0, TAU); g.fill(); g.fillStyle = C.honeyTop; g.beginPath(); g.ellipse(x - w * 0.52, top + h * 0.1, w * 0.13, h * 0.075 * k + 2, 0.4, 0, TAU); g.fill();
+}

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GameRunner, STEP, sanitizeAction, type RunnerHooks } from '@/shared/runner';
 import { awardPoints, makeTeams, rankByScore } from '@/shared/scoring';
 import { createRng } from '@/shared/rng';
-import type { ControllerSpec, GameCtx, GameRun, PlayerInfo } from '@/shared/types';
+import type { ControllerSpec, GameCtx, GameRun, HudState, PlayerInfo } from '@/shared/types';
 import { tinyMeta } from './serverKit';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
@@ -113,6 +113,36 @@ describe('the runner', () => {
     expect(r.result!.scores.p1).toBe(1);
     expect(r.time).toBeLessThan(26);
     expect(STEP).toBeCloseTo(1 / 60);
+  });
+  it('keeps a banner that comes too early until GO! is gone, and only the last of them', () => {
+    const shown: [string, number][] = [];
+    const r = run((ctx) => {
+      ctx.banner('FIRST'); ctx.banner('SECOND'); ctx.after(1.5, () => ctx.banner('LATER'));
+      return { state: {}, tick() {} };
+    }, { event(ev) { if (ev.e === 'banner') shown.push([ev.text, r.time]); } });
+    for (let i = 0; i < 60; i++) r.step();
+    expect(shown, 'during the countdown').toEqual([]);
+    r.begin();
+    while (r.time < 2) r.step();
+    expect(shown.map((s) => s[0])).toEqual(['SECOND', 'LATER']);
+    expect(shown[0]![1]).toBeGreaterThan(0.75);
+    expect(shown[0]![1]).toBeLessThan(0.9);
+  });
+  it('takes the clock away at the end, whatever the game still says, and marks the closing banner', () => {
+    const banners: { text: string; kind?: string }[] = [];
+    const r = run((ctx) => ({ state: {}, tick() {
+      ctx.hud({ timer: Math.max(0, 1 - ctx.time), scores: { p1: 3 } });
+      if (ctx.time >= 1) ctx.finish({ scores: { p1: 3 } }, { outro: 0.5 });
+    } }), { event(ev) { if (ev.e === 'banner') banners.push({ text: ev.text, kind: ev.kind }); } });
+    const hud = () => r.snapshot()._hud as HudState;
+    r.begin();
+    while (r.time < 0.52) r.step();
+    expect(hud().timer, 'tenths, every other digit would only be sent').toBe(0.5);
+    while (!r.result) r.step();
+    expect(hud().timer).toBeNull();
+    while (r.phase !== 'done') { r.step(); expect(hud().timer).toBeNull(); }
+    expect(hud().scores).toEqual({ p1: 3 });
+    expect(banners).toEqual([{ text: 'FINISH!', kind: 'finish' }]);
   });
   it('lets only actions through that fit the controller on the phone', () => {
     const choice: ControllerSpec = { kind: 'choice', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }, { id: 'c', label: 'C' }] };

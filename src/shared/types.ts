@@ -45,6 +45,8 @@ export interface ControlHint {
   /** Which glyph to show. */
   icon: 'stick' | 'stick-x' | 'stick-y' | 'a' | 'b' | 'tap' | 'mash' | 'hold' | 'swipe' | 'tilt' | 'shake' | 'draw' | 'type' | 'choose' | 'slide' | 'sling' | 'cut' | 'pin' | 'look';
   label: string;
+  /** Which key of a pad with several this line is about, if `icon` shows how it is used ('tap', 'hold', 'mash'): { icon: 'hold', key: 'c', label: 'Hold to shield' }. */
+  key?: 'a' | 'b' | 'c' | 'd';
 }
 
 export interface Role { name: string; howTo: string; tip?: string; controls: ControlHint[] }
@@ -67,7 +69,8 @@ export interface GameMeta {
   /** Main and secondary channel colours, #rrggbb. */
   color: string;
   color2: string;
-  music: TrackName;
+  /** "none": the game makes its own music. The track of the menus fades out and nothing is downloaded. */
+  music: TrackName | 'none';
   /** Nominal length in seconds (what the intro card promises). */
   duration: number;
   /** How loud and busy it is, how much there is to read, write or say (1 to 3). Only where the category's usual mark is wrong, see shared/lineup.ts. */
@@ -115,7 +118,10 @@ export interface ControllerBase {
   endsAt?: number;
   /** Tints the controller; defaults to the player's own colour. */
   color?: string;
-  /** Change this to force a fresh widget (clears typed text, drawings, selections). */
+  /**
+   * Change this to force a fresh widget (clears typed text, drawings, selections). An answer that was sent stays locked
+   * on the phone until the key changes, whatever else the new spec says: for another go, change the key.
+   */
   key?: string | number;
 }
 
@@ -174,10 +180,10 @@ export type ControllerSpec = ControllerBase &
         left: string;
         right: string;
       }
-    | { kind: 'choice'; prompt?: string; options: ChoiceOption[]; layout?: 'list' | 'grid' | 'big'; /** ids currently picked */ picked?: string[]; /** max selectable; >1 shows a submit button */ multi?: number; /** picking again is allowed until time runs out */ changeable?: boolean }
-    | { kind: 'text'; prompt: string; placeholder?: string; maxLen: number; submitLabel?: string; submitted?: boolean; /** keep the box open after sending, for rapid guesses */ rapid?: boolean; /** feedback for the last rapid guess */ feedback?: { ok: boolean; text: string }; numeric?: boolean }
-    | { kind: 'draw'; prompt: string; colors?: string[]; submitted?: boolean; /** stream strokes as they are drawn ('stroke' actions) */ live?: boolean; /** strokes already on the paper */ under?: Stroke[]; /** max number of strokes */ maxStrokes?: number }
-    | { kind: 'slider'; prompt?: string; min: number; max: number; step?: number; left?: string; right?: string; unit?: string; value?: number; submitted?: boolean; /** stream every change ('slide' actions) */ live?: boolean }
+    | { kind: 'choice'; prompt?: string; options: ChoiceOption[]; layout?: 'list' | 'grid' | 'big'; /** ids currently picked */ picked?: string[]; /** max selectable; >1 shows a submit button */ multi?: number; /** picking again is allowed until time runs out */ changeable?: boolean; /** a second tap on the picked option takes the pick back: { k: 'choice', v: [] } */ clearable?: boolean; /** with `multi`: every tap sends all picks of the moment, also none. No button to send, nothing locks; one pick too many pushes out the oldest */ live?: boolean }
+    | { kind: 'text'; prompt: string; placeholder?: string; maxLen: number; submitLabel?: string; submitted?: boolean; /** keep the box open after sending, for rapid guesses */ rapid?: boolean; /** feedback for the last rapid guess */ feedback?: { ok: boolean; text: string }; /** the game gets plain digits, "1500" or "0.5", however they were typed (shared/number.ts); `maxLen` counts digits then */ numeric?: boolean; /** what the question is about, next to the field also while the keyboard is open. Same strokes as in 'draw' */ picture?: Stroke[] }
+    | { kind: 'draw'; prompt: string; colors?: string[]; submitted?: boolean; /** stream strokes as they are drawn ('stroke' actions) */ live?: boolean; /** strokes already on the paper */ under?: Stroke[]; /** max number of strokes */ maxStrokes?: number; /** words on a key for "I have nothing to draw", e.g. 'Nothing to add'. It sends { k: 'draw', v: [] } */ skip?: string }
+    | { kind: 'slider'; prompt?: string; min: number; max: number; step?: number; left?: string; right?: string; unit?: string; value?: number; submitted?: boolean; /** stream every change ('slide' actions) */ live?: boolean; /** "Lock in" sends `final: true` and closes the slider. By default it is there, except on a live one without `endsAt`: that is a control, and nobody waits for an answer */ lock?: boolean }
     | { kind: 'swipe'; label?: string; dirs?: ('up' | 'down' | 'left' | 'right')[]; /** label per direction */ labels?: Partial<Record<'up' | 'down' | 'left' | 'right', string>>; /** word on a key in the middle for "back to neutral", e.g. 'STAND' or 'UNDO'; sends { k: 'rest' } */ rest?: string }
     | { kind: 'sling'; label?: string; /** cone of allowed directions */ mode?: 'free' | 'up'; disabled?: boolean; /** what it says while disabled, e.g. 'Next hole soon'. Default 'Reloading' */ wait?: string }
     | { kind: 'cut'; prompt?: string; /** polygon in 0..1000 space */ shape: number[]; submitted?: boolean }

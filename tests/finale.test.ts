@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { beats, cues, DEAF, decidedBy, placeOf, skipTo, winnersOf } from '@/shared/night';
+import { aheadOf, beats, cues, DEAF, decidedBy, leftEarly, placeOf, skipTo, winnersOf } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { praise, type Evening, type Outing } from '../server/praise';
 import { Room, TIMINGS } from '../server/room';
@@ -45,6 +45,69 @@ describe('places in the finale', () => {
     expect(decidedBy(night([1, 1, 3]), at([9, 1], [9, 1], [7, 1]))).toBe('level');
     expect(decidedBy(night([1, 1]), at([9, 1], [9, 1]))).toBe('level');
     expect(winnersOf(night([1, 1, 3]))).toEqual(['p0', 'p1']);
+  });
+});
+
+describe('somebody who went home early', () => {
+  /** [points, won games, who sits there]. "gone" left before the last game began. */
+  function evening(table: [number, number, 'here' | 'gone' | 'bot'][], stats: Record<string, number>[] = []) {
+    const room = new Room('TEST', { games: TINY, loadLogic: async () => { throw new Error('no games here'); }, timings: FAST }) as any;
+    table.forEach(([score, wins, who], i) => Object.assign(room.addSeat(who === 'bot'), { score, wins, entered: true, connected: who !== 'gone', left: who === 'gone', stats: stats[i] ?? {} }));
+    room.toFinale();
+    const s = room.shell() as ShellState;
+    return { room, s, f: s.finale!, ids: s.players.map((p) => p.id) };
+  }
+
+  it('keeps points and line, and the title goes to the best of those who are there', () => {
+    const { s, f, ids } = evening([[20, 1, 'here'], [40, 3, 'gone'], [30, 2, 'here'], [10, 0, 'bot']]);
+    expect(f.order).toEqual([ids[1], ids[2], ids[0], ids[3]]);
+    expect(f.places).toEqual([0, 1, 2, 3]);
+    expect(winnersOf(f)).toEqual([ids[2]]);
+    expect(s.players[1]!.score).toBe(40);
+    expect(leftEarly(f, ids[1]!)).toBe(true);
+    expect(leftEarly(f, 'came in later')).toBe(false);
+    expect(decidedBy(f, s.players)).toBe('early');
+    expect(aheadOf(f, s.players)).toEqual([ids[1]]);
+    expect(f.praise[ids[1]!]).toBeTruthy();
+  });
+
+  it('in the middle of the table takes no step and no place from anybody', () => {
+    const { s, f } = evening([[40, 2, 'here'], [30, 2, 'gone'], [30, 2, 'here'], [30, 2, 'here'], [5, 0, 'here']]);
+    expect(f.places).toEqual([1, 2, 2, 0, 4]);
+    expect(decidedBy(f, s.players)).toBe('points');
+    expect(beats(f, 0).map((b) => b.beat.k).join(' ')).toBe('open podium second roll first wide table');
+  });
+
+  it('with as many points as the winner decides nothing', () => {
+    const { s, f, ids } = evening([[30, 3, 'gone'], [30, 1, 'here'], [10, 0, 'here']]);
+    expect(winnersOf(f)).toEqual([ids[1]]);
+    expect(f.order[0]).toBe(ids[1]);
+    expect(decidedBy(f, s.players)).toBe('points');
+  });
+
+  it('computer players can win as ever, and with nobody there nothing changes', () => {
+    const bot = evening([[10, 0, 'here'], [40, 3, 'bot'], [30, 1, 'gone']]);
+    expect(winnersOf(bot.f)).toEqual([bot.ids[1]]);
+    const empty = evening([[10, 0, 'gone'], [40, 3, 'gone'], [30, 1, 'bot']]);
+    expect(empty.f.places).toEqual([1, 2, 3]);
+    expect(winnersOf(empty.f)).toEqual([empty.ids[1]]);
+  });
+
+  it('gets no prize, and nobody else gets it under false pretences', () => {
+    const hits = [{ hits: 9 }, { hits: 30 }, { hits: 4 }];
+    expect(evening([[20, 1, 'here'], [40, 1, 'here'], [30, 1, 'here']], hits).f.awards.map((a) => a.pid)).toHaveLength(1);
+    expect(evening([[20, 1, 'here'], [40, 1, 'gone'], [30, 1, 'here']], hits).f.awards).toEqual([]);
+  });
+
+  it('is in it again when they come back before the winner is called, and not after that', () => {
+    const back = (after: number) => {
+      const e = evening([[20, 1, 'here'], [40, 3, 'gone'], [30, 2, 'here']]);
+      e.room.startedAt = Date.now() - after * 1000;
+      e.room.present(e.room.seats[1]);
+      return winnersOf((e.room.shell() as ShellState).finale!)[0] === e.ids[1];
+    };
+    expect(back(0.5)).toBe(true);
+    expect(back(60)).toBe(false);
   });
 });
 
@@ -127,6 +190,26 @@ describe('the end of a party', () => {
     return { screen, ann, ben };
   }
   const since = (c: Client) => (Date.now() - c.shell!.startedAt) / 1000;
+
+  it.each([['before', 0], ['during', 1]])('somebody who leaves %s the last game', async (when, least) => {
+    h = await host({ sec: 0.6 });
+    const screen = await Client.tv(h.port), people = await Promise.all(['Ann', 'Ben', 'Cat'].map((name) => Client.player(h.port, screen.code, name)));
+    clients = [screen, ...people];
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'start' });
+    await screen.inPhase('play');
+    if (when === 'before') people[1]!.ui({ a: 'leave' });
+    await screen.inPhase('standings');
+    await screen.inPhase('play');
+    if (when === 'during') people[1]!.ui({ a: 'leave' });
+    await screen.inPhase('standings');
+    screen.ui({ a: 'endParty' });
+    await screen.inPhase('finale');
+    const f = screen.shell!.finale!, place = placeOf(f, people[1]!.you!);
+    expect(f.order).toContain(people[1]!.you);
+    expect(Math.min(place, 1)).toBe(least);
+    expect(winnersOf(f).length).toBeGreaterThan(0);
+  });
 
   it('a press moves everybody on by one moment, and holding brings the table', async () => {
     const { screen, ann, ben } = await toFinale(), q = cues(screen.shell!.finale!), id = screen.shell!.phaseId;
