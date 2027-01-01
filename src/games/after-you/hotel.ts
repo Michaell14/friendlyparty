@@ -12,8 +12,8 @@ export const WEST = -9, EAST = 8.8;
 /** Where somebody stands in a room, counted from the next door. Two rows, so that eight fit without hiding each other. */
 export function place(room: number, slot: number): { x: number; y: number; z: number } {
   const back = slot % 2, k = slot >> 1, z = back ? -0.75 : 0.85;
-  if (room === 0) return { x: -2 - k * 1.5 - back * 0.72, y: UP, z };
-  if (room === 1) return { x: 4.5 - k * 1.18 - back * 0.58, y: UP, z };
+  if (room === 0) return { x: -2 - k * 1.64 - back * 0.82, y: UP, z };
+  if (room === 1) return { x: 4.95 - k * 1.3 - back * 0.65, y: UP, z };
   if (room === 2) return { x: 0.3 + k * 1.2 + back * 0.58, y: DOWN, z };
   if (room === 3) return { x: -7.3 + k * 1.42 + back * 0.7, y: DOWN, z };
   return { x: -10.7 - k * 1.7 - back * 0.85, y: DOWN, z: back ? -0.4 : 1.1 };

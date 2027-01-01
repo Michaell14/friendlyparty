@@ -145,7 +145,7 @@ export default defineLogic<State>({
 
     function final() {
       Object.assign(state, { phase: 'final', text: last.text, a: [], in: 0, need: n }); minds.clear(); closing = []; clock(WRITE_FINAL * ctx.patience); for (const p of state.p) p.wrote = 0;
-      ctx.hud({ label: 'The final' }); ctx.control('all', closingPaper()); ctx.emit('final', { text: last.text }); ctx.banner('THE FINAL', { sub: 'Everybody in the ring', color: CORNER[0], sec: 1.8 }); ctx.sfx('fanfare_small'); ctx.sfx('bell');
+      ctx.hud({ label: 'The final' }); ctx.control('all', closingPaper()); ctx.emit('final', { text: last.text }); ctx.sfx('fanfare_small'); ctx.sfx('bell');
     }
     function lateFinal() { for (const id of ids) if (!closing.some((c) => c.by === id)) closing.push({ by: id, text: coach(last), coach: true }); poll(); }
     const favourites = (id: Pid): ControllerSpec => ({ kind: 'choice', key: 'poll', title: `Pick your ${FAVOURITES} favourites`, layout: 'list', multi: FAVOURITES, endsAt: state.ends, options: closing.map((c, i) => ({ id: String(i), label: c.text, icon: LETTERS[i]!, mine: c.by === id })).filter((o) => !o.mine).map(({ id: k, label, icon }) => ({ id: k, label, icon })) });

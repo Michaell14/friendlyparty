@@ -37,7 +37,7 @@ export default defineView2D<State>((v) => {
   let stageSet: HTMLCanvasElement | null = null, night = 0, hammer: { i: number; at: number } | null = null, line = '', lineAt = 0, lineSec = 0, talk = 0, tease = 3, psst = 0.6, over: Pid[] | null = null, overAt = 0, mood: Mood = 'normal', pose: Pose = 'idle', poseFor = 0, fail = 0, wide = LENS, seenFound = 0, bump = 0, counted = false, slid = -9;
   const stage0 = (s: State) => v.time - s.now.at;
   const say = (list: string[], sec = 1.8) => { line = list[talk++ % list.length]!; lineAt = v.clock; lineSec = sec; };
-  const comment = (i: number, list: string[], sec = 1.7) => said.set(i, { text: list[Math.floor(v.rng.next() * list.length)]!, at: v.clock, sec });
+  const comment = (i: number, list: string[], sec = 1.7, wait = 0) => said.set(i, { text: list[Math.floor(v.rng.next() * list.length)]!, at: v.clock + wait, sec });
 
   function piece(p: Piece, dt: number, lens: { x: number; y: number }, moving = 1) {
     const q = placeOf(cols, p.i), a = spot(p.i), t = v.clock, seed = (p.i * 0.37) % 1, color = slots[p.c]!.color;
@@ -139,6 +139,14 @@ export default defineView2D<State>((v) => {
     stamper(g, q.x + 8, u < 1 ? y - 330 * (1 - ease.inCubic(u)) : y - 460 * ease.inQuad(clamp01((u - 1.2) / 1.2)), 1.65, O, u > 1.7 ? (2.4 - u) / 0.7 : 1);
   }
 
+  /** News goes on a card over the shop's name: in the room everybody is looking for their own eyes, or learning what stands where. */
+  let cardAt = -9, cardText: [string, string, string] = ['', '', ''];
+  function card() {
+    const u = v.clock - cardAt; if (u > 3) return;
+    const k = ease.outBack(clamp01(u / 0.25)) * (1 - ease.inCubic(clamp01((u - 2.8) / 0.2)));
+    g.save(); g.translate(157, 196); g.rotate(-0.05); g.scale(k, k); g.fillStyle = K; g.fillRect(-134, -92, 280, 178); g.fillStyle = GLOW; g.strokeStyle = K; g.lineWidth = 6; g.beginPath(); g.rect(-142, -100, 280, 178); g.fill(); g.stroke();
+    g.fillStyle = K; g.textAlign = 'center'; g.font = font(66, 'Bagel Fat One'); g.fillText(cardText[0], -2, -36); g.fillText(cardText[1], -2, 24); g.font = font(31); g.fillText(cardText[2], -2, 62); g.restore();
+  }
   function post(s: State, dt: number) {
     const st = s.now.st, x = 157, dim = night;
     // How it stands: found of needed, or in the dark how many have settled.
@@ -167,10 +175,11 @@ export default defineView2D<State>((v) => {
 
   function tags(s: State) {
     for (const [i, w] of said) {
-      const u = v.clock - w.at; if (u > w.sec) { said.delete(i); continue; }
-      const n = numberAt(cols, i), pop = ease.outBack(clamp01(u / 0.18)) * (1 - ease.inCubic(clamp01((u - w.sec + 0.15) / 0.15)));
+      const u = v.clock - w.at; if (u > w.sec) { said.delete(i); continue; } if (u < 0) continue;
+      const n = placeOf(cols, i), pop = ease.outBack(clamp01(u / 0.18)) * (1 - ease.inCubic(clamp01((u - w.sec + 0.15) / 0.15)));
       if (s.now.st === 'dark' || !lit[Math.floor(i / cols)] && !s.now.torch) continue;
-      g.save(); g.translate(n.tx - 14, n.y); g.scale(pop, pop); tag(g, 0, 0, w.text, Math.sin(u * 9) * 0.05 * (1 - u / w.sec), true); g.restore();
+      // Hangs at the foot of the piece itself. On the slab it would lie over the numbers, and those are what the phone talks about.
+      g.save(); g.translate(n.x, n.y - 30); g.scale(pop, pop); tag(g, 0, 0, w.text, Math.sin(u * 9) * 0.05 * (1 - u / w.sec), true); g.restore();
     }
     // Now and then a price tag has something to say. It means nothing.
     if (s.now.st === 'light' && !s.now.torch && s.floor.length && (tease -= 1 / 60) < 0) { tease = v.rng.range(2.4, 4); comment(s.floor[Math.floor(v.rng.next() * s.floor.length)]!.i, IDLE, 1.5); }
@@ -225,7 +234,7 @@ export default defineView2D<State>((v) => {
       for (const [id, p] of popped) { const u = v.clock - p.at; if (u > 1.7) { popped.delete(id); continue; } person(id, p.i, u, 1.15, true, true, 1.16); if (u < 1.5) stamp(g, 'FAKE!', placeOf(cols, p.i).x, placeOf(cols, p.i).y - 30, { size: 50, color: torch ? GLOW : '#c9301a', rot: -0.14, pop: clamp01(u / 0.12), alpha: u > 1.2 ? (1.5 - u) / 0.3 : 0.95 }); }
       smash();
       if (fail > 0) { fail -= dt; const u = 1 - fail / 1.1; g.globalAlpha = Math.min(1, fail * 3); displayText(g, '-1.5 s', lerp(s.aim.x, 960, ease.inOutCubic(u)), lerp(s.aim.y - 160, 130, ease.inOutCubic(u)), { size: 72, fill: P, outline: K, outlineW: 10 }); g.globalAlpha = 1; }
-      post(s, dt);
+      post(s, dt); card();
       if (over) cover(s, dt);
     },
 
@@ -234,11 +243,13 @@ export default defineView2D<State>((v) => {
       if (name === 'dark') { say(MUTTER, 2.4); said.clear(); } else if (name === 'light') { litAt[0] = v.clock; litAt[1] = v.clock + 0.13; litAt[2] = v.clock + 0.26; say(LOOKING, 2.6); tease = 2; for (const p of spot.map.values()) p.amp = 0; }
       else if (name === 'bow') { say(d.n ? ['What? Where?', 'You too?!', 'Unbelievable.'] : ['Clean sweep.', 'Any more?'], 2.2); pose = d.n ? 'shrug' : 'cheer'; mood = d.n ? 'shock' : 'happy'; poseFor = 1.8; for (const b of s.bows) burst(at(b.i)); }
       else if (name === 'deliver') for (const i of d.list as number[]) { const a = spot(i), q = at(i); a.drop = 0; a.sq.x = 1; comment(i, ['NEW!', 'JUST IN', 'FRESH'], 2.2); v.fx.burst({ x: q.x, y: q.y - 8, n: 10, kind: 'smoke', color: L, size: 40, speed: 260, flat: 0.3, gravity: -30, life: 0.5 }); }
+      else if (name === 'cut') { cardAt = v.clock; cardText = ['POWER', 'CUT', `Finds count ${d.worth === 2 ? 'twice' : `x${d.worth}`}`]; }
+      else if (name === 'move') { cardAt = v.clock; cardText = ['MOVING', 'DAY', 'One to the right']; }
       else if (name === 'stamp') hammer = { i: d.i, at: v.clock };
       else if (name === 'knock') { const a = spot(d.i), q = at(d.i); a.wob = 0.7; comment(d.i, RATTLED, 1.4); const c = d.by ? v.player(d.by).color : P; v.fx.text(clamp(q.x, ROOM_X + 110, 1810), Math.max(190, q.y - 226), 'KNOCK!', { color: c, size: 50, life: 0.9 }); v.fx.ring(q.x, q.y - 100, { color: c, to: 130, width: 9 }); }
       else if (name === 'gasp') { const q = at(d.i); v.fx.text(q.x, Math.max(165, q.y - 226), 'PFFFFH', { color: P, size: 50, life: 0.9 }); }
       else if (name === 'caught') {
-        const q = at(d.i); popped.set(d.id, { i: d.i, at: v.clock, k: d.k }); burst(q); comment(d.i, CAUGHT, 2); say(YES, 1.3); pose = 'cheer'; mood = 'happy'; poseFor = 1;
+        const q = at(d.i); popped.set(d.id, { i: d.i, at: v.clock, k: d.k }); burst(q); comment(d.i, CAUGHT, 2, 1.6); say(YES, 1.3); pose = 'cheer'; mood = 'happy'; poseFor = 1;
         v.fx.shake(0.3); v.fx.hitstop(0.05); if (d.worth > 1) v.fx.text(q.x, Math.max(190, q.y - 262), `+${d.worth}`, { color: GLOW, size: 64 });
       } else if (name === 'oops') { const a = spot(d.i); a.sq.x = 0.72; comment(d.i, PROUD, 2.2); say(NO, 1.4); pose = 'shrug'; mood = 'sad'; poseFor = 1.1; fail = 1.1; }
       else if (name === 'finish') { over = d.winners; overAt = v.clock; stageSet = d.winner ? centrefold(0, v.player(crew[0]!).color, 3.6) : centrefold(6, v.player(solo).color, 2); popped.clear(); litAt.fill(v.clock); v.sfx('applause', { vol: 0.7 }); for (const b of s.bows) burst(at(b.i)); say(d.winner ? ['Out of stock.'] : ['Case closed.'], 3); poseFor = 9; pose = d.winner ? 'sad' : 'cheer'; mood = d.winner ? 'sad' : 'happy'; }

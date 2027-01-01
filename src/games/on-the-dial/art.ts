@@ -35,6 +35,15 @@ export const room = () => bake(1920, 1080, (g) => {
   g.fillStyle = BRASS; g.fillRect(0, 1066, 1920, 14); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(0, 1066, 1920, 4);
 });
 
+/** A runner on the sideboard for each team: whoever stands on it belongs to the radio above. Top edge at 0. */
+export const RUG = { w: 900, h: 142 };
+export const rug = (color: string) => bake(RUG.w, RUG.h, (g) => {
+  const { w, h } = RUG, dark = mix(color, '#2a1414', 0.42), edge = (q: number, y: number) => 46 * (1 - y / h) + q * (1 + (y / h) * 0.25), path = (q: number) => { g.beginPath(); g.moveTo(edge(q, q * 0.4), q * 0.4); g.lineTo(w - edge(q, q * 0.4), q * 0.4); g.lineTo(w - edge(q, h - 14 - q * 0.6), h - 14 - q * 0.6); g.lineTo(edge(q, h - 14 - q * 0.6), h - 14 - q * 0.6); g.closePath(); };
+  g.fillStyle = 'rgba(18,10,14,.4)'; g.save(); g.translate(0, 12); path(2); g.fill(); g.restore();
+  g.fillStyle = dark; path(2); g.fill(); g.fillStyle = mix(CREAM, color, 0.25); path(16); g.fill(); g.fillStyle = mix(color, '#2a1414', 0.28); path(26); g.fill();
+  g.save(); path(26); g.clip(); g.fillStyle = mix(color, '#2a1414', 0.16); for (let i = 0; i < 12; i++) { const x = 40 + i * 76; g.beginPath(); g.moveTo(x, h / 2 - 8); g.lineTo(x + 38, 24); g.lineTo(x + 76, h / 2 - 8); g.lineTo(x + 38, h - 38); g.closePath(); g.fill(); } g.restore();
+});
+
 /* ------------------------------------------------------------ radios */
 
 const slab = (g: G, x: number, y: number, w: number, h: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };

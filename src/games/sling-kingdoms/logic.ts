@@ -103,7 +103,6 @@ export default defineLogic<State>({
         for (const s of state.folk) if (seats.get(s.id)!.team === team) { s.ammo = 'royal'; ctx.control(s.id, pad(s)); }
         // Down to the last one in the first chapter: the next chapter starts at once, with that crown on top of a new tower.
         if (!state.storm && state.crowns[team] === 1) stormIn = Math.min(stormIn, 0.45);
-        else ctx.banner('Crown down!', { sub: `${team ? 'Teal' : 'Red'} answers with royal shots`, color: '#f7c948', sec: 1.3 });
       } else ctx.sfx(how === 'tear' ? 'slice' : 'card_flip', { vol: 0.55, rate: rng.range(0.7, 1.1) });
     }
 

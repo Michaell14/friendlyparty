@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
 import { musicBeat, syncMusic } from '@/engine/audio';
+import { textWidth } from '@/engine/draw2d';
 import { clamp, damp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bendyRope, button, hoop } from './felt';
@@ -40,6 +41,8 @@ export default defineView3D<State>((v) => {
   const knot = button(kit, TARGET, '#ffd45c', { rim: '#fff1d6', thread: '#c22f45', hole: '#5a2a2a', parent: scene });
 
   const byId = new Map<Pid, Actor>();
+  /** They sit close together on the rope: nobody's tag is wider than 200 units, so it never lies over the next one. */
+  const label = new Map<Pid, string>(v.players.map((p) => { let k = p.name.length; const cut = () => (k < p.name.length ? `${p.name.slice(0, k).trimEnd()}…` : p.name); while (k > 2 && textWidth(cut(), 30, 'Gabarito', 800) > 134) k--; return [p.id, cut()]; }));
   const actors: Actor[] = v.players.map((p, n) => {
     const team = (v.teams[0]!.includes(p.id) ? 0 : 1) as 0 | 1, place = v.teams[team]!.indexOf(p.id), s = team ? 1 : -1;
     const rig = v.char(p.id), size = Math.min(TALL / rig.height, TALL / 1.5);
@@ -180,7 +183,7 @@ export default defineView3D<State>((v) => {
       }
 
       // ---- Name tags ----
-      if (act === 'pull') for (const a of actors) if (!a.fly) v.tag3(a.id, { x: a.rig.group.position.x, y: (big > 2 && a.place % 2 ? -1.28 : -0.72), z: set.front + 0.3 }, { size: 30 });
+      if (act === 'pull') for (const a of actors) if (!a.fly) v.tag3(a.id, { x: a.rig.group.position.x, y: (big > 2 && a.place % 2 ? -1.28 : -0.72), z: set.front + 0.3 }, { size: 30, text: label.get(a.id), fixed: true });
       if (act === 'over') for (const a of actors) if (a.at === 'perch') { const p = a.rig.group.position; v.tag3(a.id, { x: p.x, y: p.y + CHAMP + 0.1, z: p.z }, { size: 34 }); }
 
       tense = damp(tense, pulling ? danger : 0, 3, dt); cx = damp(cx, x * (big > 3 ? 0.6 : 0.35), 3, dt); zoom = damp(zoom, 1 - tense * (big > 3 ? 0.02 : 0.06), 3, dt);
@@ -232,7 +235,7 @@ export default defineView3D<State>((v) => {
         }
         case 'burp': {
           burp = 0.7; monster.jolt(0.8); set.gust(0.6);
-          const q = v.project({ x: 0, y: 4.9, z: -1 }); v.fx.text(q.x, Math.max(230, q.y), 'BUUURP', { color: '#ffd45c', size: 100, life: 0.9 });
+          const q = v.project({ x: d.team ? 4 : -4, y: 3.7, z: 0.6 }); v.fx.text(q.x, q.y, 'BUUURP', /* to the side that is still empty, clear of the best face in the theatre */ { color: '#ffd45c', size: 100, life: 0.9 });
           kit.fx.burst({ x: 0, y: 1.8, z: 0.6 }, { n: 26, kind: 'confetti', color: ['#c9f08a', '#fff6df', colors[d.team as 0 | 1]], speed: 9, size: 0.26 });
           const back = actors.filter((p) => p.team === d.team).sort((p, r) => r.place - p.place);
           x = 0;

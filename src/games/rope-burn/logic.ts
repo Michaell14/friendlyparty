@@ -4,7 +4,9 @@ import { clamp, damp, TAU, wrapAngle } from '@/shared/math';
 /** Beat of the disco track in seconds. Every tempo is a number of beats per turn, so the jumping lands in the groove. */
 const BEAT = 0.5;
 /** [game time, beats per turn] */
-const TEMPO: [number, number][] = [[0, 4.5], [7, 3.5], [19, 2.75], [30, 2.3], [40, 2]];
+const TEMPO: [number, number][] = [[0, 5], [8, 3.5], [19, 2.75], [30, 2.3], [40, 2]];
+/** Until the first faster step the red rope costs nobody a heart: everybody gets to find the jump. */
+const WARM_UP = TEMPO[1]![0];
 const HIGH_AT = 11, LAST_DANCE = 40, ENCORE = 49;
 
 /** A jump lasts 2 × V0 / GRAVITY = 0.57 s and is above CLEAR for most of it. */
@@ -77,6 +79,8 @@ export default defineLogic<State>({
       low: { lead: -1, done: false }, high: { lead: -1, done: false }, hold: 0, seen: 0, mash: 0,
     }]));
     const alive = () => state.dancers.filter((d) => d.st !== 'out');
+    /** A word on the sign under the rainbow: in the middle of the picture the ropes are swinging. */
+    const say = (text: string, o: { color: string }) => ctx.emit('say', { text, color: o.color });
     ctx.control('all', PAD);
 
     // ---- The DJ ------------------------------------------------------------------------------------------------
@@ -93,12 +97,13 @@ export default defineLogic<State>({
       ctx.after(at, () => {
         dj.level = level;
         ctx.emit('tempo', { level }); ctx.sfx('crank'); ctx.sfx('powerup', { rate: 0.8 + level * 0.08 });
-        ctx.banner(at === LAST_DANCE ? 'LAST DANCE' : 'FASTER', { color: '#ffe08a' });
+        say(at === LAST_DANCE ? 'LAST DANCE' : at === WARM_UP ? 'NOW IT COUNTS' : 'FASTER', { color: '#ffe08a' });
       });
     });
-    ctx.after(HIGH_AT, () => { ctx.banner('DUCK THE BLUE ONE', { color: BLUE }); ctx.sfx('sting_suspense'); ctx.emit('unfold'); });
+    ctx.after(0.1, () => say('WARM-UP', { color: '#ffe08a' }));
+    ctx.after(HIGH_AT, () => { say('DUCK THE BLUE ONE', { color: BLUE }); ctx.sfx('sting_suspense'); ctx.emit('unfold'); });
     ctx.after(LAST_CALL, () => { for (const d of state.dancers) if (d.st === 'out') ctx.control(d.id, HYPE(false)); });
-    ctx.after(ENCORE, () => { ctx.banner('ENCORE', { color: '#ffe08a' }); ctx.sfx('siren', { vol: 0.5 }); });
+    ctx.after(ENCORE, () => { say('ENCORE', { color: '#ffe08a' }); ctx.sfx('siren', { vol: 0.5 }); });
 
     /** Would a rope that starts braking now come to rest between two pedestals? */
     const restsInGap = () => { const at = (dj.ang + (w * SLOW) / 2 + Math.PI / 2) / step; return Math.abs(at - Math.round(at)) < 0.08; };
@@ -140,7 +145,7 @@ export default defineLogic<State>({
     hud();
 
     function hit(d: Dancer, b: Body, arm: Arm) {
-      b.pend = null; b.flats++; b.vy = 0; d.y = 0; d.duck = false; d.lives--;
+      b.pend = null; b.flats++; b.vy = 0; d.y = 0; d.duck = false; if (ctx.time >= WARM_UP) d.lives--;
       ctx.emit('hit', { id: d.id, arm, dir: Math.sign(w) || dir });
       ctx.sfx(arm === 'high' ? 'bonk' : 'hit_soft'); ctx.sfx('splat', { rate: ctx.rng.range(0.85, 1.15) });
       ctx.buzz(d.id, d.lives ? 'hit' : 'lose');
@@ -252,7 +257,7 @@ export default defineLogic<State>({
       if (v >= 1 && !wanted && phase === 'spin') {
         state.hype = 0; wanted = 'reverse'; scratches = 1;
         ctx.sfx('cheer'); ctx.emit('hype');
-        if (ctx.time < LAST_CALL) comeback(outs.sort((p, q) => bodies.get(p.id)!.diedAt - bodies.get(q.id)!.diedAt)[0]!); else ctx.banner('SCRATCH!', { color: '#ff9ad0' });
+        if (ctx.time < LAST_CALL) comeback(outs.sort((p, q) => bodies.get(p.id)!.diedAt - bodies.get(q.id)!.diedAt)[0]!); else say('SCRATCH!', { color: '#ff9ad0' });
       } else state.hype = Math.min(1, v);
     }
 

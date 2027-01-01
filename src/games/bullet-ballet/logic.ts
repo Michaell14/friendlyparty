@@ -132,10 +132,10 @@ export default defineLogic<State>({
     function secondCast() {
       if (diva.act === 2) understudies = false;
       for (const v of state.volleys) if (v.k !== 'laser') dead.get(v.id)!.fill(1);
-      ctx.emit('wipe', { t: ctx.time });
+      ctx.emit('wipe', { last: !understudies });
       for (const c of crew) { c.st = 'fly'; c.whole = true; c.safe = true; c.bomb = true; bodies.get(c.id)!.safe = 2.4; showCrew(c); }
       diva.hp = Math.min(maxHp, diva.hp + maxHp * 0.12); energy = Math.min(energy, 30);
-      ctx.sfx('record_scratch'); ctx.sfx('respawn'); ctx.banner('Send in the understudies!', { sub: understudies ? 'The show goes on. The diva takes a deep breath.' : 'Last chance. The diva takes a deep breath.', color: '#ffd35c' });
+      ctx.sfx('record_scratch'); ctx.sfx('respawn');
     }
 
     /** Notes of this tick, shared by collisions and bots: x, y, volley, index. */
@@ -227,10 +227,10 @@ export default defineLogic<State>({
         if (diva.act === 1 && (diva.hp < maxHp * 0.5 || t > 30)) {
           diva.act = 2; energy = 100;
           for (const c of crew) if (!c.bomb) { c.bomb = true; showCrew(c); }
-          ctx.sfx('monster_big', { vol: 0.5, rate: 1.4 }); ctx.emit('act'); ctx.banner('Second act!', { sub: 'Faster notes, fresh bombs', color: '#ffd35c' });
+          ctx.sfx('monster_big', { vol: 0.5, rate: 1.4 }); ctx.emit('act');
         }
         if (!finale) force = clamp(1 + (diva.hp / maxHp - 1 + PLOT * t) * 5, 1, 2);
-        if (!finale && t > FINALE_AT) { finale = true; force = clamp(0.7 + (diva.hp / maxHp) * 2.4, 1.2, 3); ctx.emit('finale'); ctx.sfx('siren', { vol: 0.4 }); ctx.banner('Grand finale!', { sub: 'Everything hits harder', color: '#ff9ac2' }); }
+        if (!finale && t > FINALE_AT) { finale = true; force = clamp(0.7 + (diva.hp / maxHp) * 2.4, 1.2, 3); ctx.emit('finale'); ctx.sfx('siren', { vol: 0.4 }); }
         hud();
         ctx.hud({ timer: Math.max(0, Math.ceil(SHOW - t)) });
         if (diva.hp <= 0) end(1); else if (crew.every((c) => c.st === 'pod')) { if (understudies) secondCast(); else end(0); } else if (t >= SHOW) end(0);

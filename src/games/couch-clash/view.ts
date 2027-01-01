@@ -23,6 +23,8 @@ export default defineView2D<State>((v) => {
   const cushions = keyed((id) => cushionArt(v.player(String(id)).color)), arcs = keyed((id) => swoosh(v.player(String(id)).color));
   const pows = [burst(SUN, '#ffffff', 120, 11, 1), burst('#ffffff', SUN, 120, 10, 2), burst(RED, SUN, 170, 14, 3), burst(TEAL, '#ffffff', 150, 13, 4)];
   const boxes = [caption('MEANWHILE, ON THE SOFA...'), caption('LATER, AND STILL NO APOLOGY...'), caption('SETTLE THIS. THEN BED.')];
+  /** The big turns are told in captions at the foot of the page, never across the fight. */
+  const turns = [null, [caption('THE LAST PAGE', 84), caption('EVERYBODY FLIES FURTHER. POINTS COUNT DOUBLE.', 40, PAPER)], [caption('TIED AT THE TOP', 84), caption('KNOCK A LEADER OFF THE PAGE TO SETTLE IT.', 40, PAPER)]] as const;
   const looks = new Map<Pid, Look>(v.players.map((p) => [p.id, { x: 0, y: 0, vx: 0, vy: 0, n: 0, t: 9, st: '', spin: 0, squash: 0, kick: 0, mood: null, moodT: 0, tp: -1 }]));
   const words: Word[] = [], exits: Exit[] = [];
   let count = 0, bigAt = -9, pausedAt = -9, focus: { x: number; y: number; t: number } | null = null, end: { t: number; id: Pid } | null = null, cover: HTMLCanvasElement | null = null, plate: ReturnType<typeof nameArt> | null = null, page = 0, pageAt = -9;
@@ -37,6 +39,8 @@ export default defineView2D<State>((v) => {
   const holes: { x: number; y: number; page: number }[] = [];
   function tear(id: Pid, side: string, dx: number, dy: number) {
     const night2 = page > 0, sheet = night2 ? night : day; if (!sheet || !sofa) return;
+    // Six are a running joke, ten are wallpaper.
+    if (holes.filter((q) => q.page === +night2).length >= 6) return;
     const p = v.player(id), size = Math.ceil(tall * 1.9), c = sheet.getContext('2d')!, tip = (rand(count, 5) - 0.5) * 0.4, along = side === 't' || side === 'b';
     const x0 = along ? clamp(dx, 260, W - 260) : side === 'l' ? tall * 0.62 : W - tall * 0.62, y0 = side === 't' ? 100 + tall * 0.6 : side === 'b' ? H - tall * 0.6 : clamp(dy, 100 + tall * 0.6, H - tall * 0.65);
     // Next to the hole that is already there, not on top of it. No room means no hole, so that every shape can be recognised.
@@ -47,7 +51,9 @@ export default defineView2D<State>((v) => {
     }
     if (best < tall * 0.86) return; holes.push({ x, y, page: +night2 });
     const figure = bake(size, size, (q) => { q.translate(size / 2, size / 2); q.rotate((side === 'l' ? -0.25 : side === 'r' ? 0.25 : 0) + tip); paintChar(q, p.char, { x: 0, y: tall * 0.5, h: tall, pose: 'cheer', t: 0.1, face: side === 'l' ? 1 : -1, style: 'comic', color: p.color }); });
-    c.drawImage(holeArt(figure, p.color, count), x - size / 2, y - size / 2); c.drawImage(sofa, 0, 0);
+    const art = holeArt(figure, p.color, count);
+    c.save(); c.globalCompositeOperation = 'multiply'; c.drawImage(art.shade, x - size / 2, y - size / 2); c.restore();
+    c.drawImage(art.rim, x - size / 2, y - size / 2); c.drawImage(sofa, 0, 0);
   }
 
   function fan(a: number, front: boolean) {
@@ -199,7 +205,7 @@ export default defineView2D<State>((v) => {
       if (page !== s.page.n) { page = s.page.n; pageAt = v.clock; }
       dusk = damp(dusk, s.page.n ? 1 : 0, 2.2, dt);
       if (dusk < 0.995) g.drawImage(day, 0, 0); if (dusk > 0.005) { g.globalAlpha = dusk; g.drawImage(night!, 0, 0); g.globalAlpha = 1; }
-      const note = boxes[s.page.n]!, slide = ease.outBack(clamp01((v.clock - pageAt - 0.2) / 0.4)); g.save(); g.translate(28 - (1 - slide) * 700, 104); g.rotate(-0.012); g.drawImage(note, 0, 0); g.restore();
+      const note = boxes[s.page.n]!, slide = ease.outBack(clamp01((v.clock - pageAt - 0.2) / 0.4)); g.save(); g.translate(28 - (1 - slide) * 700, H - 20 - note.height); g.rotate(-0.012); g.drawImage(note, 0, 0); g.restore();
       if (focus) { focus.t += dt; const a = 1 - clamp01((focus.t - 0.22) / 0.14); if (a <= 0) focus = null; else { g.globalAlpha = a * 0.55; speedLines(g, focus.x, focus.y, 300, { n: 52, color: dusk > 0.5 ? PAPER : INK, seed: onSteps(v.clock, 8), width: 0.011 }); g.globalAlpha = 1; } }
       fan(s.fan.ang, false); fan(s.fan.ang, true);
       for (const l of s.loot) if (l.st !== 2) thing(l);
@@ -209,7 +215,12 @@ export default defineView2D<State>((v) => {
       for (const pass of [0, 1]) for (const m of s.men) if ((m.st === 'hurt' || m.st === 'smash' ? 1 : 0) === pass) fighter(m, dt);
       for (const l of s.loot) if (l.st === 2) thing(l);
       if (s.page.top && !end) for (const m of s.men) if (m.st !== 'out' && s.page.top.includes(m.id)) target(m);
-      const paused = v.clock - pausedAt; if (paused < 1.15) { const a = Math.min(1, paused * 8, (1.15 - paused) * 6); g.globalAlpha = 0.3 * a; g.fillStyle = '#4d6bff'; g.fillRect(0, 0, W, H); g.globalAlpha = a; displayText(g, 'PAUSE', 250, 960, { size: 96, family: 'Bangers', weight: 400, fill: PAPER, outline: INK, outlineW: 10 }); g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 8; for (const x of [410, 446]) { g.beginPath(); g.rect(x, 922, 24, 74); g.fill(); g.stroke(); } g.globalAlpha = 1; }
+      const paused = v.clock - pausedAt; if (paused < 1.15) { const a = Math.min(1, paused * 8, (1.15 - paused) * 6); g.globalAlpha = 0.3 * a; g.fillStyle = '#4d6bff'; g.fillRect(0, 0, W, H); g.globalAlpha = a; displayText(g, 'PAUSE', 250, 900, { size: 96, family: 'Bangers', weight: 400, fill: PAPER, outline: INK, outlineW: 10 }); g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 8; for (const x of [410, 446]) { g.beginPath(); g.rect(x, 862, 24, 74); g.fill(); g.stroke(); } g.globalAlpha = 1; }
+      const turn = turns[s.page.n], told = v.clock - pageAt;
+      if (turn && told < 2.3 && !end) {
+        const [big, small] = turn, drop = (1 - ease.outBack(clamp01(told / 0.3)) + ease.inCubic(clamp01((told - 2.1) / 0.2))) * 260;
+        g.save(); g.translate(W / 2, drop); g.rotate(-0.012); g.drawImage(small, -small.width / 2 + 60, H - 24 - small.height); g.drawImage(big, -big.width / 2 - 60, H - 92 - big.height); g.restore();
+      }
       lettering(dt); finale(s, dt);
     },
     event(name, d, s) {

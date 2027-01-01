@@ -106,7 +106,7 @@ export default defineLogic<State>({
       if (now.night === NIGHTS) now.worth = lastWorth();
       state.bows = []; soloPad(); hud();
       ctx.sfx('powerdown', { vol: 0.5 }); ctx.sfx('whisper', { vol: 0.5 }); ctx.emit('dark');
-      if (now.night === NIGHTS) { ctx.banner('POWER CUT', { sub: `Torch only. ${times()}`, color: '#ffb35c', sec: 2.2 }); ctx.sfx('sting_suspense', { vol: 0.7 }); }
+      if (now.night === NIGHTS) { ctx.emit('cut', { worth: now.worth }); ctx.sfx('sting_suspense', { vol: 0.7 }); }
     }
     function settle(id: Pid, i: number) {
       const h = hiders.get(id)!;
@@ -150,7 +150,7 @@ export default defineLogic<State>({
       if (moving) for (const p of real) p.i = Math.floor(p.i / cols) * cols + ((p.i + 1) % cols);
       const moved = inOrder(real.map((p) => ({ ...p }))), fresh = Array.from({ length: fair.more[now.night - 2]! }, deliver);
       prepare(); soloPad();
-      if (moving) ctx.after(DELIVER - 0.45, () => ctx.banner('MOVING DAY', { sub: 'Everything goes one place to the right.', color: '#ffb35c', sec: 1.35 }));
+      if (moving) ctx.after(DELIVER - 0.45, () => ctx.emit('move'));
       if (moving) ctx.after(DELIVER + 0.75, () => { state.floor = moved; now.slide = ctx.time; ctx.sfx('whoosh_big', { vol: 0.5 }); ctx.sfx('slide', { vol: 0.7 }); });
       ctx.after(DELIVER + wait, () => { state.floor = inOrder(real); ctx.emit('deliver', { list: fresh.map((p) => p.i) }); if (fresh.length) { ctx.sfx('thud', { vol: 0.8 }); ctx.sfx('wood', { vol: 0.6 }); } });
     }

@@ -14,7 +14,10 @@ type Shot = [[number, number, number], [number, number, number]];
 const shot = (x: number, y: number, tall: number): Shot => { const d = tall / 2 / Math.tan((FOV * Math.PI) / 360); return [[x, y + Math.sin(TILT) * d, Math.cos(TILT) * d + 1], [x, y, 1]]; };
 const HOUSE = shot(-3.4, 6.1, 17.4), STREET = shot(-11.9, 2.5, 7.8);
 /** One picture per room. The fewer guests, the closer: nobody should be small in an empty room. */
-const rooms = (n: number): Shot[] => (n > 6 ? [shot(-1.22, UP + 2, 7.45), shot(3.1, 5.1, 10.2), shot(-1.3, 2, 7.2), shot(-6, 1.95, 6.9)] : [shot(-0.5, UP + 1.95, 6.6), shot(3.3, 5.15, 10), shot(-1.55, 1.95, 6.5), shot(-6.6, 1.9, 6.5)]);
+const rooms = (n: number): Shot[] => (n > 6 ? [shot(-1.2, UP + 2, 7.7), shot(3.15, UP + 1.25, 6.7), shot(-1.7, 2, 7.2), shot(-6, 1.95, 6.9)] : [shot(-0.5, UP + 1.95, 6.6), shot(3.5, UP + 1.3, 6.3), shot(-1.55, 1.95, 6.5), shot(-6.6, 1.9, 6.5)]);
+
+/** Both landings at once, from wall to wall: as soon as half the guests are down, they want to see themselves as well. */
+const BOTH = shot(0.25, 5.1, 10.2);
 
 interface Actor {
   id: string; i: number; player: boolean; group: THREE.Group; rig: ReturnType<View3D['char']> | null; door: DoorGuest | null; tall: number; size: number;
@@ -38,7 +41,7 @@ export default defineView3D<State>((v) => {
   kit.cam.set(...HOUSE, FOV); kit.cam.drift(0.18);
   /** One look at the whole house, then in to the guests while the countdown still runs. */
   const LOOK = 0.9, GLIDE = 1.5;
-  let ROOMS = rooms(6), started = false, quiet = false, over = -1, won = false, door = 0, doorAt = 0, shake = [0, 0, 0, 0], open = [0, 0, 0, 0], carY = UP, sag = 0, gate = 1, darkness = 0, night = 0, walkX = lampX(LAMPS - 1), said = { text: '', x: 0, y: 0, z: 0, at: -9 }, plateAt = -9, plateFor = 2.6, plate = ['', ''], best = '';
+  let ROOMS = rooms(6), started = false, both = false, quiet = false, over = -1, won = false, door = 0, doorAt = 0, shake = [0, 0, 0, 0], open = [0, 0, 0, 0], carY = UP, sag = 0, gate = 1, darkness = 0, night = 0, walkX = lampX(LAMPS - 1), said = { text: '', x: 0, y: 0, z: 0, at: -9 }, plateAt = -9, plateFor = 2.6, plate = ['', ''], best = '';
   const speak = (text: string, x: number, y: number, z: number) => { said = { text, x, y, z, at: v.clock }; };
   const tmp = new THREE.Vector3(), target = new THREE.Vector3();
 
@@ -95,7 +98,7 @@ export default defineView3D<State>((v) => {
   /** A little board held up over the head: you, please. Silent, and readable from the dark. */
   function sign(a: Actor, to: Guest) {
     const m = v.project({ x: a.p.x, y: a.p.y + a.tall, z: a.p.z }), him = v.players.find((p) => p.id === to.id), k = ease.outBack(clamp((v.clock - a.said) / 0.16, 0, 1)), dir = v.project(actors.get(to.id)!.p).x < m.x ? -1 : 1;
-    g.save(); g.translate(m.x, Math.max(190, m.y - 104)); g.scale(k, k); g.rotate(Math.sin(v.clock * 5 + a.i) * 0.05);
+    g.save(); g.translate(m.x, clamp(m.y - 104, 190, 940)); g.scale(k, k); g.rotate(Math.sin(v.clock * 5 + a.i) * 0.05);
     g.fillStyle = INK; g.beginPath(); g.roundRect(-62, -46, 124, 92, 26); g.fill(); arrowPath(g, dir * 46, 0, 54, 24, dir > 0 ? 0 : Math.PI); g.fill();
     g.fillStyle = him?.color ?? '#d98a4e'; g.beginPath(); g.roundRect(-54, -38, 108, 76, 20); g.fill();
     g.fillStyle = INK; g.beginPath(); if (him) shapePath(g, him.shape, 27); else { g.roundRect(-18, -24, 36, 54, 5); g.rect(-24, -28, 48, 7); } g.fill();
@@ -117,6 +120,8 @@ export default defineView3D<State>((v) => {
       if (over >= 0) over += dt;
       if (!actors.size) s.guests.forEach((q, i) => actors.set(q.id, make(q, i)));
 
+      if (s.door === 1 && !both && s.guests.filter((q) => q.room > 1).length * 2 >= s.guests.length) { both = true; kit.cam.to(...BOTH, 1.6, FOV); }
+
       // The lift: down with two, up again with nobody.
       const l = s.lift, p = l.st === 'down' ? clamp((t - l.t) / (RIDE * 0.55), 0, 1) : l.st === 'up' ? 1 - clamp((t - l.t) / (RIDE * 0.45), 0, 1) : 0;
       sag = damp(sag, l.st === 'over' ? 0.28 : 0, 14, dt); carY = UP * (1 - ease.inOutQuad(p)) - sag + (l.st === 'over' ? Math.sin(c * 30) * 0.03 : 0); house.car.position.y = carY; house.weight.position.y = 1.4 + (UP - carY) * 0.8;
@@ -129,7 +134,8 @@ export default defineView3D<State>((v) => {
         d.red.visible = busy || (now && t < s.from) || i > s.door; d.green.visible = turn && !d.red.visible; d.glow.visible = now && !busy;
         d.sign.visible = over < 0 && (turn || c < LOOK + GLIDE);
         shake[i] = damp(shake[i]!, now && s.jam ? 1 : 0, 10, dt); d.frame.rotation.z = Math.sin(c * 34) * 0.012 * shake[i]! * (v.calm ? 0.3 : 1);
-        const want = i === 3 ? (over >= 0 && won ? 1 : 0) : s.door > i || busy ? 1 : 0.16; open[i] = damp(open[i]!, want, i === 3 ? 16 : 11, dt); d.wings.forEach((w, k) => { w.rotation.y = (k ? 1 : -1) * open[i]! * 1.5 * (i < 2 ? -1 : 1); });
+        // Behind the last one a door falls shut: open, it would hide whoever waits in the next room.
+        const want = i === 3 ? (over >= 0 && won ? 1 : 0) : s.door > i ? (c > doorAt + 0.9 || s.door > i + 1 ? 0 : 1) : busy ? 1 : 0.16; open[i] = damp(open[i]!, want, i === 3 ? 16 : 11, dt); d.wings.forEach((w, k) => { w.rotation.y = (k ? 1 : -1) * open[i]! * 1.5 * (i < 2 ? -1 : 1); });
       });
 
       // Lamps go out one by one, and the porter is always on his way to the next.
@@ -144,11 +150,12 @@ export default defineView3D<State>((v) => {
       for (const q of s.guests) {
         const a = actors.get(q.id)!, inside = (darkness > 0.5 && q.room === 2 && a.p.x > DOORS[2].x + 0.1) || night > 0.5;
         if (inside) eyes(a, q, clamp((Math.max(darkness, night) - 0.5) * 2.4, 0, 1), dt);
-        else if (a.player && won) { if (over > 2.5) { const m = v.project({ x: a.p.x, y: -0.1, z: 1.2 }); v.tag(a.id, m.x, m.y + 66 + (q.slot % 3) * 47, { size: 32, fixed: true }); } } else if (a.player && over < 0 && c > LOOK + GLIDE * 0.8) v.tag3(a.id, { x: a.p.x, y: a.p.y + a.tall + 0.16, z: a.p.z }, { size: 30 });
+        else if (a.player && won) { if (over > 2.5) { const m = v.project({ x: a.p.x, y: -0.1, z: 1.2 }); v.tag(a.id, m.x, m.y + 66 + (q.slot % 3) * 47, { size: 32, fixed: true }); } } else if (a.player && s.door === 1 && !both && a.p.y < 2) { const m = v.project(a.p); v.tag(a.id, m.x, 1064, { size: 30, compact: true }); } // one floor below the picture
+        else if (a.player && over < 0 && c > LOOK + GLIDE * 0.8) v.tag3(a.id, { x: a.p.x, y: a.p.y + a.tall + 0.16, z: a.p.z }, { size: 30 });
         if (q.at >= 0 && !s.end && !s.jam && s.lift.st !== 'over') sign(a, s.guests[q.at]!);
         if (!s.end && q.st === 'bow' && s.door !== 3 && t > 3.2 && t - q.t < 0.7 && !inside) { const m = v.project({ x: a.p.x + Math.sin(a.face) * 0.4, y: a.p.y + a.tall + 0.35, z: a.p.z }); bubble('After you.', m.x, m.y - 70, 40, ease.outBack(clamp((t - q.t) / 0.15, 0, 1))); }
       }
-      if (c < said.at + 1.3) { const m = v.project(said); bubble(said.text, m.x, m.y - 56, 56, ease.outBack(clamp((c - said.at) / 0.16, 0, 1))); }
+      if (c < said.at + 1.3) { const m = v.project(said); bubble(said.text, m.x, m.y - 100, 56, ease.outBack(clamp((c - said.at) / 0.16, 0, 1))); }
 
       if (s.door === 3 && !s.end && c > plateAt + plateFor) {
         // The last door counts heads, and shows how little time there is.
@@ -177,7 +184,7 @@ export default defineView3D<State>((v) => {
         kit.fx.burst(at, { n: 14, kind: 'chunk', color: ['#ffd36a', '#b8794a', '#ffffff'], speed: 5, size: 0.16 }); kit.cam.shake(0.3, 0.25); const q = v.project(at); v.fx.text(q.x + (s.door === 2 ? 0 : 190), q.y - (s.door === 2 ? 190 : 60), 'Squish!', { color: '#ffb3a0', size: 76, life: 1 });
         const g0 = porter.group.position; speak('Shhh!', g0.x, g0.y + 1.5, g0.z + 0.6);
       } else if (name === 'pile') { squash(a, 0.6); const q = v.project({ x: doorNow.x, y: doorNow.y + 2, z: 1 }); v.fx.text(q.x, q.y - 60, 'Me too!', { color: '#ffffff', size: 60, life: 0.9 }); }
-      else if (name === 'over') { for (const id of d.ids) squash(actors.get(id), 0.7); const q = v.project({ x: LIFT.x + 3, y: UP + 1.6, z: 1.5 }); v.fx.text(Math.min(1670, q.x), q.y, 'One too many!', { color: '#ffb3a0', size: 64, life: 1.3 }); kit.cam.shake(0.3, 0.25); const g0 = porter.group.position; speak('Shhh!', g0.x, g0.y + 1.5, g0.z + 0.6); }
+      else if (name === 'over') { for (const id of d.ids) squash(actors.get(id), 0.7); const q = v.project({ x: LIFT.x - 1.6, y: UP - 1, z: 1.5 }); v.fx.text(q.x, q.y, 'One too many!', { color: '#ffb3a0', size: 64, life: 1.3 }); kit.cam.shake(0.3, 0.25); const g0 = porter.group.position; speak('Shhh!', g0.x, g0.y + 1.5, g0.z + 0.6); }
       else if (name === 'loose') { const dd = DOORS[d.door]!; kit.fx.ring({ x: dd.x, y: dd.y + 0.1, z: 0.2 }, { color: '#ffffff', to: 1.6, width: 0.25 }); kit.fx.dust({ x: dd.x, y: dd.y + 0.2, z: 0.5 }, { n: 8, color: PAPER, size: 0.4 }); }
       else if (name === 'point' && a) { a.said = v.clock; squash(a, 1.08); }
       else if (name === 'tug' && a) { a.pull = 0.35; squash(a, 0.9); }

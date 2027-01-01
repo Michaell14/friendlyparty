@@ -76,7 +76,7 @@ export default defineView2D<State>((v) => {
         // Richest in the middle, the rest falling away to both sides.
         const rank = [...s.crew].sort((a, b) => b.bank - a.bank).map((c) => c.id), top = actors.get(rank[0]!)!, side = Math.ceil((n - 1) / 2);
         campSpots(rank);
-        rank.slice(1).forEach((id, i) => { const a = actors.get(id)!, k = Math.floor(i / 2), left = i % 2 === 1; a.x = a.tx = left ? 104 - k * (86 / Math.max(1, side - 1)) : 232 + k * (92 / Math.max(1, side - 1)); a.y = a.ty = k % 2 ? 200 : 222; a.face = left ? 1 : -1; });
+        rank.slice(1).forEach((id, i) => { const a = actors.get(id)!, k = Math.floor(i / 2), left = i % 2 === 1; a.x = a.tx = left ? 104 - k * (80 / Math.max(1, side - 1)) : 232 + k * (92 / Math.max(1, side - 1)); a.y = a.ty = k % 2 ? 200 : 222; a.face = left ? 1 : -1; });
         top.x = top.tx = 168; top.y = top.ty = 242;
       } else campSpots(v.players.map((p) => p.id));
       for (const a of order) { a.crown = false; a.sign = 0; }
@@ -374,13 +374,19 @@ export default defineView2D<State>((v) => {
   }
 
   function camp(s: State, t: number, dt: number) {
-    const over = s.phase === 'over', top = Math.max(1, ...s.crew.map((c) => c.bank));
+    const over = s.phase === 'over', top = Math.max(1, ...s.crew.map((c) => c.bank)); roomy = n < 6;
     g.drawImage(over ? dawn : night, 0, 0);
     if (!over) {
       g.globalCompositeOperation = 'lighter'; disc(g, 168, 192, 130 + (Math.sin(v.clock * 11) > 0 ? 2 : 0), 0.16, '#ff8a2e', 0.1); disc(g, 168, 188, 52, 0.2, '#ffb52e', 0.2); g.globalCompositeOperation = 'source-over';
       g.drawImage(LOGS, 146, 188); g.drawImage(FL[Math.floor(v.clock * 10) % 4]!, 154, 174); g.drawImage(FL[Math.floor(v.clock * 10 + 2) % 4]!, 168, 174); g.drawImage(FL[Math.floor(v.clock * 10 + 1) % 4]!, 161, 168); if (v.rng.chance(dt * 8)) fx.burst({ x: 168 * U, y: 180 * U, n: 1, kind: 'pixel', color: ['#ffb52e', '#ff7a1f'], speed: 130, dir: -Math.PI / 2, spread: 0.5, gravity: -120, life: 1.2, size: 8, outline: null });
     }
     pixelText(g, over ? 'CLOSED' : s.run === RUNS - 1 ? 'DRAGON' : 'LOOT', SIGN.x, SIGN.y, { color: '#3a1c10', align: 'center' }); pixelText(g, over ? '' : s.run === RUNS - 1 ? 'x2' : 'IN HERE', SIGN.x, SIGN.y + 9, { color: s.run === RUNS - 1 ? '#b8231c' : '#5a3418', align: 'center' });
+    // What is new stands in the night sky, clear of the crew and of the dragon.
+    if (!over && s.run && t > 0.35) {
+      const [title, ...sub] = s.run === RUNS - 1 ? ['LAST RUN', 'THE DRAGON’S LAIR', 'EVERYTHING COUNTS DOUBLE'] : s.run === 1 ? ['RUN 2', 'NEW: A CROWN FOR ANYONE', 'WHO LEAVES ALONE'] : [`RUN ${s.run + 1}`, 'DEEPER THIS TIME?'], y = 50 + Math.round((1 - ease.outBack(clamp01((t - 0.35) / 0.3))) * -40);
+      say(title!, 202, y, s.run === RUNS - 1 ? '#ff7a3c' : GOLD, 24);
+      sub.forEach((q, i) => say(q, 202, y + 34 + i * 13, '#ffffff'));
+    }
     const off = !over && t > SEC.camp - 0.75 && v.time > 0;
     for (const a of [...order].sort((p, q) => p.y - q.y)) {
       const c = s.crew.find((x) => x.id === a.id)!, win = finish?.win.includes(a.id) ?? false;
@@ -396,7 +402,7 @@ export default defineView2D<State>((v) => {
       body(a, a.x, a.y - lift, H, pose, moving ? 'focus' : bad ? 'dead' : over ? (win ? 'happy' : done ? 'sad' : 'normal') : undefined, { view: moving ? 'side' : 'front' }, bad ? STAIN[a.fate] ?? '' : '', a.fate === DRAGON ? 0.8 : 0.5);
       if (heap && !(over && win) && !moving) { const w = Math.round(heap.width * 0.8), h = Math.round(heap.height * 0.8); g.drawImage(tier > 2 ? HE[tier - 1]! : heap, Math.round(a.x + 6), Math.round(a.y + 4) - (tier > 2 ? HE[tier - 1]!.height : heap.height), ...(tier > 2 ? [HE[tier - 1]!.width, HE[tier - 1]!.height] as const : [Math.max(w, heap.width), Math.max(h, heap.height)] as const)); }
       if (over && win && done) { const drop = ease.outBounce(clamp01((t - 1.7) / 0.5)); g.drawImage(CR, Math.round(a.x) - 12, Math.round(lerp(-20, a.y - lift - H - 13, drop))); }
-      if (over && a.bank > 0) plate(a, a.x, a.y - lift - H - (win && done ? 30 : 16), a.bank);
+      if (over && a.bank > 0 && (win || t < 2)) plate(a, a.x, a.y - lift - H - (win && done ? 30 : 16), a.bank); // the strip keeps the numbers of the others, and the picture their faces
     }
     if (over) { const w = order.find((a) => finish?.win.includes(a.id)); if (w) { if (cue(t, 0.75)) v.sfx('coin_many'); if (t > 0.7 && t < 1.8 && v.rng.chance(dt * 26)) fx.burst({ x: (w.x + v.rng.range(-34, 34)) * U, y: 60, n: 1, kind: 'coin', color: GOLD, size: 34, speed: 30, gravity: 1500, floor: w.y * U - 90, life: 1.2 }); if (cue(t, 2.15)) { v.sfx('crown'); fx.burst({ x: w.x * U, y: (w.y - 110) * U, n: 34, kind: 'coin', color: [GOLD, '#fff3a8'], size: 34, speed: 900, dir: -Math.PI / 2, spread: 1.1 }); fx.burst({ x: w.x * U, y: (w.y - 90) * U, n: 26, kind: 'star', color: ['#ffffff', GOLD, v.player(w.id).color], size: 40, speed: 700 }); } } }
   }
@@ -407,6 +413,8 @@ export default defineView2D<State>((v) => {
   }
 
   campSpots(v.players.map((p) => p.id));
+  // The last shot goes close to the winner, but never so close that somebody is cut in half at the left edge.
+  const CLOSE = n < 5 ? 0.42 : 0.16, ZOOM_X = n < 5 ? 168 : 30;
   return {
     dispose: forgetLight,
     frame(s, dt) {
@@ -416,10 +424,10 @@ export default defineView2D<State>((v) => {
       if (wipe < 0.3) { g.drawImage(snap, 0, 0); iris(1 - wipe / 0.3, wipeAt.x, wipeAt.y); } else { if (scene === 'camp') camp(s, t, dt); else dungeon(s, t, dt); if (wipe < 0.62) iris(((wipe - 0.3) / 0.32) ** 1.4, scene === 'camp' ? 168 : 60, 170); }
       cueT = t;
       if (finish) finish.t += dt;
-      const z = finish ? smoothstep(clamp01((finish.t - 1.5) / 1)) : 0, k = 1 + z * 0.42;
-      ps.present(v.g, { x: -168 * U * (k - 1), y: -186 * U * (k - 1), w: 1920 * k });
+      const z = finish ? smoothstep(clamp01((finish.t - 1.5) / 1)) : 0, k = 1 + z * CLOSE, zx = ZOOM_X * U * (k - 1);
+      ps.present(v.g, { x: -zx, y: -186 * U * (k - 1), w: 1920 * k });
       if (scene === 'camp' && wipe > 0.6 && !finish && !(t > SEC.camp - 0.75 && v.time > 0)) for (const a of order) v.tag(a.id, a.x * U, (a.y - H - hopY(a)) * U - 14, { size: n > 6 ? 32 : 38 });
-      if (finish && finish.t > 1.7) for (const id of finish.win) { const a = actors.get(id)!; v.tag(id, a.x * U * k - 168 * U * (k - 1), (a.y - 2) * U * k - 186 * U * (k - 1), { size: 40 }); }
+      if (finish && finish.t > 1.7) for (const id of finish.win) { const a = actors.get(id)!; v.tag(id, a.x * U * k - zx, (a.y - 2) * U * k - 186 * U * (k - 1), { size: 40 }); }
     },
     event(name, d, s) {
       if (name === 'loot') {

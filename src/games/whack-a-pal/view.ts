@@ -3,7 +3,7 @@ import { defineView2D } from '@/engine/view';
 import { handOf, POSE_SEC, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { blink, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import { BIG, crowd, RUSH, START, SWING, type Pal, type State } from './logic';
-import { awning, bell, board, booth, CREAM, CX, fair, fake, flags, lip, mallet, pow, plate, puck, put, RED, ROWS, spot, ticket, TOWER, tower, YEL } from './art';
+import { awning, badge, bell, board, booth, CREAM, CX, fair, fake, flags, lip, mallet, pow, plate, puck, put, RED, ROWS, spot, ticket, TOWER, tower, YEL } from './art';
 
 /** Stickers move in a few held poses per loop. That also keeps the drawings of eight big characters in memory. */
 const held = (pose: Pose, t: number, n = 3) => (((Math.floor((t / POSE_SEC[pose]) * n) % n) + 0.5) / n) * POSE_SEC[pose];
@@ -11,7 +11,7 @@ const held = (pose: Pose, t: number, n = 3) => (((Math.floor((t / POSE_SEC[pose]
 export default defineView2D<State>((v) => {
   const { fx } = v, solo = v.solo!, crew = v.teams[1]!, big = crew.length >= BIG;
   fx.style({ outline: '#ffffff', textOutline: INK });
-  const sky = [fair(false), fair(true)], stall = [booth(false), booth(true)], roof = [awning(false), awning(true)], table = board(), pole = tower(), ding = bell(), mark = puck(), line = flags();
+  const sky = [fair(false), fair(true)], stall = [booth(false), booth(true)], roof = [awning(false), awning(true)], table = board(), pole = tower(), ding = bell(), mark = puck(), line = flags(), numbers = Array.from({ length: 9 }, (_, h) => badge(h));
   const hammer = mallet(big), pink = ticket(false), gold = ticket(true), words = ['BONK!', 'BOP!', 'THWACK!'].map((w, i) => pow(w, ['#ff9a3d', '#ff5148', '#7a4bd6'][i]!)), oops = pow('FAKE!', '#b9763f');
   const copies = new Map(crew.map((id) => { const p = v.player(id); return [id, fake(p.char, p.color)] as const; }));
 
@@ -142,7 +142,11 @@ export default defineView2D<State>((v) => {
       const wave = v.time <= 0 ? 1 : 1 - clamp01(v.time / 0.35);
       if (wave > 0) crew.forEach((id, i) => inHole(g, START[i]!, (x, y, h) => v.char(id, { x, y: y + (1 - wave) * h * 1.1, h, pose: 'cheer', mood: 'happy', t: held('cheer', now + i * 0.3), view: 'front', face: i % 2 ? 1 : -1 })));
       if (wave > 0.4) v.tag(solo, hands.x + 40, 262, { size: 36 });
-      for (let hole = 0; hole < 9; hole++) { const q = spot(hole), p = wave > 0.4 ? { id: crew[START.indexOf(hole)] } : over ? null : s.pals.find((o) => o.hole === hole && o.lift > 0.3); if (p?.id) v.tag(p.id, q.x - q.rx * 0.3, q.y + q.ry + 50, { size: 32 }); }
+      for (let hole = 0; hole < 9; hole++) { const q = spot(hole), p = wave > 0.4 ? { id: crew[START.indexOf(hole)] } : over ? null : s.pals.find((o) => o.hole === hole && o.lift > 0.3); if (!p?.id) continue;
+        // Names while everybody waves. With a full table only the shape stays, at the corner of the hole, clear of the head in the row below.
+        if (wave > 0.4 || N < 5 || v.time < 3.4) v.tag(p.id, q.x - q.rx * 0.3, q.y + q.ry + 50, { size: 32 }); else v.tag(p.id, q.x + q.rx + 4, q.y + q.ry + 30, { size: 34, compact: true });
+      }
+      numbers.forEach((c, hole) => { const q = spot(hole); g.drawImage(c, q.x - q.rx - 16 - c.width / 2, q.y + 6 - c.height / 2); });
       // ---- mallet on top of everything on the table
       if (!over || (over.crew && final < 0.5)) { handle(g, hd); put(g, hammer, hd.x, hd.y, 125, 188, hd.rot, hd.z * (big ? 1.14 : 1) * (2 - hd.sy), hd.z * (big ? 1.14 : 1) * hd.sy); }
       if (bang) { const a = now - bang.at; if (a < 0.55) { const z = ease.outBack(clamp01(a / 0.14)) * 0.86; g.globalAlpha = 1 - clamp01((a - 0.4) / 0.15); put(g, bang.k < 0 ? oops : words[bang.k]!, bang.x, bang.y, 210, 150, Math.sin(bang.at * 9) * 0.12, z); g.globalAlpha = 1; } }

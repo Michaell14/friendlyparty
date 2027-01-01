@@ -210,6 +210,8 @@ export default defineView2D<State>((v) => {
   }
 
   /* --------------------------------------------------- tomorrow's paper */
+  /** Under the photo every name keeps to the width of its own figure: none climbs up over a headline or a neighbour. */
+  const TAG = n > 4 ? 32 : 38, label = crew.map((q) => { const room = (n > 4 ? 206 : 252) - TAG * 2.2; let k = q.name.length; const cut = () => (k < q.name.length ? `${q.name.slice(0, k).trimEnd()}…` : q.name); while (k > 2 && textWidth(cut(), TAG, 'Gabarito', 800) > room) k--; return cut(); });
 
   function news(s: State) {
     const o = over!, k = clamp01((v.clock - o.at) / 0.75), e = ease.outCubic(k), t = v.clock, z = lerp(0.04, 1, e), cx = 960, cy = 572;
@@ -227,7 +229,7 @@ export default defineView2D<State>((v) => {
       crew.forEach((q, i) => { const row = i < back2 ? 0 : 1, m = row ? front : back2, c = row ? i - back2 : i, x = X + (rows > 1 ? 405 : 440) + (c - (m - 1) / 2 + (!row && m === front ? 0.5 : 0)) * wide; snap[i] = { x, y: rows > 1 && !row ? floor - 150 - h * 0.9 - 24 : floor + 26 }; v.char(q.id, { x, y: floor - (rows > 1 && !row ? 150 : 0) - jump(i), h: rows > 1 && !row ? h * 0.9 : h, pose: 'cheer', mood: 'happy', t: t + i * 0.3, face: i % 2 ? 1 : -1 }); });
     } else {
       crew.forEach((q, i) => { const left = i % 2 === 0, j = i >> 1, m = left ? (n + 1) >> 1 : n >> 1, x = left ? X + 100 + j * Math.min(170, 330 / m) : X + Wd - 100 - j * Math.min(170, 330 / m), h = 270 + (j % 2) * 40; v.char(q.id, { x, y: floor - 40 - (j % 2) * 60, h, pose: 'idle', mood: 'sad', t: t + i, face: x < X + Wd / 2 ? 1 : -1, look: { x: x < X + Wd / 2 ? 1 : -1, y: 0 } }); g.drawImage(pair, x - 50, floor - 146 - (j % 2) * 60, 100, 70); });
-      const p = v.player(solo); v.char(p.id, { x: X + Wd / 2, y: floor + 18 - jump(0) * 0.8, h: 460, pose: 'cheer', mood: 'happy', t });
+      const p = v.player(solo); v.char(p.id, { x: X + Wd / 2, y: floor + 18 - jump(0) * 0.5, h: 390, pose: 'cheer', mood: 'happy', t });
     }
     g.restore(); g.lineWidth = 8; g.strokeStyle = INK; g.strokeRect(X, Y, Wd, Hd);
     // The facts: what most of them said, and what the others said.
@@ -240,7 +242,7 @@ export default defineView2D<State>((v) => {
     if (k >= 1) { stamp(g, o.free ? 'NOT GUILTY' : 'BUSTED', o.free ? 1112 : 1524, o.free ? 612 : 296, { size: o.free ? 72 : 96, color: o.free ? '#2f8a3a' : RED, rot: o.free ? -0.09 : 0.1, family: LOUD, pop: clamp01((v.clock - o.at - 1.5) / 0.2), alpha: v.clock - o.at > 1.5 ? 0.95 : 0 }); }
     if (k < 1) return;
     if (!o.free) v.tag(solo, 755, 1006, { size: 52 });
-    else crew.forEach((q, i) => { const c = snap[i]!; v.tag(q.id, 190 + c.x, 125 + c.y, { size: 40 }); });
+    else crew.forEach((q, i) => { const c = snap[i]!; v.tag(q.id, 190 + c.x, 125 + c.y, { size: TAG, text: label[i], fixed: true }); });
   }
 
   return {

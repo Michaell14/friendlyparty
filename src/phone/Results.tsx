@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { isVip, me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { factorLabel } from '@/shared/between';
-import { resultCues, type ResultCues } from '@/shared/night';
+import { KNOWING, resultCues, type ResultCues } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { Pid } from '@/shared/types';
 import { Shape } from '@/ui/bits';
@@ -45,7 +45,7 @@ function goodThing(s: ShellState, id: Pid): string {
   if (r.solo === id) return `It took ${r.teams.flat().length - 1} people to stop you.`;
   if (side?.every((x) => x === id || (scores[x] ?? 0) < (scores[id] ?? 0))) return 'You were the best on your side.';
   if (behind.length) return `You beat ${behind.length > 1 ? `${behind.length} others` : s.players.find((p) => p.id === behind[0])?.name ?? 'somebody'}.`;
-  if (n('correct') > 0) return `You got ${plural(n('correct'), 'answer')} right.`;
+  if (n('correct') > 0 && KNOWING.has(gameMeta(r.gameId)!.category)) return `You got ${plural(n('correct'), 'answer')} right.`;
   if (n('hits') > 1) return `You landed ${n('hits')} hits.`;
   if (n('votes') > 0) return `You got ${plural(n('votes'), 'vote')}.`;
   if (n('coins') > 1) return `You grabbed ${n('coins')} coins.`;
@@ -89,7 +89,7 @@ export function Results() {
         {/* Somebody else won: what went well comes first. Tonight's title is the better joke; without one the network has a line ready. */}
         {nice ? <p>{nice}</p> : !title && <p>{line(outcome, s.phaseId + m.slot)}</p>}
         {/* What the pirates put on is a secret for a moment longer. */}
-        {own && <p class="rm-own">{pirate ? 'You had' : `${meta.title}:`} <b>{own}</b></p>}
+        {own && <p class="rm-own">{pirate ? 'Your result:' : `${meta.title}:`} <b>{own}</b></p>}
         {title && <p class={`rm-title${titled ? '' : ' is-later'}`}><small>Tonight’s title</small><b class="display">{title}</b></p>}
       </div>
       {/* On a short phone both share one place: reactions until the TV gets to the surprise, then the card. */}
@@ -111,7 +111,7 @@ export function Standings() {
   // The table as it was, until the TV moves the rows.
   const players = moved || s.round < 2 ? s.players : s.players.map((p) => ({ ...p, rank: p.prevRank, score: p.score - p.gained }));
   const m = players.find((p) => p.id === me.value!.id)!;
-  const table = players.slice().sort((a, b) => a.rank - b.rank || (a.id === m.id ? -1 : b.id === m.id ? 1 : a.slot - b.slot));
+  const table = players.slice().sort((a, b) => a.rank - b.rank || (a.id === m.id ? -1 : b.id === m.id ? 1 : b.score - b.gained - (a.score - a.gained) || a.slot - b.slot));
   const at = table.findIndex((p) => p.id === m.id);
   const above = table.filter((p) => p.score > m.score).at(-1), level = table.filter((p) => p.id !== m.id && p.score === m.score), below = table.find((p) => p.score < m.score);
   // Three neighbours everywhere, five where there is room for them.

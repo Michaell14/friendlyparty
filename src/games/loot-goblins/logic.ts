@@ -91,11 +91,9 @@ export default defineLogic<State>({
       state.run = run; state.rooms = []; state.seen = []; asked = 0;
       for (const c of state.crew) Object.assign(c, { at: 'in', sack: 0, ready: false, sign: '', crown: false });
       shuffleDeck(); hud();
-      const last = run === RUNS - 1;
       if (!run) info(ctx.ids, 'coin', 'Run 1', 'In you go. Stay close.');
       key = '';
       if (run) ctx.sfx('horn', { vol: 0.5 });
-      if (run) ctx.banner(last ? 'THE DRAGON’S LAIR' : `RUN ${run + 1}`, { sub: last ? 'Everything counts double' : run === 1 ? 'New: a crown for anyone who leaves alone' : 'Deeper this time?', color: last ? '#ff7a3c' : '#ffcf3f', sec: 1.7 });
       go('camp', SEC.camp);
     }
 

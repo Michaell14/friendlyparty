@@ -105,6 +105,11 @@ describe('the runner', () => {
     expect(log.slice(log.indexOf('end') + 1)).toEqual([]);
     expect(r.result!.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
   });
+  it('says "1 point", whatever the game wrote', () => {
+    const r = run((ctx) => ({ state: {}, tick() { ctx.finish({ scores: { p1: 1 }, display: { p1: '1 points', p2: '11 pts', p3: '1 pts, 4 km off', p4: '0 points' } }); } }));
+    r.begin(); r.step();
+    expect(r.result!.display).toEqual({ p1: '1 point', p2: '11 pts', p3: '1 pt, 4 km off', p4: '0 points' });
+  });
   it('ends a game that never ends', () => {
     const r = run(() => ({ state: {}, tick() {}, timeout: () => ({ scores: { p1: 1 } }) }));
     r.begin();

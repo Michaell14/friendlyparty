@@ -1,6 +1,6 @@
 import { type PaintOpts } from '@/characters/paint';
 import { arrowPath, bake, bubble, displayText, fillTexture, keyed, layoutText, mix, pattern, rand, ringGauge, shapePath, Spring, textBox } from '@/engine/draw2d';
-import { defineView2D } from '@/engine/view';
+import { defineView2D, H, W } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { ghost, globe, LAMP, LINE, lit, PAPER, parts } from './craft';
@@ -31,7 +31,9 @@ export default defineView2D<State>((v) => {
   const built = bake(1280, 660, () => {}), bg = built.getContext('2d')!;
 
   const crew = keyed(() => ({ pop: new Spring(0, 3.2, 0.5), work: 9, yay: 9, ouch: 9, press: new Spring(0, 6, 0.4), late: 0, text: '' }));
-  let done = 0, fresh = -1, freshAt = -9, fill = 0, ox = 0, oy = 0, tilt = 0, dodge: { x: number; y: number; at: number; ok: boolean } | null = null, hiss = 0, won: boolean | null = null, overAt = 0, flare = 0, shieldV = 0, stage = -1, stageAt = 0;
+  let done = 0, fresh = -1, freshAt = -9, fill = 0, ox = 0, oy = 0, tilt = 0, dodge: { x: number; y: number; at: number; ok: boolean } | null = null, hiss = 0, won: boolean | null = null, overAt = 0, flare = 0, shieldV = 0, stage = -1, stageAt = 0, thrust = 0;
+  /** How far the light of the thing reaches: the drawing starts out in the dark, and every part pushes it back a little. */
+  const light = new Spring(0, 1.5, 0.62), SHADE = [330, 470, 640];
   let sparks: { x: number; at: number; c: string }[] = [];
 
   const seatX = (i: number) => CX + (i - (n - 1) / 2) * gap;
@@ -96,19 +98,19 @@ export default defineView2D<State>((v) => {
     fill = damp(fill, next ? s.share : 0, 7, dt);
     let tx = 0, ty = 0, tl = Math.sin(t * 0.7) * 0.012;
     if (dodge) { const u = (t - dodge.at) / 0.75; if (u > 1) dodge = null; else { const e = Math.sin(clamp01(u) * Math.PI) ** 0.6; tx = dodge.x * e * (dodge.ok ? 470 : 40); ty = dodge.y * e * (dodge.ok ? 210 : 30); tl += dodge.ok ? dodge.x * e * 0.14 : Math.sin(u * 40) * 0.06 * (1 - u); } }
-    if (st === 'launch') { tx += Math.sin(t * 47) * 4; ty += Math.sin(t * 53) * 4; }
+    if (st === 'launch') { tx += Math.sin(t * 47) * 7 * thrust; ty += Math.sin(t * 53) * 7 * thrust; }
     ox = damp(ox, tx, 22, dt); oy = damp(oy, ty, 22, dt); tilt = damp(tilt, won === false ? 0.24 : tl, won === false ? 2 : 22, dt);
     let x = CX + ox, y = CY + oy + Math.sin(t * 0.9) * 7, k = SIZE, behind = false;
     const age = v.clock - overAt;
     if (won) {
       // Up and out of the drawing, then round and round.
       const up = ease.inCubic(clamp01(age / 1.15)); y -= up * 900;
-      if (age > 1.3) { const a = (age - 1.3) * 1.25 + 0.5, r = ease.outCubic(clamp01((age - 1.3) / 0.7)); k = (0.4 + 0.1 * Math.sin(a)) * (0.4 + 0.6 * r); x = CX + Math.cos(a) * 560; y = CY + 10 + Math.sin(a) * 120; behind = Math.sin(a) < 0; tilt = Math.cos(a) * -0.1; }
+      if (age > 1.3) { const a = (age - 1.3) * 1.25 + 0.5, r = ease.outCubic(clamp01((age - 1.3) / 0.7)); k = (0.47 + 0.19 * Math.sin(a)) * (0.4 + 0.6 * r); x = CX + Math.cos(a) * 590; y = CY + 30 + Math.sin(a) * 120; behind = Math.sin(a) < 0; tilt = Math.cos(a) * -0.1; }
     } else if (won === false) y += ease.inOutQuad(clamp01(age / 2.2)) * 120;
     const paint = () => {
       g.save(); g.translate(x, y); g.rotate(tilt); g.scale(k, k);
       if (won === null || age < 0.2) { g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2); g.drawImage(plan, -640, -330); g.globalAlpha = 1; }
-      if ((st === 'launch' && t % 0.2 < 0.12) || (won && age < 1.4)) { const f = won ? 1.7 : 0.7; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-50 + i * 14, 272); g.quadraticCurveTo(-40 + i * 8, 330 + f * 60, Math.sin(t * 40 + i) * 12, 300 + f * (170 - i * 44)); g.quadraticCurveTo(40 - i * 8, 330 + f * 60, 50 - i * 14, 272); g.closePath(); g.fillStyle = ['#f0503a', '#ff9a4d', LAMP][i]!; g.fill(); } g.lineWidth = 4; g.strokeStyle = LINE; g.stroke(); }
+      if (st === 'launch' || (won && age < 1.4)) { const f = won ? 1.7 : thrust * (0.92 + 0.08 * Math.sin(t * 31)); for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-50 + i * 14, 272); g.quadraticCurveTo(-40 + i * 8, 330 + f * 60, Math.sin(t * 40 + i) * 12, 290 + f * (180 - i * 44)); g.quadraticCurveTo(40 - i * 8, 330 + f * 60, 50 - i * 14, 272); g.closePath(); g.fillStyle = ['#f0503a', '#ff9a4d', LAMP][i]!; g.fill(); } g.lineWidth = 4; g.strokeStyle = LINE; g.stroke(); }
       g.drawImage(built, -640, -330);
       if (next && fill > 0.01) { g.save(); g.beginPath(); const h = (next.y1 - next.y0 + 20) * fill; g.rect(-640, next.y1 + 10 - h, 1280, h); g.clip(); g.globalAlpha = 0.85; lit(g, next); g.restore(); }
       if (next && st === 'work') { g.save(); g.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4); ghost(g, next, 1); g.restore(); }
@@ -120,9 +122,15 @@ export default defineView2D<State>((v) => {
       g.restore();
     };
     if (won && age > 1.2) {
-      const r = ease.outBack(clamp01((age - 1.1) / 0.6)), orbit = (a0: number, a1: number) => { g.beginPath(); g.ellipse(CX, CY + 10, 560 * r, 120 * r, 0, a0, a1); g.setLineDash([18, 14]); g.lineWidth = 5; g.strokeStyle = LINE; g.stroke(); g.setLineDash([]); };
-      orbit(Math.PI, TAU); if (behind) paint(); g.save(); g.translate(CX, CY + 10); g.scale(r, r); globe(g, 200, t * 0.25); g.restore(); orbit(0, Math.PI); if (!behind) paint();
+      const r = ease.outBack(clamp01((age - 1.1) / 0.6)), orbit = (a0: number, a1: number) => { g.beginPath(); g.ellipse(CX, CY + 30, 590 * r, 120 * r, 0, a0, a1); g.setLineDash([18, 14]); g.lineWidth = 5; g.strokeStyle = LINE; g.stroke(); g.setLineDash([]); };
+      orbit(Math.PI, TAU); if (behind) paint(); g.save(); g.translate(CX, CY + 10); g.scale(r, r); globe(g, 226, t * 0.25); g.restore(); orbit(0, Math.PI); if (!behind) paint();
     } else paint();
+  }
+
+  function night(s: State, dt: number, lift: number) {
+    const u = light.step(won === false ? -0.3 : won ? 1.3 : s.parts / PARTS, dt); if (lift > 0) return;
+    g.fillStyle = 'rgba(8,26,72,.27)';
+    SHADE.forEach((r0, i) => { const r = Math.max(0, r0 + u * (760 + i * 130)); if (r > 1260) return; g.beginPath(); g.rect(0, 0, W, H); g.arc(CX + ox * 0.5, CY + 20 + oy * 0.5, r, 0, TAU, true); g.fill(); });
   }
 
   /** What has just been finished, with a line to it. */
@@ -143,10 +151,11 @@ export default defineView2D<State>((v) => {
       g.rotate(v.clock * 1.4); g.beginPath(); for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU, q = R * (0.8 + rand(i, r.no) * 0.3); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fillStyle = '#7b5a8c'; g.fill(); g.lineWidth = 8; g.strokeStyle = LINE; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 5; for (const [a, b, c] of [[-30, -34, 24], [36, 20, 18], [-26, 44, 13]] as const) { g.beginPath(); g.arc(a, b, c, 0, TAU); g.stroke(); } g.restore();
     }
     if (!r.hit) {
-      const p = ease.outBack(clamp01(since / 0.25)), k = 1 + 0.06 * Math.sin(v.clock * 9), ax = CX + dx * 560, ay = CY + dy * 190;
-      g.save(); g.translate(ax + dx * Math.sin(v.clock * 9) * 16, ay + dy * Math.sin(v.clock * 9) * 16); g.rotate(Math.atan2(dy, dx)); g.scale(p * k, p * k); g.beginPath(); arrowPath(g, -150, 0, 310, 84, 0); g.fillStyle = LAMP; g.fill(); g.lineWidth = 12; g.strokeStyle = NAVY; g.lineJoin = 'round'; g.stroke(); g.restore();
+      const p = ease.outBack(clamp01(since / 0.25)), k = 1 + 0.06 * Math.sin(v.clock * 9), ax = CX + dx * 560, ay = across ? CY : dy < 0 ? 350 : 540;
+      g.save(); g.translate(ax + dx * Math.sin(v.clock * 9) * 16, ay + dy * Math.sin(v.clock * 9) * 16); g.rotate(Math.atan2(dy, dx)); g.scale(p * k, p * k);
+      // The time runs out round the point of the arrow, where everybody is looking anyway.
+      ringGauge(g, 104, 0, 116, 1 - clamp01(since / 2.5), { fill: '#ffffff', back: NAVY }); g.beginPath(); arrowPath(g, -150, 0, 310, 84, 0); g.fillStyle = LAMP; g.fill(); g.lineWidth = 12; g.strokeStyle = NAVY; g.lineJoin = 'round'; g.stroke(); g.restore();
       displayText(g, `${r.way.toUpperCase()}!`, CX, across ? 630 : dy < 0 ? 610 : 230, { size: 170, fill: '#ffffff', outline: NAVY, scale: p });
-      const time = clamp01(since / 2.5); ringGauge(g, across ? CX - dx * 560 : CX, across ? CY : CY - dy * 210, 58, 1 - time, { fill: LAMP, back: NAVY });
     }
   }
 
@@ -174,9 +183,12 @@ export default defineView2D<State>((v) => {
       if (s.stage !== stage) { stage = s.stage; stageAt = v.clock; }
       const lift = won ? ease.inQuad(clamp01((v.clock - overAt) / 1.2)) * 1080 : 0;
       g.drawImage(sheet, 0, lift); if (lift) { g.fillStyle = '#12306e'; g.fillRect(0, 0, 1920, lift); for (let i = 0; i < 90; i++) { const y = rand(i, 2) * 1080 - 1080 + lift; if (y > 0) { g.fillStyle = LINE; g.globalAlpha = 0.4 + rand(i, 3) * 0.6; g.beginPath(); g.arc(rand(i, 1) * 1920, y, 2 + rand(i, 4) * 3, 0, TAU); g.fill(); } } g.globalAlpha = 1; }
+      night(s, dt, lift);
       sun(s, dt);
-      // Everybody is wired to the thing.
+      // Everybody is wired to the thing. On the big button the current shows.
       if (won === null || won === false) { g.strokeStyle = LINE; g.lineWidth = 3; g.globalAlpha = 0.4; g.beginPath(); s.seats.forEach((_, i) => { const x = seatX(i); g.moveTo(x, DESK - 20); g.bezierCurveTo(x, 700, CX + (x - CX) * 0.3, 760, CX + (x - CX) * 0.12, 660); }); g.stroke(); g.globalAlpha = 1; }
+      if (st === 'launch' && won === null) { g.strokeStyle = LAMP; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); s.seats.forEach((q, i) => { if (!q.ok) return; const x = seatX(i); g.moveTo(x, DESK - 20); g.bezierCurveTo(x, 700, CX + (x - CX) * 0.3, 760, CX + (x - CX) * 0.12, 660); }); g.stroke(); }
+      thrust = damp(thrust, st === 'launch' ? 0.22 + 0.9 * (s.seats.filter((q) => q.ok).length / n) : 0, 7, dt);
       satellite(s, dt);
       sparks = sparks.filter((q) => v.clock - q.at < 0.5);
       for (const q of sparks) for (let k = 0; k < 4; k++) { const u = clamp01((v.clock - q.at) / 0.5 - k * 0.05), w = 1 - u, x = w ** 3 * q.x + 3 * w * w * u * q.x + 3 * w * u * u * (CX + (q.x - CX) * 0.3) + u ** 3 * (CX + (q.x - CX) * 0.12), y = w ** 3 * (DESK - 20) + 3 * w * w * u * 700 + 3 * w * u * u * 760 + u ** 3 * 660; g.beginPath(); g.arc(x, y, 17 - k * 3.5, 0, TAU); g.fillStyle = k ? LAMP : '#ffffff'; g.fill(); }
@@ -186,7 +198,8 @@ export default defineView2D<State>((v) => {
       callout(!!s.rock);
       if (st === 'flare' && v.time - s.phase.at > 1.15) displayText(g, `SHIELD ${Math.round(shieldV * 100)}%`, CX, 655, { size: 90, fill: LAMP, outline: NAVY });
       creep(s, dt);
-      if (v.time < 3.4 || won !== null) s.seats.forEach((q, i) => { if (won === null) v.tag(q.id, seatX(i), DESK - tall - 54, { size: n > 6 ? 28 : 34 }); });
+      // Names until somebody has something to say; from then on the desks tell who is who.
+      if (won === null && s.stage === 0 && v.time < 6) s.seats.forEach((q, i) => { const a = clamp01(1 - crew(q.id).pop.x * 3); if (a) v.tag(q.id, seatX(i), DESK - tall - 54, { size: n > 6 ? 28 : 34, alpha: a }); });
     },
 
     event(name, d, s) {
@@ -202,7 +215,7 @@ export default defineView2D<State>((v) => {
         const x = at(d.by); fx.burst({ x, y: DESK - tall - 70, n: 12, kind: 'bolt', color: ['#dfe8ff', '#7f92bd'], speed: 420, size: 26 }); fx.text(x, DESK - tall - 70, 'Too late', { color: '#ffb27a', size: 54 }); fx.shake(0.3);
       } else if (name === 'part') { fresh = d.i; freshAt = v.clock; const q = craft[d.i]!; fx.ring(CX + q.x * SIZE, CY + q.y * SIZE, { color: LAMP, to: 220, width: 14 }); fx.burst({ x: CX + q.x * SIZE, y: CY + q.y * SIZE, n: 20, kind: 'star', color: [LAMP, '#ffffff'], speed: 520, size: 24 }); } else if (name === 'rock') {
         const [x, y] = DIR[d.way as keyof typeof DIR]; dodge = { x, y, at: v.clock, ok: d.ok };
-        fx.text(CX, 620, d.ok ? 'Missed us!' : 'Clonk.', { color: d.ok ? LAMP : '#ffb27a', size: 110 }); if (!d.ok) { fx.shake(0.7); fx.burst({ x: CX, y: CY, n: 22, kind: 'shard', color: [LINE, '#7f92bd'], speed: 700, size: 30 }); }
+        fx.text(CX, d.way === 'down' ? 220 : 620, d.ok ? 'Missed us!' : 'Clonk.', { color: d.ok ? LAMP : '#ffb27a', size: 110 }); if (!d.ok) { fx.shake(0.7); fx.burst({ x: CX, y: CY, n: 22, kind: 'shard', color: [LINE, '#7f92bd'], speed: 700, size: 30 }); }
       } else if (name === 'flare') { fx.text(CX, 560, d.ok ? 'Sun block works' : 'Crispy.', { color: d.ok ? LAMP : '#ffb27a', size: 110 }); if (!d.ok) fx.shake(0.7); } else if (name === 'finish') {
         won = s.won ?? d.success !== false; overAt = v.clock; fx.clear(); if (won) { fx.shake(0.7); for (const x of [300, 1620]) fx.burst({ x, y: 940, n: 50, kind: 'confetti', color: [LAMP, LINE, '#ff8fcb', '#4fd18b'], dir: -Math.PI / 2, spread: 0.6, speed: 1300, gravity: 1100, size: 26, life: 2.6 }); }
       }

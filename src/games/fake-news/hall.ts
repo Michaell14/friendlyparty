@@ -36,6 +36,13 @@ const web = () => bake(140, 240, (g) => {
 });
 
 export interface Seat { id: string; x: number; h: number }
+/** A name too long for its plate loses its end, never its size. */
+function short(c: CanvasRenderingContext2D, name: string, max: number) {
+  let k = name.length; const cut = () => (k < name.length ? `${name.slice(0, k).trimEnd()}…` : name);
+  while (k > 2 && c.measureText(cut()).width > max) k--;
+  return cut();
+}
+
 export function createHall(v: View2D, seats: readonly Seat[]) {
   const g = v.g, day = wall(DAY), dark = wall(NIGHT), strip = pattern(g, web()), w = Math.min(280, 1700 / seats.length), big = seats.length > 6 ? 32 : 40;
   const machine = v.players.map((p) => bake(190, 132, (c) => {
@@ -47,9 +54,9 @@ export function createHall(v: View2D, seats: readonly Seat[]) {
   const desk = bake(1920, 130, (c) => {
     c.fillStyle = INKY; c.fillRect(0, 18, 1920, 112); c.fillStyle = '#6f3b28'; c.fillRect(0, 6, 1920, 26); c.strokeStyle = INKY; c.lineWidth = 6; c.strokeRect(-10, 6, 1940, 26); c.fillStyle = '#93533a'; c.fillRect(0, 10, 1920, 7);
     v.players.forEach((p, i) => {
-      const x = seats[i]!.x, size = fitSize(p.name, w - 62, big, 'Gabarito', 800); c.fillStyle = NEWS; c.beginPath(); c.roundRect(x - w / 2, 44, w, 54, 8); c.fill();
-      c.font = font(size, 'Gabarito', 800); const tw = c.measureText(p.name).width, at = x - (tw + 38) / 2; c.save(); c.translate(at + 13, 70); c.beginPath(); shapePath(c, p.shape, 13); c.fillStyle = p.color; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); c.restore();
-      c.fillStyle = INKY; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(p.name, at + 38, 71);
+      const x = seats[i]!.x, size = Math.max(28, fitSize(p.name, w - 62, big, 'Gabarito', 800)); c.fillStyle = NEWS; c.beginPath(); c.roundRect(x - w / 2, 44, w, 54, 8); c.fill();
+      c.font = font(size, 'Gabarito', 800); const name = short(c, p.name, w - 58), tw = c.measureText(name).width, at = x - (tw + 38) / 2; c.save(); c.translate(at + 13, 70); c.beginPath(); shapePath(c, p.shape, 13); c.fillStyle = p.color; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); c.restore();
+      c.fillStyle = INKY; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(name, at + 38, 71);
     });
   });
   let run = 0;

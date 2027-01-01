@@ -123,7 +123,7 @@ The fuse can be heard and seen, never read. Every round drops as many potatoes a
 
 ### 5 · rope-burn: "Rope Burn"
 *Stop-motion clay disco. 3D, characters: clay, music: disco.*
-Every tempo is counted in beats of the song, so the jumping lands in the groove. Jump in the last moment and you kick the rope on, which is bad news for the next in line. Everybody who is out fills one hype meter together; when it is full, the one who has waited longest comes back.
+Every tempo is counted in beats of the song, so the jumping lands in the groove. The first laps are a warm-up: a miss costs no heart until the first step up. Jump in the last moment and you kick the rope on, which is bad news for the next in line. Everybody who is out fills one hype meter together; when it is full, the one who has waited longest comes back.
 
 ### 6 · cardboard-grand-prix: "Cardboard Grand Prix"
 *Cardboard on a kid’s desk. 3D, characters: cardboard, music: race.*
@@ -419,7 +419,7 @@ Long lines pay far more than single ducklings, and a line can be cut by anybody 
 
 ### 81 · standing-room-only: "Standing Room Only"
 *Awards gala on a red carpet. 3D, characters: toon3d, music: disco.*
-Musical chairs with a band that teases: when it only pretends to stop, the rope throws the eager ones back. Dancing on the beat makes you faster. A seat is yours only when its light is on. Ushers move one chair per round and may sneeze, which the eager ones take for the signal. The last two fight for one throne, which the ushers push about.
+Musical chairs with a band that teases: when it only pretends to stop, the rope throws the eager ones back. Dancing on the beat makes you faster. A seat is yours only when its light is on. Ushers move one chair per round and may sneeze, which the eager ones take for the signal. The last two fight for one throne on a small stage of their own, and everybody who is out joins the band and blows the throne about.
 
 ### 82 · on-thin-lines: "On Thin Lines"
 *Hologram rink at midnight. 3D, characters: holo, music: neon.*

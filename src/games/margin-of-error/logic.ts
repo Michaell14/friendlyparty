@@ -193,11 +193,11 @@ export default defineLogic<State>({
     }
     const strike = () => { if (ended) return; state.pen = { y: Math.round(page.y + rng.range(240, 520)), at: ctx.time + 1.5 }; ctx.emit('pen', {}); ctx.sfx('alarm', { vol: 0.35, rate: 1.4 }); };
     const sign = (n: number) => { if (ended) return; state.equal = { id: n, x: rng.range(400, W - 400), y: page.y + 830 }; equalAt = ctx.time; ctx.emit('sign', {}); ctx.sfx('sparkle'); };
-    ctx.after(10.6, () => ctx.banner('GRAB THE EQUALS SIGN', { sub: 'It makes you level with the leader.', color: '#ffd84a' })); ctx.after(12.2, () => sign(1));
+    ctx.after(10.6, () => ctx.emit('memo', { text: 'Grab the equals sign', sub: 'It makes you level with the leader.' })); ctx.after(12.2, () => sign(1));
     if (ctx.ids.length > 6) ctx.after(32, () => sign(2));
-    ctx.after(25, () => { ctx.banner('THE TEACHER WOKE UP', { sub: 'Mind the red pen.', color: '#ff4b4b' }); ctx.sfx('gasp'); });
+    ctx.after(25, () => { ctx.emit('memo', { text: 'The teacher woke up', sub: 'Mind the red pen.', red: true }); ctx.sfx('gasp'); });
     for (const t of [26.5, 34, 41.5, 46, 50.5, 55]) ctx.after(t, strike);
-    ctx.after(RUSH, () => { ctx.banner('PENCILS DOWN IN 20', { sub: 'The eraser is in a hurry.', color: '#ffd84a' }); ctx.sfx('time_low'); });
+    ctx.after(RUSH, () => { ctx.emit('memo', { text: 'Pencils down in 20', sub: 'The eraser is in a hurry.' }); ctx.sfx('time_low'); });
 
     function end() {
       if (ended) return; ended = true;

@@ -4,7 +4,7 @@ import { paintBust, warmChar, type Mood } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { AMBER, BOWL, cap, chili, CYAN, lantern, NIGHT, PINK, RED, STEAM, topping, tube, wall } from './art';
-import { BOARD, frameOf, KINDS, radiusFor, unpack, type Head, type Kind, type State } from './logic';
+import { BOARD, frameOf, KINDS, radiusFor, ROUNDS, unpack, type Head, type Kind, type State } from './logic';
 
 /** Points as flat triples: pen, x, y. */
 interface Noodle { pts: number[]; lit: boolean; flicker: number }
@@ -98,9 +98,11 @@ export default defineView2D<State>((v) => {
     if (s.wrap) { g.setLineDash([34, 46]); g.lineDashOffset = -v.clock * 120; neon(g, CYAN, 8); g.setLineDash([]); return; }
     neon(g, mix(PINK, RED, alarm), 11, undefined, frameHit > 0 ? 1 - Math.sin((frameHit / 0.3) * Math.PI) * 0.6 : 1);
     g.beginPath(); g.roundRect(f.x0 - 17, f.y0 - 17, f.x1 - f.x0 + 34, f.y1 - f.y0 + 34, 38); g.strokeStyle = withAlpha(mix(CYAN, AMBER, alarm), 0.75); g.lineWidth = 3; g.stroke();
+    if (s.round === ROUNDS && s.phase === 'ready') notice('LAST ROUND: POINTS COUNT DOUBLE', f.y1, 440, 1);
     // The notice hangs on the frame itself and comes in with it.
-    if (closing) { g.save(); g.translate(960, f.y1); g.globalAlpha = clamp01(p * 40) * clamp01((0.3 - p) * 20); g.beginPath(); g.roundRect(-262, -36, 524, 72, 20); g.fillStyle = NIGHT; g.fill(); neon(g, AMBER, 5); displayText(g, 'KITCHEN IS CLOSING', 0, 3, { size: 44, fill: '#ffe3c2', outline: null, depth: 0 }); g.restore(); }
+    if (closing) notice('KITCHEN IS CLOSING', f.y1, 262, clamp01(p * 40) * clamp01((0.3 - p) * 20));
   }
+  function notice(text: string, y: number, half: number, alpha: number) { g.save(); g.translate(960, y); g.globalAlpha = alpha; g.beginPath(); g.roundRect(-half, -36, half * 2, 72, 20); g.fillStyle = NIGHT; g.fill(); neon(g, AMBER, 5); displayText(g, text, 0, 3, { size: 44, fill: '#ffe3c2', outline: null, depth: 0 }); g.restore(); }
 
   /** The bowl lights up and serves the winner. */
   function serve(dt: number) {
@@ -114,7 +116,7 @@ export default defineView2D<State>((v) => {
     g.restore();
     const name = hero ? v.player(hero).name : 'Lights out';
     displayText(g, name, 960, cy + 318 * big, { size: finale ? 104 : 84, fill: '#ffffff', fill2: color, outline: NIGHT, depth: 6, maxW: 900, scale: ease.outBack(clamp01(heroIn * 1.2)) });
-    if (!finale) displayText(g, hero ? 'STAYS LIT' : 'NOBODY EATS', 960, cy + 392 * big, { size: 42, family: 'Monoton', fill: mix(color, '#ffffff', 0.45), outline: null, depth: 0 });
+    if (!finale) displayText(g, hero ? 'STAYS   LIT' : 'NOBODY   EATS', 960, cy + 396 * big, { size: 50, family: 'Monoton', fill: mix(color, '#ffffff', 0.45), outline: null, depth: 0 });
   }
 
   function rain() {
@@ -156,7 +158,7 @@ export default defineView2D<State>((v) => {
       }
 
       litter(dt);
-      if (!finale) border(s, dt);
+      if (!show) border(s, dt);
       for (const x of [6, 1914]) { const sway = Math.sin(v.clock * 1.2 + x) * 0.05; g.save(); g.translate(x, 86); g.rotate(sway); g.drawImage(lamp, -75, 0, 150, 210); g.restore(); }
 
       for (const q of s.items) { const a = drops(q.id); if (a.t > 8) a.t = 0; a.t += dt; const k = ease.outBack(clamp01(a.t / 0.3)) * (1 + Math.sin(v.clock * 4 + q.id) * 0.05); g.drawImage(signs[q.kind], q.x - 90 * k, q.y - 78 * k, 180 * k, 180 * k); }
@@ -186,6 +188,8 @@ export default defineView2D<State>((v) => {
         const q = noodles.get(d.id)!; q.flicker = v.calm ? 0.01 : 0.6; if (d.how === 'wall') frameHit = 0.3;
         fx.burst({ x: d.x, y: d.y, n: 26, kind: 'spark', color: [color, '#ffffff'], size: 46, speed: 1000, life: 0.45, glow: true }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'shard', color: mix(color, '#ffffff', 0.4), size: 28, speed: 560, gravity: 1300, life: 0.9 });
         fx.ring(d.x, d.y, { color, to: 190, width: 14 }); fx.shake(0.3, 0.25);
+        // The crash that ends the round says nothing: the winner's sign lights up in the same moment.
+        if (s.heads.filter((h) => h.st === 'on').length < 2) return;
         fx.text(clamp(d.x, 300, 1620), clamp(d.y - 60, 240, 960), d.how === 'self' ? 'SELF SERVICE' : 'BZZT', { color, size: 64, outline: NIGHT });
         if (d.by) { const h = s.heads.find((o) => o.id === d.by)!; looks(d.by).joy = 1; fx.text(clamp(h.x, 200, 1720), clamp(h.y - 70, 230, 960), `CAUGHT ONE +${d.n}`, { color: v.player(d.by).color, size: 46, outline: NIGHT, life: 1.2 }); }
       } else if (name === 'graze') { looks(d.id).graze = 0.3; fx.burst({ x: d.x, y: d.y, n: 5, kind: 'spark', color: ['#ffffff', color], size: 26, speed: 520, life: 0.25, glow: true }); } else if (name === 'thread') { looks(d.id).joy = 1; fx.ring(d.x, d.y, { color: '#ffffff', to: 130, width: 10 }); if (v.clock - told > 0.5) { told = v.clock; fx.text(d.x, clamp(d.y - 70, 230, 960), `THREADED +${d.n}`, { color: mix(color, '#ffffff', 0.35), size: 46, outline: NIGHT, life: 1 }); } } else if (name === 'take') { looks(d.id).joy = 0.6; fx.ring(d.x, d.y, { color, to: 120, width: 9 }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'star', color: ['#ffffff', color], size: 26, speed: 420, glow: true }); } else if (name === 'spicy') { looks(d.id).pain = 1.2; fx.text(d.x, clamp(d.y - 70, 230, 960), 'SPICY!', { color: '#ff7a2e', size: 60, outline: NIGHT }); fx.burst({ x: d.x, y: d.y, n: 18, kind: 'spark', color: ['#ffe14d', '#ff5a36'], size: 40, speed: 700, glow: true }); } else if (name === 'pts') looks(d.id).joy = 0.4;

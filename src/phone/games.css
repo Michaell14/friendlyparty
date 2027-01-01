@@ -1,0 +1,15 @@
+.rm-sheet:has(.gd-find) { height: calc(100% - 1.2rem - env(safe-area-inset-top)); }
+.gd-find { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.6rem; height: 3.2rem; background: var(--phosphor); padding: 0 0.85rem; border: var(--line) solid var(--ink); border-radius: 1.1rem; box-shadow: 0 0 0 0.4rem var(--phosphor), 0 -1.2rem 0 0.4rem var(--phosphor); }
+.gd-find:focus-within { outline: 0.25rem solid var(--ink); outline-offset: 0.12rem; }
+.gd-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font-size: 1.2rem; font-weight: 650; }
+.rm .gd-find input:focus-visible { outline: none; box-shadow: none; }
+.gd-find input::placeholder { color: var(--ink-3); opacity: 1; }
+.gd-find + .rm-pick button { flex: 1 1 auto; }
+.gd-list > div { content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
+.gd-list > div + div { border-top: 0.14rem solid var(--phosphor-2); }
+.gd-list .rm-row { min-height: 3.9rem; }
+.gd-pic { flex: none; width: 3.2rem; height: 3rem; padding: 0.3rem; display: grid; border: 0.14rem solid var(--ink); border-radius: 0.7rem; }
+.is-open > .rm-row { background: var(--phosphor-2); }
+.gd-more { padding: 0.2rem 0.85rem 0.95rem; background: var(--phosphor-2); display: grid; gap: 0.55rem; font-size: 1.05rem; }
+.gd-more p + p { font-weight: 700; color: var(--ink-3); }
+.gd-none { padding: 1.4rem; text-align: center; font-size: 1.1rem; font-weight: 650; }

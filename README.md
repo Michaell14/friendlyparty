@@ -41,7 +41,7 @@ In the lobby: at the bottom left of the big screen, or on the phone with the cro
 | Games | Action, Skill, Brain and Creative, each on or off (**all on**). The family filter bleeps rude words (**on**) |
 | Surprises | Off, **some** or lots: sealed envelopes, secret missions, the odd pirate |
 | CPU players | How many, and easy, **normal** or hard |
-| Channel guide | All games with their rules. Start a single one from here |
+| Channel guide | All games with their rules, and a search: just start typing. Start a single one from here, or from the host's phone under “Just one game” |
 | Calmer picture | No shaking and no flashing (**off**) |
 | More time | For voting, reading and writing (**off**) |
 

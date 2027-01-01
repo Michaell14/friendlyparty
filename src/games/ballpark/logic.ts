@@ -83,7 +83,7 @@ export default defineLogic<State>({
 
     function bet() {
       phase('bet', BET * ctx.patience); hud(); phones();
-      ctx.banner('PLACE YOUR BETS', { sub: state.round.no === 2 || state.round.no === 3 ? 'Every chip on your base pays you' : 'Closest without going over', color: '#f3c65e', sec: 1.9 }); ctx.sfx('bell', { vol: 0.5 });
+      ctx.sfx('bell', { vol: 0.5 });
       for (const pid of ids) head(pid).plan = ctx.time + rng.range(2, 7.2);
     }
 

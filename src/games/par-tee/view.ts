@@ -14,12 +14,12 @@ const BACK = -2.4;        // where golfers wait: up and to the left of their bal
 const STEP_UP = 0.95;   // height of the winner's podium
 /** The sea changes flavour from hole to hole, and the light with it: deep, base, pale, foam, tint, brightness. */
 const SEAS = [
-  ['#ff9fcd', '#ffc3df', '#ffe4f1', '#ffffff', '#ffffff', 1],
+  ['#ff9fcd', '#ffbcdb', '#ffd6ea', '#ffe6f2', '#ffffff', 1],
   ['#5cc3ec', '#8edbf4', '#c9f2ff', '#ffffff', '#ffffff', 1],
   ['#7d58e0', '#a27cf6', '#e0a4f6', '#fff0da', '#ffeadd', 0.97],
 ] as const;
-/** Where the others stand around the last cup. There is a rail close by on the right. */
-const LOSERS = [[-2.1, -0.5], [1.75, -0.7], [-3.6, 0.3], [-3.3, -1.9], [-0.9, -2.3], [-5.1, -0.8], [1, -2.6]] as const;
+/** Where the others stand around the last cup, best places first; the first ones with lawn under them are taken. Nobody behind the podium: names would lie across the winner. */
+const LOSERS = [[-2.3, -0.4], [2.05, -0.5], [-3.8, 0.3], [2.3, -2.2], [-3.5, -1.9], [3.5, 0.1], [-5.3, -0.6], [-5.1, -2.5], [3.8, -1.5], [-6.5, 0.3], [-2.2, -2.9]] as const;
 
 interface Actor {
   id: Pid; color: string;
@@ -34,7 +34,9 @@ interface Actor {
   /** seconds since the last jump for joy */
   cheer: number;
   /** seconds the club has been held back */
-  held: number; aimed: string; dots: number; dx: Float32Array; dy: Float32Array; dz: Float32Array;
+  held: number;
+  /** The ball ran over the cup: to be told where it stops. */
+  fast: boolean; aimed: string; dots: number; dx: Float32Array; dy: Float32Array; dz: Float32Array;
 }
 
 export default defineView3D<State>((v) => {
@@ -68,7 +70,7 @@ export default defineView3D<State>((v) => {
     kit.ball(HEAVY, '#5b5670', { parent: iron, segments: 18, outline: true, kind: 'metal' });
     kit.ringMesh(HEAVY * 0.98, 0.085, p.color, { parent: iron, segments: 22, rx: Math.PI / 2, outline: 0.02 });
     const ring = kit.ringMesh(0.72, 0.055, p.color, { rx: Math.PI / 2, segments: 24, cast: false, kind: 'glow' });
-    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: BACK, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, cheer: 9, held: 0, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
+    return { id: p.id, color: p.color, rig, club, ball, skin, iron, ring, x: 0, y: 0, z: 0, face: 0, side: BACK, look: 0, wasAiming: false, bx: 0, bz: 0, tp: -1, sink: 0, leap: 1, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, time: 1, swing: 'none', swingT: 0, mood: 0, happy: 0, cheer: 9, held: 0, fast: false, aimed: '', dots: 0, dx: new Float32Array(DOTS), dy: new Float32Array(DOTS), dz: new Float32Array(DOTS) };
   });
   // The winner rises out of the last cup.
   const podium = new THREE.Group(); scene.add(podium); podium.visible = false;
@@ -143,6 +145,21 @@ export default defineView3D<State>((v) => {
     }
     a.tx = b.x + Math.cos(a.side) * d; a.tz = b.z + Math.sin(a.side) * d;
   }
+  /** Whoever is in goes straight to the far rim, next to the cup but never in front of it or behind the flag: [x, z]. */
+  function rimSpot(h: Hole, a: Actor, at: number): [number, number] {
+    let best = 1e9, bx = h.cup[0] - 2.4, bz = h.cup[1] - 1;
+    for (let i = 0; i < 26; i++) {
+      const x = -12 + i, stays = (z: number) => onGreen(h, x, z, v.time) && onGreen(h, x, z, v.time + 1.2) && onGreen(h, x, z, v.time + 2.4);
+      let z = -7; while (z < h.cup[1] && !stays(z)) z += 0.3;
+      z += 0.4;
+      const away = Math.hypot(x - h.cup[0], z - h.cup[1]);
+      if (z >= h.cup[1] || away < 2.6) continue;
+      let bad = away + Math.max(0, 1.6 - Math.abs(x - h.cup[0]));
+      for (const o of actors) if (o !== a) bad += Math.max(0, 1.5 - Math.hypot((o.leap < 1 ? o.tx : o.x) - at - x, (o.leap < 1 ? o.tz : o.z) - z)) * 5;
+      if (bad < best) { best = bad; bx = x; bz = z; }
+    }
+    return [bx, bz];
+  }
   function jumpTo(a: Actor, x: number, z: number, time: number) { a.fx = a.x; a.fz = a.z; a.fy = a.y; a.tx = x; a.tz = z; a.leap = 0; a.time = time; a.rig.play('jump', { restart: true }); a.rig.squash(1.2); }
 
   function aimDots(a: Actor, b: Ball, h: Hole, t: number, at: number) {
@@ -210,6 +227,8 @@ export default defineView3D<State>((v) => {
         a.ball.position.set(at + b.x, b.y + r - (b.st === 'in' ? a.sink * 0.8 : 0), b.z);
         if (moved > 1e-4) { axis.set((b.z - a.bz) / moved, 0, -(b.x - a.bx) / moved); quat.setFromAxisAngle(axis, moved / r); a.skin.quaternion.premultiply(quat); a.iron.quaternion.premultiply(quat); }
         a.bx = b.x; a.bz = b.z;
+        // Said where the ball stops, never over the cup: there the next one is just coming in.
+        if (a.fast && b.st !== 'roll') { a.fast = false; if (b.st === 'rest' && !over) { const q = v.project({ x: at + b.x, y: 0.4, z: b.z }); say(q.x, q.y + 74, 'TOO FAST', '#ffffff', 44); } }
         const ringOn = b.st === 'rest' && (s.now.ph === 'play' || s.now.ph === 'fly') && !over;
         a.ring.visible = ringOn;
         if (ringOn) { a.ring.position.set(at + b.x, b.y + 0.05, b.z); a.ring.scale.setScalar((b.heavy ? 1.25 : 1) * (1 + 0.1 * Math.sin(clock * 6))); }
@@ -259,7 +278,7 @@ export default defineView3D<State>((v) => {
           }
         }
         rig.group.position.set(a.x, a.y, a.z); rig.group.rotation.y = a.face;
-        if (s.now.ph !== 'fly') v.tag3(a.id, { x: a.x, y: a.y + rig.height * rig.group.scale.x + 0.18, z: a.z }, { size: 30 });
+        if (s.now.ph !== 'fly') v.tag3(a.id, { x: a.x, y: a.y + rig.height * rig.group.scale.x + 0.18, z: a.z }, { size: 30, compact: n > 5 || b.st === 'in' || Math.hypot(a.x - at - h.cup[0], a.z - h.cup[1]) < 4.2 });
       }
       dots.commit();
       if (boardOf !== cur) sign(cur);
@@ -288,7 +307,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'kick') { courses[cur]!.poke(d.i); const p = h.posts![d.i]!; kit.fx.ring({ x: at + p.x, y: 0.5, z: p.z }, { color: '#fffbe0', to: p.r * 2.4, width: 0.3 }); kit.fx.burst({ x: at + d.x, y: 0.5, z: d.z }, { n: 9, kind: 'star', speed: 5, size: 0.22 }); }
       else if (name === 'jelly') { courses[cur]!.poke(d.i); const p = h.jelly![d.i]!; kit.fx.burst({ x: at + p.x, y: 0.5, z: p.z }, { n: 10, kind: 'drop', color: ['#ffffff', '#ffd0e4'], speed: 5, size: 0.14, up: 0.9 }); }
       else if (name === 'land') kit.fx.dust({ x: at + d.x, y: 0.05, z: d.z }, { n: 7, color: '#fff4fa' });
-      else if (name === 'lip') { const q = v.project({ x: at + h.cup[0], y: 1.4, z: h.cup[1] }); say(q.x, q.y, 'TOO FAST', '#ffffff', 44); }
+      else if (name === 'lip') byId.get(d.id)!.fast = true;
       else if (name === 'wet') {
         const a = byId.get(d.id)!; a.mood = 0.8; a.happy = 0;
         splashes.push({ due: v.clock + 0.34, x: at + d.x, z: d.z });
@@ -296,18 +315,19 @@ export default defineView3D<State>((v) => {
       } else if (name === 'sunk') {
         const a = byId.get(d.id)!, p = { x: at + h.cup[0], y: height(h, h.cup[0], h.cup[1]) + 0.3, z: h.cup[1] };
         a.happy = 2.2; a.rig.flash(0.12);
-        jumpTo(a, p.x + (d.place % 2 ? 1 : -1) * (1.7 + (d.place >> 1) * 0.35), h.cup[1] + (d.place % 3) * 0.9 - 1.1, 0.6);
-        a.tx = clamp(a.tx, at - 11, at + 10.4);
-        kit.fx.burst(p, { n: d.place ? 26 : 46, kind: 'confetti', color: [a.color, '#ffffff', a.color, '#ffd23f'], speed: 8, up: 1.5, size: 0.3 });
+        const [rx, rz] = rimSpot(h, a, at); jumpTo(a, at + rx, rz, 0.6);
+        kit.fx.burst(p, { n: d.place ? 12 : 34, kind: 'confetti', color: [a.color, '#ffffff', a.color, '#ffd23f'], speed: 8, up: 1.5, size: 0.3 });
         kit.fx.ring({ ...p, y: p.y - 0.25 }, { color: a.color, to: 3, width: 0.4 });
-        const q = v.project({ x: p.x, y: p.y + 2.6, z: p.z });
-        say(q.x, q.y, `+${d.pts}`, a.color, d.place ? 72 : 100);
+        // The points wait where the player lands.
+        const q = v.project({ x: a.tx, y: height(h, rx, rz) + 3, z: a.tz });
+        say(q.x, q.y, `+${d.pts}`, a.color, d.place ? 64 : 92);
         if (d.by) { say(q.x, q.y + 74, `Shoved in by ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 44); byId.get(d.by)!.mood = 0.9; }
         if (!d.place || d.ace) kit.cam.shake(0.3, 0.25);
       } else if (name === 'cheer') {
         const a = byId.get(d.id)!; if (over || a.leap < 1) return;
         a.cheer = 0; a.rig.squash(1.18); kit.fx.burst({ x: a.x, y: a.y + a.rig.height * a.rig.group.scale.x, z: a.z }, { n: 4, kind: 'confetti', color: [a.color, '#ffffff'], speed: 4.5, up: 1.4, size: 0.2, life: 0.7 });
       } else if (name === 'heavy') { const a = byId.get(d.id)!, b = s.balls.find((q) => q.id === d.id)!; kit.fx.ring({ x: at + b.x, y: 0.05, z: b.z }, { color: '#5b5670', to: 2.2 }); kit.fx.dust({ x: at + b.x, y: 0.05, z: b.z }, { n: 8 }); a.happy = 0; }
+      else if (name === 'board') sign(cur, d.title, d.hint);
       else if (name === 'sum') {
         boardT = Math.max(boardT, 3.9);
         for (const b of s.balls) { const a = byId.get(b.id)!, got = s.got[b.id] ?? 0; if (b.st === 'rest' || b.st === 'roll') { if (b.heavy) continue; const q = v.project({ x: a.x, y: a.y + 2.9, z: a.z }); say(q.x, q.y, got ? `+${got}` : 'Far out', got ? a.color : '#ffffff', got ? 60 : 44); } }
@@ -318,11 +338,13 @@ export default defineView3D<State>((v) => {
       } else if (name === 'finish') {
         over = true; champ = d.winners[0] ?? null; courses[cur]!.clear();
         const c = h.cup, cy = height(h, c[0], c[1]), order = [...actors].sort((p, q) => Number(q.id === champ) - Number(p.id === champ));
+        let next = 0;
         order.forEach((a, i) => {
           a.happy = 0;
           if (i === 0) { jumpTo(a, at + c[0], c[1], 0.85); return; }
-          const [x, z] = LOSERS[i - 1]!;
-          jumpTo(a, at + c[0] + x, clamp(c[1] + z, -4.9, 4.9), 0.65 + (i % 3) * 0.12);
+          while (next < LOSERS.length - 1 && !onGreen(h, c[0] + LOSERS[next]![0], c[1] + LOSERS[next]![1], v.time)) next++;
+          const [x, z] = LOSERS[Math.min(next++, LOSERS.length - 1)]!;
+          jumpTo(a, at + c[0] + x, c[1] + z, 0.65 + (i % 3) * 0.12);
         });
         podium.position.set(at + c[0], cy, c[1]); podium.visible = true;
         kit.cam.to([at + c[0] - 0.9, cy + 4.6, c[1] + 11.4], [at + c[0] - 0.9, cy + 2.5, c[1]], 1.3, 36);

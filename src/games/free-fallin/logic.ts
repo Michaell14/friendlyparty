@@ -317,7 +317,7 @@ export default defineLogic<State>({
       return { scores, display, stats };
     }
 
-    ctx.after(PRIME_AT, () => { ctx.banner('Prime time!', { sub: 'Gold everywhere', color: '#ffd23f' }); ctx.sfx('fanfare_small'); });
+    ctx.after(PRIME_AT, () => { ctx.emit('prime'); ctx.sfx('fanfare_small'); });
     ctx.after(LAST_AT, () => {
       state.rings = [...state.rings, ring(0, 0, state.alt + AHEAD - 1, 10, A.x * 0.55)];
       ctx.emit('last'); ctx.sfx('sting_suspense', { vol: 0.7 }); ctx.buzz('all', 'tick');

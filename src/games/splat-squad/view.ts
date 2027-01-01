@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { displayText } from '@/engine/draw2d';
+import { capMiddle, displayText, font, textWidth } from '@/engine/draw2d';
 import { clamp, clamp01, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildRoom, INK, Picture, PLASTER, StatueModel } from './gallery';
@@ -104,7 +104,9 @@ export default defineView3D<State>((v) => {
   }
 
   interface Race { was: [number, number]; now: [number, number]; shown: (number | string)[]; t: number; sec: number }
-  let race: Race | null = null, over = false, won = -1, dunk = -1, push = -1, cover = 0, falling = 0, barA = 0, barB = 0, barWait = 0, hung = 0, aim = 0;
+  let race: Race | null = null, over = false, won = -1, dunk = -1, cover = 0, falling = 0, barA = 0, barB = 0, barWait = 0, hung = 0, aim = 0;
+  /** News is told on a board at the lower edge: the middle belongs to the painters. */
+  const news = { text: '', sub: '', at: -9 };
   const at = new THREE.Vector3(), tally: [number, number] = [0, 0], POSES = ['armsup', 'star', 'cheer', 'point', 'swim', 'aim', 'dance2', 'shrug'] as const;
   // What the losing team gets on its head.
   const buckets = Array.from({ length: 4 }, () => { const m = kit.ball(0.85, '#ffffff', { outline: true, segments: 14 }); m.visible = false; return m; });
@@ -203,7 +205,7 @@ export default defineView3D<State>((v) => {
         }
       }
       // First everybody is in the picture, then the winners get theirs.
-      if (push > 0 && (push -= dt) <= 0) { const mates = v.teams[won]!.length, x = (won ? 1 : -1) * (2.1 + (mates - 1) * Math.min(2.5, 8 / mates) / 2); kit.cam.to([x * 0.62, 3.1, back + (mates > 3 ? 15.4 : mates > 2 ? 14 : 12.6)], [x * 0.58, 3.1, back], 1.5, 36); }
+      // Bigger teams fill the picture as they stand, and the dripping ones are half the joke: there the camera stays.
       for (const q of s.p) {
         const a = byId.get(q.id)!, rig = a.rig;
         if (a.tp !== q.tp) { a.tp = q.tp; a.px = q.x; a.pz = q.z; a.speed = 0; a.flat = 0; a.hurt = 0; rig.group.rotation.y = q.ang; }
@@ -235,9 +237,17 @@ export default defineView3D<State>((v) => {
           rig.mood(q.on < 0 ? 'sad' : own && a.speed > 6 ? 'happy' : 'focus');
           rig.group.rotation.x = damp(rig.group.rotation.x, own && a.speed > 6 ? 0.16 : 0, 8, dt);
         }
-        if (!race && !over) v.tag3(q.id, { x: q.x, y: a.y + rig.height * a.size * (1 - a.flat * 0.5) + 0.12, z: q.z }, { size: wide ? 26 : 30 });
+        if (!race && !over) v.tag3(q.id, { x: q.x, y: a.y + rig.height * a.size * (1 - a.flat * 0.5) + 0.12, z: q.z }, { size: wide ? 26 : 30, compact: v.players.length > 5 });
+        else if (over) { const f = v.project(at.set(q.x, 0, q.z)); v.tag(q.id, f.x, f.y + 74, { size: wide ? 26 : 30 }); }
       }
 
+      const told = t - news.at;
+      if (told < 2.4 && !race) {
+        const k = told < 0.35 ? ease.outBack(told / 0.35) : clamp01((2.4 - told) / 0.18), w1 = textWidth(news.text, 76, 'Bagel Fat One'), w2 = textWidth(news.sub, 42), w = w1 + w2 + 130;
+        g.save(); g.translate(960, 996 + (1 - k) * 160); g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2, -56, w, 112, 30); g.fill();
+        displayText(g, news.text, -w / 2 + 46 + w1 / 2, -2, { size: 76, fill: '#ffffff', outline: null, depth: 0 });
+        g.font = font(42); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = LIGHT[0]; g.fillText(news.sub, -w / 2 + 84 + w1, 42 * capMiddle()); g.restore();
+      }
       if (aim > 0) {
         aim -= dt; viewfinder(g, clamp01(1 - aim / 3));
         const left = Math.ceil(aim), k = left - aim;
@@ -254,7 +264,8 @@ export default defineView3D<State>((v) => {
     },
 
     event(name, e, s) {
-      if (name === 'lob') {
+      if (name === 'news') Object.assign(news, { text: e.text, sub: e.sub, at: v.clock });
+      else if (name === 'lob') {
         const b = shells.find((x) => x.t < 0), a = byId.get(e.id)!;
         a.throwing = 0.32; a.rig.squash(1.2); a.rig.play('throw', { restart: true, speed: 1.5 });
         if (!b) return;
@@ -310,7 +321,7 @@ export default defineView3D<State>((v) => {
       } else if (name === 'finish') {
         over = true; won = e.winner ?? -1;
         if (won < 0) return;
-        kit.cheer(1, 4); dunk = 0.95; push = 2; let i = 0;
+        kit.cheer(1, 4); dunk = 0.95; let i = 0;
         for (const q of s.p) if (byId.get(q.id)!.team === won) kit.fx.burst({ x: q.x, y: 2.4, z: q.z }, { n: 20, kind: 'confetti', color: [TEAM[won]!, LIGHT[won]!, '#ffffff'], speed: 10, up: 1.5, size: 0.26 }); else buckets[i++]!.material = kit.mat(TEAM[won]!);
       }
     },

@@ -34,9 +34,16 @@ export default defineView2D<State>((v) => {
 
   /* ------------------------------------------------------------ the gym */
 
+  /** The bill of the last fight is pasted over tonight's programme, or with few players over one of the small posters between the ropes, and stays up. A banner in the middle would stand on their heads. */
+  function finalBill(d: number) {
+    const u = clamp01((d - 0.35) / 0.22); if (u <= 0) return; const full = n > 4, k = (full ? 1 : 0.66) * (1 + (1 - ease.outCubic(u)) * 0.7);
+    g.save(); g.translate(full ? 960 : (seat(0) + seat(1)) / 2 + hook, full ? 374 : 386); g.rotate(0.014 + (1 - u) * 0.1); g.scale(k, k); g.globalAlpha = Math.min(1, u * 3); g.fillStyle = CORNER[0]; g.beginPath(); g.rect(-272, -122, 544, 244); g.fill(); g.strokeStyle = INK; g.lineWidth = 9; g.stroke(); g.strokeStyle = CREAM; g.lineWidth = 5; g.strokeRect(-255, -105, 510, 210);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = CREAM; g.font = font(128, COMIC); g.fillText('The final', 0, -28, 470); g.fillStyle = YELLOW; g.font = font(full ? 52 : 60, COMIC); g.fillText('Everybody in the ring', 0, 62, 480); g.restore();
+  }
   function drawGym(s: State, t: number, dt: number) {
     g.drawImage(scenes.gym, 0, 0, 1920, 1080); const last = finalText !== '', need = last ? 1 : 2, h = n <= 4 ? 400 : n <= 6 ? 345 : 296, floor = 966;
     const all = s.p.every((p) => p.wrote >= need);
+    if (last) finalBill(t - enterAt);
     if (last) title(finalText, 960, 170, wide(finalText) * 1.1, finalText.length > 44 ? 136 : 104, 60, ease.outBack(clamp01((t - enterAt - 0.3) / 0.35))); else title(s.phase === 'intro' ? 'Gloves on!' : all ? 'Ready to rumble!' : 'Write two punchlines', 960, 168, s.phase === 'intro' ? 760 : 980, 108, 74);
     s.p.forEach((p, i) => {
       const x = seat(i), off = i * 1.9, done = p.wrote >= need, w = swing[i]!, r = n > 6 ? 40 : 52, len = floor - rail - h * 0.58;
@@ -139,7 +146,8 @@ export default defineView2D<State>((v) => {
     } else if (s.phase === 'vote' && openAt > 0 && t > openAt + 0.9) lamps(s, 604);
     drawPows(t); frontRow(t); if (f) { splat(f, t); shout(f, t); }
   }
-  function shout(f: Fight, t: number) { const d = t - f.at - lands(f, f.seq.length); const word = f.ko !== null ? 'KNOCKOUT!' : f.win === null ? (f.seq.length ? 'DRAW!' : 'NO VOTES') : ''; if (word && d > 0.35) displayText(g, word, f.ko === null ? 960 : f.ko ? 500 : 1420, f.ko === null ? 862 : 372, { size: f.ko !== null ? 220 : 150, maxW: 840, family: COMIC, fill: YELLOW, fill2: '#ff9d2e', outline: INK, outlineW: 20, depth: 13, scale: ease.outBack(clamp01((d - 0.35) / 0.28)), rot: -0.05 }); }
+  /** KNOCKOUT! takes the place of the line that lost, and waits until its balloon has dropped out of the way. */
+  function shout(f: Fight, t: number) { const d = t - f.at - lands(f, f.seq.length) - (f.ko !== null ? 0.28 : 0); const word = f.ko !== null ? 'KNOCKOUT!' : f.win === null ? (f.seq.length ? 'DRAW!' : 'NO VOTES') : ''; if (word && d > 0.35) displayText(g, word, f.ko === null ? 960 : f.ko ? 500 : 1420, f.ko === null ? 862 : 372, { size: f.ko !== null ? 220 : 150, maxW: 840, family: COMIC, fill: YELLOW, fill2: '#ff9d2e', outline: INK, outlineW: 20, depth: 13, scale: ease.outBack(clamp01((d - 0.35) / 0.28)), rot: -0.05 }); }
   function voteChip(x: number, y: number, id: Pid, u: number) { const p = v.player(id), r = 26 + u * 10; g.save(); g.translate(x, y); g.rotate(u * 5); g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r + 6, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = INK; g.beginPath(); shapePath(g, p.shape, r * 0.52); g.fill(); g.restore(); }
   /** Lamps for votes that have arrived, without saying whose. */
   function lamps(s: State, y: number) { const w = s.need * 46 + 40; panel(g, 960 - w / 2, y - 32, w, 64, { fill: '#3a2352', stroke: INK, lw: 8, r: 32, shadow: 6 }); for (let i = 0; i < s.need; i++) { g.beginPath(); g.arc(960 + (i - (s.need - 1) / 2) * 46, y, 14, 0, TAU); g.fillStyle = i < s.in ? YELLOW : '#6b4d8f'; g.fill(); g.strokeStyle = INK; g.lineWidth = 5; g.stroke(); } }

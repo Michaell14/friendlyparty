@@ -33,7 +33,8 @@ interface Body { good: number; all: number; dir: number; flipAt: number; lag: nu
 export const LIGHTS = 10;
 const LENGTH = 65, FOG_AT = 26, FOG_FOR = 8, HIPPO_AT = 38, HIPPO_LATEST = 46;
 /** WIND: while the lights go out the whole pier pushes along. K is gravity over length: small swings take 3.1 seconds there and back, big ones much longer. */
-const K = (TAU / 3.1) ** 2, PUSH = 0.275, DRAG = 0.035, HIPPO = 0.16, WIND = 1.75, DEG = 180 / Math.PI;
+export const K = (TAU / 3.1) ** 2;
+const PUSH = 0.275, DRAG = 0.035, HIPPO = 0.16, WIND = 1.75, DEG = 180 / Math.PI;
 
 /** Whoever throws their weight over within this time of the turn caught it: early takes nerve, late is the eye and the Wi-Fi. */
 const EARLY = 0.38, LATE = 0.42;
@@ -58,12 +59,12 @@ export default defineLogic<State>({
     const hud = () => ctx.hud({ timer: Math.max(0, Math.ceil(LENGTH - ctx.time)), label: state.loops === 1 ? '1 loop' : `${state.loops} loops`, scores: Object.fromEntries(ids.map((id) => [id, `${pct(bodies.get(id)!)}`])) });
     hud();
 
-    ctx.after(FOG_AT, () => { if (ctx.finished) return; state.fog = 1; ctx.sfx('horn', { vol: 0.7 }); ctx.banner('FOG!', { sub: 'Watch the ropes. Call it out.', color: '#d9e4ff', sec: 2 }); });
+    ctx.after(FOG_AT, () => { if (ctx.finished) return; state.fog = 1; ctx.sfx('horn', { vol: 0.7 }); ctx.emit('say', { text: 'FOG!', sub: 'Watch the ropes. Call it out.', color: '#d9e4ff' }); });
     ctx.after(FOG_AT + FOG_FOR, () => { state.fog = 0; });
     /** The hippo waits for a quiet moment, not for a ship that is about to go over, and then needs somebody to throw it off again. */
     function board() {
       if (state.hippo || ctx.time < HIPPO_AT || state.over || (Math.max(...state.marks) > 115 && ctx.time < HIPPO_LATEST)) return;
-      state.hippo = ctx.time; ctx.sfx('monster', { vol: 0.5, rate: 0.8 }); ctx.banner('A HIPPO!', { sub: 'Leans the wrong way. Shake it off!', color: '#d9b8ff', sec: 2 });
+      state.hippo = ctx.time; ctx.sfx('monster', { vol: 0.5, rate: 0.8 }); ctx.emit('say', { text: 'A HIPPO!', sub: 'Leans the wrong way. Shake it off!', color: '#d9b8ff' });
     }
     for (let i = 0; i < LIGHTS; i++) ctx.after(LENGTH - LIGHTS + i, () => { if (ctx.finished) return; state.lights = LIGHTS - 1 - i; ctx.sfx('time_low', { vol: 0.5 }); });
 
@@ -100,7 +101,7 @@ export default defineLogic<State>({
       ctx.emit('loop', { n: state.loops, side }); ctx.buzz(ids, 'win'); hud();
       const passenger = state.hippo > 0 && ctx.time > state.hippo + 1.5 && !state.off;
       if (passenger) { state.off = ctx.time; ctx.sfx('monster', { vol: 0.5, rate: 1.5 }); ctx.after(1.15, () => { ctx.sfx('splash'); ctx.sfx('laugh', { vol: 0.6 }); }); }
-      ctx.banner(passenger ? 'HIPPO OVERBOARD!' : ['OVER THE TOP!', 'AGAIN!', 'AND AGAIN!', 'SOMEBODY STOP THEM!'][Math.min(3, state.loops - 1)]!, { color: '#ffe27a', sec: 1.6 });
+      ctx.emit('say', { text: passenger ? 'HIPPO OVERBOARD!' : ['OVER THE TOP!', 'AGAIN!', 'AND AGAIN!', 'SOMEBODY STOP THEM!'][Math.min(3, state.loops - 1)]!, sub: '', color: '#ffe27a' });
     }
 
     function end() {

@@ -1,6 +1,7 @@
-import { bake, crownPath, dropShadow, fillTexture, font, heartPath, INK, mix, rand, shade, starPath, withAlpha, type G } from '@/engine/draw2d';
+import { bake, crownPath, dropShadow, fillTexture, font, heartPath, INK, mix, rand, shade, shapePath, starPath, withAlpha, type G } from '@/engine/draw2d';
 import { H, W } from '@/engine/view';
 import { TAU } from '@/shared/math';
+import type { PlayerInfo } from '@/shared/types';
 import { SKIN, type Kind } from './tide';
 
 /** Evening gold above, emerald water below, crimson for everything pirate. */
@@ -90,10 +91,11 @@ export const sign = (value: string, kind: Kind, rule: string) => bake(280, 190, 
   if (rule) { g.font = font(38, 'Bagel Fat One'); const rw = Math.min(262, g.measureText(rule).width + 36); cut(g, tint(kind), () => { g.moveTo(-rw / 2 - 8, 8); g.lineTo(rw / 2 + 8, 4); g.lineTo(rw / 2, 28); g.lineTo(rw / 2 + 8, 52); g.lineTo(-rw / 2 - 8, 56); g.lineTo(-rw / 2, 32); g.closePath(); }, { y: 4 }); g.fillStyle = kind === 'hoard' ? INK : '#ffffff'; g.fillText(rule, 0, 32, 244); }
 }, 1.25);
 
-/** Rowing boat, 260 × 120; water line at y = 84. */
-export const hull = (color: string) => bake(270, 130, (g) => {
+/** Rowing boat, 260 × 120; water line at y = 84. The owner's shape is painted on the side and goes wherever the boat goes. */
+export const hull = (color: string, shape: PlayerInfo['shape']) => bake(270, 130, (g) => {
   g.translate(5, 0); cut(g, shade(color, -0.3), () => { g.moveTo(0, 22); g.quadraticCurveTo(130, 44, 260, 22); g.quadraticCurveTo(236, 112, 196, 116); g.lineTo(64, 116); g.quadraticCurveTo(24, 112, 0, 22); }); cut(g, color, () => { g.moveTo(3, 34); g.quadraticCurveTo(130, 58, 257, 34); g.quadraticCurveTo(244, 74, 226, 92); g.quadraticCurveTo(130, 106, 34, 92); g.quadraticCurveTo(14, 72, 3, 34); }, { y: 3, blur: 5 });
   cut(g, CREAM, () => { g.moveTo(-3, 16); g.quadraticCurveTo(130, 42, 263, 16); g.lineTo(260, 32); g.quadraticCurveTo(130, 58, 0, 32); g.closePath(); }, { y: 3, blur: 5 });
+  g.beginPath(); shapePath(g, shape, 24, 130, 73); g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = PLUM; g.stroke(); g.fillStyle = CREAM; g.fill();
 }, 1.25);
 
 /** Two-winged thief with an eye patch. `wing` -1 down … 1 up while flying, null when sitting. Origin at the feet. */

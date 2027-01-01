@@ -138,9 +138,6 @@ const SNACKS: ((g: G) => void)[] = [
     for (const [x, y, c] of [[-24, -66, '#e8244f'], [8, -84, '#5fd07a'], [32, -78, '#e8244f']] as const) { g.strokeStyle = C.white; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, y + 12); g.lineTo(x + 3, y - 20); g.stroke(); dot(g, x + 3, y - 22, 7.5, c); }
   },
 ];
-/** Little badges for the balcony, one per snack. */
-export const snackIcons = () => SNACKS.map((draw) => bake(40, 40, (g) => { g.translate(20, 37); g.scale(0.3, 0.3); draw(g); }));
-
 const CLOTH = [['#ff4d9f', '#c21d74'], ['#5b63ff', '#3527b4'], ['#5b63ff', '#3527b4'], ['#ff4d9f', '#c21d74']];
 const TW = 340, TH = 330, TX = 170, TY = 232;
 /** Table with cloth, heap of snacks, small plates; without the bell, which moves. */

@@ -29,6 +29,8 @@ export interface Thief {
   tier: number;
   /** Place at the gems, 1 = the diamond. */
   gem: number;
+  /** Drawn anew every game, 0 at the back. */
+  lane: number;
 }
 /** `squint`: half turned away, one eye still on the room. Either it was nothing, or the head comes straight back. */
 export type Look = 'hum' | 'tell' | 'turn' | 'look' | 'squint' | 'back' | 'alarm';
@@ -39,7 +41,7 @@ export interface State {
 }
 
 interface Body {
-  lane: number; v: number; t: number; from: number; pend: number; pts: number; strike: number; want: number; psst: boolean; caught: number; poses: number; stuck: boolean;
+  v: number; t: number; from: number; pend: number; pts: number; strike: number; want: number; psst: boolean; caught: number; poses: number; stuck: boolean;
   // bots
   hold: boolean; wait: number; plan: number; nerve: number; whistle: number;
 }
@@ -51,13 +53,13 @@ const pad = (psst: boolean): ControllerSpec => ({
 
 export default defineLogic<State>({
   create(ctx) {
-    const n = ctx.players.length, rng = ctx.rng;
+    const n = ctx.players.length, rng = ctx.rng, lanes = rng.shuffle(ctx.players.map((_, i) => i));
     const state: State = {
-      thieves: ctx.players.map((p) => ({ id: p.id, prog: 0, st: 'go', pose: 0, tier: 0, gem: 0 })),
+      thieves: ctx.players.map((p, i) => ({ id: p.id, prog: 0, st: 'go', pose: 0, tier: 0, gem: 0, lane: lanes[i]! })),
       owl: { st: 'hum', wired: false },
       spot: { x: 1500, y: 800 },
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p, lane) => [p.id, { lane, v: 0, t: 0, from: 0, pend: 0, pts: 0, strike: 0, want: 0, psst: true, caught: 0, poses: 0, stuck: false, hold: false, wait: rng.range(0.1, 0.5), plan: 9, nerve: rng.range(0, 1), whistle: rng.range(6, 26) }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { v: 0, t: 0, from: 0, pend: 0, pts: 0, strike: 0, want: 0, psst: true, caught: 0, poses: 0, stuck: false, hold: false, wait: rng.range(0.1, 0.5), plan: 9, nerve: rng.range(0, 1), whistle: rng.range(6, 26) }]));
     ctx.control('all', pad(true));
 
     const owl = state.owl, spot = state.spot;
@@ -86,18 +88,18 @@ export default defineLogic<State>({
     }
     function turn() { to('turn', 0.28); ctx.sfx('whoosh', { rate: 0.8 }); ctx.buzz('all', 'tick'); }
 
-    /** Next one to be stared at: tall plinths and the leader draw the eye, whoever whistled comes first. */
+    /** Next one to be stared at: tall plinths and the leader draw the eye, whoever whistled comes first. The light passes the middle lanes anyway, so it looks more often at the edges. */
     function aim() {
       let best: Thief | null = null, bs = -1;
       for (const t of state.thieves) {
         if (t.st !== 'go' || t === lit) continue;
-        const s = rng.range(0.2, 1) * (1 + t.tier * 0.45 + t.prog * 0.008);
+        const s = rng.range(0.2, 1) * (1 + t.tier * 0.45 + t.prog * 0.008) * (1 + Math.abs((t.lane / (n - 1)) * 2 - 1) * 0.8);
         if (s > bs) { bs = s; best = t; }
       }
       if (whistler) { best = state.thieves.find((t) => t.id === whistler && t.st === 'go') ?? best; whistler = null; }
       lit = best ?? lit; dwell = rng.range(0.3, 0.75) * tempo();
     }
-    const inLight = (t: Thief) => { const p = placeOf(n, bodies.get(t.id)!.lane, t.prog); return Math.hypot((p.x - spot.x) / (SPOT.rx * 0.95), (p.y - spot.y) / (SPOT.ry * 0.95)) < 1; };
+    const inLight = (t: Thief) => { const p = placeOf(n, t.lane, t.prog); return Math.hypot((p.x - spot.x) / (SPOT.rx * 0.95), (p.y - spot.y) / (SPOT.ry * 0.95)) < 1; };
 
     function catchThief(t: Thief, b: Body, why: 'move' | 'pose') {
       t.st = 'caught'; b.t = 0; b.from = t.prog; b.v = 0; b.strike = 0; b.pend = 0; b.caught++; b.stuck = true; t.tier = 0; t.pose = 0;
@@ -136,7 +138,6 @@ export default defineLogic<State>({
       over = ALARM_SEC;
       to('alarm', ALARM_SEC);
       ctx.sfx('gem'); ctx.sfx('siren', { vol: 0.6 });
-      ctx.banner('Everybody run!', { sub: 'The diamond is gone and the owl is seeing double', color: '#ffd9a8', sec: 1.6 });
     }
 
     return {
@@ -146,7 +147,7 @@ export default defineLogic<State>({
         since += dt; left -= dt;
         const lead = Math.max(...state.thieves.map((t) => t.prog));
 
-        if (!owl.wired && ctx.time > COFFEE_AT && owl.st === 'hum') { owl.wired = true; ctx.sfx('slurp'); ctx.emit('coffee'); ctx.banner('The owl found the coffee', { sub: 'Shorter naps, more double takes', color: '#ffd9a8' }); }
+        if (!owl.wired && ctx.time > COFFEE_AT && owl.st === 'hum') { owl.wired = true; ctx.sfx('slurp'); ctx.emit('coffee'); }
         if (left <= 0) switch (owl.st) {
           case 'hum': tell(null); break;
           case 'tell': if (fake) { ctx.emit('fake'); hum(true); } else turn(); break;
@@ -161,7 +162,7 @@ export default defineLogic<State>({
         }
 
         if (owl.st === 'look' && lit) {
-          const p = placeOf(n, bodies.get(lit.id)!.lane, lit.prog), dx = p.x - spot.x, dy = p.y - spot.y, d = Math.hypot(dx, dy), step = (owl.wired ? 1050 : 820) * dt;
+          const p = placeOf(n, lit.lane, lit.prog), dx = p.x - spot.x, dy = p.y - spot.y, d = Math.hypot(dx, dy), step = (owl.wired ? 1050 : 820) * dt;
           if (d > step) { spot.x += (dx / d) * step; spot.y += (dy / d) * step; } else { spot.x = p.x; spot.y = p.y; if ((dwell -= dt) <= 0) aim(); }
         }
 
@@ -248,7 +249,7 @@ export default defineLogic<State>({
         }
         if (st === 'look' && b.wait <= 0 && b.v <= 0) {
           if (b.strike > 0) return;
-          const p = placeOf(n, b.lane, t.prog), away = Math.hypot(p.x - spot.x, (p.y - spot.y) * 1.6), coming = lit === t && rng.chance(skill);
+          const p = placeOf(n, t.lane, t.prog), away = Math.hypot(p.x - spot.x, (p.y - spot.y) * 1.6), coming = lit === t && rng.chance(skill);
           const greed = t.tier < 1 + b.nerve * 3.5;
           if (greed && away > 200 + skill * 130 && !coming) { out.tapB(); b.wait = POSE_SEC + rng.range(0.12, 0.5) + (1 - skill) * 0.25; } else b.wait = rng.range(0.1, 0.35);
           // Impatience: off a touch too early.

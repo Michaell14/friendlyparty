@@ -124,11 +124,11 @@ export default defineLogic<State>({
     function start(k: number) {
       state.round = k; state.phase = 'run'; state.bell = ctx.time + EVERY - (k === 1 ? 0 : HOLD);
       state.feed = dinner(k);
-      if (k === 2) { Object.assign(beasts[SKUNK]!, { x: 0, z: -YARD.z - 2.2 }); ctx.banner('A skunk!', { sub: 'With him inside, the catch is worth nothing', sec: 2 }); }
-      if (k === 3) { state.sow = true; Object.assign(beasts[SOW]!, { x: 0, z: -YARD.z - 2.4 }); ctx.banner('Big Bertha', { sub: `She counts as ${SOW_WORTH}`, sec: 2 }); }
-      if (k === 4) { state.snout = true; ctx.banner('Where is the skunk?', { sub: 'There is one pig too many', sec: 2 }); }
-      if (k === 5) ctx.banner('One table for all', { sub: 'Inside both fences counts for nobody', sec: 2 });
-      if (k === BELLS) { state.stampede = true; ctx.banner('Stampede!', { sub: 'The last bell counts double', sec: 2 }); ctx.sfx('rumble'); ctx.sfx('siren', { vol: 0.35 }); ctx.emit('stampede'); }
+      if (k === 2) { Object.assign(beasts[SKUNK]!, { x: 0, z: -YARD.z - 2.2 }); ctx.emit('news', { title: 'A skunk!', sub: 'With him inside, the catch is worth nothing' }); }
+      if (k === 3) { state.sow = true; Object.assign(beasts[SOW]!, { x: 0, z: -YARD.z - 2.4 }); ctx.emit('news', { title: 'Big Bertha', sub: `She counts as ${SOW_WORTH}` }); }
+      if (k === 4) { state.snout = true; ctx.emit('news', { title: 'Where is the skunk?', sub: 'There is one pig too many' }); }
+      if (k === 5) ctx.emit('news', { title: 'One table for all', sub: 'Inside both fences counts for nobody' });
+      if (k === BELLS) { state.stampede = true; ctx.emit('news', { title: 'Stampede!', sub: 'The last bell counts double' }); ctx.sfx('rumble'); ctx.sfx('siren', { vol: 0.35 }); ctx.emit('stampede'); }
       state.feed.forEach((f, i) => ctx.after(0.1 + i * 0.14, () => { ctx.emit('feed', { i, of: state.feed.length, x: f.x, z: f.z }); ctx.sfx('thud', { vol: 0.8 }); }));
       beasts.forEach((b, i) => { b.wake = ctx.time + rng.range(0.1, 0.75); b.pile = k === 1 ? (i < 6 ? 2 : i % 2) : i < PIGS ? i % Math.max(1, state.feed.length) : rng.int(0, Math.max(0, state.feed.length - 1)); b.next = 0; b.call = null; });
       for (const h of hands) { const b = bodies.get(h.id)!, sk = ctx.skill(h.id); b.think = rng.range(0.2, 0.7); b.blow = rng.range(0.4, 3.4); b.sharp = !state.snout || rng.chance(0.3 + sk * 0.5); b.slip = crew[h.team].length > 2 && rng.chance(0.1 - sk * 0.08) ? rng.range(1.5, 4) : 0; }

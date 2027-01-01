@@ -165,7 +165,7 @@ export function Intro({ s }: { s: ShellState }) {
       <Floor line={line} sides={sides} style={style2d(meta)} marked={marked} clock={clock} called={called} unnamed={!!roles} />
 
       <footer class="it-foot">
-        <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? 'have chosen' : 'are ready'}` : self ? (humans.length > 1 ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : decided ? 'It’s up to you' : 'Ready when you are') : ask(twist)}</p>
+        <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? (ready === 1 ? 'has chosen' : 'have chosen') : ready === 1 ? 'is ready' : 'are ready'}` : self ? (humans.length > 1 ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : decided ? 'It’s up to you' : 'Ready when you are') : ask(twist)}</p>
         <TimeBar startedAt={s.startedAt} endsAt={s.endsAt} paused={!!s.paused} class="it-bar" />
       </footer>
     </section>

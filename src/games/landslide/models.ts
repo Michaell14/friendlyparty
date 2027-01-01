@@ -8,8 +8,8 @@ import { GAPS, HUT, LEDGE, LEGS, ledgeY, ledgeZ, LOG_R, RISE, ROCK_R, spotAt, TO
 const h = (a: number, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 const ROCK = ['#2f7f9c', '#3a8fae', '#2a7090', '#4a9ab8', '#5b8fc0'], SNOW = ['#ffffff', '#fff3ea', '#f3f1ff'], TRAIL = ['#f0ad63', '#f7bd78', '#ea9f55'];
 
-/** Height of the ridge the boss walks on, and where he and the flag stand. */
-export const RIDGE_Y = RISE * LEGS + 0.85, RIDGE_Z = ledgeZ(LEGS) - 2.75;
+/** Height of the ridge the boss walks on, a climber's height above the last path so that nobody ever stands in front of him, and where the flag stands. */
+export const RIDGE_Y = RISE * LEGS + 2.45, RIDGE_Z = ledgeZ(LEGS) - 2.75;
 export const FLAG = { x: -10.6, y: RISE * LEGS, z: ledgeZ(LEGS) - 1.3 };
 /** Room for the climbers who made it. */
 const SPUR = 12.2;
@@ -25,7 +25,7 @@ const slot = (k: number, x: number) => GAPS.some((g) => g.leg === k && Math.abs(
 /** Two summits behind the ridge, one on each side of the boss. */
 function peak(x: number, z: number, rough: number) {
   const back = clamp((RIDGE_Z - 1.4 - z) / 3.2, 0, 1);
-  const a = 6.6 * Math.max(0, 1 - Math.abs(x - 8.4) / 6.6), b = 3.4 * Math.max(0, 1 - Math.abs(x + 5.4) / 4.4);
+  const a = 5.2 * Math.max(0, 1 - Math.abs(x - 9) / 6.2), b = 2.6 * Math.max(0, 1 - Math.abs(x + 5.4) / 4.4);
   const base = Math.abs(x) < 7 ? RIDGE_Y : RIDGE_Y - (Math.abs(x) - 7) * 1.35;
   return base + (Math.max(a, b) + (h(x * 2, z) - 0.5) * 0.7 * rough) * smoothstep(back);
 }

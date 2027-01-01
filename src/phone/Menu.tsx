@@ -1,5 +1,5 @@
 /** Sheets that can cover any screen: menu, leave, end the party, a player's card, party settings. */
-import { Suspense } from 'preact/compat';
+import { lazy, Suspense } from 'preact/compat';
 import { useContext, useState } from 'preact/hooks';
 import { easy, leftHanded, setEasy, setLeftHanded } from '@/controller/comfort';
 import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
@@ -8,6 +8,7 @@ import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
 import { LENGTHS, minutes } from '@/shell/season';
 import { Button } from '@/ui/Button';
 import { AlbumSheet } from './AlbumKey';
+import { GAMES } from '@/games/registry';
 import { buzzOn, canBuzz, canFull, isFull, setBuzz, setFull, setPicture, setSound, soundOn } from './device';
 import { Icon, type IconName } from './icons';
 import { closeSheet, MenuExtra, openSheet, press, Sheet, sheet, Who } from './parts';
@@ -24,7 +25,7 @@ const Switch = ({ icon, label, sub, on, set }: { icon?: IconName; label: string;
 );
 
 /** One choice out of a few, as a row of keys. */
-function Pick<T extends string | number>({ label, value, options, set }: { label: string; value: T; options: { v: T; name: string; sub?: string }[]; set: (v: T) => void }) {
+export function Pick<T extends string | number>({ label, value, options, set }: { label: string; value: T; options: { v: T; name: string; sub?: string }[]; set: (v: T) => void }) {
   return (
     <div class="rm-pick" role="radiogroup" aria-label={label}>
       <p>{label}</p>
@@ -152,6 +153,8 @@ function PlayerSheet({ pid }: { pid: string }) {
   );
 }
 
+// With the pictures of all games, so it comes when somebody asks for it.
+const GamesSheet = lazy(() => import('./Games').then((m) => ({ default: m.Games })));
 const SURPRISES = { off: 'none at all', some: 'about every third game', lots: 'more often than not' } as const;
 
 function SettingsSheet() {
@@ -171,6 +174,7 @@ function SettingsSheet() {
           </button>
         ))}</div>
       </div>
+      <div class="rm-rows"><Row icon="guide" label="Just one game" sub={`Any of the ${GAMES.length}, right away.`} onPress={() => openSheet('games')} /></div>
       <Pick label={`Surprises, ${SURPRISES[set.surprises]}`} value={set.surprises} options={[{ v: 'off', name: 'Off' }, { v: 'some', name: 'Some' }, { v: 'lots', name: 'Lots' }]} set={(surprises) => patch({ surprises })} />
       <Pick label="CPU players" value={set.bots} options={[{ v: 'easy', name: 'Easy' }, { v: 'normal', name: 'Normal' }, { v: 'hard', name: 'Hard' }]} set={(bots) => patch({ bots })} />
       <div class="rm-rows"><Switch label="Family filter" sub="Keeps rude words off the TV." on={set.family} set={(family) => patch({ family })} /><PartyComfort /></div>
@@ -184,6 +188,7 @@ export function Sheets() {
   if (!which) return null;
   if (typeof which === 'object') return isVip.value ? <PlayerSheet pid={which.player} key={which.player} /> : null;
   if (which === 'settings') return isVip.value && shell.value?.phase === 'lobby' ? <SettingsSheet /> : null;
+  if (which === 'games') return isVip.value && shell.value?.phase === 'lobby' ? <Suspense fallback={null}><GamesSheet key="games" /></Suspense> : null;
   if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : null;
   if (which === 'comfort') return <ComfortSheet key="comfort" />;
   if (which === 'leave') return <LeaveSheet key="leave" />;

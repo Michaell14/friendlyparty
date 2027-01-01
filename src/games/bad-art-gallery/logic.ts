@@ -278,10 +278,10 @@ export default defineLogic<State>({
         ctx.emit('dot', { id, by: buyer }); ctx.sfx('pop', { rate: 0.9 + i * 0.06 }); ctx.sfx('coin', { vol: 0.5, rate: 0.95 + i * 0.03 }); ctx.buzz(id, 'tick');
       }));
       ctx.after(0.7 + dots.length * pace + 1.1, () => {
-        const best = Math.max(...money.values()), win = ctx.ids.filter((id) => money.get(id)! === best).map(name);
+        const best = Math.max(...money.values());
         for (const id of ctx.ids) ctx.control(id, { kind: 'info', icon: money.get(id)! === best ? 'crown' : 'star', title: cash(money.get(id)!), body: money.get(id)! === best ? 'The art world is yours.' : `${tally.get(id)!.right} titles spotted, ${tally.get(id)!.fooled} people fooled.`, tone: money.get(id)! === best ? 'good' : 'calm' });
         ctx.sfx('fanfare_small'); ctx.sfx('applause');
-        ctx.finish(result(), { outro: 5, banner: win.length > 2 ? 'A shared triumph!' : `${win.join(' and ')} ${win.length > 1 ? 'are' : 'is'} the new master!` });
+        ctx.finish(result(), { outro: 5, banner: '' }); // the brass plate says it
       });
     }
 

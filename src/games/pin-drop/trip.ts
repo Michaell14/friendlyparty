@@ -3,6 +3,8 @@
 export const STOPS = 6;
 export const TWIST: Record<number, 'riddle' | 'express' | 'double'> = { 3: 'riddle', 5: 'express', 6: 'double' };
 
+/** Seconds until the postcard has slid aside and the whole map is free. The clock starts then. */
+export const READ = 1.6;
 /** Seconds after the pins go up. `tags` is when the first distance is shown; the closest comes last. */
 export const SHOW = { planes: 0.15, truth: 1.55, zoom: 1.95, tags: 2.95, tagsFor: 1.5, points: 4.75, end: 7.4 } as const;
 

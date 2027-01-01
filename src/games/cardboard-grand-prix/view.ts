@@ -1,20 +1,28 @@
 import * as THREE from 'three';
-import { defineView3D, W, type View3D } from '@/engine/view';
+import { defineView3D, H, W, type View3D } from '@/engine/view';
 import { clamp, damp, ease, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildDesk, buildKart, buildPaw, planeGeo, rollGeo, type Desk } from './art';
 import { GLUE_R, nth, PAW_R, type Item, type Kart, type State } from './logic';
-import { getTrack, place, type Track } from './track';
+import { getTrack, gridAt, HALF, locate, place, type Track } from './track';
 
 const FONT = 'Gochi Hand', LEVEL = ['#ffffff', '#19d3e0', '#ffd23f', '#ff5fb8'], TAPE = ['#ff5fb8', '#ffd23f', '#35d07f'];
-/** The one fixed shot: high enough to see the whole table, long lens so far karts are not much smaller. */
+/** The widest shot: high enough to see the whole table, long lens so far karts are not much smaller. */
 const CAM: [number, number, number] = [0, 40.2, 27.9], LOOK: [number, number, number] = [0, 0, -0.25], FOV = 30.6;
+/** The race is filmed as a part of that shot, always from the same direction, so a push on the stick means the same all the time: this much of it at least. */
+const NEAREST = 0.58, RATIO = W / H, AHEAD = 7;
+/** The widest shot's own axes; its right is +x. */
+const DOWN = new THREE.Vector3(LOOK[0] - CAM[0], LOOK[1] - CAM[1], LOOK[2] - CAM[2]).normalize(), UP = new THREE.Vector3(0, -DOWN.z, DOWN.y), TV = Math.tan((FOV * Math.PI) / 360);
+
+const NAME = { size: 30 }, SHAPE = { size: 30, compact: true, fixed: true };
 
 interface Actor {
   id: Pid; root: THREE.Group; body: THREE.Group; rig: ReturnType<View3D['char']>;
   wheels: THREE.Object3D[]; flames: THREE.Mesh[]; fan: THREE.Group; blades: THREE.Object3D;
   x: number; z: number; yaw: number; turn: number; speed: number;
   st: Kart['st']; since: number; trick: number; hop: number; side: number; face: number; land: number; knock: number; flat: number; happy: number; puff: number;
+  /** Distance along the lap, for the camera. */
+  at: number;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
 }
 
@@ -40,7 +48,7 @@ export default defineView3D<State>((v) => {
   v.fx.style({ font: FONT, outline: '#17122b' });
   const cards = itemCards();
   /** Few karts may be bigger; a full grid needs the room. */
-  const BIG = v.players.length > 6 ? 1 : v.players.length > 4 ? 1.06 : 1.15;
+  const crowd = v.players.length > 6, BIG = v.players.length > 6 ? 1 : v.players.length > 4 ? 1.06 : 1.15;
 
   // Bedroom beyond the desk, only seen when the camera comes down for the podium.
   const room = new THREE.Group(); scene.add(room);
@@ -59,7 +67,7 @@ export default defineView3D<State>((v) => {
     const wide = p.char === 'crabonara' ? 0.86 : 1;
     rig.group.scale.setScalar(1.46 * wide); rig.group.position.set(0, 0.6, -0.3); rig.group.rotation.order = 'YXZ';
     body.add(rig.group); body.scale.setScalar(BIG);
-    return { id: p.id, root, body, rig, ...parts, x: 0, z: 0, yaw: 0, turn: 0, speed: 0, st: 'go', since: 0, trick: -1, hop: 0, side: 1, face: 0, land: 0, knock: 0, flat: 0, happy: 0, puff: 0, trail: kit.fx.trail({ color: p.color, width: 0.95, life: 0.42, opacity: 0.7 }) };
+    return { id: p.id, root, body, rig, ...parts, x: 0, z: 0, yaw: 0, turn: 0, speed: 0, st: 'go', since: 0, trick: -1, hop: 0, side: 1, face: 0, land: 0, knock: 0, flat: 0, happy: 0, puff: 0, at: 0, trail: kit.fx.trail({ color: p.color, width: 0.95, life: 0.42, opacity: 0.7 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -74,9 +82,54 @@ export default defineView3D<State>((v) => {
   const paw = buildPaw(kit, scene), shade = kit.fx.marker({ r: PAW_R, color: '#ff4438' });
   const target = kit.fx.marker({ r: 1.5, color: '#ffffff' });
 
-  let T: Track | null = null, desk: Desk | null = null, over = false, leader = '', pawY = 12, intro = true, bits = 0, cheat = 0;
-  const boxAge = new Float32Array(9).fill(9), where = { x: 0, z: 0, tx: 0, tz: 0 };
-  const say = (id: Pid, text: string, color: string, size = 54) => { const a = byId.get(id)!, q = v.project({ x: a.x, y: 3.4, z: a.z }); if (!over) v.fx.text(clamp(q.x, 160, W - 160), clamp(q.y, 170, 980), text, { color, size, life: 1 }); };
+  let T: Track | null = null, desk: Desk | null = null, over = false, leader = '', pawY = 12, intro = true, bits = 0, cheat = 0, rise = 0, zoom = 1;
+  const boxAge = new Float32Array(9).fill(9), where = { x: 0, z: 0, tx: 0, tz: 0 }, near = { at: 0, side: 0 };
+  /** Above the name, never across it. */
+  const say = (id: Pid, text: string, color: string, size = 54) => { const a = byId.get(id)!, q = v.project({ x: a.x, y: 3.4, z: a.z }); if (!over) v.fx.text(clamp(q.x, 160, W - 160), clamp(q.y - 74, 170, 980), text, { color, size, life: 1 }); };
+
+  /** What is shown of the widest shot: how much, and where its middle is, in halves of the picture. Smoothed twice, so it starts as softly as it stops. */
+  const shot = { k: 1, x: 0, y: 0, k1: 1, x1: 0, y1: 0, set: false }, from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: FOV }, eye = new THREE.Vector3(), aim = new THREE.Vector3(), off = new THREE.Vector3();
+  let l = 0, r = 0, b = 0, u = 0;
+  const hold = (x: number, y: number, z: number, pad: number) => {
+    off.set(x - CAM[0], y - CAM[1], z - CAM[2]); const f = off.dot(DOWN), px = off.x / (f * TV * RATIO), py = off.dot(UP) / (f * TV);
+    l = Math.min(l, px - pad); r = Math.max(r, px + pad); b = Math.min(b, py - pad * RATIO); u = Math.max(u, py + pad * RATIO);
+  };
+  /** After a hole in the connection: the piece of road under a kart that goes its way. */
+  const find = (k: Kart) => {
+    let best = 1e9, q = 0;
+    for (let i = 0; i < T!.len; i += 2) { place(T!, i, 0, where); const d = Math.hypot(where.x - k.x, where.z - k.z) + (where.tx * Math.sin(k.yaw) + where.tz * Math.cos(k.yaw) < 0 ? 6 : 0); if (d < best) { best = d; q = i; } }
+    locate(T!, k.x, k.z, q, near);
+  };
+  /** Close on the pack while it is one, wide when it is strung out. Whoever is home is let go, so the fight for the last places is the closest shot of all. */
+  function follow(s: State, dt: number) {
+    l = b = 9; r = u = -9;
+    const racing = s.karts.some((k) => k.st !== 'done');
+    for (const k of s.karts) {
+      const a = byId.get(k.id)!; if (racing && k.st === 'done' && a.since > 1.6) continue;
+      hold(k.x, 0, k.z, 0.1); hold(k.x, k.y + 2.6, k.z, 0.03);
+      // The road in front of everybody is in the picture, too.
+      locate(T!, k.x, k.z, a.at, near);
+      if (Math.abs(near.side) > HALF + 2) find(k);
+      a.at = near.at;
+      if (k.st !== 'done') { place(T!, near.at + AHEAD, 0, where); hold(where.x, 0, where.z, 0.05); }
+    }
+    if (s.paw) hold(s.paw.x, 0, s.paw.z, 0.12);
+    // The score strip stays as high as it is, however close the shot.
+    let k = v.calm ? 1 : clamp(Math.max((r - l) / 1.92, (u - b) / 1.68), NEAREST, 1);
+    const x = clamp((l + r) / 2, k - 1, 1 - k), y = clamp((u - 0.74 * k + b + 0.94 * k) / 2, k - 1, 1 - k);
+    if (!shot.set) { shot.set = true; shot.k = shot.k1 = k; shot.x = shot.x1 = x; shot.y = shot.y1 = y; }
+    // Out quicker than in: losing somebody at the edge is worse than a loose picture.
+    const rate = k > shot.k ? 3.6 : 1.7;
+    shot.k1 = damp(shot.k1, k, rate, dt); shot.x1 = damp(shot.x1, x, 3.2, dt); shot.y1 = damp(shot.y1, y, 3.2, dt);
+    shot.k = damp(shot.k, shot.k1, rate, dt); shot.x = damp(shot.x, shot.x1, 3.2, dt); shot.y = damp(shot.y, shot.y1, 3.2, dt);
+    // The point of the table in the middle of that part, and the same view of it from nearer.
+    aim.copy(DOWN).addScaledVector(UP, shot.y * TV); aim.x += shot.x * TV * RATIO;
+    const far = -CAM[1] / aim.y; aim.multiplyScalar(far); aim.x += CAM[0]; aim.y = 0; aim.z += CAM[2];
+    eye.copy(aim).addScaledVector(DOWN, -far * shot.k);
+    zoom = 1 / shot.k;
+    if (rise < 1) { const e = ease.inOutCubic(rise); eye.lerpVectors(from.pos, eye, e); aim.lerpVectors(from.look, aim, e); k = from.fov + (FOV - from.fov) * e; } else k = FOV;
+    kit.cam.set([eye.x, eye.y, eye.z], [aim.x, aim.y, aim.z], k);
+  }
   const pose = (a: Actor, k: Kart) => {
     const { rig } = a;
     if (k.st === 'flat') { rig.play('ko'); rig.mood('dead'); } else if (k.st === 'spin') { rig.play('dizzy'); rig.mood('dead'); } else if (k.st === 'glue') { rig.play('tug'); rig.mood('angry'); } else if (k.st === 'done') { rig.play('cheer'); rig.mood('happy'); }
@@ -89,14 +142,17 @@ export default defineView3D<State>((v) => {
       const t = v.clock;
       if (!T) {
         T = getTrack(s.track); desk = buildDesk(kit, scene, T, v.rng);
+        for (const k of s.karts) byId.get(k.id)!.at = gridAt(k.pl - 1);
         // Opens on the grid, then climbs to the seat every race is watched from.
         place(T, -4.2, 0, where);
         // Filmed from just past the line, so the first thing everybody sees is their own face.
-        const { x, z, tx, tz } = where, full = v.players.length > 5, back = full ? 1.7 : -0.2, far = full ? 11.4 : 10.2, off = 1.3;
-        kit.cam.set([x + tx * far - tz * off, full ? 9.2 : 6.6, z + tz * far + tx * off], [x - tx * back, full ? 0.9 : 1.2, z - tz * back], full ? 40 : 36);
+        const { x, z, tx, tz } = where, full = v.players.length > 5, back = crowd ? 3.3 : full ? 1.7 : -0.2, far = crowd ? 9.6 : full ? 11.4 : 10.2, off = 1.3, high = crowd ? 11.8 : full ? 9.2 : 6.6;
+        from.pos.set(x + tx * far - tz * off, high, z + tz * far + tx * off); from.look.set(x - tx * back, full ? 0.9 : 1.2, z - tz * back); from.fov = full ? 40 : 36;
+        kit.cam.set([from.pos.x, from.pos.y, from.pos.z], [from.look.x, from.look.y, from.look.z], from.fov);
         kit.cam.drift(0.12);
       }
-      if (intro && (t > 1.05 || v.time > 0)) { intro = false; kit.cam.to(CAM, LOOK, v.time > 0 ? 0.6 : 2.1, FOV); }
+      if (intro && (t > 1.05 || v.time > 0)) intro = false;
+      if (!intro && !over) { rise = Math.min(1, rise + dt / (v.time > 0 ? 0.6 : 2.1)); follow(s, dt); }
 
       // From up here drivers turn a little toward the camera, or half the field would be the backs of heads.
       cheat = damp(cheat, over ? 0 : intro ? 0.35 : 1, 2.5, dt);
@@ -165,7 +221,7 @@ export default defineView3D<State>((v) => {
         if (!p) { darts.hide(i); dartEdge.hide(i); continue; }
         const tip = { ry: p.yaw, rx: Math.sin(t * 9 + i) * 0.1, rz: Math.sin(t * 6 + i) * 0.22 };
         darts.set(i, p.x, p.y, p.z, { ...tip, s: 1.8 }); dartEdge.set(i, p.x, p.y - 0.35, p.z, { ...tip, s: 2.25 });
-        const a = byId.get(p.to)!, near = Math.hypot(p.x - a.x, p.z - a.z), q = v.project({ x: a.x, y: 0.6, z: a.z }), r = 62 + Math.min(70, near * 9) + Math.sin(t * 16) * 4, g = v.g;
+        const a = byId.get(p.to)!, near = Math.hypot(p.x - a.x, p.z - a.z), q = v.project({ x: a.x, y: 0.6, z: a.z }), r = (62 + Math.min(70, near * 9) + Math.sin(t * 16) * 4) * zoom, g = v.g;
         if (!aimed) { target.set(a.x, 0.02, a.z, clamp(1 - near / 14, 0, 1), 1.55); aimed = true; }
         g.save(); g.translate(q.x, q.y); g.rotate(t * 2.4); g.lineCap = 'round';
         for (const [c, w] of [['#17122b', 15], ['#ff4438', 8]] as const) { g.strokeStyle = c; g.lineWidth = w; for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(0, 0, r, j * Math.PI / 2 + 0.25, j * Math.PI / 2 + 1.05); g.stroke(); } }
@@ -190,9 +246,10 @@ export default defineView3D<State>((v) => {
 
       if (!over) for (const k of s.karts) {
         const a = byId.get(k.id)!, top = { x: k.x, y: k.y + 0.3 + a.rig.height * 1.5 * BIG * (1 - a.flat * 0.7), z: k.z };
-        v.tag3(k.id, top, { size: 30 });
+        // A full field races under its shapes: full names on the grid, and again for whoever is home.
+        v.tag3(k.id, top, crowd && v.time > 0 && k.st !== 'done' ? SHAPE : NAME);
         // Beside the kart, so it stays with its driver however long the name is.
-        if (k.it) { const q = v.project({ x: k.x, y: k.y + 0.9, z: k.z }), w = 50 + Math.sin(t * 5 + k.pl) * 2; v.g.drawImage(cards[k.it], q.x + 40, q.y - w / 2, w, w); }
+        if (k.it) { const q = v.project({ x: k.x, y: k.y + 0.9, z: k.z }), w = (50 + Math.sin(t * 5 + k.pl) * 2) * (0.5 + zoom / 2); v.g.drawImage(cards[k.it], q.x + 40 * zoom, q.y - w / 2, w, w); }
       }
     },
 

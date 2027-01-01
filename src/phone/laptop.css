@@ -58,7 +58,7 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 /* Who you are, what works right now, reactions, sound and menu. The ends never move; only the middle changes. */
 .lap-strip { display: flex; align-items: center; gap: 0.6rem 1rem; height: 5.25rem; padding: 0.4rem 0.9rem; background: var(--me); color: var(--ink); border-top: 0.25rem solid var(--ink); font-size: 1rem; --line: 0.2rem; --drop: 0.24rem; user-select: none; -webkit-user-select: none; }
 .lap-you { flex: none; display: flex; align-items: center; gap: 0.45rem; height: 3rem; padding: 0 0.9rem 0 0.35rem; background: var(--ink); color: var(--phosphor); border-radius: 1.1rem; font-weight: 750; font-size: 1.1rem; }
-.lap-you canvas { width: 2.4rem; height: 2.4rem; }
+.lap-you canvas { width: 2.4rem; height: 2.4rem; border-radius: 0.75rem; background: var(--me); }
 .lap-you .shape { width: 0.95rem; height: 0.95rem; }
 .lap-score { display: flex; align-items: baseline; gap: 0.35rem; margin-left: 0.25rem; padding-left: 0.65rem; border-left: 0.13rem solid var(--ink-3); font-size: 1rem; font-variant-numeric: tabular-nums; }
 .lap-score b { font-weight: 400; font-size: 1.3rem; color: var(--yellow); } .lap-score i { font-style: normal; }

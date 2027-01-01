@@ -315,10 +315,10 @@ export default defineLogic<State>({
       tick(dt) {
         if (!ctx.finished) {
           left -= dt;
-          if (!state.page.n && left <= LAST) { state.page = { n: 1 }; ctx.banner('THE LAST PAGE', { sub: 'Everybody flies further. Points count double.', color: '#ffd43b', sec: 1.9 }); ctx.sfx('sting_suspense', { vol: 0.8 }); ctx.sfx('page'); }
+          if (!state.page.n && left <= LAST) { state.page = { n: 1 }; ctx.sfx('sting_suspense', { vol: 0.8 }); ctx.sfx('page'); }
           if (left <= 0) {
             if (lead().length < 2 || left < -EXTRA) end();
-            else if (state.page.n < 2) { state.page = { n: 2, top: lead().map((q) => q.m.id) }; for (const b of bodies) if (b.m.st !== 'out') b.m.dmg = Math.max(b.m.dmg, 120); ctx.banner('TIED AT THE TOP', { sub: 'Knock a leader off the page to settle it', color: '#ffd43b', sec: 1.7 }); ctx.sfx('alarm', { vol: 0.6 }); }
+            else if (state.page.n < 2) { state.page = { n: 2, top: lead().map((q) => q.m.id) }; for (const b of bodies) if (b.m.st !== 'out') b.m.dmg = Math.max(b.m.dmg, 120); ctx.sfx('alarm', { vol: 0.6 }); }
           }
         }
         spin = approach(spin, state.page.n ? 1.75 : 0.75, dt * 0.6);

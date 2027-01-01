@@ -1,11 +1,11 @@
 import { bake, displayText, glow, mix, rand, speech, starPath, sunburst } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { musicBeat } from '@/engine/audio';
-import { handOf, warmChar, type Mood, type Pose } from '@/characters/paint';
+import { handOf, paintChar, warmChar, type Mood, type Pose } from '@/characters/paint';
 import { clamp, clamp01, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { bananaSheet, boothFront, C, LAMP, mirrorBall, peelSprite, room, shadowSprites, skirt, snackIcons, stampBanana, stampTable, tableSprites, type Act } from './art';
-import { balcony, BOOTH, GUESTS, LIGHT_R, M, reachOf, TABLES, type State } from './room';
+import { bananaSheet, boothFront, C, LAMP, mirrorBall, peelSprite, room, shadowSprites, skirt, stampBanana, stampTable, tableSprites, type Act } from './art';
+import { balcony, BOOTH, GUESTS, LIGHT_R, M, reachOf, TABLES, type Call, type State } from './room';
 
 const TILE = 120, COLS = 16, ROWS = 7, FLOOR_Y = 300;
 const OFFENDED = ['Excuse me?!', 'It’s cold!', 'I AM a banana!', 'My good coat!', 'Do you mind?', 'Not in public!'];
@@ -23,8 +23,7 @@ interface Toss { x0: number; y0: number; x1: number; y1: number; at: number; ok:
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, solo = v.solo!, soloInfo = v.player(solo), crew = v.teams[1]!, n = crew.length;
-  const dressed = bananaSheet(), bare = bananaSheet(true), shades = shadowSprites(), peel = peelSprite(), tables = tableSprites(), icons = snackIcons(), wall = room(), booth = boothFront(), ball = mirrorBall(118);
-  const darkIcons = icons.map((c) => bake(40, 40, (q) => { q.drawImage(c, 0, 0, 40, 40); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#4a2f95'; q.fillRect(0, 0, 40, 40); }));
+  const dressed = bananaSheet(), bare = bananaSheet(true), shades = shadowSprites(), peel = peelSprite(), tables = tableSprites(), wall = room(), booth = boothFront(), ball = mirrorBall(118);
   const grid = bake(1920, 1080 - FLOOR_Y, (q) => {
     q.fillStyle = 'rgba(20,6,60,.5)'; for (let i = 0; i <= COLS; i++) q.fillRect(i * TILE - 2.5, 0, 5, 900); for (let i = 0; i <= ROWS; i++) q.fillRect(0, i * TILE - 2.5, 1920, 5);
     q.fillStyle = 'rgba(255,255,255,.09)'; for (let i = 0; i < COLS; i++) for (let k = 0; k < ROWS; k++) { q.beginPath(); q.moveTo(i * TILE + 6, k * TILE + 6); q.lineTo(i * TILE + 62, k * TILE + 6); q.lineTo(i * TILE + 6, k * TILE + 62); q.closePath(); q.fill(); }
@@ -35,7 +34,8 @@ export default defineView2D<State>((v) => {
   const looks: Look[] = Array.from({ length: GUESTS }, () => ({ x: 0, y: 0, face: 1, back: false, gait: 0, slipAt: -9, rest: 0, fast: false }));
   const reveals: Reveal[] = [], bares: Bare[] = [], waves: Wave[] = [], tosses: Toss[] = [], hops: Hop[] = [], settled = new Set<Pid>(), rang = TABLES.map(() => -9);
   const order: number[] = Array.from({ length: GUESTS + 4 }, (_, i) => i), depth = new Float32Array(GUESTS + 4);
-  let grabAt = -9, grabbed = -1, grabX = 0, grabY = 0, peelAt = -9, dark = 0, lastBeat = 0, soloMood: Mood | undefined, soloMoodTo = 0, soloPose: Pose = 'point', finishAt = -1, won: Pid[] = [], crewWon = false, lines = 0, startAt = -1;
+  let grabAt = -9, grabbed = -1, grabX = 0, grabY = 0, peelAt = -9, dark = 0, lastBeat = 0, soloMood: Mood | undefined, soloMoodTo = 0, soloPose: Pose = 'point', finishAt = -1, won: Pid[] = [], crewWon = false, lines = 0, startAt = -1, call: { what: Call; at: number } = { what: 'dance', at: -9 };
+  const CALL = 1.5;
 
   /** 0..1 through each beat, and the number of the beat. */
   const beatNow = () => musicBeat() ?? v.clock * 2;
@@ -84,16 +84,28 @@ export default defineView2D<State>((v) => {
         // Up on tiptoe, over the rail, gone.
         const t = v.clock - hops.find((q) => q.pid === id)!.at, k = clamp01((t - 0.35) / 0.5);
         v.char(id, { x: p.x, y: p.y - Math.sin(Math.min(1, k * 1.5) * Math.PI) * 60 + ease.inQuad(k) * 190, h, face: p.x < 960 ? 1 : -1, pose: k ? 'jump' : 'duck', mood: 'smug' });
-      } else if (!settled.has(id)) v.char(id, { x: p.x, y: p.y, h, style: 'shadow', alpha: 0.42, face: p.x < 960 ? 1 : -1, t: 0, pose: 'idle', mood: 'normal' });
+      } else if (!settled.has(id)) g.drawImage(ghost(i), p.x - 130, p.y - 170, 260, 180);
     }
   }
-  /** Who still needs what: the doorman may read it too. */
+  /** The empty place of somebody who is down there in a suit: a dark shape with an edge in their colour. */
+  const ghosts: { c: HTMLCanvasElement; sharp: boolean }[] = [];
+  function ghost(i: number) {
+    const old = ghosts[i], sharp = v.clock - startAt > 3; if (old && (old.sharp || !sharp)) return old.c;
+    const p = v.player(crew[i]!), face = balcony(i, n).x < 960 ? 1 : -1, who = (style: 'flat' | 'shadow') => bake(260, 180, (q) => paintChar(q, p.char, { x: 130, y: 170, h: 142, style, color: p.color, face, t: 0, pose: 'idle', mood: 'normal' })), flat = who('flat'), dim = who('shadow');
+    const shape = (color: string) => bake(260, 180, (q) => { q.drawImage(flat, 0, 0, 260, 180); q.globalCompositeOperation = 'source-in'; q.fillStyle = color; q.fillRect(0, 0, 260, 180); }), edge = shape(p.color), body = shape('#5a3cb8');
+    const c = bake(260, 180, (q) => { for (let k = 0; k < 12; k++) q.drawImage(edge, Math.cos((k / 12) * TAU) * 5, Math.sin((k / 12) * TAU) * 5, 260, 180); q.drawImage(body, 0, 0, 260, 180); q.globalAlpha = 0.5; q.drawImage(dim, 0, 0, 260, 180); });
+    ghosts[i] = { c, sharp }; return c;
+  }
+  /** Who has eaten where: four fat lights, lying like the four tables in the hall. The doorman may read it too. */
   function rail(s: State) {
     for (let i = 0; i < n; i++) {
-      const c = s.crew[i]!, p = balcony(i, n), w = n > 5 ? 184 : 224, step = n > 5 ? 34 : 43, size = n > 5 ? 36 : 43;
-      g.fillStyle = c.st === 'full' ? C.yellow : c.st === 'out' ? '#3a2478' : '#0f0633'; g.beginPath(); g.roundRect(p.x - w / 2, 241, w, 48, 24); g.fill();
-      v.tag(c.id, p.x - w / 2 + 23, 284, { size: 25, compact: true, fixed: true });
-      for (let t = 0; t < 4; t++) { const on = (c.ate >> t) & 1, x = p.x - w / 2 + 62 + t * step, pop = on ? 1 + 0.5 * clamp01(1 - (v.clock - rang[t]!) * 2.5) : 1; g.drawImage(on ? icons[t]! : darkIcons[t]!, x - (size / 2) * pop, 264 - (size / 2) * pop, size * pop, size * pop); }
+      const c = s.crew[i]!, p = balcony(i, n), w = n > 5 ? 176 : 196, lw = (w - 74) / 2, x0 = p.x - w / 2 + 52, full = c.st === 'full';
+      g.fillStyle = full ? C.yellow : c.st === 'out' ? '#3a2478' : '#0f0633'; g.beginPath(); g.roundRect(p.x - w / 2, 240, w, 52, 26); g.fill();
+      v.tag(c.id, p.x - w / 2 + 25, 286, { size: 25, compact: true, fixed: true });
+      for (let t = 0; t < 4; t++) {
+        const on = (c.ate >> t) & 1, x = x0 + (t % 2) * (lw + 6) + lw / 2, y = 255 + (t >> 1) * 22, pop = on ? 1 + 0.45 * clamp01(1 - (v.clock - rang[t]!) * 2.5) : 1;
+        g.fillStyle = on ? (full ? C.white : C.lemon) : c.st === 'out' ? '#2a1760' : '#3d2687'; g.beginPath(); g.roundRect(x - (lw / 2) * pop, y - 9 * pop, lw * pop, 18 * pop, 9 * pop); g.fill();
+      }
     }
   }
 
@@ -102,10 +114,20 @@ export default defineView2D<State>((v) => {
     const dx = s.aim.x - BOOTH.x;
     v.char(solo, { x: BOOTH.x, y: BOOTH.y, h: 192, face: dx < 0 ? -1 : 1, pose: v.time < 0.05 ? 'idle' : soloPose, mood: soloMood ?? 'focus', look: { x: clamp(Math.abs(dx) / 500, 0, 1), y: 0.9 } });
     g.drawImage(booth, BOOTH.x - 210, BOOTH.y - 48, 420, 130);
+    if (v.clock < call.at + CALL + 0.2) return; // the sign says something else just now
     displayText(g, 'THE SPLIT', BOOTH.x, BOOTH.y + 16, { size: 46, fill: C.white, outline: C.limb, outlineW: 6, depth: 4 });
     // Gloves left, like shells in a magazine.
     const left = s.peels.left, gap = Math.min(30, 250 / Math.max(1, left));
     for (let i = 0; i < left; i++) glove(BOOTH.x + (i - (left - 1) / 2) * gap, BOOTH.y + 56, 0.36, s.peels.ready ? 0 : 0.5);
+  }
+  /** What everybody has to do this very moment, on the front of the booth. */
+  function marquee(now: number) {
+    const t = now - call.at; if (t > CALL + 0.2) return;
+    const k = ease.outBack(clamp01(t / 0.18)) * (1 - ease.inQuad(clamp01((t - CALL) / 0.2))), freeze = call.what === 'freeze', w = 640, h = 176;
+    if (k < 0.02) return;
+    g.save(); g.translate(BOOTH.x, BOOTH.y + 50); g.scale(k, k); if (!v.calm) g.rotate(Math.sin(t * 9) * 0.02 * (freeze ? 0 : 1));
+    g.fillStyle = C.limb; g.beginPath(); g.roundRect(-w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 44); g.fill(); g.fillStyle = freeze ? '#8ff0ff' : C.yellow; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 34); g.fill();
+    displayText(g, 'EVERYBODY', 0, -50, { size: 52, fill: C.limb, outline: null, depth: 0 }); displayText(g, freeze ? 'FREEZE!' : 'DANCE!', 0, 28, { size: 128, fill: C.white, outline: C.limb, outlineW: 9, depth: 6 }); g.restore();
   }
   function glove(x: number, y: number, k: number, shut: number, rot = 0) {
     g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k);
@@ -260,6 +282,7 @@ export default defineView2D<State>((v) => {
 
       blackout(s);
       reticle(s);
+      marquee(now);
       // The arm: out, grip, and back with whatever came off.
       const ga = now - grabAt;
       if (grabbed >= 0 && ga < 1.05) {
@@ -279,7 +302,8 @@ export default defineView2D<State>((v) => {
 
     event(name, d, s) {
       const now = v.clock;
-      if (name === 'grab') { grabbed = d.i; grabAt = now; soloPose = 'throw'; soloMood = 'angry'; soloMoodTo = now + 0.6; const q = s.guests[d.i]!; grabX = q.x; grabY = q.y; }
+      if (name === 'call') { call = { what: d.call, at: now }; waves.push({ x: BOOTH.x, y: FLOOR_Y, at: now, color: d.call === 'freeze' ? '#8ff0ff' : C.yellow }); }
+      else if (name === 'grab') { grabbed = d.i; grabAt = now; soloPose = 'throw'; soloMood = 'angry'; soloMoodTo = now + 0.6; const q = s.guests[d.i]!; grabX = q.x; grabY = q.y; }
       else if (name === 'peel') {
         peelAt = now; grabX = d.x; grabY = d.y;
         fx.burst({ x: d.x, y: d.y - 70, n: 20, kind: 'shard', color: [C.yellow, C.amber, C.cream], speed: 620, size: 26, floor: d.y });

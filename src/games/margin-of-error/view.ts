@@ -1,5 +1,5 @@
 import { defineView2D } from '@/engine/view';
-import { blobPath, crownPath, displayText, hatch, keyed, pattern, rand, Spring, withAlpha, wobblyLine } from '@/engine/draw2d';
+import { blobPath, crownPath, displayText, hatch, keyed, pattern, rand, Spring, textWidth, withAlpha, wobblyLine } from '@/engine/draw2d';
 import { warmChar, type PaintOpts } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -20,6 +20,8 @@ export default defineView2D<State>((v) => {
   const coils = new Map<number, number>(), cracks = new Set<number>(), strikes: { y: number; at: number }[] = [], rubbed: { id: Pid; x: number; y: number; at: number }[] = [];
   /** Who came over the top of which page, and the words written lately, so they do not pile up. */
   const overs = keyed(() => [] as Pid[]), words: { x: number; y: number; at: number }[] = [];
+  /** News comes on a slip of paper at the lower edge, where everything is rubbed out already. */
+  let memo: { text: string; sub: string; red?: boolean; at: number } | null = null;
   let same: { x0: number; y0: number; x: number; y: number; color: string; at: number } | null = null;
   let graph: { at: number; /** where the axis starts */ low: number; best: Record<Pid, number>; stars: Record<Pid, number>; order: Pid[]; max: number } | null = null;
 
@@ -75,7 +77,7 @@ export default defineView2D<State>((v) => {
     const bw = TALL * 0.54, bh = TALL * 0.57, cy = p.y - TALL * 0.47 * squash;
     for (const x of p.x < 110 ? [p.x, p.x + W] : p.x > W - 110 ? [p.x, p.x - W] : [p.x]) { g.fillStyle = withAlpha(info.color, 0.85); g.beginPath(); blobPath(g, x, cy, bw, bh, 0.09, info.slot + 1 + Math.floor(v.clock * 8) * 9, 0, 9); g.fill(); g.fillStyle = 'rgba(255,255,255,.72)'; g.beginPath(); g.ellipse(x, cy, bw * 0.8, bh * 0.82, 0, 0, TAU); g.fill(); }
     drawn(p.id, o); if (p.x < 110) drawn(p.id, { ...o, x: p.x + W }); else if (p.x > W - 110) drawn(p.id, { ...o, x: p.x - W });
-    const y = Math.max(s.page.y + 145, p.y - TALL * squash - 12); v.tag(p.id, p.x, y);
+    const y = Math.max(s.page.y + 145, p.y - TALL * squash - 12); v.tag(p.id, p.x, y, { compact: crowd > 5 });
     if (s.lead === p.id) { g.beginPath(); crownPath(g, clamp(p.x, 60, W - 60), y - 43 + Math.sin(v.clock * 5) * 2, 48); g.fillStyle = '#ffd84a'; g.fill(); g.strokeStyle = INK; g.lineWidth = 4.5; g.lineJoin = 'round'; g.stroke(); }
   }
 
@@ -163,9 +165,16 @@ export default defineView2D<State>((v) => {
       fx.draw('front');
       g.restore();
       if (graph) results(dt);
+      else if (memo) {
+        const t0 = v.clock - memo.at, k = t0 < 0.35 ? ease.outBack(t0 / 0.35) : clamp01((2.7 - t0) / 0.2); if (t0 > 2.7) { memo = null; return; }
+        const w = Math.max(textWidth(memo.text, 84, HAND, 400), textWidth(memo.sub, 50, HAND, 400)) + 130;
+        g.save(); g.translate(960, 968 + (1 - k) * 220); g.rotate(-0.015); g.fillStyle = 'rgba(40,40,70,.25)'; g.fillRect(-w / 2 + 9, -70, w, 160); g.fillStyle = memo.red ? '#ffe3e0' : '#ffe75a'; g.fillRect(-w / 2, -80, w, 160);
+        displayText(g, memo.text, 0, -28, { size: 84, fill: memo.red ? RED : INK, outline: null, depth: 0, family: HAND, weight: 400 }); displayText(g, memo.sub, 0, 42, { size: 50, fill: INK, outline: null, depth: 0, family: HAND, weight: 400 }); g.restore();
+      }
     },
 
     event(name, d, s) {
+      if (name === 'memo') { memo = { text: d.text, sub: d.sub, red: d.red, at: v.clock }; return; }
       if (name === 'bounce') { const a = actor(d.id); a.squash.kick(d.what === 'line' ? -3.4 : -5.5); if (d.what === 'line') fx.burst({ x: d.x, y: d.y, n: 3, kind: 'dot', color: '#8f97c4', size: 11, speed: 170, dir: -Math.PI / 2, spread: 1.3, layer: 'back', life: 0.35 }); else fx.ring(d.x, d.y, { color: v.player(d.id).color, to: 90, width: 9, life: 0.3, flat: 0.4 }); } else if (name === 'spring') coils.set(d.d, v.clock); else if (name === 'crack') cracks.add(d.d); else if (name === 'snap') fx.burst({ x: d.x, y: d.y + 10, n: 9, area: d.w * 0.3, kind: 'shard', color: d.kind === 'graphite' ? ['#6c7082', '#a9adb8'] : d.kind === 'ruler' ? ['#f6c25b', '#e0a23b'] : [INK, '#ffe75a'], size: 26, speed: 300, gravity: 1300 });
       else if (name === 'thump') { fx.ring(d.x, d.y, { color: INK, to: 150, width: 12, life: 0.32, flat: 0.35 }); fx.shake(0.22, 0.2); } else if (name === 'squish') fx.burst({ x: d.x, y: d.y, n: 14, kind: 'drop', color: [INK, '#4a5ab8'], size: 30, speed: 480, gravity: 1200 }); else if (name === 'knock') { if (d.text) say(d.x, d.y - 120, d.text, RED, 52); fx.burst({ x: d.x, y: d.y - 50, n: 7, kind: 'star', color: [RED, '#ffd84a'], size: 26, speed: 360 }); } else if (name === 'head') fx.burst({ x: d.x, y: d.y, n: 5, kind: 'star', color: '#ffd84a', size: 24, speed: 280 });
       else if (name === 'star') { say(d.x, d.y - 40, `+${STAR}`, '#e08a00', 84, true); fx.burst({ x: d.x, y: d.y, n: 14, kind: 'star', color: ['#ffc21a', '#ffe37a'], size: 34, speed: 460 }); } else if (name === 'board') say(d.x, d.y - 130, 'FIRST CLASS', '#2c79b8', 52); else if (name === 'hop') fx.burst({ x: d.x, y: d.y + 20, n: 10, kind: 'confetti', color: ['#ffffff', '#cfd9ee', INK], size: 26, speed: 300 });

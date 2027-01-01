@@ -118,7 +118,7 @@ export default defineView2D<State>((v) => {
 
   /** Players at their typewriters. */
   function staff(s: State, t: number, dt: number) {
-    const voting = s.phase === 'vote', suspense = s.phase === 'reveal' && opened >= 0 && !verdict;
+    const voting = s.phase === 'vote', suspense = s.phase === 'reveal' && opened >= 0 && !verdict, said: (() => void)[] = [];
     s.p.forEach((p, i) => {
       const seat = seats[i]!, off = i * 1.37, side = Math.sign(960 - seat.x) || 1, o: PaintOpts = { x: seat.x, y: FEET, h: seat.h, t: t + off, face: side as 1 | -1, look: { x: side * 0.4, y: -0.6 }, pose: 'idle', mood: 'normal' };
       const busy = s.phase === 'write' && !p.done, away = !!verdict && !verdict.real && t - verdict.at > 0.05 && verdict.by.includes(p.id); let jig = 0;
@@ -138,9 +138,11 @@ export default defineView2D<State>((v) => {
       const lip = DESK - TOP + 14, grow = busy ? 0.2 + 0.3 * clamp01((t - pageAt) / 24) : voting && p.done ? ease.outBack(clamp01((t - (done[p.id] ?? 0)) / 0.3)) : 0;
       if (grow > 0.02) { const w = 76, h = (busy ? 100 : 66) * grow; g.save(); g.beginPath(); g.rect(seat.x - 80, 700, 160, lip - 700); g.clip(); g.translate(seat.x + jig * 1.6, lip - h); g.strokeStyle = INKY; g.lineWidth = 5; g.fillStyle = SHEET; g.fillRect(-w / 2, 0, w, 130); g.strokeRect(-w / 2, 0, w, 130); if (busy) g.drawImage(sheets[i]!, 6, 14, 84, 100 * grow, -w / 2 + 5, 6, w - 10, h - 6); else tick(g, 0, h * 0.5, 21); g.restore(); }
       if ((suspense || (verdict && !verdict.real && t - verdict.at < 1.9)) && votes.includes(p.id)) {
-        const pop = ease.outBack(clamp01((t - pageAt - 0.45 - i * 0.05) / 0.25)), wrong = verdict && !verdict.real; if (pop > 0) speech(g, wrong ? 'Oh.' : 'True!', wrong ? seat.x + (i === n - 1 ? -1 : 1) * (n > 6 ? 78 : 96) : seat.x + 20 * side, FEET - seat.h * (wrong ? 0.52 : 0.9), { kind: wrong ? 'say' : 'shout', size: n > 6 ? 40 : 46, maxW: 220, fill: SHEET, stroke: INKY, color: INKY, pop, lift: 34, shadow: 0 });
+        const pop = ease.outBack(clamp01((t - pageAt - 0.45 - i * 0.05) / 0.25)), wrong = verdict && !verdict.real; if (pop > 0) said.push(() => speech(g, wrong ? 'Oh.' : 'True!', wrong ? seat.x + (i === n - 1 ? -1 : 1) * (n > 6 ? 78 : 96) : seat.x + 20 * side, FEET - seat.h * (wrong ? 0.52 : 0.9), { kind: wrong ? 'say' : 'shout', size: n > 6 ? 40 : 46, maxW: 220, fill: SHEET, stroke: INKY, color: INKY, pop, lift: 34, shadow: 0 }));
       }
     });
+    // Bubbles last, or the neighbour's hat eats the word.
+    for (const f of said) f();
     hall.desk();
   }
   function tick(c: G, x: number, y: number, r: number) { c.strokeStyle = SPOT; c.lineWidth = r * 0.42; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(x - r * 0.8, y); c.lineTo(x - r * 0.15, y + r * 0.6); c.lineTo(x + r * 0.9, y - r * 0.7); c.stroke(); }

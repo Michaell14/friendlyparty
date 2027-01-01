@@ -2,7 +2,7 @@ import { defineView2D } from '@/engine/view';
 import { blink, clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { bake, displayText, glow, mix, rand, shade, Spring, sunburst, withAlpha } from '@/engine/draw2d';
-import { bakeCourt, bakeRose, candles, COURT, crackPath, INKS, panePath, WICKS } from './window';
+import { bakeBoss, bakeCourt, bakeRose, BOSS, candles, COURT, crackPath, INKS, panePath, WICKS } from './window';
 import { CX, CY, FACE, halfPad, oval, R, R_BIG, sides, spot, THICK, WALL } from './rose';
 import { BITES, type Light, type State } from './logic';
 
@@ -15,7 +15,7 @@ const TRAIL = 16, PRAISE = ['', 'STILL IN ONE PIECE', 'MOSTLY INTACT', 'BARELY C
 export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length, walls = sides(n), half = halfPad(n), spots = walls.map(spot), panes = walls.map((s) => panePath(s, n, 5)), colors = v.players.map((p) => p.color);
   fx.style({ font: 'Bagel Fat One', textOutline: INKS.lead });
-  const rose = bakeRose(colors, false), rubble = bakeRose(colors, true), dusk = bakeCourt(n, [INKS.deep, INKS.blue, '#31307f']), late = bakeCourt(n, ['#3d1140', '#5f1a4c', '#7c2450']);
+  const rose = bakeRose(colors, false), rubble = bakeRose(colors, true), dusk = bakeCourt(n, [INKS.deep, INKS.blue, '#31307f']), late = bakeCourt(n, ['#3d1140', '#5f1a4c', '#7c2450']), boss = bakeBoss(colors);
   // The wall as it stands: only panes that change are painted again, so a frame costs one picture however much is broken.
   const wall = bake(1920, 1080, (c) => c.drawImage(rose, 0, 0)), wg = wall.getContext('2d')!;
   /** Tails of the lights, from bright to nearly gone, for every player and for nobody's. */
@@ -139,6 +139,7 @@ export default defineView2D<State>((v) => {
       // The court and its walls.
       g.drawImage(dusk, CX - COURT / 2, CY - COURT / 2);
       if (bells > 0.01) { g.globalAlpha = bells; g.drawImage(late, CX - COURT / 2, CY - COURT / 2); g.globalAlpha = 1; }
+      g.save(); g.translate(CX, CY); g.rotate(t * (0.12 + bells * 0.3)); g.drawImage(boss, -BOSS / 2, -BOSS / 2, BOSS, BOSS); g.restore();
       s.panes.forEach((p, i) => {
         const w = walls[i]!, L = w.len / 2 - 3, x = CX + w.nx * (WALL + 3), y = CY + w.ny * (WALL + 3), c = colors[i]!;
         g.lineCap = 'butt'; for (const [lw, col] of [[18, INKS.lead], [10, !actors[i]!.lit ? INKS.stoneHi : p.safe && blink(t) ? '#ffffff' : c]] as const) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x - w.tx * L, y - w.ty * L); g.lineTo(x + w.tx * L, y + w.ty * L); g.stroke(); }

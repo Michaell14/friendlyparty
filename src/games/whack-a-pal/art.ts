@@ -1,6 +1,6 @@
 /** The stall and everything on it, cut out as stickers. Baked once. */
 import { paintChar } from '@/characters/paint';
-import { bake, bunting, cloudPath, displayText, font, INK, mix, perforatedPath, polyPath, rand, shade, starPath, stickerize, sunburst, withAlpha, type G } from '@/engine/draw2d';
+import { bake, bunting, cloudPath, displayText, INK, mix, perforatedPath, polyPath, rand, shade, starPath, stickerize, sunburst, withAlpha, type G } from '@/engine/draw2d';
 import { TAU } from '@/shared/math';
 
 export const CX = 850;
@@ -82,11 +82,11 @@ export function board(): HTMLCanvasElement {
       g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(p.x, p.y, p.rx + 21, p.ry + 14, 0, 0, TAU); g.fill();
       g.fillStyle = RED; g.beginPath(); g.ellipse(p.x, p.y, p.rx + 14, p.ry + 9, 0, 0, TAU); g.fill();
       const q = g.createLinearGradient(0, p.y - p.ry, 0, p.y + p.ry); q.addColorStop(0, '#170b1e'); q.addColorStop(1, '#4a2540'); g.fillStyle = q; g.beginPath(); g.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, TAU); g.fill();
-      // its number, the same as on the phone
-      const s = 40 + Math.floor(h / 3) * 6, nx = p.x + p.rx + 12, ny = p.y + p.ry + 14; g.fillStyle = CREAM; g.beginPath(); g.arc(nx, ny, s * 0.72, 0, TAU); g.fill(); g.font = font(s, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(String(h + 1), nx, ny + 2);
     }
   });
 }
+/** The number of a hole, the same as on the phone. It sits on the left rim and is drawn over the pals, so nobody and no name ever stands on it. */
+export const badge = (h: number) => { const s = 44 + Math.floor(h / 3) * 6, r = Math.ceil(s * 0.72) + 5; return bake(r * 2, r * 2, (g) => { g.fillStyle = INK; g.beginPath(); g.arc(r, r, r, 0, TAU); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.arc(r, r, r - 5, 0, TAU); g.fill(); displayText(g, String(h + 1), r, r + 1, { size: s, fill: INK, outline: null, depth: 0 }); }); };
 /** Front lip of a hole, drawn over whoever stands in it. */
 export function lip(g: G, hole: number, dx = 0) {
   const p = spot(hole);

@@ -82,8 +82,9 @@ export function Bust({ char, color, style = 'toon', mood = 'normal', class: cls,
 }
 
 /** Whole character standing at the bottom of its box. */
-export function Figure({ char, color, style = 'toon', mood = 'normal', pose = 'idle', class: cls, live = true, face = 1, fill = 0.94, offset = 0 }: Common & { pose?: Pose; /** height as a share of the box */ fill?: number; offset?: number }) {
-  const ref = useCanvas((a, g, w, h, t) => a.paintChar(g, char, { x: w / 2, y: h * 0.98, h: h * fill, style, color, mood, pose, t: t + offset, face }),
-    (g, w, h) => shadow(g, char, w / 2, h * 0.98, h * fill), live && !calm.value, pose, [char, color, style, mood, face, fill, offset]);
+export function Figure({ char, color, style = 'toon', mood = 'normal', pose = 'idle', class: cls, live = true, face = 1, fill = 0.94, offset = 0, wide = 9 }: Common & { pose?: Pose; /** height as a share of the box */ fill?: number; offset?: number; /** at most this many times as tall as the box is wide, so that no arm is cut off */ wide?: number }) {
+  const tall = (w: number, h: number) => Math.min(h * fill, w * wide);
+  const ref = useCanvas((a, g, w, h, t) => a.paintChar(g, char, { x: w / 2, y: h * 0.98, h: tall(w, h), style, color, mood, pose, t: t + offset, face }),
+    (g, w, h) => shadow(g, char, w / 2, h * 0.98, tall(w, h)), live && !calm.value, pose, [char, color, style, mood, face, fill, offset, wide]);
   return <canvas ref={ref} class={cls} aria-hidden="true" />;
 }

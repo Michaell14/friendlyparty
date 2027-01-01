@@ -91,6 +91,8 @@ export interface Fx2D {
 
 export interface Fx2DInternal extends Fx2D {
   begin(dt: number): void;
+  /** Time a slow machine skipped between two frames. Words are read in real time, so they still go when they should. */
+  late(sec: number): void;
   /** Draws leftovers and overlays. */
   end(): void;
   offset: { x: number; y: number; rot: number };
@@ -540,6 +542,7 @@ export function createFx2D(g: CanvasRenderingContext2D, env: { calm: boolean; qu
       if (mask) paint(mask);
     },
     clear() { live = 0; for (const t of texts) t.on = false; for (const r of ringList) r.on = false; shakeLeft = flashLeft = stop = 0; offset.x = offset.y = offset.rot = 0; fx.timeScale = 1; images.length = 0; },
+    late(sec) { for (const t of texts) t.age += sec; },
     begin(dt) {
       drawn = 0; world = null; sinceFlash += dt; sinceShake += dt;
       if (stop > 0) { stop -= dt; fx.timeScale = 0.04; } else fx.timeScale = 1;

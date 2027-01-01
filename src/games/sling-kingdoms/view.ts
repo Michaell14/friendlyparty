@@ -1,4 +1,4 @@
-import { bake, crownPath, displayText, keyed, makeCanvas, mix, Spring, withAlpha } from '@/engine/draw2d';
+import { bake, crownPath, displayText, font, keyed, makeCanvas, mix, Spring, withAlpha } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { warmChar, type PaintOpts } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
@@ -146,6 +146,17 @@ export default defineView2D<State>((v) => {
   }
   const homes = new Map<Pid, Seat>();
 
+  /** A slip of paper on the printed lines between the two rows: who lost a crown, and what they get for it. */
+  let slip: { team: 0 | 1; t: number } | null = null;
+  function note(dt: number) {
+    if (!slip || (slip.t += dt) > 2.6) { slip = null; return; }
+    const k = slip.t < 2.3 ? ease.outBack(clamp01(slip.t / 0.25)) : clamp01((2.6 - slip.t) / 0.3), c = CLOTH[slip.team]!;
+    g.save(); g.translate(960, 980); g.rotate(slip.team ? 0.025 : -0.025); g.scale(k, k);
+    g.fillStyle = withAlpha(PLUM, 0.25); g.beginPath(); g.roundRect(-212, -62, 430, 132, 12); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.roundRect(-216, -68, 432, 132, 12); g.fill(); g.strokeStyle = c.dark; g.lineWidth = 6; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c.dark; g.font = font(58, TITLE, 400); g.fillText('Crown down!', 0, -30); g.fillStyle = PLUM; g.font = font(42, TITLE, 400); g.fillText(`Royal shots for ${slip.team ? 'Teal' : 'Red'}`, 0, 28);
+    g.restore();
+  }
+
   /** Epilogue: the winners pop up on a hill, the neighbours wave white paper. */
   function epilogue() {
     const e = end!, t = e.t - 2.05; g.drawImage(e.page!, 0, 0);
@@ -193,6 +204,7 @@ export default defineView2D<State>((v) => {
         litter(dt);
         for (const f of s.flyers) flyer(f);
         for (const back of [true, false]) for (const f of s.folk) { const q = homes.get(f.id)!; if (q.y < HOME_Y === back) slinger(f, q, dt); }
+        if (!end) note(dt);
         // Bits of paper on the wind
         if (!end && v.rng.next() < Math.abs(wind) * dt * 14) v.fx.burst({ x: wind > 0 ? -20 : 1940, y: v.rng.range(140, 700), n: 1, kind: 'confetti', color: [CREAM, '#e9d9b0'], size: 16, speed: 420 + Math.abs(wind) * 500, dir: wind > 0 ? 0 : Math.PI, spread: 0.2, gravity: 40, life: 2.6 });
       }
@@ -210,7 +222,7 @@ export default defineView2D<State>((v) => {
         const img = picture(d.team, p.k, p.w, p.h, 2);
         if (name === 'fold') scraps.push({ img, side: 0, x: d.x, y: d.y, vx: 0, vy: 0, ang: d.ang, w: 0, t: 0, life: 0.8 }); else for (const side of [-1, 1] as const) scraps.push({ img, side, x: d.x, y: d.y, vx: side * v.rng.range(120, 260), vy: v.rng.range(-520, -260), ang: d.ang, w: side * v.rng.range(2, 6), t: 0, life: 1.1 });
         v.fx.burst({ x: d.x, y: d.y, n: 10, kind: 'confetti', color: [CLOTH[d.team as 0]!.face, CLOTH[d.team as 0]!.light, CREAM], size: 24, speed: 380 });
-      } else if (name === 'crown') { flying.push({ x: d.x, y: d.y, to: d.by, t: 0 }); v.fx.shake(0.7, 0.4); v.fx.ring(d.x, d.y, { color: GOLD, to: 260, width: 22 }); v.fx.burst({ x: d.x, y: d.y, n: 22, kind: 'star', color: [GOLD, CREAM], size: 30, speed: 560 }); } else if (name === 'bonk') { v.fx.ring(d.x, d.y, { color: CREAM, to: 160, width: 16 }); v.fx.burst({ x: d.x, y: d.y, n: 10, kind: 'star', color: [CREAM, GOLD], size: 28, speed: 420 }); v.fx.text(d.x, d.y - 60, 'Bonk!', { color: CREAM, size: 62 }); } else if (name === 'split') v.fx.burst({ x: d.x, y: d.y, n: 8, kind: 'confetti', color: [v.player(d.by).color, CREAM], size: 20, speed: 320 });
+      } else if (name === 'crown') { if (d.left) slip = { team: d.team, t: 0 }; flying.push({ x: d.x, y: d.y, to: d.by, t: 0 }); v.fx.shake(0.7, 0.4); v.fx.ring(d.x, d.y, { color: GOLD, to: 260, width: 22 }); v.fx.burst({ x: d.x, y: d.y, n: 22, kind: 'star', color: [GOLD, CREAM], size: 30, speed: 560 }); } else if (name === 'bonk') { v.fx.ring(d.x, d.y, { color: CREAM, to: 160, width: 16 }); v.fx.burst({ x: d.x, y: d.y, n: 10, kind: 'star', color: [CREAM, GOLD], size: 28, speed: 420 }); if (!end) v.fx.text(d.x, d.y - 60, 'Bonk!', { color: CREAM, size: 62 }); } else if (name === 'split') v.fx.burst({ x: d.x, y: d.y, n: 8, kind: 'confetti', color: [v.player(d.by).color, CREAM], size: 20, speed: 320 });
       else if (name === 'poof') v.fx.burst({ x: d.x, y: d.y, n: 9, kind: 'confetti', color: [v.player(d.by).color, CREAM], size: 22, speed: 260 }); else if (name === 'flop') v.fx.burst({ x: d.x, y: d.y, n: 5, kind: 'confetti', color: [CREAM, '#7fae6c'], size: 16, speed: 240, dir: -Math.PI / 2, spread: 1.2 });
       else if (name === 'finish') { end = { win: d.winner ?? -1, t: 0, page: lastPage(d.winner ?? -1) }; }
     },

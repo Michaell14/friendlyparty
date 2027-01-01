@@ -30,7 +30,9 @@ export default defineView2D<State>((v) => {
 
   /* ------------------------------------------------------------ round the table */
   const R = { x: n > 6 ? 735 : n > 4 ? 700 : 840, y: n > 6 ? 322 : 300 }, tall = n > 6 ? 232 : n > 4 ? 268 : 310;
-  const seat = (i: number) => { const a = (i / n) * TAU - Math.PI / 2 + (n % 2 || n > 4 ? 0 : Math.PI / n); return { x: 960 + Math.cos(a) * R.x, y: 636 + Math.sin(a) * R.y + tall * 0.42 }; };
+  const seat = (i: number) => { const a = (i / n) * TAU - Math.PI / 2 + (n % 2 || n > 4 ? 0 : Math.PI / n); return { x: 960 + Math.cos(a) * R.x, y: Math.min(n > 6 ? 990 : 1080, 636 + Math.sin(a) * R.y + tall * 0.42) }; };
+  /** With seven or eight the front row has its names under the feet: above the heads they would lie on the neighbours' sheets. */
+  const under = (y: number) => n > 6 && y > 850;
   /** Everybody holds their letter on the side of the middle. */
   const hold = (x: number) => x + (x > 960 ? -1 : 1) * tall * 0.34;
   const seats = players.map((_, i) => seat(i)), pops = players.map(() => new Spring(0, 3, 0.45)), slam = new Map<Pid, number>();
@@ -50,7 +52,7 @@ export default defineView2D<State>((v) => {
       const pose: Pose = pass ? (t < 0.9 ? 'throw' : 'cheer') : !work ? 'idle' : done ? 'cheer' : guess ? 'think' : 'aim', mood: Mood = pass || done ? 'happy' : late ? 'shock' : mutter.id === p.id && v.time - mutter.at < 2.2 ? 'sad' : 'focus';
       figure(g, p.id, q.x + (late ? Math.sin(v.clock * 24) * 4 : 0), q.y, tall, k, { pose, mood, face, t: pass ? t : v.clock * (done ? 0.8 : 1) + i * 0.37, look: work && !done ? { x: 0, y: 0.8 } : undefined });
       if (!pass) letter(g, s, i, hold(q.x), q.y - 34, done, work, guess);
-      v.tag(p.id, q.x, q.y - tall - 8, { size: 32 });
+      v.tag(p.id, q.x, under(q.y) ? q.y + 76 : q.y - tall - 8, { size: 32 });
     }
     if (pass) for (let i = 0; i < n; i++) {
       const a = seats[i]!, b = seats[(i + 1) % n]!, q = ease.inOutCubic(clamp01((t - 0.15) / (PASS - 0.35))), x = lerp(hold(a.x), hold(b.x), q), y = lerp(a.y, b.y, q) - 34 - Math.sin(q * Math.PI) * 150, e = envelopes(players[i]!.color), z = 1 + Math.sin(q * Math.PI) * 0.35;

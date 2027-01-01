@@ -167,7 +167,7 @@ export default defineLogic<State>({
       state.heat = 1; state.phase = 'marks'; state.at = ctx.time; state.items = course(1, n, flip); state.down = state.items.map(() => 0); state.dog = { x: BEDS[0]!, awake: false }; bed = 0; places = 0; first = 0;
       ctx.hud({ label: 'Heat 2/2' });
       pad('Wait for the whistle');
-      ctx.banner('HEAT 2', { sub: 'First over the line wins', sec: 1.7 });
+      ctx.emit('heat2');
       ctx.after(1.9, () => { state.phase = 'set'; state.at = ctx.time; bang = ctx.time + ctx.rng.range(1, 2); ctx.emit('set'); });
     }
 
@@ -177,7 +177,7 @@ export default defineLogic<State>({
       if (state.heat === 0) {
         state.phase = 'after'; state.at = ctx.time;
         const best = order()[0]!;
-        ctx.banner(`${ctx.player(best.id).name} leads`, { sub: 'The gaps count in heat 2', sec: 1.7 });
+        ctx.emit('leads', { id: best.id });
         ctx.after(1.9, () => ctx.emit('wash'));
         ctx.after(2.4, startHeat2);
       } else {

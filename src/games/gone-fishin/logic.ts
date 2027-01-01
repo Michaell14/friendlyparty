@@ -40,7 +40,9 @@ export interface State { rods: Angler[]; fish: Fish[]; bags: Record<Pid, number[
 
 /** Stools stand in a horseshoe, open toward the camera, so everybody's face is in the picture. */
 export function seat(i: number, n: number): { x: number; z: number; face: number } {
-  const e = n > 6 ? 0.2 : n > 4 ? 0.08 : -0.12, a = lerp(Math.PI + e, -e, n > 1 ? i / (n - 1) : 0.5);
+  const e = n > 6 ? -0.02 : n > 4 ? -0.05 : -0.12, t = lerp(Math.PI + e, -e, n > 1 ? i / (n - 1) : 0.5);
+  // Equal steps along the bank, not equal angles: at the narrow ends of the lake neighbours would sit in each other's lap.
+  const a = t + 0.12 * Math.sin(2 * t);
   const x = Math.cos(a) * (LX + 0.85), z = -Math.sin(a) * (LZ + 0.75);
   return { x, z, face: Math.atan2(0.4 - z, -x) };
 }

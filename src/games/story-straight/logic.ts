@@ -188,6 +188,8 @@ export default defineLogic<State>({
       if (ctx.finished) return;
       state.phase = 'over'; const free = state.chance ? united && state.q === QUESTIONS : state.pairs > 0;
       ctx.hud({ label: null }); ctx.finish(result(free), { outro: 6 });
+      for (const id of crew) ctx.control(id, free ? { kind: 'info', icon: 'check', title: 'Free to go', body: 'What a lovely story.', tone: 'good', key: 'over' } : { kind: 'info', icon: 'lock', title: 'Busted', body: 'It was a good story. It was several.', tone: 'bad', key: 'over' });
+      ctx.control(solo, free ? { kind: 'info', icon: 'lock', title: 'They walk', body: 'One story, and you have to believe it.', tone: 'bad', key: 'over' } : { kind: 'info', icon: 'check', title: 'Case closed', body: 'You knew it. You always know it.', tone: 'good', key: 'over' });
       ctx.sfx(free ? 'cheer_big' : 'siren', { vol: free ? 0.7 : 0.35 });
     }
     const result = (free: boolean) => ({

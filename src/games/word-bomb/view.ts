@@ -27,8 +27,8 @@ export default defineView2D<State>((v) => {
   const plates = keyed((k) => { // letters on a bomb, in a size that always fits
     const [frag, w] = String(k).split('|') as [string, string], size = fitSize(frag, +w * 1.62, +w * 1.16, 'Bangers'); return bake(+w * 2, +w * 1.5, (q) => displayText(q, frag, +w, +w * 0.75, { size, family: 'Bangers', fill: SUN, outline: INK, outlineW: +w * 0.12, depth: +w * 0.06 }), 1.25);
   });
-  const intro = [caption('THE EVIL CLUB MEETS ON THURSDAYS.'), caption('THIS WEEK: SPELLING.')], seen = new Map<number, { frag: string; prev: string; at: number }>(), words: Word[] = [], booms: { x: number; y: number; at: number; art: HTMLCanvasElement; text: string; big: boolean }[] = [];
-  let count = 0, flash = { at: -9, lit: [] as number[], id: '' as Pid }, end: { t: number; id: Pid; art: HTMLCanvasElement[]; crew: boolean } | null = null, eye = { x: 0, y: 0 };
+  const intro = [caption('THE EVIL CLUB MEETS ON THURSDAYS.'), caption('THIS WEEK: SPELLING.')], strips = ['TWO BOMBS. MIND YOUR OWN.', 'BIG BOMBS. TWO HEARTS EACH.', 'FINAL TWO. ONE THRONE.'].map((t) => caption(t, 62)), seen = new Map<number, { frag: string; prev: string; at: number }>(), words: Word[] = [], booms: { x: number; y: number; at: number; art: HTMLCanvasElement; text: string; big: boolean }[] = [];
+  let count = 0, strip = { k: 0, at: -9 }, flash = { at: -9, lit: [] as number[], id: '' as Pid }, end: { t: number; id: Pid; art: HTMLCanvasElement[]; crew: boolean } | null = null, eye = { x: 0, y: 0 };
 
   /** The last two step up behind the hatches, face to face in the middle, with everybody else as the front row. */
   let duel: { at: number; ids: [Pid, Pid] } | null = null;
@@ -155,7 +155,12 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(0, y); g.beginPath(); g.ellipse(W / 2, 1040, 330, 48, 0, 0, TAU); g.fillStyle = '#35246e'; g.fill(); g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); g.restore();
     const art = bombs(`${r}|0`), plate = plates(`#1|${r}`); g.drawImage(art, W / 2 - r * 1.3, cy - r * 1.6, r * 2.6, r * 2.9); g.drawImage(plate, W / 2 - r, cy - r * 0.62, r * 2, r * 1.5);
     const h = 400, fy = cy - r + 34 - bob; cloak(g, W / 2, fy, h, p.color, Math.sin(v.clock * 2.4) * 16); v.char(end.id, { x: W / 2, y: fy, h, pose: 'cheer', mood: 'happy', t: v.clock, squash: 1 + bob * 0.003 });
-    const [name, sub] = end.art as [HTMLCanvasElement, HTMLCanvasElement | undefined], q = ease.outCubic(clamp01((t - 0.7) / 0.35)); if (q > 0) { g.drawImage(name, lerp(-900, 60, q), 200, name.width / 1.25, name.height / 1.25); if (sub) { const w = sub.width / 1.25, z = ease.outCubic(clamp01((t - 1.3) / 0.35)); g.drawImage(sub, lerp(W + 40, W - w - 50, z), 742, w, sub.height / 1.25); } }
+    // Two strips for the winner on the left, two for the longest word on the right: clear of hat, bomb and those in the hatches.
+    end.art.forEach((c, i) => {
+      const right = i > 1, q = ease.outCubic(clamp01((t - (right ? 1.3 : 0.7) - (i % 2) * 0.12) / 0.35)); if (q <= 0) return;
+      const z = Math.min(1 / 1.25, 600 / c.width), w = c.width * z, h = c.height * z;
+      if (right) g.drawImage(c, lerp(W + 40, W - w - 50 - (i % 2 ? 0 : 20), q), (i % 2 ? 704 : 690 - h), w, h); else g.drawImage(c, lerp(-900, i ? 96 : 60, q), i ? 330 : 320 - h, w, h);
+    });
     if (t > 1) speech(g, GLOAT[p.slot % GLOAT.length]!, W / 2 + 130, fy - h * 0.72, { size: 84, family: 'Bangers', maxW: 560, kind: 'shout', fill: '#ffffff', stroke: INK, lw: 9, pop: ease.outBack(clamp01((t - 1) / 0.25)), lift: 26, dx: 330, bounds: { x: 20, y: 200, w: W - 40, h: 700 } });
     if (!end.crew) { end.crew = true; v.sfx('fanfare_small'); v.sfx('monster', { vol: 0.35 }); }
     if (t < 3.2) fx.burst({ x: rand(Math.floor(v.clock * 60), 3) * W, y: 90, n: 0.6, kind: 'confetti', color: [LIME, SUN, PINK, p.color], size: 32, speed: 120, gravity: 300, life: 2.2 });
@@ -164,7 +169,7 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       g.drawImage(back, 0, 0, W, H); room(s);
-      if (s.phase.st === 'hello' || v.clock < 3) { const k = (i: number) => ease.outCubic(clamp01((v.clock - 0.15 - i * 0.7) / 0.3)) * (1 - ease.inCubic(clamp01((v.clock - 2.5) / 0.4))); intro.forEach((c, i) => { const w = c.width / 1.25, q = k(i); if (q > 0) g.drawImage(c, i ? lerp(W + 20, W - w - 420, q) : lerp(-w, 420, q), 470 + i * 108, w, c.height / 1.25); }); }
+      if (s.phase.st === 'hello' || v.time < 3) { const k = (i: number) => ease.outCubic(clamp01((v.time - 0.15 - i * 0.7) / 0.3)) * (1 - ease.inCubic(clamp01((v.time - 2.5) / 0.4))); intro.forEach((c, i) => { const w = c.width / 1.25, q = k(i); if (q > 0) g.drawImage(c, i ? lerp(W + 20, W - w - 420, q) : lerp(-w, 420, q), 470 + i * 108, w, c.height / 1.25); }); }
       dim();
       if (!duel && n > 2 && s.phase.st === 'play') { const left = v.players.filter((p) => !s.seats.find((o) => o.id === p.id)!.out).map((p) => p.id); if (left.length === 2) { duel ??= { at: v.clock + 0.9, ids: left as [Pid, Pid] }; } }
       for (const pass of [0, 1]) for (const p of v.players) if (+!duel?.ids.includes(p.id) === pass && (!end || end.t < 1.9 || p.id !== end.id)) villain(s, p.id);
@@ -186,6 +191,7 @@ export default defineView2D<State>((v) => {
         g.save(); g.translate(lerp(b.x, x, 0.75), b.y); g.rotate(rand(i + count, 4) * 0.2 + t * 0.12); g.drawImage(b.art, -z / 2, -z / 2, z, z); g.restore();
         if (z > 60) displayText(g, b.text, x, b.y, { size: 150, family: 'Bangers', fill: '#ffffff', fill2: SUN, outline: INK, outlineW: 18, depth: 12, rot: -0.1, scale: z / 600, maxW: 640 });
       }
+      const told = v.clock - strip.at; if (told < 1.9 && !end) { const c = strips[strip.k]!, w = c.width / 1.25, h = c.height / 1.25; g.drawImage(c, (W - w) / 2 - (1 - ease.outCubic(clamp01(told / 0.3))) * W + ease.inCubic(clamp01((told - 1.6) / 0.3)) * W, 140, w, h); }
       finale(dt);
     },
     event(name, d, s) {
@@ -204,6 +210,7 @@ export default defineView2D<State>((v) => {
       if (name === 'dud') { a!.dud = v.clock; a!.say = { text: d.w, note: 'just taken', at: v.clock, bad: true }; fx.burst({ x, y: at!.y - at!.h * 1.1, n: 9, kind: 'bolt', color: [LIME, SUN], size: 34, speed: 380 }); }
       if (name === 'lamp') flash = { at: v.clock, lit: d.lit, id: d.id };
       if (name === 'heart') { a!.heart = v.clock; fx.burst({ x: W / 2, y: 300, n: 7, kind: 'heart', color: ['#ff8fbd', '#ffffff'], size: 46, speed: 420, life: 0.8, to: { x, y: at!.y - at!.h * 0.6 } }); fx.text(x, at!.y - at!.h * 1.25, 'Extra heart!', { color: '#ff9cc6', size: 62, life: 1.5 }); }
+      if (name === 'strip') strip = { k: d.k, at: v.clock };
       if (name === 'boom') {
         const y = at!.y - at!.h * 0.98 - at!.r * 0.5; count++; a!.hurt = v.clock; a!.say = null; if (!d.hearts) a!.fell = -1;
         booms.push({ x, y, at: v.clock, art: bang[d.big ? 0 : 1]!, text: BOOMS[count % BOOMS.length]!, big: d.big }); fx.flash('#fff3c4', 0.12, 0.6); fx.shake(d.hearts ? 0.5 : 0.7, 0.45); fx.hitstop(0.08); fx.ring(x, y, { color: SUN, to: 520, width: 26, life: 0.5 });
@@ -211,7 +218,7 @@ export default defineView2D<State>((v) => {
       }
       if (name === 'finish') {
         const id = (d.winners[0] as Pid | undefined) ?? s.seats[0]!.id;
-        end = { t: 0, id, crew: false, art: [caption(`${v.player(id).name.toUpperCase()} RUNS THE LAIR NOW.`, 74), ...(s.best ? [caption(`LONGEST WORD: ${s.best.w.toUpperCase()}, BY ${v.player(s.best.by).name.toUpperCase()}`, 50)] : [])] };
+        end = { t: 0, id, crew: false, art: [caption(v.player(id).name.toUpperCase(), 84), caption('RUNS THE LAIR NOW.', 60), ...(s.best ? [caption(`LONGEST WORD: ${s.best.w.toUpperCase()}`, 50), caption(`BY ${v.player(s.best.by).name.toUpperCase()}`, 50)] : [])] };
       }
     },
   };

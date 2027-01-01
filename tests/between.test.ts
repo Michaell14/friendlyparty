@@ -56,6 +56,8 @@ describe('between the games', () => {
     expect(rivals(people([60, 40, 25, 10])).text).toBe('A leads by 20 points');
     // Two computers in a photo finish are not news.
     expect(rivals(people([20, 17, 5, 5], [2, 3])).text).toBe('B is 3 points behind A');
+    // Two people and two computers share the lead: that is the news, not who is level at the bottom.
+    expect(rivals(people([8, 8, 8, 8, 3, 2, 2, 2], [2, 3])).text).toBe('4 people share the lead');
     expect(lead(people([12, 11, 11, 1])).text).toBe('A leads by 1 point'); expect(lead(people([9, 9, 1])).text).toBe('A and B share the lead');
   });
 });

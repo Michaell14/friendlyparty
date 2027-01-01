@@ -3,7 +3,7 @@ import { displayText, font, keyed, makeCanvas, mix, Spring, stamp } from '@/engi
 import { paintBust, warmChar, type Mood } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { boomSprite, BUST, DEEP, deskProps, drywallSprite, HAND, HULL, K, LINE, noteSprite, pencilSprite, PROPS, RED, sheetImage, shellSprite, tankArt, TITLE } from './art';
+import { boomSprite, BUST, DEEP, deskProps, EDGE, drywallSprite, HAND, HULL, K, LINE, noteSprite, pencilSprite, PROPS, RED, sheetImage, shellSprite, tankArt, TITLE } from './art';
 import { BLAST, ITEMS, MUZZLE, SHELL, type State, type Tank } from './logic';
 import { CELL, COLS, OX, OY, ROWS, shapeOf, standing, trace, type Leg, type Rect } from './plans';
 
@@ -96,7 +96,7 @@ export default defineView2D<State>((v) => {
     if (!win) {
       const near = s.shells.some((o) => o.o !== t.id && Math.hypot(o.x - t.x, o.y - t.y) < 170), mood: Mood = end ? 'sad' : l.happy > 0 ? 'happy' : near ? 'shock' : s.top === t.id ? 'smug' : 'focus';
       const bx = t.x - c * l.recoil.x * 5, by = t.y - 13 - (1 - sq) * 20 + Math.sin(v.clock * 22 + p.slot) * Math.min(1.6, moved);
-      g.save(); g.translate(bx, by); if (l.face < 0) g.scale(-1, 1); g.drawImage(a.back, -BUST / 2 - 6, -BUST / 2 - 6, BUST + 12, BUST + 12); g.restore();
+      g.save(); g.translate(bx, by); if (l.face < 0) g.scale(-1, 1); g.drawImage(a.back, -BUST / 2 - EDGE, -BUST / 2 - EDGE, BUST + EDGE * 2, BUST + EDGE * 2); g.restore();
       paintBust(g, p.char, { x: bx, y: by, size: BUST, style: 'blueprint', color: p.color, mood, t: v.clock + p.slot * 0.4, face: l.face });
       g.save(); g.translate(t.x, t.y + 33); blit(a.rim, 96, 48); g.restore();
     }
@@ -108,10 +108,10 @@ export default defineView2D<State>((v) => {
     }
   }
 
-  /** The exploded view: parts glide out, stop, and are labelled. The driver sits in the middle and takes it personally. */
+  /** The exploded view: parts glide out, stop, and are labelled. The driver sits in the middle and takes it personally, then turns pale: nobody should shoot at a wreck. */
   function wreck(w: Wreck, dt: number) {
     w.t += dt;
-    const a = art.get(w.id)!, out = ease.outCubic(clamp01(w.t / 0.45)), fade = clamp01((1.95 - w.t) / 0.35), say = clamp01((w.t - 0.3) / 0.2);
+    const a = art.get(w.id)!, out = ease.outCubic(clamp01(w.t / 0.45)), fade = clamp01((1.95 - w.t) / 0.35) * lerp(1, 0.42, clamp01((w.t - 0.5) / 0.3)), say = clamp01((w.t - 0.3) / 0.2);
     g.globalAlpha = fade;
     for (let i = 0; i < 6; i++) {
       const b = (i / 6) * TAU + w.seed, r = 104 * out, x = w.x + Math.cos(b) * r * 1.12, y = w.y + Math.sin(b) * r * 0.86;

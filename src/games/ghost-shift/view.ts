@@ -1,5 +1,5 @@
 import { defineView2D } from '@/engine/view';
-import { displayText, glow, glowSprite, keyed, makeCanvas, rand, speech, Spring, sunburst } from '@/engine/draw2d';
+import { displayText, font, glow, glowSprite, keyed, makeCanvas, rand, speech, Spring, sunburst, textWidth } from '@/engine/draw2d';
 import { warmChar, type PaintOpts } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -92,6 +92,21 @@ export default defineView2D<State>((v) => {
     fx.text(x, y, text, { color, size, life });
   }
 
+  /** Notice on the back wall of the office, above the corridors. */
+  let notice = { text: '', at: -99 };
+  function board() {
+    const t = v.clock - notice.at; if (t > 4) return;
+    const down = t < 3.7 ? ease.outBack(clamp01(t / 0.35)) : clamp01((4 - t) / 0.3), a = textWidth('LAST ORDERS', 64, 'Creepster'), w = a + textWidth(notice.text, 36, 'Gabarito') + 110;
+    g.save(); g.translate(960, 40 + down * 92);
+    g.fillStyle = '#0d1230'; g.beginPath(); g.roundRect(-w / 2, -40, w, 80, 14); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffd45e'; g.stroke();
+    displayText(g, 'LAST ORDERS', -w / 2 + 34, 4, { size: 64, family: 'Creepster', align: 'left', fill: '#ffd45e', outline: '#0d1230', outlineW: 4, depth: 0 });
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(36, 'Gabarito', 700); g.fillStyle = '#ffffff'; g.fillText(notice.text, -w / 2 + a + 70, 3);
+    g.restore();
+  }
+
+  /** Seven ghosts with long names would paper the office over: after the start a big shift wears shapes. */
+  const HAUNTS = { compact: v.players.length > 6 };
+
   const facing = (h: number) => (h === 1 ? 'front' : h === 3 ? 'back' : 'side') as 'front' | 'back' | 'side';
 
   function drawGhost(o: Ghost, s: State, dt: number) {
@@ -114,7 +129,7 @@ export default defineView2D<State>((v) => {
     if (!scared) v.char(o.id, { ...look, style: 'flat', x, y, h: h * 0.98, alpha: 0.62 });
     v.char(o.id, { ...look, x, y, h, alpha: scared ? 0.72 : 0.8 });
     if (scared && v.quality === 'high') fx.burst({ x: o.x, y: y - TALL * 0.8, n: dt * 5, kind: 'drop', color: '#bfe6ff', size: 13, speed: 120 });
-    v.tag(o.id, o.x, tagY(o.y + FEET, y - TALL - 4, o.y));
+    v.tag(o.id, o.x, tagY(o.y + FEET, y - TALL - 4, o.y), HAUNTS);
   }
 
   function drawSolo(s: State, dt: number) {
@@ -159,7 +174,8 @@ export default defineView2D<State>((v) => {
       const pop = ease.outBack(clamp01((t - f.at - 0.9) * 3));
       if (pop > 0) { g.save(); g.translate(a.x + 74, a.y - a.h * 0.3); g.rotate(0.12); g.scale(pop, pop); g.fillStyle = '#ffffff'; g.strokeStyle = '#0c1435'; g.lineWidth = 6; g.beginPath(); g.roundRect(-96, -46, 192, 92, 12); g.fill(); g.stroke(); g.fillStyle = '#ff5d5d'; g.fillRect(-93, -43, 186, 24); displayText(g, 'NEW HERE', 0, 14, { size: 38, fill: '#17276a', outline: null, depth: 0, family: 'Gabarito', weight: 800 }); g.restore(); }
     }
-    v.tag(solo, a.x, a.y - a.h - 16, { size: 32 });
+    // Cheering stretches the long necks of the cast well beyond their height: the name hangs clear of that.
+    v.tag(solo, a.x, a.y - a.h * (f.won ? 1.13 : 1.04) - 12, { size: 32 });
     if (v.quality !== 'low') fx.burst(f.won ? { x: rand(Math.floor(t * 30), 1) * 1920, y: -10, n: dt * 26, kind: 'dot', color: ['#ffe2a0', '#ff6fae', '#ffffff'], size: 22, speed: 60, gravity: 420, life: 2.6 } : { x: rand(Math.floor(t * 30), 1) * 1920, y: 1090, n: dt * 16, kind: 'soft', color: '#8fc4ff', size: 90, speed: 60, gravity: -160, life: 2.4, alpha: 0.5 });
   }
 
@@ -201,9 +217,11 @@ export default defineView2D<State>((v) => {
       for (const q of order) { if (!done && q.y > o.y) { drawSolo(s, dt); done = true; } drawGhost(q, s, dt); }
       if (!done) drawSolo(s, dt);
       if (o.st !== 'caught') boo = 0;
+      board();
     },
 
     event(name, d, s) {
+      if (name === 'orders') notice = { text: d.text, at: v.clock };
       if (name === 'baked' && d.gold) warmChar(v.player(solo).char, { h: (560 * g.canvas.width) / 1920, style: 'toon', color: v.player(solo).color, mood: 'happy' }, ['cheer']);
       if (name === 'treat') {
         fx.ring(d.x, d.y, { color: d.gold ? '#ffd338' : '#ffe0ae', to: d.gold ? 220 : 640, width: 26, life: 0.6 });
@@ -218,7 +236,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'punch') { const p = v.player(d.id); say(ROOM_X, ROOM_Y - 60, 'KA-CHUNK', p.color, 50); } else if (name === 'mark') say(s.solo.x, s.solo.y - 170, `${d.n} TO GO`, '#ffe2a0', 80, 1.4);
       else if (name === 'caught') {
         booBy = d.by; boo = 0;
-        if (d.pals.length && s.solo.lives > 0) say(960, 300, d.pals.length > 1 ? 'STAFF MEETING!' : 'SANDWICHED!', '#cfe4ff', 120, 1.5);
+        if (d.pals.length && s.solo.lives > 0) say(d.x, d.y > 700 ? d.y - 300 : d.y + 165, d.pals.length > 1 ? 'STAFF MEETING!' : 'SANDWICHED!', '#cfe4ff', 110, 1.5);
         fx.hitstop(0.12); fx.shake(0.7, 0.5); fx.flash('#a9d0ff', 0.3, 0.55);
         fx.ring(d.x, d.y, { color: '#cfe4ff', to: 420, width: 34, life: 0.6 });
         fx.burst({ x: d.x, y: d.y, n: 14, kind: 'dot', color: '#ffe2a0', size: 22, speed: 620, gravity: 900 });

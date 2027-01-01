@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayText } from '@/engine/draw2d';
 import { defineView3D } from '@/engine/view';
 import { blink, clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -186,7 +187,7 @@ export default defineView3D<State>((v) => {
     }
     for (let f = 0; f < 3; f++) { const m = a.food[f]!; m.visible = b.load === f; if (m.visible) { m.rotation.set(Math.sin(t * 11) * 0.05 * Math.min(1, a.speed), Math.sin(t * 3 + i) * 0.1, Math.cos(t * 9 + i) * 0.06); } }
     rig.setAlpha(b.safe && !blink(t) ? 0.45 : 1);
-    if (!over) v.tag3(b.id, { x: b.x, y: a.root.position.y + (k > 0.5 ? 1 : rig.height * a.size + (b.load >= 0 ? 1.15 : 0.2)), z: b.z - k * 0.8 }, { size: 30 });
+    if (!over) v.tag3(b.id, { x: b.x, y: a.root.position.y + (k > 0.5 ? 1 : rig.height * a.size + (b.load >= 0 ? 1.15 : 0.2)), z: b.z - k * 0.8 }, { size: 30, compact: crew.length > 5 && v.time > 3 });
   }
 
   /** Everyone runs to the hill where the last crumb went in and dances round it. */
@@ -224,7 +225,7 @@ export default defineView3D<State>((v) => {
     if (warn.visible) { const q = 0.25 + 0.75 * ease.outQuad(p); warn.position.set(f.x, 0.045, f.z); warn.scale.set(k * q * f.side, k * q, 1); hot.opacity = 0.45 + 0.25 * p; }
     const wave = s.wave; ring.visible = !!wave;
     if (wave) { const r = Math.max(0.01, (v.time - wave.at) * WAVE_SPEED); ring.position.set(wave.x, 0.5, wave.z); ring.scale.setScalar(r); (ring.material as THREE.MeshBasicMaterial).opacity = 0.75 * clamp(1.3 - r / 24, 0, 1); }
-    if (!over && f.st !== 'fall' && f.st !== 'down') { const q = v.project({ x: f.x, y: 0, z: f.z + (SOLE.half + SOLE.r) * k + 0.35 }); v.tag(v.solo!, q.x, Math.min(1050, q.y + 40), { size: 28 }); }
+    if (!over && f.st !== 'fall' && f.st !== 'down') { const q = v.project({ x: f.x, y: 0, z: f.z + (SOLE.half + SOLE.r) * k + 0.35 }); v.tag(v.solo!, q.x, Math.min(1050, q.y + 40), { size: 28, compact: crew.length > 5 && v.time > 3 }); }
 
     // The rest of him leans over the picnic and enjoys himself.
     bossT -= dt;
@@ -262,6 +263,25 @@ export default defineView3D<State>((v) => {
     }
   }
 
+  /* One word per player at a time, at their feet, and the newest replaces the last. What went into a hill rises over its flag, the older on top. */
+  interface Word { text: string; color: string; size: number; at: number; life: number }
+  const own = new Map<Pid, Word>(), banked: (Word & { y: number })[][] = [[], []];
+  const say = (id: Pid, text: string, size: number, life = 0.8, color = '#ffffff') => { own.set(id, { text, color, size, at: v.clock, life }); };
+  function word(w: Word, x: number, y: number) {
+    const t = v.clock - w.at; displayText(v.g, w.text, clamp(x, 120, 1800), y, { size: w.size, fill: w.color, scale: ease.outBack(clamp(t / 0.14, 0, 1)), alpha: clamp((w.life - t) / 0.2, 0, 1) });
+  }
+  function words(dt: number) {
+    for (const [id, w] of own) {
+      if (v.clock - w.at > w.life || over) { own.delete(id); continue; }
+      const a = actors.get(id)!, q = a.seat >= 0 || a.down > 0 ? v.project({ x: a.root.position.x, y: 4.4, z: -D - 2.75 }) : v.project({ x: a.px, y: 0, z: a.pz + 0.7 }); word(w, q.x, clamp(q.y + 22, 200, 1030));
+    }
+    for (const [i, list] of banked.entries()) {
+      while (list.length && (over || v.clock - list[0]!.at > list[0]!.life)) list.shift();
+      const h = hills[i]; if (!h) continue; const q = v.project({ x: h.x, y: 4.3 * h.mesh.scale.y, z: h.z });
+      let up = 0; for (let k = list.length - 1; k >= 0; k--) { const w = list[k]!; w.y = damp(w.y, up, 16, dt); up += w.size * 0.86; word(w, q.x, Math.max(170, q.y - 50 - w.y)); }
+    }
+  }
+
   return {
     frame(s, dt) {
       if (!built) lay(s);
@@ -271,7 +291,7 @@ export default defineView3D<State>((v) => {
       const full = clamp(s.bank / s.arena.goal, 0, 1), togo = Math.max(0, s.arena.goal - s.bank);
       for (const h of hills) {
         h.pop = damp(h.pop, 0, 7, dt);
-        const k = 0.9 + full * 0.42; h.mesh.scale.set(k * (1 + h.pop * 0.18), k * (1 + full * 0.35 - h.pop * 0.2), k * (1 + h.pop * 0.18)); h.mesh.position.y = lift(h.x, h.z);
+        const k = 0.9 + full * 0.42; h.mesh.scale.set(k * (1 + h.pop * 0.18), k * (1 + full * 0.1 - h.pop * 0.2), k * (1 + h.pop * 0.18)); h.mesh.position.y = lift(h.x, h.z);
         h.sign.setText(togo ? `${togo} to go` : 'Full!'); h.sign.visible = !over; h.sign.position.y = 0.75 + h.pop * 0.3;
       }
       // Ants march in and out on both sides, faster when business is good.
@@ -281,6 +301,7 @@ export default defineView3D<State>((v) => {
         ants.set(i, x, lift(x, z) + 0.03 + Math.abs(Math.sin(v.clock * 16 + i)) * 0.03, z, { ry: -a, s: 1.25 });
       }
       ants.commit();
+      words(dt);
     },
 
     event(name, d) {
@@ -300,17 +321,17 @@ export default defineView3D<State>((v) => {
       } else if (name === 'flat' && a) {
         kit.fx.burst({ x: a.px, y: 0.5, z: a.pz }, { n: 14, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 });
       } else if (name === 'phew' && a) {
-        const q = v.project({ x: a.px, y: 2.6, z: a.pz }); v.fx.text(q.x, q.y, 'CLOSE!', { color: '#ffffff', size: 40, life: 0.7 }); a.rig.squash(0.4);
+        say(a.id, 'CLOSE!', 42, 0.7); a.rig.squash(0.4);
       } else if (name === 'peel' && a) {
         a.hopV = 9; a.rig.squash(-0.8); kit.fx.ring({ x: a.px, y: 0.1, z: a.pz }, { color: v.player(a.id).color, to: 2 });
-        if (d.by) { const q = v.project({ x: a.px, y: 2.8, z: a.pz }); v.fx.text(q.x, q.y, 'PEELED!', { color: v.player(d.by).color, size: 44 }); }
-      } else if (name === 'dive' && a) { a.dive = 0.34; a.rig.squash(-0.5); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 6, color: '#ffffff', size: 0.45 }); } else if (name === 'land' && a) { a.rig.squash(0.7); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 5, color: '#ffffff', size: 0.4 }); } else if (name === 'stun' && a) { a.hopV = 9; a.rig.squash(0.5); } else if (name === 'hop' && a) { const q = v.project({ x: a.px, y: 2.8, z: a.pz }); v.fx.text(q.x, q.y, 'OVER IT!', { color: '#ffffff', size: 40 }); } else if (name === 'grab' && a) { a.rig.squash(0.35); } else if (name === 'seat' && a) { a.throwT = 0.5; if (d.n) { const q = v.project({ x: seatX(Math.max(0, a.seat)), y: 4.4, z: -D - 2.75 }); v.fx.text(q.x, Math.max(200, q.y), `${d.n}/${THROWS}`, { color: v.player(a.id).color, size: 56 }); } } else if (name === 'back' && a) {
+        if (d.by) say(a.id, 'PEELED!', 46, 0.9, v.player(d.by).color);
+      } else if (name === 'dive' && a) { a.dive = 0.34; a.rig.squash(-0.5); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 6, color: '#ffffff', size: 0.45 }); } else if (name === 'land' && a) { a.rig.squash(0.7); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 5, color: '#ffffff', size: 0.4 }); } else if (name === 'stun' && a) { a.hopV = 9; a.rig.squash(0.5); } else if (name === 'hop' && a) { say(a.id, 'OVER IT!', 42); } else if (name === 'grab' && a) { a.rig.squash(0.35); } else if (name === 'seat' && a) { a.throwT = 0.5; if (d.n) say(a.id, `${d.n}/${THROWS}`, 56, 0.9, v.player(a.id).color); } else if (name === 'back' && a) {
         a.downX = seatX(Math.max(0, a.seat)); a.down = 1; a.seat = -1; a.flat = 0; a.rig.squash(-0.6);
-        const q = v.project({ x: a.downX, y: 4.4, z: -D - 2.75 }); v.fx.text(q.x, Math.max(200, q.y), 'BACK!', { color: v.player(a.id).color, size: 72 });
+        say(a.id, 'BACK!', 72, 1, v.player(a.id).color);
       } else if (name === 'bank' && a) {
         const h = hills[d.h]!; lastHill = d.h; h.pop = 1;
         kit.fx.burst({ x: h.x, y: 2, z: h.z }, { n: 8 + d.k * 8, kind: 'chunk', color: ['#f6d79c', '#c67c3a', d.k === 2 ? '#ff9ec4' : d.k ? '#e0203f' : '#fff0cc'], speed: 6, size: 0.24 });
-        const q = v.project({ x: h.x, y: 3.6 + d.k * 0.3, z: h.z }); v.fx.text(clamp(q.x, 150, 1770), q.y, `${d.thrown ? 'IN! ' : ''}+${[1, 2, 4][d.k]}`, { color: v.player(d.id).color, size: 50 + d.k * 14 });
+        own.delete(a.id); banked[d.h]!.push({ text: `${d.thrown ? 'IN! ' : ''}+${[1, 2, 4][d.k]}`, color: v.player(d.id).color, size: 52 + d.k * 14, at: v.clock, life: 1.1, y: 0 });
       } else if (name === 'out' && a) {
         kit.fx.burst({ x: a.px, y: 0.5, z: a.pz }, { n: 10, kind: 'smoke', color: '#ffffff', size: 0.8 });
       } else if (name === 'finish') {

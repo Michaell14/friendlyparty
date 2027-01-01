@@ -2,7 +2,7 @@ import { defineView2D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
-import { Spring } from '@/engine/draw2d';
+import { Spring, textWidth } from '@/engine/draw2d';
 import { bakeBall, bakeBeach, bakeCard, bakeFront, bakePalm, boat, CARD, chair, crab, dent, gull, heap, heart, HORIZON, INKS, net, SEAT } from './poster';
 import { BALLS, bodyH, NET, NET_HIGH, PHOTO, SAND, type BallKind } from './court';
 import type { Blob, State } from './logic';
@@ -15,6 +15,8 @@ interface Actor {
 }
 /** Seconds after the last ball: the losers sink, the winners arrive, the shutter clicks. */
 const BURY = 0.5, SNAP = 2.1;
+/** How deep somebody stands in the sand in the last picture, as a share of the height: up to the chin, and those with a low face less deep than the others. */
+const DEEP: Record<string, number> = { snackula: 0.1, nori: 0.3, morel: 0.3, crabonara: 0.32, toastmaster: 0.36 };
 const TRAIL = 14, FLAG = [INKS.coral, INKS.teal] as const;
 
 export default defineView2D<State>((v) => {
@@ -77,7 +79,7 @@ export default defineView2D<State>((v) => {
     // Everything below the neck is under the sand; now and then somebody wriggles.
     const wriggle = Math.sin(clock * 9 + a.lane) * Math.max(0, Math.sin(clock * 1.7 + a.lane * 0.2)) * 0.05;
     g.save(); g.beginPath(); g.rect(p.x - H, foot - H * 1.6, H * 2, H * 1.6); g.clip();
-    v.char(a.id, { ...o, y: foot + H * 0.42 * down, pose: 'idle', mood: a.lane > 0 ? 'sad' : 'shock', lean: wriggle, squash: 1 }); g.restore();
+    v.char(a.id, { ...o, y: foot + H * (DEEP[v.player(a.id).char] ?? 0.42) * down, pose: 'idle', mood: a.lane > 0 ? 'sad' : 'shock', lean: wriggle, squash: 1 }); g.restore();
     heap(g, p.x, foot, H * 0.78 * down, order.indexOf(a));
   }
 
@@ -127,6 +129,13 @@ export default defineView2D<State>((v) => {
     g.lineWidth = 4; g.globalAlpha = 0.75; g.beginPath(); g.ellipse(b.to, SAND + 6, r * (1.15 + top * 1.9), r * (0.36 + top * 0.6), 0, 0, TAU); g.stroke(); g.globalAlpha = 1;
   }
 
+  /** On the postcard everybody's name stays on one line per row, as wide as the place beside the neighbour allows. */
+  const label = new Map<Pid, string>(order.map((a) => {
+    const name = v.player(a.id).name, room = Math.min(H * 0.84, 660 / v.teams[a.team]!.length) - 54; let k = name.length;
+    while (k > 2 && textWidth(k < name.length ? `${name.slice(0, k)}…` : name, 21, 'Gabarito', 800) > room) k--;
+    return [a.id, k < name.length ? `${name.slice(0, k).trimEnd()}…` : name];
+  }));
+
   return {
     frame(s, dt) {
       clock += dt;
@@ -173,8 +182,8 @@ export default defineView2D<State>((v) => {
       if (!over) for (const a of order) { const p = s.p.find((q) => q.id === a.id)!; v.tag(a.id, p.x, SAND + a.lane - p.alt - (p.st === 'dive' || p.st === 'up' || a.flat ? H * 0.62 : H) - 10, { size: v.players.length > 6 ? 21 : 24 }); }
       else if (winner >= 0) for (const a of order) {
         const p = s.p.find((q) => q.id === a.id)!, u = (clock * 0.7 + a.lane * 0.05) % 1;
-        if (a.team !== winner) { v.tag(a.id, p.x, SAND + 132, { size: 20 }); continue; }
-        heart(g, p.x + Math.sin(clock * 3 + a.lane) * 24, SAND - H - 70 - u * 90, 13, (1 - u) * 0.9); v.tag(a.id, p.x, SAND - H - 62, { size: 20 });
+        if (a.team !== winner) { v.tag(a.id, p.x, SAND + 132, { size: 21, text: label.get(a.id), fixed: true }); continue; }
+        heart(g, p.x + Math.sin(clock * 3 + a.lane) * 24, SAND - H - 70 - u * 90, 13, (1 - u) * 0.9); v.tag(a.id, p.x, SAND - H - 62, { size: 21, text: label.get(a.id), fixed: true });
       }
       if (over && winner >= 0 && clock > 1.1) visitor();
       if (!over || winner < 0) g.drawImage(front, 0, 930, 1920, 150);

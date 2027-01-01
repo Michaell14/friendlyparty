@@ -7,7 +7,37 @@ import { FLIGHT, GLOBE, GUST_R, GUST_WARN, rings, span, WARN, WIDE, type State }
 const FLOOR = -16;       // the shop floor, where globes smash
 const WEDGES = 14;       // pieces per ring of ice
 const FLAKES = 12;       // snow inside each globe
-const STAND = 0.3;       // characters stand on the snow inside their globe
+const STAND = 0.16;      // characters stand on the snow inside their globe
+/** They fill their globe: as tall as the glass allows, hat included. */
+const fit = (height: number) => Math.min(1.46, 2.74 / height);
+
+/**
+ * Clean toy glass: almost nothing in front of the figure, a crisp rim in the player's colour and a small window reflection near the edge.
+ * `uHit` lights the rim up for a bash, so that the one inside keeps its colours.
+ */
+function glass(color: string) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uHit: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vN, vV;
+      void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uHit;
+      varying vec3 vN, vV;
+      float band(float a, float b, float x) { float e = fwidth(x) + 0.004; return smoothstep(a - e, a + e, x) * (1.0 - smoothstep(b - e, b + e, x)); }
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV), side = n - v * dot(n, v);
+        float r = length(side), turn = atan(side.y, side.x), e = fwidth(r) + 0.004;
+        float soft = smoothstep(0.72, 1.0, r), edge = smoothstep(0.95 - 0.05 * uHit - e, 0.95 - 0.05 * uHit + e, r);
+        float shine = band(0.76, 0.87, r) * max(band(2.05, 2.75, turn), band(1.78, 1.9, turn));
+        float a = max(max(0.045 + 0.3 * soft, edge * 0.92), shine * 0.85);
+        vec3 c = mix(uColor, vec3(1.0), max(shine, uHit * 0.85 * max(edge, soft * 0.6)));
+        gl_FragColor = vec4(c, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 
 interface Wedge { mesh: THREE.Mesh; ring: number; a: number; r: number; seed: number; vy: number; spin: number; falling: boolean }
 interface Actor {
@@ -16,6 +46,8 @@ interface Actor {
   rig: ReturnType<import('@/engine/view').View3D['char']>;
   px: number; pz: number; vx: number; vz: number; tp: number;
   face: number; hurt: number; dash: number;
+  /** A hard hit lights up the glass and the hoop, 1 fading to 0. */
+  lit: number; glass: THREE.ShaderMaterial; hoop: THREE.Mesh;
   /** Whoever is out floats beside the ice, standing on a present that hangs from a balloon. */
   out: boolean; outAt: number; slot: number; ride: THREE.Group; from: THREE.Vector3;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
@@ -84,16 +116,16 @@ export default defineView3D<State>((v) => {
   // ---- Ice: everything on `plate` tips over in the end; the shelf itself is stretched sideways ----------------------
   const plate = new THREE.Group(), shelf = new THREE.Group();
   shelf.scale.x = WIDE; plate.add(shelf); scene.add(plate);
-  const ICE = ['#bfeaff', '#a9dffb', '#bfeaff', '#a9dffb'], wedges: Wedge[] = [];
+  const ICE = ['#86c5ee', '#74b6e6', '#86c5ee', '#74b6e6'], wedges: Wedge[] = [];
   for (let ring = 0; ring < RINGS.length - 1; ring++) {
     const r1 = RINGS[ring]!, r0 = RINGS[ring + 1]!, span = TAU / WEDGES, pts = wedge(r0, r1, span, 4);
     for (let i = 0; i < WEDGES; i++) {
       const a = i * span + (ring % 2 ? span / 2 : 0);
-      const mesh = kit.extrude(pts, 0.75, (i + ring) % 2 ? ICE[ring]! : '#d6f3ff', { flat: true, y: -0.75, ry: -a, kind: 'ice', outline: true, parent: shelf });
+      const mesh = kit.extrude(pts, 0.75, (i + ring) % 2 ? ICE[ring]! : '#a3d6f4', { flat: true, y: -0.75, ry: -a, kind: 'ice', outline: true, parent: shelf });
       wedges.push({ mesh, ring, a, r: (r0 + r1) / 2, seed: ((i * 7 + ring * 5) % 13) / 13, vy: 0, spin: 0, falling: false });
     }
   }
-  kit.tube(RINGS[4]!, RINGS[4]! - 0.2, 0.75, '#e6f8ff', { y: -0.375, kind: 'ice', outline: true, segments: 40, parent: shelf });
+  kit.tube(RINGS[4]!, RINGS[4]! - 0.2, 0.75, '#a9d9f6', { y: -0.375, kind: 'ice', outline: true, segments: 40, parent: shelf });
   kit.tube(RINGS[4]! - 0.35, 3.1, 0.7, '#e9f4ff', { y: -1.05, outline: true, parent: shelf });
   // A frosted snowflake marks the safe middle.
   const flake = new THREE.Group();
@@ -131,26 +163,28 @@ export default defineView3D<State>((v) => {
   // ---- Globes ----------------------------------------------------------------------------------------------------
   const flakes = kit.pool(kit.geo.ball(0.075, 5), '#ffffff', v.players.length * FLAKES, { kind: 'flat', cast: false });
   const bits = Array.from({ length: v.players.length * FLAKES }, () => ({ x: v.rng.range(-0.9, 0.9), y: v.rng.range(-0.9, 0.9), z: v.rng.range(-0.9, 0.9), vx: 0, vy: 0, vz: 0 }));
-  const R = GLOBE * 1.08;
+  const R = GLOBE * 1.08, bowlGeo = new THREE.SphereGeometry(R, 32, 20), white = kit.mat('#ffffff', { kind: 'glow' });
   const actors: Actor[] = v.players.map((p) => {
     const root = new THREE.Group(), shell = new THREE.Group();
     root.add(shell); scene.add(root);
-    kit.ball(R, p.color, { kind: 'glass', opacity: 0.2, parent: root, segments: 24 });
+    const pane = glass(p.color), bowl = new THREE.Mesh(bowlGeo, pane); bowl.renderOrder = 2; root.add(bowl);
     // A coloured hoop and two brass studs make the rolling visible on a clear ball without hiding who is inside.
-    kit.ringMesh(R * 1.0, 0.075, p.color, { parent: shell, rx: Math.PI / 2, outline: true, segments: 26 });
+    const hoop = kit.ringMesh(R * 1.0, 0.062, p.color, { parent: shell, rx: Math.PI / 2, outline: true, segments: 26 });
     for (const s of [-1, 1]) kit.ball(0.2, '#ffd98a', { y: s * R, parent: shell, kind: 'metal', outline: true, segments: 10 });
     const snow = kit.ball(R * 0.93, '#ffffff', { parent: root, segments: 16, y: -0.02 });
     snow.scale.set(0.72, 0.2, 0.72); snow.position.y = -R * 0.76;
     const rig = v.char(p.id, { castShadow: true });
-    rig.group.scale.setScalar(Math.min(1.24, 2.35 / rig.height)); rig.group.position.y = -R + STAND + 0.12;
+    rig.group.scale.setScalar(fit(rig.height)); rig.group.position.y = -R + STAND + 0.12;
     root.add(rig.group);
     const ride = new THREE.Group(); ride.visible = false; scene.add(ride);
     kit.prop('present', { scale: 1.15, color: p.color, parent: ride }); kit.prop('balloon', { scale: 1.9, color: p.color, y: 0.8, z: -0.4, parent: ride });
     const aim = new THREE.Group(); aim.visible = false; scene.add(aim);
     for (const [r, w] of [[0.78, 0.085], [0.24, 0.09]] as const) kit.ringMesh(r, w, p.color, { parent: aim, rx: Math.PI / 2, outline: true, segments: 24 });
     const ball = kit.ball(0.55, '#ffffff', { segments: 12, outline: true }); ball.visible = false;
-    return { aim, ball, lob: null, id: p.id, root, shell, rig, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, dash: 0, out: false, outAt: 0, slot: 0, ride, from: new THREE.Vector3(), trail: kit.fx.trail({ color: p.color, width: 0.5, life: 0.3, opacity: 0.55 }) };
+    return { aim, ball, lob: null, id: p.id, root, shell, rig, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, dash: 0, lit: 0, glass: pane, hoop, out: false, outAt: 0, slot: 0, ride, from: new THREE.Vector3(), trail: kit.fx.trail({ color: p.color, width: 0.5, life: 0.3, opacity: 0.55 }) };
   });
+  /** In a scrum of eight a name lies across somebody else's globe: after the opening the shape has to do. */
+  const crowd = n > 6;
   const byId = new Map(actors.map((a) => [a.id, a]));
   const UPRIGHT = new THREE.Quaternion(), axis = new THREE.Vector3(), quat = new THREE.Quaternion();
 
@@ -179,7 +213,7 @@ export default defineView3D<State>((v) => {
     kit.fx.burst({ x: p.x, y: p.y + 3, z: p.z }, { n: 18, kind: 'chunk', color: v.player(a.id).color, speed: 7, size: 0.24 }); v.sfx('balloon_pop');
     const q = v.project({ x: p.x, y: p.y + 2.5, z: p.z });
     v.fx.text(clamp(q.x, 210, 1710), clamp(q.y, 200, 900), 'BACK IN!', { color: v.player(a.id).color, size: 72, life: 1.2 });
-    a.root.add(a.rig.group); a.rig.group.scale.setScalar(Math.min(1.24, 2.35 / a.rig.height)); a.rig.group.position.set(0, -R + STAND + 0.12, 0); a.face = 0;
+    a.root.add(a.rig.group); a.rig.group.scale.setScalar(fit(a.rig.height)); a.rig.group.position.set(0, -R + STAND + 0.12, 0); a.face = 0;
   }
   /** Floating next to the ice, or around the winner in the end. */
   function float(a: Actor, t: number, dt: number) {
@@ -202,7 +236,7 @@ export default defineView3D<State>((v) => {
     if (k === 1 && a.hurt > -9) { a.hurt = -10; a.rig.squash(0.7); v.sfx('land'); v.sfx('bell'); kit.cam.punch(0.4); for (const c of [-1, 1]) kit.fx.burst({ x: c * 2.6, y: 1, z: 0.4 }, { n: 40, kind: 'confetti', speed: 10, up: 1.7, size: 0.26 }); }
     a.face = dampAngle(a.face, Math.sin(t * 1.4) * 0.3, 7, dt);
     a.shell.quaternion.slerp(UPRIGHT, Math.min(1, dt * 6));
-    a.rig.group.rotation.set(0, a.face, 0); a.rig.group.scale.setScalar(damp(a.rig.group.scale.x, Math.min(1.5, 2.4 / a.rig.height), 4, dt)); a.rig.setAlpha(1); a.rig.mood('happy'); a.rig.play(k < 1 ? 'skydive' : 'cheer');
+    a.rig.group.rotation.set(0, a.face, 0); a.rig.group.scale.setScalar(damp(a.rig.group.scale.x, fit(a.rig.height), 4, dt)); a.rig.setAlpha(1); a.rig.mood('happy'); a.rig.play(k < 1 ? 'skydive' : 'cheer');
     const m = Math.min(bits.length, 46);
     if (bits.length > m && since < 0.1) for (let i = m; i < bits.length; i++) flakes.hide(i);
     for (let i = 0; i < m; i++) {
@@ -296,6 +330,7 @@ export default defineView3D<State>((v) => {
 
         // The trotter inside stays upright, faces where it is going and leans into it.
         a.hurt -= dt; a.dash -= dt;
+        if (a.lit > 0 || a.glass.uniforms.uHit!.value > 0) { a.lit = Math.max(0, a.lit - dt / 0.22); a.glass.uniforms.uHit!.value = a.lit; a.hoop.material = a.lit > 0.35 ? white : kit.mat(v.player(a.id).color); }
         const rig = a.rig;
         if (speed > 0.7) a.face += Math.atan2(Math.sin(Math.atan2(a.vx, a.vz) - a.face), Math.cos(Math.atan2(a.vx, a.vz) - a.face)) * Math.min(1, dt * 9);
         rig.group.rotation.y = a.face;
@@ -322,7 +357,7 @@ export default defineView3D<State>((v) => {
           if (f.y < -R * 0.55) { f.y = -R * 0.55; if (speed > 2.5 && f.vy < 0.2) f.vy = 1.2 + ((i * 7) % 5) * 0.35; }
           if (!champ) flakes.set(base + i, g.x + f.x * big, a.root.position.y + f.y * big, g.z + f.z * big, { s: big });
         }
-        if (g.y > -5 && !over) v.tag3(g.id, { x: g.x, y: a.root.position.y + R * big + 0.35, z: g.z }, { size: 30 });
+        if (g.y > -5 && !over) v.tag3(g.id, { x: g.x, y: a.root.position.y + R * big + 0.35, z: g.z }, { size: 30, compact: crowd });
       }
       flakes.commit();
       for (const m of s.aims) {
@@ -340,7 +375,7 @@ export default defineView3D<State>((v) => {
         if (d.p > 0.35) kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#ffffff', to: 1.6 + d.p * 2.6, width: 0.3 });
         // Globes touch all the time: sparks, sound and squash do. Only a full-speed hit moves the picture.
         if (d.p > 0.75) { kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.05); }
-        for (const id of [d.a, d.b]) { const a = byId.get(id); if (a && d.p > 0.3) { a.hurt = 0.25 + d.p * 0.3; a.rig.squash(1 - d.p * 0.35); if (d.p > 0.55) a.rig.flash(0.12); } }
+        for (const id of [d.a, d.b]) { const a = byId.get(id); if (a && d.p > 0.3) { a.hurt = 0.25 + d.p * 0.3; a.rig.squash(1 - d.p * 0.35); if (d.p > 0.55) a.lit = 1; } }
       } else if (name === 'dash') {
         const a = byId.get(d.id)!; a.dash = 0.35;
         powder({ x: a.px, y: 0.1, z: a.pz }, 7);

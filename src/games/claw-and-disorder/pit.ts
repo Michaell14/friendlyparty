@@ -11,3 +11,7 @@ export const HOLD = 3, HANG = 1.6;
 export const inChute = (x: number, z: number, pad = 0) => Math.abs(x - CHUTE.x) < CHUTE.w / 2 + pad && Math.abs(z - CHUTE.z) < CHUTE.d / 2 + pad;
 /** Toys the claw has to win against a crew of n. */
 export const needFor = (n: number) => (n <= 5 ? 3 : 4);
+/** Where the toys stand when the lights go on: along the front glass, weaving around the buttons, nobody in front of anybody. */
+const STARTS = [{ x: -3.5, z: 1.5 }, { x: -1.9, z: 0.9 }, { x: -0.3, z: 2.7 }, { x: 1.5, z: 3 }, { x: 3, z: 1.3 }, { x: 4.8, z: 1 }, { x: 6.4, z: 2.8 }] as const;
+const CAST: Record<number, number[]> = { 3: [1, 3, 5], 4: [0, 2, 4, 6], 5: [0, 2, 3, 4, 6], 6: [0, 1, 2, 4, 5, 6] };
+export const startAt = (i: number, n: number) => STARTS[(CAST[n]?.[i] ?? i) % STARTS.length]!;

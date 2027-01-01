@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mix } from '@/engine/draw2d';
 import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, remap, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -9,6 +10,8 @@ import { atollGeo, buildRaft, cloudGeo, floatingIsland, goreGeo, linesGeo } from
 const FLOW = 34, STREAKS = 90, RING_MAX = 26, LINES = 2.1;
 const SEA_FAR = 285, SEA_NEAR = 120;
 const TONE = { 1: '#ffffff', 2: '#ff7a4d', 5: '#ffcf33', 10: '#ffcf33' } as const;
+/** The marks where a ring will pass stay behind the rings themselves: the plain ones are only a shade of the sky. */
+const SOFT = { 1: '#8fd0ff', 2: '#ff9d78', 5: '#ffdb66', 10: '#ffdb66' } as const;
 /** Seconds ahead at which a ring marks the spot it will pass, and the depth of those marks. */
 const WARN = 1.3, PLANE = -1.3;
 
@@ -25,12 +28,13 @@ interface Actor {
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length, A = area(n);
-  kit.env('day', { top: '#1673d8', bottom: '#a8e2fb', low: '#4fb4ee', fog: '#9fdcfa', fogNear: 95, fogFar: 520, horizon: 'cumulus', below: 'none', shadowArea: 19, ground: -400, sun: [-0.5, 1, 0.55], sunColor: '#fff0d0', sunPower: 1.05, ambient: 1.15 });
+  // Deep blue air: what is far below sinks into it, so that divers, rings and clouds are the only bright things.
+  kit.env('day', { top: '#1673d8', bottom: '#a8e2fb', low: '#2f8fe0', fog: '#2380d6', fogNear: 45, fogFar: 400, horizon: 'cumulus', below: 'none', shadowArea: 19, ground: -400, sun: [-0.5, 1, 0.55], sunColor: '#fff0d0', sunPower: 1.05, ambient: 1.15 });
 
   /* ---- the world below ---- */
   const world = new THREE.Group();
   scene.add(world);
-  const farSea = kit.liquid(900, 900, { color: '#1f9ee6', foam: '#ffffff', wave: 0, scale: 0.32, speed: 0.5 });
+  const farSea = kit.liquid(900, 900, { color: '#1a86d6', foam: '#4fb2ea', wave: 0, scale: 0.32, speed: 0.5 });
   const shore = [{ x: 0, z: 0, r: 6.2 }];
   const nearSea = kit.liquid(620, 620, { color: '#17a3df', foam: '#4fc3ea', wave: 0.2, scale: 0.8, shore });
   const atolls = [0, 1, 2].map((s) => kit.pool(atollGeo(s), '#ffffff', 4, { cast: false }));
@@ -56,12 +60,12 @@ export default defineView3D<State>((v) => {
   const rays = kit.pool(kit.geo.cone(0.2, 0.6, 0.02, 4), '#ffe27a', RING_MAX * 8, { kind: 'glow', cast: false });
   const numbers = Array.from({ length: RING_MAX }, () => { const s = kit.sign('1', { size: 1.5 }); s.visible = false; return s; });
   const flat = { kind: 'flat', cast: false, receive: false } as const, disc = new THREE.CircleGeometry(1, 30).rotateX(-Math.PI / 2);
-  const gates = kit.pool(kit.geo.ring(1, 0.036, 32), '#ffffff', RING_MAX, { ...flat, opacity: 0.8 }), fills = kit.pool(disc, '#ffffff', RING_MAX, { ...flat, opacity: 0.42 }), shades = kit.pool(disc, '#1f2147', 16, { ...flat, opacity: 0.32 });
+  const gates = kit.pool(kit.geo.ring(1, 0.036, 32), '#ffffff', RING_MAX, { ...flat, opacity: 0.7 }), fills = kit.pool(disc, '#ffffff', RING_MAX, { ...flat, opacity: 0.3 }), shades = kit.pool(disc, '#1f2147', 16, { ...flat, opacity: 0.32 });
   const thunder = kit.pool(cloudGeo(31), '#5b5f86', 8, { cast: false }), bolts = kit.pool(kit.geo.cone(0.28, 1.7, 0.02, 4), '#ffe14d', 16, { kind: 'glow', cast: false });
 
   /* ---- players ---- */
   const goreA = goreGeo(0), goreB = goreGeo(1), cords = linesGeo(LINES);
-  const size = n > 6 ? 1.62 : n > 4 ? 1.72 : 1.85;
+  const size = n > 6 ? 1.8 : n > 4 ? 1.86 : 1.95;
   const actors: Actor[] = v.players.map((p) => {
     const root = new THREE.Group(), tilt = new THREE.Group(), chute = new THREE.Group(), mark = new THREE.Group();
     scene.add(root, mark); root.add(tilt, chute);
@@ -85,7 +89,7 @@ export default defineView3D<State>((v) => {
   const fallCam = () => kit.cam.set([0, back * 0.965, back * 0.262 - 1.15], [0, 0, -1.15], 50);
   fallCam();
   kit.cam.drift(0.4);
-  let alt = 0, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, prime = 0, sockYaw = 0;
+  let alt = 0, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, overAt = 0, prime = 0, sockYaw = 0;
   /** Where the raft is heading, so that standing on it does not look like walking. */
   const swell = { x: 0, z: 0, vx: 0, vz: 0 };
   const framed = Array.from({ length: n + 4 }, () => ({ x: 0, y: 0, z: 0 }));
@@ -163,7 +167,7 @@ export default defineView3D<State>((v) => {
       // A circle marks where the ring will pass and fills up until it does.
       if (eta > 0 && eta < WARN) {
         const s = r.r * ease.outBack(clamp((WARN - eta) * 5, 0.01, 1));
-        gates.set(g++, x, PLANE, r.z, { rx: Math.PI / 2, s, color: TONE[r.v] }); fills.set(f++, x, PLANE - 0.04, r.z, { s: s * (1 - eta / WARN), color: TONE[r.v] });
+        gates.set(g++, x, PLANE, r.z, { rx: Math.PI / 2, s, color: SOFT[r.v] }); fills.set(f++, x, PLANE - 0.04, r.z, { s: s * (1 - eta / WARN), color: SOFT[r.v] });
       }
     }
     for (; k < RING_MAX; k++) numbers[k]!.visible = false;
@@ -233,6 +237,12 @@ export default defineView3D<State>((v) => {
     rig.tint('#2b2440', d.st === 'zap' ? 0.55 : 0);
   }
 
+  /** Points go to whoever earned them, on the side away from the middle: that is where the next rings come from. */
+  function points(a: Actor, text: string, color: string, size: number, life: number) {
+    const q = v.project(a.root.position), dx = q.x - 960, side = Math.abs(dx) < 60 ? (a.px < 0 ? -1 : 1) : Math.sign(dx);
+    v.fx.text(clamp(q.x + side * (100 + text.length * size * 0.2), 110, 1810), clamp(q.y - 6, 150, 1010), text, { color, size, life, rise: 46, tilt: 0 });
+  }
+
   return {
     frame(s, dt) {
       const fallen = Math.max(0, s.alt - alt), speed = dt > 1e-4 && fallen > 0 ? clamp(fallen / dt, 26, 60) : 30;
@@ -283,7 +293,11 @@ export default defineView3D<State>((v) => {
         }
         if (!over && white < 0.6) {
           const down = s.phase === 'chute';
-          v.tag3(d.id, { x: a.root.position.x, y: a.root.position.y + (d.st === 'chute' ? 4.9 : down ? 2.9 : 1.2), z: a.root.position.z - (down ? 0 : 1.7) }, { size: 30 });
+          v.tag3(d.id, { x: a.root.position.x, y: a.root.position.y + (d.st === 'chute' ? 4.9 : down ? 2.9 : 1.2), z: a.root.position.z - (down ? 0 : 1.7) }, { size: 30, compact: n > 5 });
+        } else if (over && v.clock - overAt > 1.3) {
+          // The group picture: everybody by name, the winner's below the feet, where nobody stands.
+          const best = !!a.hop?.best, p = a.root.position, q = v.project({ x: p.x, y: best ? p.y : p.y + a.rig.height * a.rig.group.scale.x + 0.15, z: p.z });
+          v.tag(d.id, q.x, q.y + (best ? 84 : 0), { size: best ? 46 : 30 });
         }
       }
 
@@ -313,8 +327,7 @@ export default defineView3D<State>((v) => {
         const at = { x: d.x, y: d.y, z: d.z }, big = d.v >= 5, c = TONE[d.v as 1 | 2 | 5 | 10];
         kit.fx.ring({ x: d.x, y: d.y + 0.1, z: d.z }, { color: c, to: d.r * 1.25, width: 0.5, life: 0.22 });
         kit.fx.burst(at, { n: big ? 14 : 10, kind: big ? 'star' : 'spark', color: big ? ['#ffcf33', '#ffffff'] : [c, '#ffffff'], speed: big ? 11 : 8, size: big ? 0.42 : 0.24, gravity: -4 });
-        const q = v.project({ x: d.x, y: d.y + 1, z: d.z - 1.4 });
-        v.fx.text(clamp(q.x, 90, 1830), clamp(q.y, 150, 1000), `+${d.n}`, { color: d.n > d.v || big ? '#ffcf33' : '#ffffff', size: (52 + Math.min(70, d.n * 7)) * (n > 6 ? 0.85 : 1), life: big ? 1 : 0.7 });
+        points(a, `+${d.n}`, d.v === 10 ? '#ffcf33' : mix(a.color, '#ffffff', 0.45), d.v === 10 ? 104 : big ? 72 : 54, big ? 0.9 : 0.6);
         a.happy = 0.8; a.rig.squash(1.25);
         if (d.v === 10) { kit.cam.shake(0.4, 0.3); kit.fx.burst(at, { n: 50, kind: 'confetti', color: ['#ffcf33', '#fff3b8', a.color], speed: 14, size: 0.34 }); a.happy = 1.6; }
       } else if (name === 'dive' && a) a.rig.squash(1.35);
@@ -323,14 +336,15 @@ export default defineView3D<State>((v) => {
         kit.fx.burst(p, { n: 26, kind: 'spark', color: ['#ffe14d', '#ffffff', '#b8a8ff'], speed: 13, size: 0.3, gravity: 0 });
         kit.fx.burst(p, { n: 8, kind: 'smoke', color: '#5b5f86', size: 0.9 });
         a.rig.flash(0.25); kit.cam.shake(0.3, 0.25);
-        if (d.n) { const q = v.project(p); v.fx.text(q.x, q.y - 60, `-${d.n}`, { color: '#ff5b46', size: 64 }); }
+        if (d.n) points(a, `−${d.n}`, '#ff8a78', 60, 0.8);
       } else if (name === 'nudge') { byId.get(d.a)!.rig.squash(0.85); byId.get(d.b)!.rig.squash(0.85); } else if (name === 'bump') {
         const w = byId.get(d.a)!, l = byId.get(d.b)!, p = { x: d.x, y: d.y, z: d.z };
         kit.fx.burst(p, { n: 6, kind: 'star', color: ['#ffffff', w.color], speed: 8, size: 0.32, gravity: 0, life: 0.5 }); kit.fx.ring(p, { color: '#ffffff', to: 2.4, life: 0.3 });
         v.fx.hitstop(0.04);
         w.rig.squash(0.7); l.rig.squash(0.6); l.rig.flash(0.12); w.sore = 0.6;
-        if (d.n) { const from = v.project(l.root.position), to = v.project(w.root.position); v.fx.burst({ x: from.x, y: from.y, n: d.n * 4, kind: 'coin', color: '#ffcf33', size: 34, speed: 420, life: 0.55, to: { x: to.x, y: to.y - 40 } }); v.fx.text(to.x, to.y - 80, `Stole ${d.n}`, { color: w.color, size: 38 }); }
+        if (d.n) { const from = v.project(l.root.position), to = v.project(w.root.position); v.fx.burst({ x: from.x, y: from.y, n: d.n * 4, kind: 'coin', color: '#ffcf33', size: 34, speed: 420, life: 0.55, to: { x: to.x, y: to.y - 40 } }); points(w, `Stole ${d.n}`, mix(w.color, '#ffffff', 0.45), 44, 0.8); }
       } else if (name === 'last') v.fx.text(960, 985, 'Last ring: 10 points', { color: '#ffcf33', size: 84, life: 2.4, rise: 16, tilt: 0 });
+      else if (name === 'prime') v.fx.text(960, 985, 'Prime time: gold everywhere', { color: '#ffcf33', size: 84, life: 2.6, rise: 16, tilt: 0 });
       else if (name === 'open') { for (const q of actors) q.open = 0; } else if (name === 'cut' && a) {
         const p = a.root.position;
         kit.fx.burst({ x: p.x, y: p.y + 3.4, z: p.z }, { n: 18, kind: 'confetti', color: [a.color, '#fff8ec'], speed: 6, size: 0.28, gravity: 1.5 });
@@ -350,7 +364,7 @@ export default defineView3D<State>((v) => {
           if (d.zone === 0) { kit.fx.burst({ ...at, y: at.y + 1 }, { n: 30, kind: 'star', color: ['#ffcf33', '#ffffff'], speed: 12, size: 0.4 }); kit.cam.shake(0.3, 0.25); }
         }
       } else if (name === 'finish') {
-        over = true;
+        over = true; overAt = v.clock;
         const w = byId.get(d.winners[0]);
         if (!w) return;
         // Group picture: the winner up front on the bullseye, everybody else in an arc behind.

@@ -20,7 +20,7 @@ export function preloadGame(id: string) {
 }
 
 export function GameScreen() {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), live = useRef<Stage | null>(null);
   const s = shell.value!;
   const game = s.game!;
   const meta = gameMeta(game.id)!;
@@ -42,19 +42,21 @@ export function GameScreen() {
     loadView(game.id).then(async (factory) => {
       if (dead) return;
       const st = new Stage(box.current!, {
-        meta, factory, players: s.players, teams: game.teams, solo: game.solo, shutter: camera,
+        meta, factory, players: s.players.map((p) => ({ ...p })), teams: game.teams, solo: game.solo, shutter: camera,
         onHud: (h) => { hud.value = h ?? {}; },
         onBanner: (b) => { banner.value = { ...b, key: ++bannerKey }; },
       });
       await st.start();
       if (dead) { st.dispose(); return; }
-      stage = st;
+      stage = live.current = st;
       if (import.meta.env.DEV) (window as any).stage = st;
       if (!early.some((m) => m.t === 'snap' && m.full)) setView(true); // ask for a complete snapshot
       for (const m of early.splice(0)) feed(m);
     }).catch((err) => { console.error(err); if (!dead) setFailed(true); });
-    return () => { dead = true; off(); stage?.dispose(); stage = null; camera?.close(); };
+    return () => { dead = true; off(); stage?.dispose(); stage = live.current = null; camera?.close(); };
   }, [game.run]);
+  const here = s.players.filter((p) => p.entered);
+  useEffect(() => live.current?.rename(here), [here.map((p) => p.name).join()]);
 
   return (
     <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: 'var(--ink)' }}>

@@ -118,9 +118,11 @@ export function photo(p: PlayerInfo, w: number, h: number): PhotoArt {
     g.globalAlpha = 1; g.fillStyle = 'rgba(20,6,40,.2)'; g.fillRect(win.x, win.y + win.h * 0.86, win.w, win.h * 0.14);
     g.restore();
     g.strokeStyle = 'rgba(28,16,41,.35)'; g.lineWidth = 2; g.strokeRect(win.x, win.y, win.w, win.h);
-    const size = fitSize(p.name, w * 0.72, Math.min(54, foot * 0.9), HAND), tw = textWidth(p.name, size, HAND), s = size * 0.36, x0 = -(tw + s * 2.8) / 2, ty = -foot / 2 + 2;
+    // Never smaller than the others can be read; a very wide name is cut instead.
+    const size = Math.max(46, fitSize(p.name, w * 0.72, Math.min(54, foot * 0.9), HAND)); let name = p.name; for (let k = name.length - 1; k > 2 && textWidth(name, size, HAND) > w * 0.74; k--) name = `${p.name.slice(0, k).trimEnd()}…`;
+    const tw = textWidth(name, size, HAND), s = size * 0.36, x0 = -(tw + s * 2.8) / 2, ty = -foot / 2 + 2;
     g.fillStyle = p.color; g.strokeStyle = DARK; g.lineWidth = 6; g.lineJoin = 'round'; g.beginPath(); shapePath(g, p.shape, s, x0 + s, ty); g.stroke(); g.fill();
-    g.fillStyle = DARK; g.font = font(size, HAND); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(p.name, x0 + s * 2.8, ty + size * 0.06);
+    g.fillStyle = DARK; g.font = font(size, HAND); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, x0 + s * 2.8, ty + size * 0.06);
   }, 1.4);
   const t = bake(170, 70, (g) => tape(g, 85, 35, w * 0.42, 34, 0, TAPES[(p.slot * 3 + 1) % TAPES.length]!));
   return { c, w, h, pad, win, tape: t };

@@ -89,7 +89,7 @@ export default defineLogic<State>({
     const living = () => state.heads.filter((h) => h.st === 'on');
     const worth = () => (state.round === ROUNDS ? 2 : 1);
 
-    const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, body(id).pts])), out: state.heads.filter((h) => h.st === 'off').map((h) => h.id), label: `Round ${state.round}/${ROUNDS}` });
+    const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, body(id).pts])), out: state.heads.filter((h) => h.st === 'off').map((h) => h.id), label: state.round === ROUNDS ? 'Last round x2' : `Round ${state.round}/${ROUNDS}` });
 
     function wipe() { owner.fill(0); stamp.fill(0); gaps = []; for (const b of bodies.values()) { b.log = ''; b.pen = false; } state.trail = { v: state.trail.v + 1, p: {} }; }
 
@@ -276,7 +276,7 @@ export default defineLogic<State>({
         // Lap of honour: whoever is left keeps drawing, nothing can hurt them.
         if (ctx.finished) return;
         if (state.round === ROUNDS) { if (clock > 0.7) ctx.finish(result(), { outro: 4 }); return; }
-        if (clock >= LAP) { state.round++; deal(); hud(); if (state.round === ROUNDS) ctx.banner('Last round', { sub: 'Every point counts double', color: '#ffb347', sec: 1.5 }); ctx.hud({ timer: Math.ceil(ROUND_MAX) }); ctx.emit('deal', { round: state.round }); ctx.sfx('tv_on', { vol: 0.5 }); }
+        if (clock >= LAP) { state.round++; deal(); hud(); ctx.hud({ timer: Math.ceil(ROUND_MAX) }); ctx.emit('deal', { round: state.round }); ctx.sfx('tv_on', { vol: 0.5 }); }
       },
       timeout: result,
       bot(pid, pad, dt) {

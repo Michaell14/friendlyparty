@@ -12,12 +12,13 @@ import { REACTIONS, type RoomPlayer, type ShellState } from '@/shared/protocol';
 import { WORTH } from '@/shared/surprises';
 import type { Pid } from '@/shared/types';
 import { Bars, Shape, useCountdown } from '@/ui/bits';
+import { useRested } from '@/ui/hold';
 import { Bust, Figure } from '@/ui/Portrait';
 import { Icon, type IconName } from './icons';
 import { ordinal } from './words';
 
 /** Which sheet covers the remote. One at a time. */
-export type SheetName = 'menu' | 'comfort' | 'leave' | 'end' | 'settings' | 'album' | { player: Pid };
+export type SheetName = 'menu' | 'comfort' | 'leave' | 'end' | 'settings' | 'games' | 'album' | { player: Pid };
 export const sheet = signal<SheetName | null>(null);
 export function openSheet(s: SheetName) { audio.unlock(); audio.sfx('ui_open'); sheet.value = s; }
 export function closeSheet() { if (sheet.value) audio.sfx('ui_close'); sheet.value = null; }
@@ -69,7 +70,7 @@ export function TopBar({ slim, tools }: { slim?: boolean; tools?: ComponentChild
 
 /** Bottom sheet. Keeps the keyboard focus inside and gives it back when closed. */
 export function Sheet({ title, children, onClose = closeSheet }: { title: string; children: ComponentChildren; onClose?: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), rested = useRested();
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     box.current?.focus({ preventScroll: true });
@@ -83,7 +84,7 @@ export function Sheet({ title, children, onClose = closeSheet }: { title: string
     return () => { removeEventListener('keydown', key, true); before?.focus?.({ preventScroll: true }); };
   }, []);
   return (
-    <div class="rm-sheet-wrap">
+    <div class="rm-sheet-wrap" onClickCapture={rested}>
       <button type="button" class="rm-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div class="rm-sheet" role="dialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1}>
         <div class="rm-sheet-head"><h2 class="display">{title}</h2><IconKey icon="close" label="Close" onPress={onClose} /></div>
@@ -168,12 +169,12 @@ export const Strap = ({ top, bottom }: { top: ComponentChildren; bottom?: Compon
   <div class="rm-strap"><p class="display">{top}</p>{bottom && <p class="rm-strap-sub">{bottom}</p>}</div>
 );
 
-/** The big character of a screen: as tall as the space allows, but arms, ears and tails always fit the width. */
+/** The big character of a screen: as tall as the space allows with room for a jump, but arms, ears and tails always fit the width. */
 export function Star(props: { char: string; color: string; pose?: Pose; mood?: Mood }) {
   const box = useRef<HTMLDivElement>(null), [fill, setFill] = useState(0);
   useLayoutEffect(() => {
     const el = box.current!;
-    const fit = () => { if (el.clientHeight) setFill(Math.round(Math.min(0.86, (el.clientWidth * 0.84) / el.clientHeight) * 100) / 100); };
+    const fit = () => { if (el.clientHeight) setFill(Math.round(Math.min(0.8, (el.clientWidth * 0.84) / el.clientHeight) * 100) / 100); };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);

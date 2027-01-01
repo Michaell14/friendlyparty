@@ -180,6 +180,21 @@ describe('a newcomer who turns round at the door', () => {
     expect(screen.shell!.game!.teams).toEqual(teams);
   });
 
+  it('during the vote and is still there when the instructions come leaves no trace either', async () => {
+    await start({ timings: { guide: 0.4, intro: 30 } });
+    const { screen, people } = await gather(4);
+    screen.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    const back = await player(screen.code), extra = back.you!;
+    await lose(screen, people[0]!);
+    await screen.inPhase('intro');
+    expect(screen.shell!.game!.teams.flat()).toContain(extra);
+    claim(back, people[0]!.you);
+    await screen.until(() => screen.shell!.players.length === 4, 'four again');
+    expect(screen.shell!.game!.teams.flat()).not.toContain(extra);
+    expect(screen.shell!.game!.teams.flat()).toHaveLength(4);
+  });
+
   it('during a game is played by the computer to its end, and then gone', async () => {
     await start({ sec: 0.8, timings: { guide: 0.4, standings: 0.4 } });
     const { screen, people } = await gather(4);

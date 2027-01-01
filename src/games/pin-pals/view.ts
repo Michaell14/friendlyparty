@@ -9,8 +9,14 @@ import type { Ball, Pin, State } from './logic';
 
 type V3 = [number, number, number];
 type Rig = ReturnType<View3D['char']>;
-/** From behind the bowler, and down at the pins. */
-const FAR: [V3, V3] = [[0, 7.9, 22.4], [0, 1, 0]], NEAR: [V3, V3] = [[0, 9.2, 14.1], [0, 1.25, 0.45]], FOV = 32, WIDE = 34.5;
+/** From behind the bowler, down at the pins (the quilt just out of the picture: the strip has the count), and right in among them for the crash. */
+const SHOTS = {
+  far: { at: [[0, 7.9, 22.4], [0, 1, 0]], fov: 32, sec: 1.3 },
+  near: { at: [[0, 9.2, 14.1], [0, 1.02, 0.45]], fov: 34.5, sec: 1.25 },
+  crash: { at: [[0, 6.3, 11.7], [0, 1.05, -0.5]], fov: 31, sec: 0.85 },
+} satisfies Record<string, { at: [V3, V3]; fov: number; sec: number }>;
+type Shot = keyof typeof SHOTS;
+const FAR = SHOTS.far.at, FOV = SHOTS.far.fov;
 const UP = new THREE.Vector3(0, 1, 0);
 
 interface Arc { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; sec: number; high: number }
@@ -47,10 +53,10 @@ export default defineView3D<State>((v) => {
   const balls = [0, 1].map(() => { const g = stuffedBall(kit, hero.color); g.scale.setScalar(BALL_R); scene.add(g); return { g, x: 0, z: START }; });
   const darts = Array.from({ length: 8 }, () => { const m = kit.disc(0.4, HONEY, { segments: 3, kind: 'flat', cast: false }); m.visible = false; return m; });
 
-  let no = 0, shot: 'far' | 'near' | 'end' = 'far', since = 0, sweepAt = -9, pop = 0, mood: 'happy' | 'sad' | 'focus' | 'shock' = 'focus', thrown = 9, word: { text: string; sub: string; t: number; good: boolean } | null = null, over: { at: number; won: number } | null = null, strike = false, felled = false;
+  let no = 0, shot: Shot = 'far', since = 0, sweepAt = -9, pop = 0, mood: 'happy' | 'sad' | 'focus' | 'shock' = 'focus', thrown = 9, word: { text: string; sub: string; t: number; good: boolean } | null = null, over: { at: number; won: number } | null = null, strike = false, felled = false;
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), axis = new THREE.Vector3(), lay = (o: THREE.Object3D, dir: number, tilt: number, yaw: number) => { axis.set(Math.cos(dir), 0, -Math.sin(dir)); o.quaternion.setFromAxisAngle(axis, tilt).multiply(q2.setFromAxisAngle(UP, yaw)); };
-  const glide = (to: 'far' | 'near') => { if (shot === to) return; shot = to; const [p, l] = to === 'far' ? FAR : NEAR; kit.cam.to(p, l, to === 'far' ? 1.3 : 1.25, to === 'far' ? FOV : WIDE); };
-  kit.cam.set(...FAR, FOV); kit.cam.drift(0.2);
+  const glide = (to: Shot) => { if (shot === to) return; shot = to; const { at, fov, sec } = SHOTS[to]; kit.cam.to(at[0], at[1], sec, fov); };
+  kit.cam.set(FAR[0], FAR[1], FOV); kit.cam.drift(0.2);
 
   const arcTo = (o: THREE.Object3D, x: number, y: number, z: number, sec: number, high: number, late = 0): Arc => ({ x0: o.position.x, y0: o.position.y, z0: o.position.z, x1: x, y1: y, z1: z, t: -late, sec, high });
   /** Moves along an arc; true while it is still in the air. */
@@ -108,7 +114,7 @@ export default defineView3D<State>((v) => {
     if (a.air >= 0) {
       a.air += dt; const way = PILLOW.speed * a.air, u = clamp01(way / (PILLOW.from * 2));
       o.visible = u < 1; o.position.set(a.side * (PILLOW.from - way), 1.05 + Math.sin(u * Math.PI) * 0.7, lerp(a.fromZ, PILLOW.z, clamp01(a.air / 0.28))); o.rotation.set(a.air * 3, 0, a.side * a.air * 13); o.scale.setScalar(1.15);
-      if (u >= 1) { a.air = -1; kit.fx.burst(o.position, { n: 5, kind: 'smoke', color: CREAM, speed: 2, size: 0.25 }); }
+      if (u >= 1) { a.air = -1; kit.fx.burst(o.position, { n: 3, kind: 'smoke', color: CREAM, speed: 2, size: 0.22, life: 0.4 }); }
     } else {
       o.visible = a.armed && a.seat >= 0 && !a.arc && !over;
       if (o.visible) { const k = ready ? Math.abs(Math.sin(v.clock * 7)) * 0.3 : 0; o.position.set(at.x - a.side * 0.72, at.y + 0.62 + k, at.z + 0.32); o.rotation.set(-0.25, -a.side * 0.95, ready ? Math.sin(v.clock * 7) * 0.12 : 0); o.scale.setScalar(1); }
@@ -225,15 +231,18 @@ export default defineView3D<State>((v) => {
           kit.fx.burst(at, { n: 12, kind: 'star', color: [v.player(d.who).color, '#ffffff', HONEY], speed: 7, size: 0.28 });
           const p = v.project({ x: d.x, y: 2.9, z: d.z }); v.fx.text(p.x, p.y, `${d.by === 'bump' ? 'Clonk! ' : ''}+${d.worth}`, { color: v.player(d.who).color, size: 74, life: 0.95 });
         }
-        if (d.by === 'ball' && d.n <= 1) { v.fx.hitstop(0.07); kit.cam.punch(0.35); }
+        if (d.by === 'ball' && d.n <= 1) v.fx.hitstop(0.07);
+        // The last ball is in among them: nothing left to aim or to throw, so the camera goes and looks them in the face.
+        if (d.by === 'ball' && s.balls.length === (s.no === THROWS ? 2 : 1) && s.balls.every((k) => k.z < 3.2)) glide('crash');
         kit.cam.shake(clamp(d.v * 0.05, 0.15, 0.45), 0.25);
       } else if (name === 'phew') { a!.glee = 1.2; const g = a!.rig.group.position, p = v.project({ x: g.x, y: a!.rig.height * a!.size + 0.9, z: g.z }); v.fx.text(p.x, p.y, 'Phew!', { color: '#ffffff', size: 52, life: 0.9 }); }
       else if (name === 'gutter') { mood = 'sad'; const p = v.project({ x: clamp(d.x, -LANE, LANE), y: 1.4, z: Math.max(2, d.z - 1.5) }); v.fx.text(p.x, p.y, 'Gutter!', { color: '#ffffff', size: 90 }); for (const q of actors) q.glee = 1; }
       else if (name === 'pillow') { a!.air = 0; a!.armed = false; a!.side = d.side; a!.fromZ = a!.rig.group.position.z; a!.rig.squash(1.2); }
       else if (name === 'paf') {
         a!.air = -1; a!.pillow.visible = false; a!.glee = 1.3; const at = { x: d.x, y: 1.3, z: d.z }, p = v.project({ x: d.x, y: 2.7, z: d.z });
-        kit.fx.burst(at, { n: 14, kind: 'smoke', color: ['#ffffff', CREAM, v.player(d.id).color], speed: 5, size: 0.32, life: 0.6 }); kit.fx.burst(at, { n: 16, kind: 'confetti', color: ['#ffffff', CREAM], speed: 6, up: 1, size: 0.26, life: 1.3 });
-        v.fx.text(p.x, p.y, 'Paf!', { color: v.player(d.id).color, size: 84, life: 0.8 }); kit.cam.shake(0.2, 0.2);
+        // A puff that is gone before the ball is at the pins, and a few feathers.
+        kit.fx.burst(at, { n: 6, kind: 'smoke', color: [CREAM, v.player(d.id).color], speed: 5, size: 0.24, life: 0.3 }); kit.fx.burst(at, { n: 9, kind: 'confetti', color: ['#ffffff', CREAM], speed: 6, up: 1.3, size: 0.2, life: 0.9 });
+        v.fx.text(p.x + d.side * 150, p.y, 'Paf!', { color: v.player(d.id).color, size: 76, life: 0.7 }); kit.cam.shake(0.2, 0.2);
       }
       else if (name === 'bumper') { alley.bump(); kit.fx.burst({ x: d.x, y: 0.9, z: d.z }, { n: 10, kind: 'smoke', color: ['#ffffff', '#a8efe4'], speed: 4, size: 0.3 }); kit.cam.shake(0.25, 0.2); }
       else if (name === 'tally') {

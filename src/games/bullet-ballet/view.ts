@@ -53,6 +53,17 @@ export default defineView2D<State>((v) => {
     for (const s of stars) { const sy = Math.floor((s.y + scroll * (0.7 + s.z * 0.9)) % 270), on = Math.sin(v.clock * 3 + s.tw) > -0.5; g.fillStyle = on ? (s.z === 2 ? '#a99be0' : '#7568b4') : '#4a3c80'; g.fillRect(s.x, sy, 1, s.z === 2 ? 2 : 1); }
   }
 
+  /** What comes next stands on the backcloth, behind everybody: nobody loses sight of a note because of a headline. */
+  let title = { text: '', sub: '', t: 9 };
+  const announce = (text: string, sub: string) => { title = { text, sub, t: 0 }; };
+  function backcloth(dt: number) {
+    title.t += dt; if (title.t > 3 || end) return;
+    const out = clamp01((3 - title.t) * 3), drop = Math.round((1 - ease.outBack(clamp01(title.t / 0.35))) * -70), y = 134 + drop;
+    g.globalAlpha = out * 0.5; g.fillStyle = DARK; g.fillRect(50, y - 8, 380, 64); g.globalAlpha = out; g.fillStyle = GOLD[1]!; g.fillRect(50, y - 8, 380, 1); g.fillRect(50, y + 55, 380, 1);
+    pixelText(g, title.text, 240, y, { color: '#ad6428', size: 24, outline: DARK, align: 'center' }); pixelText(g, title.sub, 240, y + 32, { color: '#7d69ae', size: 16, outline: DARK, align: 'center' });
+    g.globalAlpha = 1;
+  }
+
   /** Boxes, curtains and the people who paid for this. */
   function auditorium(dt: number) {
     clap = damp(clap, end ? 1 : 0, 1.4, dt);
@@ -169,7 +180,7 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       if (end) { end.t += dt; curtainCall(dt); }
       for (const id of dead.keys()) if (!s.volleys.some((o) => o.id === id)) dead.delete(id);
-      backdrop(dt, s.diva.act);
+      backdrop(dt, s.diva.act); backcloth(dt);
       smoke(dt);
       ship(s, dt);
       for (const o of shots) if (o.on) {
@@ -203,10 +214,10 @@ export default defineView2D<State>((v) => {
       if (name === 'gone') { const o = s.volleys.find((q) => q.id === d.v); if (o) deadOf(o)[d.i] = 1; v.fx.burst({ x: d.x, y: d.y, n: 4, kind: 'square', color: '#ffffff', size: 12, speed: 240, life: 0.25 }); } else if (name === 'bomb') {
         for (const o of s.volleys) { const k = deadOf(o); for (let i = 0; i < k.length; i++) if (!k[i] && noteAt(o, i, d.t - o.t, at) && Math.hypot(at.x - d.x, at.y - d.y) < d.r) { k[i] = 1; v.fx.burst({ x: at.x, y: at.y, n: 1, kind: 'star', color: '#ffd35c', size: 30, speed: 140, life: 0.5 }); } }
         ring(d.x, d.y, d.r, '#ffffff', 3); ring(d.x, d.y, d.r * 0.8, v.player(d.id).color, 3); v.fx.shake(0.3, 0.25); crewAt(d.id).pop = 1;
-      } else if (name === 'wipe') { for (const o of s.volleys) if (o.k !== 'laser') deadOf(o).fill(1); v.fx.flash('#ffffff', 0.3, 0.6); clap = 1; for (const c of s.crew) ring(c.x, c.y, 260, '#ffffff', 2); }
+      } else if (name === 'wipe') { announce('UNDERSTUDIES!', d.last ? 'THIS IS THE LAST CHANCE' : 'THE DIVA TAKES A BREATH'); for (const o of s.volleys) if (o.k !== 'laser') deadOf(o).fill(1); v.fx.flash('#ffffff', 0.3, 0.6); clap = 1; for (const c of s.crew) ring(c.x, c.y, 260, '#ffffff', 2); }
       else if (name === 'hurt') { const c = who(d.id), a = crewAt(d.id); a.hurt = 0.45; v.fx.burst({ x: c.x, y: c.y, n: 14, kind: 'petal', color: [v.player(d.id).color, '#ffffff'], size: 28, speed: 420, life: 0.9 }); } else if (name === 'pod') {
         const c = who(d.id); crewAt(d.id).pop = 1; v.fx.shake(0.3, 0.25); v.fx.hitstop(0.05); ring(c.x, c.y, 170, '#9adcf2', 2); v.fx.burst({ x: c.x, y: c.y, n: 12, kind: 'square', color: ['#ffffff', '#9adcf2', v.player(d.id).color], size: 18, speed: 560 }); ouch = 0; arm = 0.6; clap = 0.6;
-      } else if (name === 'free') { const c = who(d.id); crewAt(d.id).pop = 1; ring(c.x, c.y, 200, '#ffffff', 2); if (!d.by) return; crewAt(d.by).pop = 1; v.fx.burst({ x: c.x, y: c.y, n: 9, kind: 'heart', color: ['#ff8fbe', '#ffb8d6'], size: 26, speed: 420, gravity: -80 }); v.fx.text(c.x, c.y - 110, 'SAVED!', { color: '#8ff0a8', size: 36 }); } else if (name === 'rose') { const c = who(d.id); v.fx.text(c.x, c.y - 120, 'TRIPLE!', { color: '#ff9fc0', size: 36 }); v.fx.burst({ x: c.x, y: c.y, n: 16, kind: 'petal', color: ['#ff4f7f', '#ffb0c8'], size: 30, speed: 420 }); } else if (name === 'act') { v.fx.shake(0.7, 0.5); v.fx.flash('#ff4f9a', 0.3, 0.4); ouch = 0.6; clap = 1; ring(s.diva.x, DIVA_Y, 900, '#ff8fbe', 3); } else if (name === 'finale') { clap = 1; v.fx.flash('#ffd35c', 0.25, 0.3); } else if (name === 'finish') { end = { win: d.winner, t: 0 }; for (const o of shots) o.on = false; clap = 1; if (d.winner === 1) { v.fx.flash('#ffffff', 0.4, 0.7); v.fx.shake(1, 0.8); } }
+      } else if (name === 'free') { const c = who(d.id); crewAt(d.id).pop = 1; ring(c.x, c.y, 200, '#ffffff', 2); if (!d.by) return; crewAt(d.by).pop = 1; v.fx.burst({ x: c.x, y: c.y, n: 9, kind: 'heart', color: ['#ff8fbe', '#ffb8d6'], size: 26, speed: 420, gravity: -80 }); v.fx.text(c.x, c.y - 110, 'SAVED!', { color: '#8ff0a8', size: 36 }); } else if (name === 'rose') { const c = who(d.id); v.fx.text(c.x, c.y - 120, 'TRIPLE!', { color: '#ff9fc0', size: 36 }); v.fx.burst({ x: c.x, y: c.y, n: 16, kind: 'petal', color: ['#ff4f7f', '#ffb0c8'], size: 30, speed: 420 }); } else if (name === 'act') { announce('SECOND ACT!', 'FASTER NOTES, NEW BOMBS'); v.fx.shake(0.7, 0.5); v.fx.flash('#ff4f9a', 0.3, 0.4); ouch = 0.6; clap = 1; ring(s.diva.x, DIVA_Y, 900, '#ff8fbe', 3); } else if (name === 'finale') { announce('GRAND FINALE!', 'EVERYTHING HITS HARDER'); clap = 1; v.fx.flash('#ffd35c', 0.25, 0.3); } else if (name === 'finish') { end = { win: d.winner, t: 0 }; for (const o of shots) o.on = false; clap = 1; if (d.winner === 1) { v.fx.flash('#ffffff', 0.4, 0.7); v.fx.shake(1, 0.8); } }
     },
   };
 }, { fonts: [FONT] });

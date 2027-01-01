@@ -1,6 +1,6 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, clamp01, stick, wrapAngle } from '@/shared/math';
-import { bend, getTrack, HALF, inGap, locate, PAD_HALF, PAD_LEN, place, RAMP, RAMP_H, REACH, TRACKS, type Spot } from './track';
+import { bend, getTrack, gridAt, HALF, inGap, locate, PAD_HALF, PAD_LEN, place, RAMP, RAMP_H, REACH, TRACKS, type Spot } from './track';
 
 export type Item = 'glue' | 'plane' | 'fan';
 export interface Kart {
@@ -63,7 +63,7 @@ export default defineLogic<State>({
 
     const bodies = new Map<Pid, Body>();
     const karts: Kart[] = ctx.players.map((p) => {
-      const slot = grid.indexOf(p.id), at = -1.9 - slot * 1.7, side = slot % 2 ? 1.1 : -1.1;
+      const slot = grid.indexOf(p.id), at = gridAt(slot), side = slot % 2 ? 1.1 : -1.1;
       place(T, at, side, spot);
       bodies.set(p.id, {
         vx: 0, vz: 0, vy: 0, av: 0, prog: at, side, air: false, trick: false, charge: 0, boost: 0, stun: 0, safe: 0, hop: 0, hopIn: 0, bump: 0, got: 0, doneAt: 0, doneNo: 0, hits: 0, stunts: 0, spins: 0,

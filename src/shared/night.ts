@@ -1,6 +1,9 @@
 import type { ShellState } from './protocol';
 import type { RoundBonus } from './surprises';
-import type { Pid } from './types';
+import type { GameCategory, Pid } from './types';
+
+/** Where what a game counts as correct is an answer. Elsewhere it is perfect steps, found faces or mown grass, and nobody knew anything. */
+export const KNOWING: ReadonlySet<GameCategory> = new Set<GameCategory>(['trivia', 'words']);
 
 type Night = NonNullable<ShellState['finale']>;
 

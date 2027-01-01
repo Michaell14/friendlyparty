@@ -3,7 +3,7 @@ import { ui } from '@/engine/net';
 import { GAMES } from '@/games/registry';
 import { BREAK_SEC, breathers } from '@/shared/breaks';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
-import type { GameCategory } from '@/shared/types';
+import type { GameCategory, GameMeta } from '@/shared/types';
 
 export const packOf = (c: GameCategory): PackId => (Object.keys(PACKS) as PackId[]).find((p) => (PACKS[p].categories as readonly string[]).includes(c))!;
 
@@ -24,6 +24,17 @@ export function exactMinutes(s: PartySettings, rounds: number): number {
 export function minutes(s: PartySettings, rounds = s.rounds): number {
   const min = exactMinutes(s, rounds);
   return min < 20 ? Math.round(min) : Math.round(min / 5) * 5;
+}
+
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').replace(/[^a-z0-9]+/g, ' ')}`;
+/** What people call these kinds when they look for one. */
+const ALSO: Partial<Record<GameCategory, string>> = { trivia: 'quiz questions', race: 'racing', social: 'bluff lie', rhythm: 'music dance', drawing: 'draw paint' };
+/** Games for a few typed letters. Every word begins a word of the title, or of what the instructions say. Titles first. */
+export function findGames(typed: string, pack: PackId | 'all'): GameMeta[] {
+  const list = pack === 'all' ? GAMES : GAMES.filter((g) => packOf(g.category) === pack), words = plain(typed).trim().split(' ');
+  const hit = (...texts: string[]) => { const t = plain(texts.join(' ')); return words.every((w) => t.includes(` ${w}`)); };
+  const named = list.filter((g) => hit(g.title)), others = list.filter((g) => !named.includes(g) && hit(g.title, g.does, g.category, ALSO[g.category] ?? '', String(g.channel), ...g.howTo));
+  return [...named, ...others];
 }
 
 /** From the awards night straight into the next party. */

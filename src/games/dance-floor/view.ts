@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { syncMusic } from '@/engine/audio';
-import { bake, displayText, INK, mix, rand } from '@/engine/draw2d';
+import { bake, displayText, INK, mix, rand, textWidth } from '@/engine/draw2d';
 import { defineView3D } from '@/engine/view';
 import type { Anim } from '@/characters/model3d';
 import { clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
@@ -93,7 +93,7 @@ export default defineView3D<State>((v) => {
     const at = { ...places[i]! }, rig = v.char(p.id, { castShadow: true }), size = Math.min(at.size, (at.size * 1.95) / rig.height), g = rig.group;
     g.scale.setScalar(size); g.position.set(at.x, at.base, at.z); g.rotation.y = -at.x * 0.035; scene.add(g); rig.play('idle'); rig.mood('normal');
     const col = kit.tube(1.02, 1.08, 1, mix(p.color, '#1a0b33', 0.55), { x: at.x, z: at.z, kind: 'toon', segments: 30, outline: true }), rim = kit.ringMesh(1.03, 0.1, p.color, { x: at.x, z: at.z, rx: Math.PI / 2, kind: 'glow', cast: false, segments: 34 });
-    return { id: p.id, i, rig, at, size, col, rim, h: at.base, trip: 0, anim: 'idle' as Anim, word: 3, said: 9, combo: 0, glow: 0, hold: false };
+    return { id: p.id, i, rig, at, size, col, rim, h: at.base, trip: 0, anim: 'idle' as Anim, word: 3, said: 9, combo: 0, glow: 0, hold: false, px: 0, plate: 0 };
   });
   const byId = new Map(cast.map((c) => [c.id, c]));
   const SPARKS = 30, sparks = kit.pool(kit.geo.ball(0.13, 6), '#ffffff', SPARKS, { kind: 'glow', cast: false }), flights: { i: number; l: number; at: number; q: number }[] = [];
@@ -200,16 +200,27 @@ export default defineView3D<State>((v) => {
     const g = v.g;
     for (const c of cast) {
       const d = s.dancers[c.i]!, foot = v.project({ x: c.at.x, y: Math.max(0.1, c.at.base > 1 && over?.id !== c.id ? c.h - 0.55 : c.h * 0.45), z: c.at.z + 1.05 });
-      const sings = s.star?.id === c.id;
+      const sings = s.star?.id === c.id, on = times(d.combo), streak = d.combo >= 5 && !over && !(sings && stage === 'next') ? `${d.combo}${on > 1 ? `  ×${on}` : ''}` : '', fill = on > 2 ? '#ffb52e' : on > 1 ? '#ffe45c' : '#ffffff';
+      c.plate = foot.y + 18; c.px = foot.x;
+      if (streak && n > 4 && v.time > 3 && !sings) {
+        // In two rows the streak shares the plate with the shape: what stood below it was read as part of the words of the front row.
+        const size = 32, wide = textWidth(streak, size, 'Bagel Fat One') + 72, left = foot.x - wide / 2;
+        g.fillStyle = INK; g.beginPath(); g.roundRect(left, foot.y - 29, wide, 46, 23); g.fill();
+        v.tag(c.id, left + 24, foot.y + 17, { size: 27, compact: true, fixed: true });
+        displayText(g, streak, left + 52 + (wide - 72) / 2, foot.y - 5, { size, fill, outline: null, depth: 0 });
+        continue;
+      }
       v.tag(c.id, foot.x, foot.y + 16, { size: sings || over?.id === c.id ? 40 : 27 });
-      if (d.combo >= 5 && !over && !(sings && stage === 'next')) displayText(g, `${d.combo}${times(d.combo) > 1 ? `  ×${times(d.combo)}` : ''}`, foot.x, foot.y + 32, { size: 31, fill: times(d.combo) > 2 ? '#ffb52e' : times(d.combo) > 1 ? '#ffe45c' : '#ffffff', outline: INK, outlineW: 8, depth: 0 });
+      if (streak) displayText(g, streak, foot.x, foot.y + 32, { size: 31, fill, outline: INK, outlineW: 8, depth: 0 });
     }
     // How it went goes on top of every name plate.
     for (const c of cast) {
       if (c.said >= 0.55 || over || (stage === 'next' && s.star?.id === c.id) || (bow?.id === c.id && v.clock - bow.at < 1.5)) continue;
       const p = clamp01(c.said / 0.12), head = v.project({ x: c.at.x, y: c.h + c.rig.height * c.size + 0.12, z: c.at.z });
+      // Never on the plate of somebody in the back row: the last few units it stays on the hat instead.
+      let y = head.y - 6 - p * 12; if (c.at.base < 1) for (const o of cast) if (o.at.base > 1 && Math.abs(o.px - head.x) < 130) y = Math.max(y, o.plate + 24);
       g.globalAlpha = clamp01((0.55 - c.said) / 0.15);
-      displayText(g, WORDS[c.word]!, head.x, head.y - 6 - p * 12, { size: (n <= 4 ? 44 : 34) * (c.word === 0 ? 1.12 : c.word > 2 ? 0.85 : 1), fill: TONES[c.word], outline: INK, outlineW: 9, depth: 3, depthColor: INK, scale: ease.outBack(p) });
+      displayText(g, WORDS[c.word]!, head.x, y, { size: (n <= 4 ? 44 : 34) * (c.word === 0 ? 1.12 : c.word > 2 ? 0.85 : 1), fill: TONES[c.word], outline: INK, outlineW: 9, depth: 3, depthColor: INK, scale: ease.outBack(p) });
       g.globalAlpha = 1;
     }
     if (bow && v.clock - bow.at < 1.5 && !over) { const c = byId.get(bow.id)!, p = v.project({ x: c.at.x, y: c.h + c.rig.height * c.size + 0.6, z: c.at.z }), k = v.clock - bow.at; displayText(g, bow.pay ? `${bow.hard ? 'Too hot' : 'Tricky'} +${bow.pay}` : 'All copied', clamp(p.x, 250, 1670), Math.max(350, p.y) - k * 16, { size: 54, fill: '#ffb52e', outline: INK, outlineW: 11, depth: 4, depthColor: INK, scale: ease.outBack(clamp01(k / 0.2)) }); }

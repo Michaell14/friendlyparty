@@ -27,6 +27,8 @@ export interface State {
   bets: Record<Pid, 'l' | 'r'>;
   /** How many words lie in wait for the clue of each radio. Which ones is a secret until it goes out. */
   traps: [number, number];
+  /** Level on points at the end: the team that missed by less has won. */
+  even?: boolean;
 }
 
 const WRITE = 40, TUNE = 21, BET = 11;
@@ -207,6 +209,7 @@ export default defineLogic<State>({
       if (over) return;
       over = true;
       const winner = score[0] !== score[1] ? (score[0]! > score[1]! ? 0 : 1) : miss[0] === miss[1] ? -1 : miss[0]! < miss[1]! ? 0 : 1; // level: the team that missed by less in total
+      state.even = score[0] === score[1];
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       for (const pid of ids) {
         const h = hand(pid), t = side(pid);
@@ -215,7 +218,7 @@ export default defineLogic<State>({
         stats[pid] = { correct: h.bets, hits: h.jams };
       }
       ctx.sfx('cheer_big', { vol: 0.8 });
-      ctx.finish({ scores, winner, display, stats }, { outro: 5, banner: winner < 0 ? 'A perfect duet!' : `${winner ? 'Blue' : 'Orange'}, loud and clear!` });
+      ctx.finish({ scores, winner, display, stats }, { outro: 5, banner: winner < 0 ? 'A perfect duet!' : state.even ? `${winner ? 'Blue' : 'Orange'}, by a hair!` : `${winner ? 'Blue' : 'Orange'}, loud and clear!` });
     }
 
     /** Small noises for those who wait. In the last round everybody listens to the same radio, so they help or fool both teams alike; before that only one voice per team gets through, so nobody can count them. */

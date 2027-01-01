@@ -1,6 +1,6 @@
 import { clamp, clamp01, damp, dist, lerp } from '@/shared/math';
 import { defineLogic, type GameResult, type Pid } from '@/shared/types';
-import { BEAT, hall, lap, lapLength, mark, out, pace, seating } from './hall';
+import { bandSpot, BEAT, finale, hall, lap, lapLength, mark, out, pace, seating } from './hall';
 
 /** Walking on the carpet and running for a seat, metres a second; a full charge adds half as much again. */
 const WALK = 3.3, RUN = 4.5, HOT = 0.5, COOL = 2.2;
@@ -13,6 +13,8 @@ const LOCK = 0.6, LOCK_THRONE = 1.5;
 const ONBEAT = 0.13;
 /** How long you can lean on the rope, and what it costs. */
 const LEAN = 0.2, DIZZY = 1.3;
+/** In the final everybody who is out plays the horn: the breath pushes the throne. Seconds between two blows. */
+const HONK_CD = 1.6;
 /** The band is quiet this long when it is only teasing. */
 export const HUSH = 0.5;
 /** A scramble never takes longer. */
@@ -47,8 +49,10 @@ interface Body {
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng } = ctx, n = ctx.ids.length, h = hall(n), plan = seating(n), last = plan.length - 1;
-    const near = h.rope + 0.45, far = h.rim - 0.42, mid = (near + far) / 2;
+    const { rng } = ctx, n = ctx.ids.length, plan = seating(n), last = plan.length - 1;
+    let h = hall(n), near = 0, far = 0, mid = 0;
+    const enter = (next: typeof h) => { h = next; near = h.rope + 0.45; far = h.rim - 0.42; mid = (near + far) / 2; };
+    enter(h);
     const folk: Guest[] = ctx.ids.map((id) => ({ id, x: 0, z: 0, st: 'go', hot: 0, k: 0, tp: 0 }));
     const state: State = { ph: 'dance', round: 0, rounds: plan.length, final: false, song: 0, dir: 1, folk, seats: [] };
     const body: Body[] = folk.map(() => ({ vx: 0, vz: 0, fx: 0, fz: 1, cd: 0, spare: 0, lie: 0, dive: 0, steps: 0, late: 0.08, beat: -1, lean: 0, slings: 0, bumps: 0, moved: false, sneezed: false, grab: 0, home: null, want: 0, think: 0, react: 0, go: false, ready: 0, tap: 0, job: { at: 0, x: 0, z: 0, sneeze: 0 } }));
@@ -64,7 +68,7 @@ export default defineLogic<State>({
     function setSeats() {
       const k = plan[state.round]!; serial += 10; state.final = state.round === last;
       const at: [number, number][] = [];
-      if (state.final) at.push([0, 0]);
+      if (state.final) at.push([0, h.z]);
       else {
         const way = k > 4 ? 0 : rng.int(0, 2), w = h.l + 0.5, d = h.rope - 1.35;
         for (let i = 0; i < k; i++) {
@@ -87,8 +91,8 @@ export default defineLogic<State>({
         const b = body[i]!;
         if (left.has(g.id)) {
           const busy = state.seats.some((s) => s.up === g.id), on = state.ph === 'dance';
-          ctx.control(g.id, { kind: 'pad', stick: true, title: 'Usher duty', note: state.final ? 'Shove the throne around' : b.moved && !busy ? 'Chair moved. Nicely done.' : 'Move one chair', buttons: [
-            state.final ? { id: 'a', label: 'Shove' } : { id: 'a', label: busy ? 'Put' : 'Take', disabled: !on || (b.moved && !busy) },
+          ctx.control(g.id, { kind: 'pad', stick: true, title: state.final ? 'You joined the band' : 'Usher duty', note: state.final ? 'Blow the throne about' : b.moved && !busy ? 'Chair moved. Nicely done.' : 'Move one chair', buttons: [
+            state.final ? { id: 'a', label: 'Honk', disabled: state.ph === 'rest' } : { id: 'a', label: busy ? 'Put' : 'Take', disabled: !on || (b.moved && !busy) },
             { id: 'b', label: 'Sneeze', disabled: !on || b.sneezed },
           ] });
         } else if (g.st === 'sit' && g.k >= 1) ctx.control(g.id, { kind: 'info', title: state.final ? 'The throne is yours' : 'Seat taken', body: state.final ? 'Wave to the cameras.' : 'Sit back. One round of peace.', tone: 'good' });
@@ -104,7 +108,7 @@ export default defineLogic<State>({
       const kinds = rng.shuffle<Fake>(['scratch', 'sneeze', 'baton', 'scratch']), many = r === 0 ? 1 : rng.chance(0.55) ? 2 : 1;
       for (let i = 0; i < many; i++) fakes.push({ at: r === 0 ? rng.range(4.4, 5.6) : lerp(2.6, len - 1.3, (i + rng.range(0.15, 0.85)) / many), kind: kinds[i]! });
       quiet = -9;
-      for (const b of body) { b.beat = -1; b.moved = b.sneezed = false; b.home = null; b.lean = 0; b.go = false; b.react = 0; b.tap = 0; b.want = 0; b.job = { at: rng.range(1, 3.5), x: rng.range(-h.l, h.l), z: rng.range(-1.2, 1.2), sneeze: rng.chance(0.7) ? rng.range(2.5, len + 1) : 99 }; }
+      for (const [i, b] of body.entries()) { b.beat = -1; b.moved = b.sneezed = false; if (!state.final || folk[i]!.st !== 'out') b.home = null; b.lean = 0; b.go = false; b.react = 0; b.tap = 0; b.want = 0; b.job = { at: rng.range(1, 3.5), x: rng.range(-h.l, h.l), z: rng.range(-1.2, 1.2), sneeze: rng.chance(0.7) ? rng.range(2.5, len + 1) : 99 }; }
       ctx.emit('play', { r, final: state.final }); hud(); pads();
     }
 
@@ -209,11 +213,16 @@ export default defineLogic<State>({
           }
         } else if (state.ph === 'rest') {
           if (t > EXCHANGE && !swapped) {
-            swapped = true; state.round++; state.dir = rng.chance(0.4) ? (state.dir === 1 ? -1 : 1) : state.dir;
+            swapped = true; state.round++; if (state.round === last) enter(finale(n)); state.dir = rng.chance(0.4) ? (state.dir === 1 ? -1 : 1) : state.dir;
             const on = alive(), len = lapLength(h, mid);
             const where = on.map((g) => { let best = 0, d = 99; for (let s = 0; s < 40; s++) { const p = lap(h, mid, (s / 40) * len), q = dist(p.x, p.z, g.x, g.z); if (q < d) { d = q; best = s / 40; } } return { g, s: best }; }).sort((a, b) => a.s - b.s);
             where.forEach((w, k) => { const b = body[idx.get(w.g.id)!]!; w.g.st = 'go'; w.g.k = 0; w.g.hot = 0; b.home = lap(h, mid, (where[0]!.s + k / on.length) * len); b.spare = 0; });
-            setSeats(); ctx.emit('swap', { final: state.final }); hud(); pads();
+            setSeats();
+            if (state.final) folk.filter((g) => g.st === 'out').sort((a, c) => a.x - c.x).forEach((g, k, all) => {
+              // Whoever stands on the left goes to the left of the leader, the last ones in to the places right beside him.
+              const half = Math.ceil(all.length / 2); body[idx.get(g.id)!]!.home = bandSpot(n, k < half ? (half - 1 - k) * 2 : (k - half) * 2 + 1);
+            });
+            ctx.emit('swap', { final: state.final }); hud(); pads();
           }
           if (t > REST) dance();
         }
@@ -234,17 +243,25 @@ export default defineLogic<State>({
           if (g.st === 'out') {
             if (state.ph === 'over') return;
             const held = state.seats.find((s) => s.up === g.id), v = held ? 3 : 3.9, fresh = state.ph === 'rest' && left.get(g.id) === state.round - (swapped ? 1 : 0);
+            if (state.final && b.home) {
+              // With the band: a horn, and a throne on castors within reach of its breath.
+              walk(g, b.home, 7.5, dt); b.vx = b.vz = 0;
+              if (p.bDown && state.ph === 'dance' && !b.sneezed && ctx.time - quiet > 1.4 && t < stopAt - 0.9) { b.sneezed = true; fake('usher', g.id); pads(); }
+              if (!p.aDown || b.grab > 0 || state.ph === 'rest' || dist(g.x, g.z, b.home.x, b.home.z) > 0.5) return;
+              const s = state.seats[0]!, aim = mag > 0.3, d = dist(g.x, g.z, s.x, s.z) || 1, ux = aim ? p.x / Math.hypot(p.x, p.y) : (s.x - g.x) / d, uz = aim ? p.y / Math.hypot(p.x, p.y) : (s.z - g.z) / d, push = 5.2 / Math.sqrt(Math.max(1, (n - 2) / 2));
+              b.grab = HONK_CD; rvx += ux * push; rvz += uz * push;
+              const v = Math.hypot(rvx, rvz); if (v > 5.5) { rvx *= 5.5 / v; rvz *= 5.5 / v; }
+              ctx.emit('honk', { id: g.id, x: s.x, z: s.z });
+              return;
+            }
             if (fresh && b.home) { walk(g, b.home, 6, dt); b.vx = b.vz = 0; return; }
             b.vx = damp(b.vx, p.x * v, 12, dt); b.vz = damp(b.vz, p.y * v, 12, dt); g.x += b.vx * dt; g.z += b.vz * dt;
-            const q = out(h, g.x, g.z), lo = state.final && state.ph !== 'rest' ? mid + 0.25 : 0 /* the inside lane belongs to the two */, hi = held ? h.rope - 0.7 : far, d = clamp(q.d, lo, hi);
-            if (d !== q.d) { const k = lo && q.d < lo ? Math.min(1, dt * 9) : 1; g.x += q.nx * (d - q.d) * k; g.z += q.nz * (d - q.d) * k; }
+            const q = out(h, g.x, g.z), d = Math.min(q.d, held ? h.rope - 0.7 : far);
+            if (d !== q.d) { g.x += q.nx * (d - q.d); g.z += q.nz * (d - q.d); }
             if (held) { held.x = g.x; held.z = g.z; }
             if (p.bDown && state.ph === 'dance' && !b.sneezed && ctx.time - quiet > 1.4 && t < stopAt - 0.9) { b.sneezed = true; fake('usher', g.id); pads(); }
             if (!p.aDown) return;
-            if (state.final) {
-              const s = state.seats[0]!, d2 = dist(g.x, g.z, s.x, s.z);
-              if (b.grab <= 0 && state.ph !== 'rest') { b.grab = 1; const hit = d2 < 3; if (hit) { rvx = ((s.x - g.x) / (d2 || 1)) * 5.5; rvz = ((s.z - g.z) / (d2 || 1)) * 5.5; } ctx.emit('shove', { id: g.id, hit, x: s.x, z: s.z }); }
-            } else if (state.ph === 'dance' && b.grab <= 0) {
+            if (state.ph === 'dance' && b.grab <= 0) {
               if (held) { put(held); b.grab = 0.3; pads(); }
               else if (!b.moved) { const s = state.seats.filter((q2) => !q2.up && dist(q2.x, q2.z, g.x, g.z) < 1.7).sort((a, c) => dist(a.x, a.z, g.x, g.z) - dist(c.x, c.z, g.x, g.z))[0]; if (s) { s.up = g.id; b.grab = 0.3; ctx.emit('take', { id: g.id, seat: s.id }); pads(); } }
             }
@@ -287,7 +304,8 @@ export default defineLogic<State>({
           }
           const q = out(h, g.x, g.z);
           if (state.ph === 'dance' || (state.ph === 'run' && t < 0.35)) { g.x += q.nz * state.dir * belt * dt; g.z -= q.nx * state.dir * belt * dt; }
-          const lo = state.ph === 'dance' ? near : 0; if (q.d > far) { g.x -= q.nx * (q.d - far); g.z -= q.nz * (q.d - far); } else if (q.d < lo) { g.x += q.nx * (lo - q.d); g.z += q.nz * (lo - q.d); }
+          const lo = state.ph === 'dance' ? near : 0; if (state.ph === 'rest' && b.home) return; /* on the way to another stage */
+          if (q.d > far) { g.x -= q.nx * (q.d - far); g.z -= q.nz * (q.d - far); } else if (q.d < lo) { g.x += q.nx * (lo - q.d); g.z += q.nz * (lo - q.d); }
         });
 
         // Nobody stands inside anybody else, and a taken seat is in the way.
@@ -313,10 +331,8 @@ export default defineLogic<State>({
         if (g.st === 'out') {
           const held = state.seats.find((s) => s.up === pid);
           if (state.final) {
-            // Stays level with the throne on the carpet and gives it a shove when it comes by.
-            const s = state.seats[0]!, o = out(h, s.x, s.z), m = lap(h, mid, ((i * 0.37) % 1) * lapLength(h, mid)), close = dist(s.x, s.z, g.x, g.z) < 2.9;
-            toward(lerp(m.x, clamp(s.x, -h.l, h.l) + o.nx * mid, 0.45), lerp(m.z, o.nz * mid, 0.45), 0.5);
-            if (close && b.grab <= 0 && state.ph !== 'rest' && rng.chance(dt * (1 + skill * 2))) pad.tapA();
+            // Now and then a good honk, straight ahead or a little to the side.
+            if (b.grab <= 0 && state.ph !== 'rest' && rng.chance(dt * (0.25 + skill * 0.35))) { const a = rng.range(0.4, 2.74); if (rng.chance(0.5)) { pad.x = Math.cos(a); pad.y = Math.sin(a); } pad.tapA(); }
           } else if (state.ph === 'dance' && t > b.job.at && (!b.moved || held)) {
             if (held) { if (toward(b.job.x, b.job.z, 0.4) <= 0.4 || t > b.job.at + 3.5) pad.tapA(); }
             else { const s = state.seats.filter((q) => !q.up).sort((a, c) => dist(a.x, a.z, g.x, g.z) - dist(c.x, c.z, g.x, g.z))[0]; if (s && toward(s.x, s.z, 1) <= 1.3 && b.grab <= 0) pad.tapA(); }

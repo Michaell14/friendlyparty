@@ -15,6 +15,8 @@
 @keyframes eo-dim { from { opacity: 0; } }
 /* These two sit outside the screen, so the dimmer does not reach them. */
 .tv:has(.eo:not(.is-leaving)) :is(.cp, .tv-tap) { visibility: hidden; }
+/* The strip is as wide as the line gets: what it is worth stands where the hint about the sound would be. */
+.tv[data-phase='results']:has(.rv) .tv-tap { visibility: hidden; }
 .eo-party { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1920 / 1160; }
 .eo-env { position: absolute; left: calc(var(--u) * 640); top: calc(var(--u) * 416); width: calc(var(--u) * 640); rotate: -3deg; animation: eo-up 520ms var(--out-back) both, eo-shiver 200ms 700ms ease-in-out 4 alternate; }
 @keyframes eo-up { from { transform: translateY(calc(var(--u) * 900)) rotate(24deg); } }

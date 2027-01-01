@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { capMiddle, font, textWidth } from '@/engine/draw2d';
-import { clamp, damp, dampAngle, ease, TAU } from '@/shared/math';
+import { capMiddle, displayText, font, textWidth } from '@/engine/draw2d';
+import { clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
 import { Crack, picture, slab, type Slab } from './oven';
@@ -75,6 +75,7 @@ export default defineView3D<State>((v) => {
 
   let raft: Slab | null = null, lastPh = '', sagAt = -9, crumbAt = 0, bubbles = 0;
   const A = new THREE.Vector3();
+  const ups: { id: Pid; t: number; row: number }[] = [];
 
   return {
     event(name, d) {
@@ -171,17 +172,17 @@ export default defineView3D<State>((v) => {
         const vx = jump ? 0 : (c.x - a.x) / Math.max(dt, 0.004), vz = jump ? 0 : (c.z - a.z) / Math.max(dt, 0.004), speed = Math.hypot(vx, vz);
         a.pace = damp(a.pace, speed, 14, dt); a.x = c.x; a.z = c.z;
         const sea = c.st === 'sea'; a.wet = damp(a.wet, sea || (end && a.wet === 1) ? 1 : 0, sea ? 7 : 30, dt);
-        let y = c.y, x = c.x, z = c.z;
+        let y = c.y, x = c.x, z = c.z, low = 0;
         let float = sea;
         const swimY = COCOA + 0.35 - a.rig.height * BIG * 0.2 + Math.sin(clock * 2.1 + a.face) * 0.09;
         if (sea) y = swimY - (1 - a.wet) * 1.3;
         else if (c.st === 'on') { y += bob; if (lost && s.lost && c.y < -0.001) y += ((c.x - lost.cx - ax * drift(tl)) * ax + (c.z - lost.cz - az * drift(tl)) * az) * tip; }
         if (end?.winner === 1 && raft) {
           const i = actors.indexOf(a), back = Math.ceil(actors.length / 2), row = i < back ? 0 : 1, n = row ? actors.length - back : back, k = ease.inOutQuad(clamp((over - 0.5) / 0.8, 0, 1));
-          x += (((row ? i - back : i) - (n - 1) / 2) * 2.5 - x) * k; z += ((row ? 1.7 : -1.3) - z) * k; y = Math.max(y * (1 - k), lift + bob); float = sea && over < 0.75;
+          x += (((row ? i - back : i) - (n - 1) / 2) * 2.5 - x) * k; z += ((row ? 1.7 : -1.3) - z) * k; y = Math.max(y * (1 - k), lift + bob); float = sea && over < 0.75; low = row * k;
         } else if (end?.winner === 0) {
           const i = actors.indexOf(a), back = Math.ceil(actors.length / 2), row = i < back ? 0 : 1, n = row ? actors.length - back : back, k = ease.inOutQuad(clamp((over - 0.9) / 1.2, 0, 1));
-          x += (1.6 + ((row ? i - back : i) - (n - 1) / 2) * 3 - x) * k; z += ((row ? 2.9 : -1.6) - z) * k;
+          x += (1.6 + ((row ? i - back : i) - (n - 1) / 2) * 3 - x) * k; z += ((row ? 2.9 : -1.6) - z) * k; low = row * k;
           if (!sea) { y = Math.max(swimY, y + (land?.root.position.y ?? 0)); float = y < COCOA; if (float && !a.wet) { a.wet = 1; kit.fx.splash({ x, y: COCOA, z }, { color: '#8a4a26', size: 1.4 }); } }
         }
         a.y = y;
@@ -196,7 +197,10 @@ export default defineView3D<State>((v) => {
         else if (a.pace > 0.8) { a.rig.play('run', { speed: clamp(a.pace / 3.6, 0.7, 1.6) }); a.rig.mood(doomed ? 'shock' : 'focus'); }
         else { a.rig.play(doomed ? 'balance' : 'idle'); a.rig.mood(doomed ? 'shock' : s.ph === 'crack' ? 'focus' : 'normal'); }
         a.rig.look(0, sea ? 0.2 : 0);
-        v.tag3(a.id, { x, y: y + a.rig.height * BIG + 0.2, z }, { compact: crew.length > 4 && !end });
+        // In the last picture the front row wears its names at its feet: overhead they would cover the faces behind.
+        const top = y + a.rig.height * BIG + 0.2;
+        if (low && crew.length > 4) { const head = v.project({ x, y: top, z }), foot = v.project({ x, y: Math.max(y, COCOA), z }); v.tag(a.id, lerp(head.x, foot.x, low), lerp(head.y, foot.y + 62, low)); }
+        else v.tag3(a.id, { x, y: top, z }, { compact: crew.length > 4 && !end });
       }
 
       // ---- The Solo and the knife ----
@@ -225,13 +229,22 @@ export default defineView3D<State>((v) => {
         const room = Math.abs(p.x - q.x) < 270 ? Math.max(0, 94 - Math.abs(p.y - q.y)) / 2 : 0;
         if (k > 0) { g.save(); g.translate(p.x, p.y + (p.y < q.y ? -room : room)); g.scale(k, k); label(g, word, color); g.restore(); }
       }
+      words(g, dt);
       if (!end && s.ph !== 'serve') cuts(g, s);
     },
     dispose() { table.dispose(); for (const m of maps) m.dispose(); land?.drop(); lost?.drop(); old?.drop(); raft?.drop(); clear(); for (const c of scars) c.drop(); },
   };
 
   /** One more lump for somebody. */
-  function plus(id: Pid) { const a = byId.get(id)!, p = v.project({ x: a.x, y: a.y + 3.1, z: a.z }); v.fx.text(p.x, p.y, '+1', { color: '#ffffff', size: 58, life: 0.9 }); }
+  function plus(id: Pid) { const old = ups.filter((u) => u.id === id && u.t < 0.35).length; ups.push({ id, t: 0, row: old }); }
+  /** The word stays with its owner: whoever jumps on or drifts away takes it along. */
+  function words(g: CanvasRenderingContext2D, dt: number) {
+    for (const u of ups) {
+      u.t += dt; const a = byId.get(u.id)!, k = clamp(u.t / 0.9, 0, 1), p = v.project(A.set(a.x, a.y + 3.1, a.z));
+      displayText(g, '+1', p.x, p.y - 70 * ease.outQuad(k) - u.row * 55, { size: 58, fill: '#ffffff', outline: INK, scale: ease.outBack(clamp(u.t / 0.16, 0, 1)), alpha: clamp((1 - k) * 4, 0, 1) });
+    }
+    while (ups[0] && ups[0].t >= 0.9) ups.shift();
+  }
   function label(g: CanvasRenderingContext2D, word: string, color: string) {
     const w = textWidth(word, 50) + 52;
     g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2 - 5, -40, w + 10, 84, 42); g.fill();

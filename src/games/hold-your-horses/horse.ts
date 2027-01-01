@@ -11,6 +11,8 @@ import { button, felt, patch, put, running, SEAM, sprite } from './sewing';
 
 /** Middle of the body above the grass, half its height, and how tall a rider is. */
 const BODY = 140, HALF = 56;
+/** A single jump is drawn a fifth lower than the rules have it, so that no head ends up behind the score strip. */
+const shown = (h: Horse, alt: number) => (alt > 0 && !h.leap ? alt * 0.8 : alt);
 export const RIDER = 226;
 const HEAD = 0.86;
 
@@ -121,8 +123,8 @@ export function costume(v: View2D, side: 0 | 1, riders: readonly PlayerInfo[]) {
         const b = bodies[k]!, leg = h.legs[k]!, ph = phase + k * 2.1, bob = mood === 'won' ? Math.max(0, Math.sin(t * 9 - k * 0.9)) * 24 : -Math.abs(Math.sin(ph)) * 7 * amp;
         b.shock = Math.max(0, b.shock - dt); b.joy = Math.max(0, b.joy - dt);
         b.x = front - k * span + ((n - 1) / 2 - k) * span * stretch + b.pull.step(0, dt);
-        b.y = gy - BODY - leg.alt + (mood === 'won' ? -bob : bob);
-        b.tilt.step(0, dt); b.ride.step(leg.alt * 0.3, dt);
+        b.y = gy - BODY - shown(h, leg.alt) + (mood === 'won' ? -bob : bob);
+        b.tilt.step(0, dt); b.ride.step(shown(h, leg.alt) * 0.3, dt);
       }
       // Shadow.
       g.fillStyle = withAlpha(SEAM, 0.22);
@@ -133,7 +135,7 @@ export function costume(v: View2D, side: 0 | 1, riders: readonly PlayerInfo[]) {
           const b = bodies[k]!, leg = h.legs[k]!, ph = phase + k * 2.1 + (near ? 0 : Math.PI), hx = b.x + (near ? -9 : 17), hy = b.y + HALF - 12;
           if (leg.s === 3 && leg.alt < -24) continue; // under water
           let fx = Math.cos(ph) * 46 * amp, fy = Math.max(0, -Math.sin(ph)) * 32 * amp;
-          if (leg.s === 1) { const up = clamp01(leg.alt / 60); fx = (near ? 36 : -30) * up + fx * (1 - up); fy = leg.alt + (near ? 40 : 50) * up + fy * (1 - up); } else if (leg.s === 2) { fx = Math.sin(t * 17 + k + (near ? 0 : 2.4)) * 40; fy = 16 + Math.cos(t * 14 + (near ? 0 : 2)) * 18; } else if (leg.s === 3) { fx = Math.sin(t * 11 + (near ? 0 : 3)) * 26; fy = leg.alt; } else if (mood === 'won') { fy = Math.max(0, Math.sin(t * 9 - k * 0.9 + (near ? 0 : 1.6))) * 34; fx = near ? 12 : -8; }
+          if (leg.s === 1) { const up = clamp01(leg.alt / 60); fx = (near ? 36 : -30) * up + fx * (1 - up); fy = shown(h, leg.alt) + (near ? 40 : 50) * up + fy * (1 - up); } else if (leg.s === 2) { fx = Math.sin(t * 17 + k + (near ? 0 : 2.4)) * 40; fy = 16 + Math.cos(t * 14 + (near ? 0 : 2)) * 18; } else if (leg.s === 3) { fx = Math.sin(t * 11 + (near ? 0 : 3)) * 26; fy = leg.alt; } else if (mood === 'won') { fy = Math.max(0, Math.sin(t * 9 - k * 0.9 + (near ? 0 : 1.6))) * 34; fx = near ? 12 : -8; }
           step(hx + fx, gy - fy, hx, hy, k, near);
         }
       };

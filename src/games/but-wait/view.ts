@@ -1,7 +1,7 @@
 import { loadHost, paintHost, warmChar, type HostOpts, type Mood, type Pose } from '@/characters/paint';
 import { bake, displayText, layoutText, panel, speech, Spring, textBox, withAlpha } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
-import { clamp, clamp01, damp, ease, lerp, smoothstep, TAU } from '@/shared/math';
+import { clamp01, damp, ease, lerp, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bundle, C, EDGE, GONG, gongDisc, goods, houses, ownGoose, parcel, priceTag, ROOM, sofa, stand, studio, TABLE, turntable } from './art';
 import { ALIVE, BEAT, FALL, HINTS, isBulge, OFFERS, THINGS } from './goods';
@@ -12,7 +12,7 @@ const PLACES = [[0, 0], [-124, 0], [122, 0], [-62, -92], [64, -88], [-238, 0], [
 const SIZE = 138;
 interface Piece { code: string; x: number; y: number; at: number; sq: Spring; /** the sofa it was thrown from */ by?: Pid }
 /** A thing in somebody's living room, or on its way there. */
-interface Own { code: string; x: number; y: number; fx: number; fy: number; at: number; tilt: number }
+interface Own { code: string; x: number; y: number; fx: number; fy: number; at: number; tilt: number; slot: number }
 interface House { id: Pid; x: number; own: Own[]; hop: number; cross: number; react: number; honk: number; tag: Spring; sack: number; pet: Spring; goose: HTMLCanvasElement }
 /** A goose on its way to the stage, or back. */
 interface Bird { id: Pid; at: number; sec: number; x: number; y: number; home: boolean }
@@ -21,7 +21,7 @@ export default defineView2D<State>(async (v) => {
   await loadHost();
   const { g, fx } = v, n = v.players.length, W1 = 1920 / n, big = n < 7;
   const art = goods(), back = studio(), table = turntable(), gong = gongDisc(), box = parcel(), sack = bundle(), couch = sofa(), tagImg = priceTag();
-  const rooms = houses(v.players, W1), CH = n < 6 ? 262 : n < 7 ? 244 : 226, SMALL = n < 6 ? 88 : n < 7 ? 76 : 66;
+  const rooms = houses(v.players, W1), CH = n < 6 ? 262 : n < 7 ? 244 : 226, FEW = n > 5, SMALL = n < 6 ? 88 : n < 7 ? 114 : 100;
   const dots = bake(660, 420, (d) => { for (let y = 0; y < 11; y++) for (let x = 0; x < 13; x++) { d.beginPath(); d.arc(x * 54 + (y % 2) * 27, y * 40 + 12, 9, 0, TAU); d.fillStyle = C.gold; d.fill(); } });
   fx.style({ outline: null, textOutline: C.plum, textDepth: 5 });
   for (const p of v.players) warmChar(p.char, { h: CH * 0.67, style: 'flat', color: p.color }, ['sit', 'cheer', 'sad']);
@@ -31,12 +31,15 @@ export default defineView2D<State>(async (v) => {
   const houseOf = new Map<Pid, House>(v.players.map((p, i) => [p.id, { id: p.id, x: (i + 0.5) * W1, own: [], hop: -9, cross: -9, react: 0, honk: -9, tag: new Spring(0, 3, 0.4), sack: -9, pet: new Spring(0, 3.2, 0.3), goose: ownGoose(p.color) }]));
   let birds: Bird[] = [], from: Pid | null = null, loveAt = -9, prizeAt = -9, prizes = 0;
   let pieces: Piece[] = [], offer = -1, phase = '', phaseAt = 0, landAt = -9, shown = 0, price = '1', pop = new Spring(1, 4, 0.35), lift = 0, veil = 0, unveiledAt = -9;
+  let gain = { sum: 0, at: -9, from: -9 };
   let mallet = -0.55, gongAt = -99, swing = new Spring(0, 1.4, 0.06), tieAt = -9, tieText = '', stock = n - 1, hostSays = '', hostAt = -9, over = false, overAt = 0, champ: Pid | null = null;
   const drape = Array.from({ length: 23 }, () => new Spring(0, 3.2, 0.32));
 
   const heapSpot = (i: number) => { const p = PLACES[i % PLACES.length]!; return { x: TABLE.x + p[0], y: TABLE.y + p[1] }; };
   const say = (text: string) => { hostSays = text; hostAt = v.clock; };
 
+  /** In narrow rooms only the latest four things are on show, large enough to tell apart. The first place belongs to the geese. */
+  const spot = (h: House, slot: number) => ({ x: h.x + (slot % 2 ? 1 : -1) * (W1 / 2 - SMALL * 0.5 - (slot < 2 ? 6 : 2)), y: slot < 2 ? 888 : 984 });
   /** Behind the sofa things pile up: first along both walls, then over the head, then in front of what is there. */
   function shelf(h: House, i: number) {
     const cols = Math.max(4, Math.floor((W1 - 20) / (SMALL * 0.86))), step = (W1 - 26 - SMALL * 0.8) / (cols - 1), high = Math.floor(196 / (SMALL * 0.56));
@@ -50,9 +53,10 @@ export default defineView2D<State>(async (v) => {
     }
   }
   function deliver(h: House, all: string, fromHeap: boolean) {
+    const geese = all.includes('G');
     for (let i = h.own.length; i < all.length; i++) {
-      const p = shelf(h, i), k = i - h.own.length, s = fromHeap ? heapSpot(k) : { x: h.x + W1 * 0.3, y: ROOM.floor - 60 };
-      h.own.push({ code: all[i]!, x: p.x, y: p.y, fx: s.x, fy: s.y, at: v.clock + 0.05 + (i % 14) * 0.045, tilt: Math.sin(i * 4.7) * 0.12 });
+      const no = h.own.filter((o) => o.code !== 'G').length, slot = all[i] === 'G' ? 0 : geese ? 1 + (no % 3) : no % 4, p = FEW ? spot(h, slot) : shelf(h, i), k = i - h.own.length, s = fromHeap ? heapSpot(k) : { x: h.x + W1 * 0.3, y: ROOM.floor - 60 };
+      h.own.push({ code: all[i]!, x: p.x, y: p.y, fx: s.x, fy: s.y, at: v.clock + 0.05 + (i % 14) * 0.045, tilt: Math.sin(i * 4.7) * 0.12, slot });
     }
   }
 
@@ -84,7 +88,8 @@ export default defineView2D<State>(async (v) => {
     const top = Math.min(...fresh.map((p) => p.y)), twice = OFFERS[s.offer]!.double ? 2 : 1;
     if (veil) { if (fresh.some((p) => p.code === ALIVE)) fx.text(TABLE.x + 40, 300, 'HONK', { color: C.cream, size: 66, life: 0.9 }); }
     else if (pieces.length > 1) {
-      fx.text(clamp(fresh.at(-1)!.x + 90, 700, 1220), top - 150, `${sum > 0 ? '+' : '−'}${Math.abs(sum) * twice}`, { color: sum > 0 ? C.gold : '#ff8a7a', size: 78, life: 0.95 });
+      // What lands in quick succession is one word that counts on, beside the heap: the value above it stays free.
+      gain = { sum: (t - gain.at < 0.4 ? gain.sum : 0) + sum * twice, at: t, from: t - gain.at < 0.4 ? gain.from : t };
       if (sum > 4) fx.burst({ x: fresh[0]!.x, y: top - 70, n: 10, kind: 'star', color: [C.gold, C.cream], size: 26, speed: 420 });
       if (fresh.some((p) => p.code === 'S')) fx.burst({ x: fresh[0]!.x, y: top - 60, n: 12, kind: 'square', color: [C.cream, '#f2d9b6'], size: 30, speed: 460 });
       if (fresh.some((p) => p.code === 'G')) fx.burst({ x: fresh[0]!.x, y: top - 60, n: 10, kind: 'feather', color: ['#ffffff', '#e4dcf5'], size: 36, speed: 380, gravity: 160, life: 1.3 });
@@ -144,6 +149,8 @@ export default defineView2D<State>(async (v) => {
     lift = damp(lift, high, 7, dt);
     const y = Math.max(222, TABLE.y - lift - 92), sc = pop.step(1, dt), low = price.startsWith('−');
     displayText(g, price, TABLE.x, y, { size: 178, fill: low ? '#ff8a7a' : C.cream, outline: C.plum, depthColor: low ? '#8e2440' : C.gold2, depth: 14, scale: sc });
+    const age = t - gain.at;
+    if (age < 0.95 && gain.sum) displayText(g, `${gain.sum > 0 ? '+' : '−'}${Math.abs(gain.sum)}`, 1316, 262 - ease.outCubic(clamp01((t - gain.from) / 0.9)) * 26, { size: 100, fill: gain.sum > 0 ? C.gold : '#ff8a7a', outline: C.plum, depthColor: C.wine, scale: 0.7 + 0.3 * ease.outBack(clamp01(age / 0.18)), alpha: clamp01((0.95 - age) / 0.2) });
     if (OFFERS[s.offer]!.double) displayText(g, '×2', TABLE.x + 210, y - 34, { size: 76, fill: C.gold, outline: C.plum, depthColor: C.wine, rot: 0.12 });
   }
 
@@ -208,7 +215,9 @@ export default defineView2D<State>(async (v) => {
     g.save(); g.beginPath(); g.roundRect(left, ROOM.top, w, 400, 22); g.clip();
     // The light of the television on the wallpaper.
     g.fillStyle = dark ? 'rgba(24,14,48,.55)' : `rgba(255,205,150,${(0.08 + 0.05 * Math.sin(t * 2.7 + h.x) + (home.st === 1 ? 0.08 : 0)).toFixed(3)})`; g.fillRect(left, ROOM.top, w, 400);
-    for (let i = h.own.length - 1; i >= 0; i--) { const o = h.own[i]!; if (t - o.at > 0.62) { const j = clamp01((t - o.at - 0.62) / 0.25); stand(g, art[o.code]!, o.x, o.y, SMALL, 1 + (1 - j) * 0.2, 1 - (1 - j) * 0.25, o.tilt + (o.code === 'G' ? Math.sin(t * 3 + o.x) * 0.06 : 0)); } }
+    const show = FEW ? [0, 1, 2, 3].flatMap((k) => { const here = h.own.filter((o) => o.slot === k && t - o.at > 0.62); return (k ? here.at(-1) : here.findLast((o) => o.code === 'G') ?? here.at(-1)) ?? []; }) : h.own, geese = FEW ? h.own.filter((o) => o.code === 'G' && t - o.at > 0.62).length : 0;
+    for (let i = show.length - 1; i >= 0; i--) { const o = show[i]!; if (t - o.at > 0.62) { const j = clamp01((t - o.at - 0.62) / 0.25); stand(g, art[o.code]!, o.x, o.y, SMALL, 1 + (1 - j) * 0.2, 1 - (1 - j) * 0.25, o.tilt + (o.code === 'G' ? Math.sin(t * 3 + o.x) * 0.06 : 0)); } }
+    if (geese > 1 && (over || !home.st)) displayText(g, `×${geese}`, spot(h, 0).x + 4, spot(h, 0).y - SMALL - 6, { size: 40, fill: C.cream, outline: C.plum, depth: 0 });
     const cw = big ? 250 : Math.min(228, w - 6);
     g.drawImage(couch, h.x - cw / 2, 1062 - cw * 0.567, cw, cw * 0.567);
     if (h.sack > 0 && t - h.sack > 0.55 && home.got === null) g.drawImage(sack, h.x + (big ? 100 : 38), 966, 84, 79);

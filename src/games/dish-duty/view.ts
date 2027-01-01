@@ -109,8 +109,9 @@ export default defineView3D<State>((v) => {
       if (v.quality !== 'low' && steep > 0.42 && c.go > 0.3 && Math.random() < dt * 7) kit.fx.dust(P, { n: 1, color: '#fff3df', size: 0.3 });
     }
     const best = won !== null && s.best === c.id;
-    // The line below the picture names the best one: no tag in front of the crown.
-    if (!best) v.tag3(c.id, { x: root.position.x, y: root.position.y + rig.height * a.size + 0.16 + (v.time < 3 && v.players.length > 5 ? (i % 2) * 0.5 : 0) , z: root.position.z }, { size: 30 });
+    // The line below the picture names the best one: no tag in front of the crown. The back row keeps clear of the caption on the screen.
+    const shift = v.players.length < 6 ? 0 : won !== null ? -0.4 * clamp01((3.1 - root.position.z) / 1.9) : v.time < 3 ? (i % 2) * 0.5 : 0;
+    if (!best) v.tag3(c.id, { x: root.position.x, y: root.position.y + rig.height * a.size + 0.16 + shift, z: root.position.z }, { size: 30 });
   }
 
   function drawBirds(s: State) {

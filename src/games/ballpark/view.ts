@@ -31,7 +31,7 @@ export default defineView2D<State>((v) => {
     spots = share.map((q) => { const w = q * unit; x += w; return { x: x - w / 2, w }; });
   }
   /** What somebody just too high has to say. */
-  let near: { ids: Pid[]; text: string; until: number } | null = null, hintK = 1, level = false;
+  let near: { ids: Pid[]; text: string; until: number } | null = null, hintK = 1, callK = 0, level = false;
   const at = (i: number) => spots[i] ?? { x: 960, w: 200 };
   const home = (k: Kid) => 960 + (k.i - (n - 1) / 2) * Math.min(380, 1800 / n);
 
@@ -62,6 +62,12 @@ export default defineView2D<State>((v) => {
     const name = over?.win ? byId.get(over.win)!.p.name.toUpperCase().slice(0, 12) : null, down = b !== null && t > b.land;
     const digits = s.answer ? full(s.answer.v, s.q.year) : '';
     if (name) big.set(name, 0.09, 4); else if (down) big.set(digits, 0.03, 4); else big.set(s.ph === 'reveal' ? '????' : s.ph === 'bet' ? '???' : '??', 0.1, 2);
+    // The call to bet stands on the board: down on the field everybody is looking for the one they believe.
+    const call = s.ph === 'bet' && !over ? 1 : 0; callK = fresh ? call : clamp01(callK + (call ? dt * 2.6 : -dt * 5));
+    if (callK > 0) {
+      const e = call ? ease.outBack(callK) : ease.outCubic(callK), mid = BOARD.x + BOARD.w / 2, rule = s.round.no === 2 || s.round.no === 3 ? 'Every chip on your base pays you' : 'Closest without going over', wide = BOARD.w - (s.round.last ? 580 : 180); g.save(); g.beginPath(); g.rect(BOARD.x + 26, y + 194, BOARD.w - 52, 124); g.clip(); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = font(fitSize('Place your bets', wide, 74, 'Rye'), 'Rye'); g.fillStyle = GOLD; g.fillText('Place your bets', mid, y + 232 + (1 - e) * 130); g.font = font(fitSize(rule, wide, 44), 'Gabarito', 700); g.fillStyle = CREAM; g.fillText(rule, mid, y + 292 + (1 - ease.outCubic(clamp01(callK * 1.6 - 0.6))) * 130); g.restore(); big.set('???', 0.1, 2); big.step(dt, 13); doubled(s); return;
+    }
     const hint = s.ph === 'guess' && !over ? 1 : 0; hintK = fresh ? hint : clamp01(hintK + (hint ? dt * 3 : -dt * 5));
     if (hintK > 0) {
       const text = `Between ${full(s.q.min, s.q.year)} and ${full(s.q.max, s.q.year)}${s.q.year || s.q.unit === 'in total' ? '' : ` ${s.q.unit}`}`; g.save(); g.beginPath(); g.rect(BOARD.x + 26, y + 194, BOARD.w - 52, 124); g.clip();
@@ -96,7 +102,7 @@ export default defineView2D<State>((v) => {
       const p = plates[i]!;
       if (q.v === null) { const word = s.q.year ? 'Earlier' : 'Lower'; p.set('', 0); g.fillStyle = INK; g.beginPath(); g.roundRect(x - pw / 2 + 14, y + 52, pw - 28, 82, 12); g.fill(); g.fillStyle = CREAM; g.beginPath(); g.roundRect(x - pw / 2 + 19, y + 57, pw - 38, 72, 8); g.fill(); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(fitSize(word, pw - 60, 54, 'Bagel Fat One'), 'Bagel Fat One'); g.fillText(word, x, y + 95); }
       else { p.set(t > LINE.plate + i * 0.1 || s.ph !== 'line' ? short(q.v, s.q.year) : '?', 0.05, 3); p.step(dt); const hh = Math.min(82, (82 * (w - 34)) / Math.max(1, p.width(82))); p.draw(g, x, y + 52 + (82 - hh) / 2, hh); }
-      if (s.ph !== 'line') { const f = flag(`pays ${q.pays}`, win), fz = Math.min(1, (w - 12) / 190) * (win ? 1.08 : 1); g.drawImage(f, x - 95 * fz, y + 142, 190 * fz, 58 * fz); }
+      if (s.ph !== 'line') { const f = flag(`pays ${q.pays}`, win), fz = Math.min(1, (w - 12) / 190) * (win ? 1.08 : 1) * (s.ph === 'bet' && q.pays > 3 ? 1 + 0.34 * Math.sin(clamp01((t - 0.35 - i * 0.07) / 0.45) * Math.PI) : 1); g.drawImage(f, x - 95 * fz, y + 171 - 29 * fz, 190 * fz, 58 * fz); }
       g.globalAlpha = 1;
       if (landed && q.v !== null && i > s.answer!.base) { const a = ease.outBack(clamp01((t - b!.land - 0.25 - (i - s.answer!.base) * 0.09) / 0.25)); if (a > 0) { const sw = Math.min(170, w - 24), sh = (sw * stampOver.height) / stampOver.width; g.save(); g.translate(x, y + 94); g.rotate(-0.12); g.scale(2 - a, 2 - a); g.globalAlpha = clamp01(a * 1.5); g.drawImage(stampOver, -sw / 2, -sh / 2, sw, sh); g.restore(); } }
     }

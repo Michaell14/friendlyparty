@@ -145,9 +145,9 @@ export default defineLogic<State>({
       ctx.sfx('sparkle'); ctx.sfx('duck', { rate: 1.5 }); ctx.emit('gold');
     }));
     ctx.after(PLUG_OUT - GURGLE, () => { state.drain = 1; ctx.sfx('gulp', { rate: 0.6 }); ctx.sfx('rumble', { vol: 0.5 }); ctx.emit('gurgle'); });
-    ctx.after(PLUG_OUT, () => { state.drain = 2; ctx.sfx('pop', { rate: 0.6 }); ctx.sfx('whoosh_big', { vol: 0.7 }); ctx.banner('Who pulled the plug?', { color: '#8ff0ff' }); ctx.emit('plug'); });
+    ctx.after(PLUG_OUT, () => { state.drain = 2; ctx.sfx('pop', { rate: 0.6 }); ctx.sfx('whoosh_big', { vol: 0.7 }); ctx.emit('plug'); });
     ctx.after(PLUG_IN, () => { state.drain = 0; ctx.sfx('place'); ctx.sfx('splash', { vol: 0.6 }); ctx.emit('plugged'); });
-    ctx.after(FOAM, () => { state.foam = true; ctx.sfx('slurp', { rate: 0.7 }); ctx.sfx('sting_suspense', { vol: 0.6 }); ctx.banner('Bubble bath!', { sub: 'Get your ducklings home', color: '#ffd0dc' }); ctx.emit('foam'); });
+    ctx.after(FOAM, () => { state.foam = true; ctx.sfx('slurp', { rate: 0.7 }); ctx.sfx('sting_suspense', { vol: 0.6 }); ctx.emit('foam'); });
 
     function drop(d: Duck, x: number, z: number) { const k = Math.min(1, 1 / edge(x, z, A - 1, B - 1)); d.x = x * k; d.z = z * k; d.vx = d.vz = 0; state.free.push({ id: d.id, x: d.x, z: d.z }); }
 

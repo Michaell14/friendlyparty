@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
 import { musicBeat } from '@/engine/audio';
-import { blink, clamp, TAU, wrapAngle } from '@/shared/math';
+import { blink, clamp, ease, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { fingerprints, HEART, knead } from './clay';
 import { BLUE, buildDJ, RED } from './dj';
@@ -126,9 +126,19 @@ export default defineView3D<State>((v) => {
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
-  const back = R * 2.8 + 5.4, look: [number, number, number] = [0, 1.42, -0.1];
-  kit.cam.set([0, look[1] + back * 0.57, back * 0.82], look, 34);
+  // High enough to see the feet of those behind the DJ: they have to jump as well.
+  const back = R * 2.9 + 5.7, look: [number, number, number] = [0, 1.9, -0.25];
+  kit.cam.set([0, look[1] + back * 0.66, back * 0.75], look, 34);
   kit.cam.drift(0.25);
+  // What the DJ has to say comes up under the rainbow, behind everybody: nobody loses sight of a rope for it.
+  let sign: { mesh: THREE.Object3D; at: number } | null = null;
+  const SIGN = 2.4;
+  function say(text: string, color: string) {
+    if (sign) scene.remove(sign.mesh);
+    sign = { mesh: new THREE.Group(), at: v.clock }; scene.add(sign.mesh);
+    kit.sign(text, { size: text.length > 12 ? 1.2 : 1.7, color, billboard: true, parent: sign.mesh });
+    sign.mesh.position.set(0, 0, -R - 3); sign.mesh.scale.setScalar(0.001);
+  }
   /** Room on the clouds at one foot of the rainbow. */
   const CLOUD: [number, number, number][] = [[6.1, 0.85, -3.3], [8.1, 1.5, -3.4], [10.1, 0.9, -3.2], [9.2, 2.5, -4.4]], sides = [0, 0];
   let guests = 0, gone = 0, pose = 0, film = 0, over = false, level = 0, winner: Actor | null = null, frameNo = 0, lastLow = 0;
@@ -200,6 +210,11 @@ export default defineView3D<State>((v) => {
           }
         }
         hearts.commit();
+      }
+
+      if (sign) {
+        const a = t - sign.at, k = ease.outBack(clamp(a / 0.35, 0, 1)) * (1 - ease.inQuad(clamp((a - SIGN + 0.25) / 0.25, 0, 1)));
+        if (a > SIGN || over) { scene.remove(sign.mesh); sign = null; } else if (one) { sign.mesh.scale.setScalar(Math.max(0.001, k)); sign.mesh.position.y = 2.6 * k + (frameNo % 2) * 0.04; }
       }
 
       bonus.visible = s.heart.on;
@@ -278,6 +293,7 @@ export default defineView3D<State>((v) => {
           break;
         }
         case 'go': kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#fff3a0', to: R - 0.9, width: 0.3, life: 0.4 }); break;
+        case 'say': say(d.text, d.color); break;
         case 'tempo':
           level = d.level;
           kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#ffe08a', to: wide, width: 0.5, life: 0.7 }); kit.cam.punch(0.3);
@@ -374,10 +390,10 @@ export default defineView3D<State>((v) => {
   }
 
   function names(s: State) {
-    if (over) { if (winner?.landed) v.tag3(winner.id, { x: winner.seat.x, y: winner.seat.y + H + 0.55, z: 0 }, { size: 44 }); return; }
+    if (over) { if (winner?.landed && v.clock - winner.outAt > 1.6) v.tag3(winner.id, { x: winner.seat.x, y: winner.seat.y + H + 0.55, z: 0 }, { size: 44 }); return; }
     for (const a of actors) {
       const d = s.dancers[a.n]!;
-      if (d.st !== 'out') v.tag3(a.id, { x: a.x, y: TOP + H + 0.42 + d.y * 0.8, z: a.z }, { size: 30 });
+      if (d.st !== 'out') v.tag3(a.id, { x: a.x, y: TOP + H + 0.42 + d.y * 0.8, z: a.z }, { size: 30, compact: n > 6 && v.time > 3, alpha: sign && a.z < -R * 0.6 ? 0 : 1 }); // the back row makes way for the sign
     }
   }
 

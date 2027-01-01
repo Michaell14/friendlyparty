@@ -116,8 +116,8 @@ export default defineLogic<State>({
       ctx.sfx('ball_net'); ctx.sfx(place === 0 ? 'fanfare_small' : 'correct', { vol: 0.8 }); if (place < 3 || ace) ctx.sfx('cheer', { vol: 0.7 });
       ctx.buzz(ball.id, 'win');
       ctx.emit('sunk', { id: ball.id, pts, place, ace, by: helper, tip: double });
-      if (late) { ctx.banner('In at the buzzer!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color }); ctx.sfx('cheer_big'); }
-      else if (ace) ctx.banner('Hole in one!', { sub: ctx.player(ball.id).name, color: ctx.player(ball.id).color });
+      if (late) { ctx.emit('board', { title: 'In at the buzzer!', hint: ctx.player(ball.id).name }); ctx.sfx('cheer_big'); }
+      else if (ace) ctx.emit('board', { title: 'Hole in one!', hint: ctx.player(ball.id).name });
       fan(ball.id, `${ace ? 'Hole in one' : `${ORD[place]} in the cup`}. +${pts}`, place < n - 1 && !late && clock() + BACK_SEC < HOLE_SEC - TOO_LATE ? 'Heavy ball on its way' : undefined);
       showScores();
     }
@@ -258,7 +258,7 @@ export default defineLogic<State>({
         if (!playing || ctx.finished) return;
         if (state.now.ph === 'late') { if (inCup >= n || (lateFor += dt) > 3.4 || (lateFor > 0.3 && !state.balls.some(moving))) endHole(); return; }
         const left = HOLE_SEC - clock();
-        if (!state.now.big && left <= BIG_AT) { state.now = { ...state.now, big: true }; ctx.sfx('powerup'); ctx.banner('Big cup!', { color: '#ffd23f', sec: 1 }); }
+        if (!state.now.big && left <= BIG_AT) { state.now = { ...state.now, big: true }; ctx.sfx('powerup'); ctx.emit('board', { title: 'Big cup!', hint: 'Now or never' }); }
         if (left <= 3 && Math.ceil(left) !== Math.ceil(left + dt)) ctx.sfx('time_low');
         hud();
         if (inCup >= n) endHole(); else if (left <= 0) lastRoll();

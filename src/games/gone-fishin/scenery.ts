@@ -6,15 +6,21 @@ import { LX, LZ, seat } from './logic';
 
 const h = (i: number) => { const v = Math.sin(i * 113.3 + 7.9) * 43758.5; return v - Math.floor(v); };
 export const DECK = 0.34;
+export const CABIN = { x: 7.2, y: 0.55, z: -10.6 };
 
-/** Meadow with a lake-shaped hole: a ring of facets, wet sand at the rim, darker the further it goes. */
+/** 1 straight behind the lake, where the meadow ends at a slope and the view opens; 0 at the sides. `sin` of the bearing. */
+const gap = (sin: number) => { const u = Math.min(1, Math.max(0, (sin - 0.62) / 0.24)); return u * u * (3 - 2 * u); };
+
+/** Meadow with a lake-shaped hole: a ring of facets, wet sand at the rim, darker the further it goes. At the back it falls away into the valley. */
 function bankGeo(): THREE.BufferGeometry {
-  const rings: [number, number, string][] = [[0.965, -0.5, '#6f5a66'], [0.995, 0.0, '#b98a72'], [1.035, 0.17, '#e3b287'], [1.1, 0.24, '#8fae62'], [1.3, 0.3, '#7ba05c'], [1.65, 0.45, '#64915c'], [2.3, 0.9, '#4f7f60'], [3.4, 1.9, '#446f68'], [6.5, 3.4, '#4b5f7c']];
+  // Half axes, height at the sides, colour, height at the back.
+  const rings: [number, number, string, number?][] = [[0.965, -0.5, '#6f5a66'], [0.995, 0.0, '#b98a72'], [1.035, 0.17, '#e3b287'], [1.1, 0.24, '#8fae62'], [1.3, 0.3, '#7ba05c'], [1.65, 0.45, '#64915c', 0.4], [2.2, 0.9, '#4f7f60', -0.9], [3.4, 1.9, '#446f68', -11], [6.5, 3.4, '#4b5f7c', -32]];
   const N = 84, pos: number[] = [], col: number[] = [], c = new THREE.Color(), dark = new THREE.Color('#4a4a7c');
   const at = (k: number, j: number): [number, number, number] => {
     const a = ((j % N) / N) * TAU, wob = 1 + Math.sin(a * 3 + 0.6) * 0.012 + Math.sin(a * 7) * 0.008 + (k > 3 ? (h(k * 91 + (j % N)) - 0.5) * 0.09 : 0), r = rings[k]!;
     const x = Math.cos(a) * LX * r[0] * wob, z = Math.sin(a) * LZ * (r[0] + (k > 4 ? (r[0] - 1) * 0.5 : 0)) * wob;
-    return [x, r[1] * (z > 2 ? 0.35 : 1) + (k > 3 ? h(k * 37 + (j % N) * 3) * 0.16 * r[0] : 0), z];
+    const high = r[3] === undefined ? r[1] : r[1] + (r[3] - r[1]) * gap(-Math.sin(a));
+    return [x, high * (z > 2 ? 0.35 : 1) + (k > 3 ? h(k * 37 + (j % N) * 3) * 0.16 * r[0] : 0), z];
   };
   const tri = (A: number[], B: number[], C: number[], colour: string, seed: number) => {
     pos.push(...A, ...B, ...C); c.set(colour).lerp(dark, h(seed) * 0.16);
@@ -88,27 +94,28 @@ export function knotGeo(): THREE.BufferGeometry {
 }
 
 /** Everything that stands still: bank, forest, cabin, jetties, lanterns, lily pads. */
-export function buildLake(kit: Kit3D, scene: THREE.Scene, colors: string[], low: boolean) {
-  const n = colors.length, set = new THREE.Group();
+export function buildLake(kit: Kit3D, scene: THREE.Scene, colors: string[], size: number, low: boolean) {
+  const n = colors.length, set = new THREE.Group(), big = size / 2.1;
   scene.add(set);
   kit.mesh(bankGeo(), '#ffffff', { parent: scene, cast: false, receive: true });
 
-  /* the forest, three tones deep */
-  const trees: [number, number, number, number, number][] = [];
+  /* the forest, three tones deep, open in the middle: there the sun goes down */
+  const trees: [number, number, number, number, number, number][] = [];
   for (let i = 0; i < 74; i++) {
     const row = i % 3, a = Math.PI * (0.03 + (Math.floor(i / 3) / 24) * 0.94) + (h(i) - 0.5) * 0.1, q = [1.62, 2.05, 2.7][row]! + h(i * 3) * 0.3;
-    const x = Math.cos(a) * LX * q, z = -Math.sin(a) * LZ * (q + 0.35) - 0.4;
-    if (Math.abs(x - 4.4) < 2.3 && z < -8 && z > -14) continue; // clearing for the cabin
-    trees.push([x, z, [1.05, 1.35, 1.75][row]! * (0.8 + h(i * 7) * 0.45), row, h(i * 11)]);
+    const x = Math.cos(a) * LX * q, z = -Math.sin(a) * LZ * (q + 0.35) - 0.4, s = [1.05, 1.35, 1.75][row]! * (0.8 + h(i * 7) * 0.45), out = gap(Math.sin(a));
+    if (out > 0.25 && row < 1) continue;
+    // On the slope only the tips look over the edge.
+    trees.push([x, z, s, row, h(i * 11), out > 0.25 ? -s * (4.1 + h(i * 5) * 0.9) : 0.3 + row * 0.35]);
   }
   const pines = kit.pool(pineGeo(), '#ffffff', trees.length, { receive: false }), rounds = kit.pool(roundTreeGeo(), '#ffffff', trees.length, { receive: false });
   const tone = [['#4f9a78', '#64a86c'], ['#3f7f7c', '#4a8a78'], ['#4a6a8c', '#56709a']];
-  trees.forEach(([x, z, s, row, r], i) => (r < 0.76 ? pines : rounds).set(i, x, 0.3 + row * 0.35, z, { ry: r * 9, s, color: r > 0.93 ? '#e8925a' : tone[row]![i % 2]! }));
+  trees.forEach(([x, z, s, row, r, y], i) => (r < 0.76 ? pines : rounds).set(i, x, y, z, { ry: r * 9, s, color: r > 0.93 ? '#e8925a' : tone[row]![i % 2]! }));
   pines.commit(); rounds.commit();
 
   /* cabin with the lights on */
   const cabin = new THREE.Group();
-  set.add(cabin); cabin.position.set(4.4, 0.5, -11); cabin.rotation.y = -0.25;
+  set.add(cabin); cabin.position.set(CABIN.x, CABIN.y, CABIN.z); cabin.rotation.y = -0.25;
   kit.box(3, 1.7, 2.2, '#b4735a', { parent: cabin, y: 0.85, pattern: 'planks', pattern2: '#9a5f50', round: 0.02 });
   for (const s of [-1, 1]) kit.box(3.5, 0.16, 1.75, '#5d4a7c', { parent: cabin, y: 2.15, z: s * 0.68, rx: s * 0.72, round: 0.02 });
   kit.box(3, 1, 0.9, '#b4735a', { parent: cabin, y: 1.95, round: 0.02 });
@@ -119,15 +126,16 @@ export function buildLake(kit: Kit3D, scene: THREE.Scene, colors: string[], low:
   /* jetties, stools, lanterns and buckets */
   const wood = '#c08a58', halos: THREE.Mesh[] = [];
   for (let i = 0; i < n; i++) {
-    const s = seat(i, n), g = new THREE.Group();
-    set.add(g); g.position.set(s.x, 0, s.z); g.rotation.y = Math.PI / 2 - s.face;
+    const s = seat(i, n), g = new THREE.Group(), up = new THREE.Group();
+    // The jetty grows sideways only, what stands on it grows with the people.
+    set.add(g); g.position.set(s.x, 0, s.z); g.rotation.y = Math.PI / 2 - s.face; g.scale.set(big, 1, big); g.add(up); up.position.y = DECK; up.scale.y = big;
     for (let k = 0; k < 6; k++) kit.box(1.9, 0.12, 0.36, k % 2 ? wood : '#b07c4e', { parent: g, y: DECK - 0.06, z: -0.72 + k * 0.4, kind: 'wood', round: 0.03 });
     for (const x of [-0.8, 0.8]) for (const z of [0.1, 1.2]) kit.tube(0.1, 0.1, 1.1, '#8a5f46', { parent: g, x, y: -0.1, z, segments: 7, kind: 'wood' });
-    kit.tube(0.4, 0.34, 0.1, wood, { parent: g, y: DECK + 0.42, segments: 12, kind: 'wood' }); kit.tube(0.37, 0.4, 0.07, colors[i]!, { parent: g, y: DECK + 0.5, segments: 12 });
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; kit.tube(0.05, 0.06, 0.42, '#8a5f46', { parent: g, x: Math.cos(a) * 0.26, y: DECK + 0.2, z: Math.sin(a) * 0.26, rz: Math.cos(a) * 0.2, rx: -Math.sin(a) * 0.2, segments: 6 }); }
-    kit.tube(0.06, 0.08, 1.7, '#6f4f4c', { parent: g, x: -0.8, y: DECK + 0.85, z: -0.62, segments: 7 });
-    kit.box(0.3, 0.36, 0.3, '#ffcf7a', { parent: g, x: -0.8, y: DECK + 1.82, z: -0.62, kind: 'glow', round: 0.05, cast: false }); kit.cone(0.28, 0.2, '#4a3f5c', { parent: g, x: -0.8, y: DECK + 2.09, z: -0.62, segments: 6 });
-    halos.push(kit.halo(1.15, '#ffae52', { x: s.x - Math.cos(s.face) * 0.62 - Math.sin(s.face) * 0.8, y: DECK + 1.82, z: s.z - Math.sin(s.face) * 0.62 + Math.cos(s.face) * 0.8 }));
+    kit.tube(0.4, 0.34, 0.1, wood, { parent: up, y: 0.42, segments: 12, kind: 'wood' }); kit.tube(0.37, 0.4, 0.07, colors[i]!, { parent: up, y: 0.5, segments: 12 });
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; kit.tube(0.05, 0.06, 0.42, '#8a5f46', { parent: up, x: Math.cos(a) * 0.26, y: 0.2, z: Math.sin(a) * 0.26, rz: Math.cos(a) * 0.2, rx: -Math.sin(a) * 0.2, segments: 6 }); }
+    kit.tube(0.06, 0.08, 1.7, '#6f4f4c', { parent: up, x: -0.8, y: 0.85, z: -0.62, segments: 7 });
+    kit.box(0.3, 0.36, 0.3, '#ffcf7a', { parent: up, x: -0.8, y: 1.82, z: -0.62, kind: 'glow', round: 0.05, cast: false }); kit.cone(0.28, 0.2, '#4a3f5c', { parent: up, x: -0.8, y: 2.09, z: -0.62, segments: 6 });
+    halos.push(kit.halo(1.15, '#ffae52', { x: s.x + (-Math.cos(s.face) * 0.62 - Math.sin(s.face) * 0.8) * big, y: DECK + 1.82 * big, z: s.z + (-Math.sin(s.face) * 0.62 + Math.cos(s.face) * 0.8) * big }));
   }
 
   /* rim: reeds, stones and lily pads, clear of the stools */

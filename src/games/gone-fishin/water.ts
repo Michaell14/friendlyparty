@@ -23,7 +23,7 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-uniform float uTime, uNight;
+uniform float uTime, uNight, uSlope, uFrom;
 uniform vec3 uNear, uMid, uFar, uNear2, uMid2, uFar2, uWarm, uMoon, uRim;
 uniform vec2 uLamp[${LAMPS}]; uniform int uLamps;
 varying vec3 vW;
@@ -38,7 +38,7 @@ void main() {
   vec3 c = mix(mid, near, smoothstep(-0.25, 0.85, v)); c = mix(far, c, smoothstep(-1.0, -0.3, v));
   c *= 1.0 + tip * 0.035;
   // A road of light under the sun, later the moon.
-  float x = p.x + 2.2 + p.y * 0.35, road = exp(-x * x * 0.42) * (0.45 + 0.55 * smoothstep(0.9, -0.8, e.y));
+  float x = (p.x - uSlope * (uFrom - p.y)) * (1.0 + 0.35 * uNight), road = exp(-x * x * 0.42) * (0.45 + 0.55 * smoothstep(0.9, -0.8, e.y));
   c = mix(c, mix(uWarm, uMoon, uNight), road * (0.16 + 0.5 * smoothstep(0.72, 0.98, tip)));
   // Lanterns, drawn out toward the camera.
   float lamp = 0.0;
@@ -52,12 +52,13 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function lake(lamps: { x: number; z: number }[]) {
+/** The sun stands `slope` to the side per unit away from the camera at `from`: its road on the water runs straight at the viewer. */
+export function lake(lamps: { x: number; z: number }[], slope: number, from: number) {
   const c = (h: string) => ({ value: new THREE.Color(h) });
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, lights: true,
     uniforms: {
-      ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights]), uTime: { value: 0 }, uNight: { value: 0 },
+      ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights]), uTime: { value: 0 }, uNight: { value: 0 }, uSlope: { value: slope }, uFrom: { value: from },
       uNear: c('#3f86c8'), uMid: c('#6fa6d8'), uFar: c('#f3b09a'), uNear2: c('#3b56b4'), uMid2: c('#5a6cca'), uFar2: c('#9a7fc8'),
       uWarm: c('#ffc887'), uMoon: c('#dfe6ff'), uRim: c('#ffe9d2'),
       uLamp: { value: Array.from({ length: LAMPS }, (_, i) => new THREE.Vector2(lamps[i]?.x ?? 0, lamps[i]?.z ?? 0)) }, uLamps: { value: Math.min(LAMPS, lamps.length) },

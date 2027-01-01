@@ -164,10 +164,10 @@ export default defineLogic<State>({
       Object.assign(state, { phase: 'play', n: k, ends: ctx.time + sec });
       for (const q of state.p) { const b = bodies.get(q.id)!; Object.assign(b, { stun: 0, slide: 0, cdA: 0, cdB: 0, grip: 1, think: ctx.rng.range(0.1, 0.4) }); q.st = 'run'; q.on = 0; control(q, b); }
       ctx.hud({ label: last ? 'Last photo x2' : `Photo ${k} of ${LAST}`, timer: sec });
-      DROPS[k - 1]!.forEach((at0, i) => ctx.after(at0, () => { dropBalloon(); if (n > 5 && i === 1) dropBalloon(); if (k === 1) ctx.banner('Paint balloon!', { sub: 'First one there pops it' }); }));
+      DROPS[k - 1]!.forEach((at0, i) => ctx.after(at0, () => { dropBalloon(); if (n > 5 && i === 1) dropBalloon(); if (k === 1) ctx.emit('news', { text: 'Paint balloon!', sub: 'First one there pops it' }); }));
       ctx.after(sec - 3, () => { ctx.emit('aim'); ctx.sfx('laser_charge', { vol: 0.35 }); });
       if (k > 1) { ctx.sfx('whistle'); ctx.emit('go'); }
-      if (last) { ctx.banner('Last photo!', { sub: 'Counts double, and bombs come twice as fast' }); ctx.sfx('siren', { vol: 0.5 }); ctx.after(sec - HIDE, () => { show(true); ctx.emit('cover'); ctx.sfx('sting_suspense', { vol: 0.8 }); }); }
+      if (last) { ctx.emit('news', { text: 'Last photo!', sub: 'Counts double, bombs twice as fast' }); ctx.sfx('siren', { vol: 0.5 }); ctx.after(sec - HIDE, () => { show(true); ctx.emit('cover'); ctx.sfx('sting_suspense', { vol: 0.8 }); }); }
     }
 
     /** Click. The floor becomes a picture on the wall, and there is a clean one to ruin. */

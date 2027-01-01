@@ -147,7 +147,7 @@ export default defineLogic<State>({
     function end(won: boolean) {
       if (state.won !== null) return;
       clear(); go('over'); state.won = won; state.rock = null; hud(); ctx.hud({ timer: null });
-      if (won) { state.static = 0; ctx.sfx('engine'); ctx.sfx('explosion', { vol: 0.6 }); ctx.after(1.6, () => ctx.sfx('cheer_big')); } else { state.static = Math.max(0.55, state.static); ctx.sfx('tv_off'); ctx.sfx('fanfare_lose', { vol: 0.7 }); }
+      if (won) { state.static = 0; ctx.sfx('engine'); ctx.sfx('missile'); ctx.sfx('explosion', { vol: 0.4 }); ctx.after(1.6, () => ctx.sfx('cheer_big')); } else { state.static = Math.max(0.55, state.static); ctx.sfx('tv_off'); ctx.sfx('fanfare_lose', { vol: 0.7 }); }
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};
       for (const id of ids) { const m = mind(id), k = m.done + m.helped; scores[id] = k - m.missed * 0.1; display[id] = `${k} points`; stats[id] = { correct: k }; }
       ctx.finish({ success: won, scores, display, stats, unit: 'points' }, { outro: 5, banner: won ? 'We are on the air!' : 'Please stand by' });

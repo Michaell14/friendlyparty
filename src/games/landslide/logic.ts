@@ -3,6 +3,8 @@ import { approach, clamp, stick } from '@/shared/math';
 import { along, dirOf, GAPS, HUT, HUTS, LEGS, LOG_R, rockAt, ROCK_R, spotAt, START, TOTAL, WIDE } from './path';
 
 const LEN = 60;
+/** Between two climbers at the start: shoulder room, and room for a name. */
+const START_GAP = 2.1;
 const RUSH = 20;
 /** Seconds from the button to the throw. */
 export const HEAVE = 0.3;
@@ -51,9 +53,11 @@ export default defineLogic<State>({
     const ROCK_CD = ({ 3: 1.55, 4: 1.2, 5: 1.42, 6: 1.42, 7: 1.5 } as Record<number, number>)[n] ?? 1.1, LOG_CD = 7.5 - size * 2.5;
     /** The more climbers in the way of one boulder, the shorter each one slides. */
     const soft = 1 - size * 0.3;
+    /** Places along the lowest path, drawn anew every time: in front you are quicker up, and the first in the line of fire. */
+    const places = ctx.rng.shuffle(crew.map((_, i) => i));
     const state: State = {
       need: Math.ceil(n / 2), cross: false,
-      climbers: crew.map((id, i) => ({ id, prog: r2(0.6 + (((i * 2) % n) + (n % 2 || i * 2 < n ? 0 : 1)) * 0.88), alt: 0, st: 'run', tp: 0, safe: false })),
+      climbers: crew.map((id, i) => ({ id, prog: r2(0.7 + places[i]! * START_GAP), alt: 0, st: 'run', tp: 0, safe: false })),
       boss: { x: 0, st: 'walk', at: 0 },
       rocks: [], logs: [], cat: null, goat: null,
     };
@@ -68,7 +72,7 @@ export default defineLogic<State>({
     /** Twenty seconds left, or one climber short of the goal, whichever comes first. */
     function anger(title: string) {
       if (state.cross) return;
-      state.cross = true; ctx.banner(title, { sub: 'The mountain is cross. Everything is faster.', color: '#ff9d5c', sec: 1.8 });
+      state.cross = true; ctx.emit('call', { a: title, b: 'The mountain is cross. Everything is faster.', color: '#ff9d5c', sec: 2 });
       ctx.sfx('rumble'); ctx.sfx('monster_big', { vol: 0.6, rate: 0.7 }); ctx.emit('rush');
     }
     ctx.after(LEN - RUSH, () => anger('LAST 20 SECONDS'));
@@ -83,7 +87,7 @@ export default defineLogic<State>({
       if (boss.st === 'walk') {
         if (pad.cDown && catLeft && ctx.time > CAT_CD_FROM) {
           catLeft = 0; step('cat'); state.cat = { at: r2(ctx.time) }; catHit = new Set();
-          ctx.sfx('alarm', { vol: 0.7 }); ctx.sfx('cat', { rate: 0.45 }); ctx.sfx('rumble'); ctx.banner('SNOW CAT!', { sub: 'Get under a roof', color: '#bfe9ff', sec: 1.5 }); ctx.buzz(crew, 'hit');
+          ctx.sfx('alarm', { vol: 0.7 }); ctx.sfx('cat', { rate: 0.45 }); ctx.sfx('rumble'); ctx.emit('call', { a: 'SNOW CAT!', b: 'Get under a roof', color: '#bfe9ff', sec: 1.8 }); ctx.buzz(crew, 'hit');
         } else if (pad.a && rockCd <= 0) { step('rock'); ctx.sfx('swing', { rate: 0.7 }); } else if (pad.b && logCd <= 0) { step('log'); ctx.sfx('wood', { rate: 0.7 }); }
       } else if (boss.st === 'rock' && t >= HEAVE) {
         rockCd = ROCK_CD * (state.cross ? 0.72 : 1);
@@ -167,7 +171,7 @@ export default defineLogic<State>({
       if (c.prog >= TOTAL - 0.1) {
         c.st = 'top'; c.prog = TOTAL; c.alt = 0; o.arrived = ctx.time; o.cd = 1;
         ctx.emit('top', { id: c.id, n: topped() }); ctx.sfx('cheer'); ctx.sfx('fanfare_small', { vol: 0.8 }); ctx.buzz(c.id, 'win');
-        if (topped() === state.need) end(1); else if (topped() === state.need - 1) { if (state.cross) ctx.banner('ONE MORE!', { color: '#ff9d5c', sec: 1.1 }); else anger('ONE MORE!'); }
+        if (topped() === state.need) end(1); else if (topped() === state.need - 1) { if (state.cross) ctx.emit('call', { a: 'ONE MORE!', b: '', color: '#ff9d5c', sec: 1.3 }); else anger('ONE MORE!'); }
       }
     }
 

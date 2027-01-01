@@ -120,8 +120,8 @@ export default defineLogic<State>({
       // A small party gets help from the props department: something nasty, something to stand on, and never the same twice.
       const nasty = rng.shuffle<Kind>(['saw', 'fan', 'cannon']), help = rng.shuffle(KIND_LIST.filter((k) => KINDS[k].board)), store = [help[0]!, nasty[0]!, help[1]!, nasty[1]!, help[2]!, nasty[2]!];
       for (let i = Math.max(0, 6 - n + state.round); i > 0; i--) for (let k = 0; k < 6; k++) { const kind = store[i % store.length]!, at = idea(kind); if (at && commit(make(kind, at.x, at.y, null)) === 'ok') break; }
-      ctx.emit('set', { round: state.round }); ctx.sfx('sting_reveal', { vol: 0.5 });
-      ctx.banner(def.name, { sub: [...(stake > 1 ? [stake === 2 ? 'Double points' : 'Triple points'] : []), ...(state.round === ROUNDS - 1 ? [`Two props for ${ctx.player(last).name}`] : [])].join('. ') || 'Everybody builds', sec: stake > 1 ? 2 : 1.5 });
+      // What this set is called and worth, for the board at the foot of the picture.
+      ctx.emit('set', { sub: [...(stake > 1 ? [stake === 2 ? 'Double points' : 'Triple points'] : []), ...(state.round === ROUNDS - 1 ? [`Two props for ${ctx.player(last).name}`] : [])].join('. ') || 'Everybody builds' }); ctx.sfx('sting_reveal', { vol: 0.5 });
       for (const id of ctx.ids) deal(id, state.round === ROUNDS - 1 && id === last ? 2 : 1);
       hud();
     }

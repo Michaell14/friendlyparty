@@ -61,6 +61,8 @@ export interface Track {
   laps: number;
 }
 
+/** Place on the grid, 0 = pole, in units from the start line: room between the rows for eight faces. */
+export const gridAt = (slot: number) => -1.9 - slot * 2.2;
 export const PAD_LEN = 3.6, PAD_HALF = 0.95, RAMP = 3.4, RAMP_H = 1.15;
 const F = 5;
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { arrowPath, capMiddle, font, shapePath, textWidth } from '@/engine/draw2d';
+import { arrowPath, capMiddle, displayText, font, shapePath, textWidth } from '@/engine/draw2d';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { LIGHTS, type State } from './logic';
+import { K, LIGHTS, type State } from './logic';
 import { buildPier, CARD, cloud, PIER, SEA } from './pier';
 import { buildShip, seats } from './ship';
 
@@ -13,8 +13,11 @@ export default defineView3D<State>((v) => {
   const { kit, scene } = v, ids = v.players.map((p) => p.id), n = ids.length, { list, size } = seats(n);
   const pier = buildPier(v, LIGHTS), ship = buildShip(v, n);
   kit.cam.set([0, 0.4, 28.4], [0, 0.1, 0], 38);
+  /** 0: close to the crew, 1: the whole dial. The higher the ship swings, the more of the evening there is to see. */
+  let far = 1, farNow = 1;
+  const camAt: [number, number, number] = [0, 0.4, 28.4], camTo: [number, number, number] = [0, 0.1, 0];
 
-  const crew = ids.map((id, i) => { const rig = v.char(id); rig.group.scale.setScalar(size); rig.group.position.set(list[i]!.x, list[i]!.y, list[i]!.z); ship.root.add(rig.group); return { id, rig, seat: list[i]!, lean: 0, good: 0, caught: -9 }; });
+  const crew = ids.map((id, i) => { const rig = v.char(id); rig.group.traverse((o) => { o.receiveShadow = false; }); rig.group.scale.setScalar(size); rig.group.position.set(list[i]!.x, list[i]!.y, list[i]!.z); ship.root.add(rig.group); return { id, rig, seat: list[i]!, lean: 0, good: 0, caught: -9 }; });
   // One lamp per sailor on the side of the ship. It burns while that sailor pushes.
   const rims = kit.pool(kit.geo.tube(0.5, 0.5, 0.16, 0.05, 20), '#ffc23d', n, { ...CARD, parent: ship.root, outline: 0.04 }), lamps = kit.pool(kit.geo.tube(0.42, 0.42, 0.12, 0.05, 20), '#ffffff', n, { kind: 'flat', parent: ship.root }), halos = crew.map((c) => kit.halo(0.9, v.player(c.id).color, { x: c.seat.lx, y: c.seat.ly, z: 2.3, parent: ship.root }));
   crew.forEach((c, i) => rims.set(i, c.seat.lx, c.seat.ly, 1.95, { rx: Math.PI / 2 })); rims.commit();
@@ -32,6 +35,8 @@ export default defineView3D<State>((v) => {
   const spot = kit.beam({ from: [0, 9, 6], to: [0, -5, 0], r: 2.1, width: 0.4, color: '#ffe9b8', power: 0 });
 
   let end: { at: number; ok: boolean; best: Pid } | null = null, fogIn = 0, pulse = 0, captain = ids[0]!, out = LIGHTS, pale = 0, rocket = 0, bestDeg = 0;
+  /** What the pier has to say, on a board at the lower edge, where no ship ever swings. */
+  const say = { text: '', sub: '', color: GOLD, at: -9 };
   /** The hippo's way out. */
   const fell = { from: new THREE.Vector3(), x: 0, turn: 0, on: false };
   const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Vector3();
@@ -54,6 +59,7 @@ export default defineView3D<State>((v) => {
         v.fx.text(p.x, p.y, many ? `HEAVE! ×${s.combo}` : 'HEAVE!', { color: GOLD, size: d.all ? 92 : 72, life: 0.9, tilt: 0 });
       } else if (name === 'loop') { bestDeg = 360; const at = pier.earn(d.n, v.clock); if (at) kit.fx.burst({ x: at.x, y: at.y, z: at.z + 0.6 }, { kind: 'star', n: 16, color: [GOLD, '#fff6d8'], speed: 7, size: 0.36 }); pier.cheer(1, 3); kit.cam.shake(0.3, 0.3); ship.tally.setText(String(d.n)); for (const x of [-4, 0, 4]) kit.fx.burst({ x, y: 6.4, z: 1 }, { kind: 'star', n: 9, color: [GOLD, '#ffffff'], speed: 6, size: 0.34 }); }
       else if (name === 'wash') { pulse = 1; kit.cam.shake(0.3, 0.3); for (const x of [-4.5, -1.5, 1.5, 4.5]) kit.fx.splash({ x, y: SEA + 0.6, z: 2.2 }, { color: '#58b8dc', size: 2 }); }
+      else if (name === 'say') { say.text = d.text; say.sub = d.sub; say.color = d.color; say.at = v.clock; }
       else if (name === 'captain') captain = d.id;
       else if (name === 'finish') {
         end = { at: v.clock, ok: !!d.success, best: captain };
@@ -63,6 +69,12 @@ export default defineView3D<State>((v) => {
     frame(s, dt) {
       const clock = v.clock, t = v.time, loc = s.rad - Math.round(s.rad / TAU) * TAU, deg = (Math.abs(loc) * 180) / Math.PI, going = Math.sign(s.om) || 1, over = end ? clock - end.at : 0;
       ship.root.rotation.z = s.rad;
+      if (!end) {
+        // How high this swing will go, from its energy: changes slowly, so the picture opens and closes without a jerk.
+        const reach = Math.acos(clamp(Math.cos(loc) - (s.om * s.om) / (2 * K), -1, 1));
+        far = damp(far, s.over || s.fog || clock < 0.9 ? 1 : clamp((reach - 0.72) / 0.95, 0, 1), s.over || s.fog ? 2.4 : 2, dt); farNow = damp(farNow, far, 3, dt);
+        const k = farNow * farNow * (3 - 2 * farNow); camAt[1] = lerp(-2.5, 0.4, k); camTo[1] = lerp(-2.95, 0.1, k); camAt[2] = lerp(20.6, 28.4, k); kit.cam.set(camAt, camTo, 38);
+      }
       // The admiral takes his time getting ill, and as long getting over it.
       pulse = damp(pulse, 0, 3, dt); pale = damp(pale, end ? (end.ok ? 0.1 : 1) : clamp((deg - 35) / 110, 0, 1) * 0.8 + (s.over ? 0.3 : 0), end ? 2 : 1.6, dt);
       ship.hub.rotation.z = Math.sin(clock * 0.9) * 0.03;
@@ -84,7 +96,11 @@ export default defineView3D<State>((v) => {
           A.set(c.seat.x, c.seat.y, c.seat.z); B.set(Math.sin(turn) * HUB, Math.cos(turn) * HUB, 2); g.position.lerpVectors(A, B, k); g.position.y += Math.sin(k * Math.PI) * 2.2; g.rotation.z = -turn * k; g.scale.setScalar(size + (2.35 - size) * k);
         }
         const hit = Math.exp(-(clock - c.caught) * 4); lamps.set(i, c.seat.lx, c.seat.ly, 2.08, { rx: Math.PI / 2, s: 1 + hit * 0.35, color: on ? color : c.good < -0.25 ? '#57303f' : '#3a3157' }); halos[i]!.visible = on; halos[i]!.scale.setScalar(0.55 + 0.35 * clamp(c.good, 0, 1) + hit * 0.9);
-        if (fogIn < 0.3 && (n < 5 || t < 10)) { ship.root.updateMatrixWorld(); c.rig.group.localToWorld(A.set(0, c.rig.height + 0.12, 0)); if (c.id !== end?.best) v.tag3(c.id, A, { compact: n > 4 }); }
+        // Names: the back row's above the heads, the front row's at the feet, right over the lamps. In a full ship the lamps do the rest.
+        if (fogIn < 0.3 && c.id !== end?.best && (n < 5 || t < 4 || end)) {
+          const low = n > 4 && !c.seat.back; ship.root.updateMatrixWorld(); c.rig.group.localToWorld(A.set(0, low ? 0 : c.rig.height + 0.08, 0)); const p = v.project(A);
+          v.tag(c.id, p.x, p.y + (low ? 40 : 0), { alpha: n < 5 || end ? 1 : clamp((4 - t) / 0.4, 0, 1) });
+        }
       }
       lamps.commit();
       if (fogIn < 0.3) for (const c of crew) {
@@ -117,7 +133,7 @@ export default defineView3D<State>((v) => {
       for (const f of fog) { const r = 7.05 + (1 - fogIn) * 15 + Math.sin(clock * 0.9 + f.i) * 0.14; f.g.visible = fogIn > 0.02; f.g.position.set(Math.cos(f.a + Math.sin(clock * 0.3) * 0.03) * r * 1.12, Math.sin(f.a) * r, f.z); f.g.rotation.z = Math.sin(clock * 0.7 + f.i * 1.9) * 0.05; }
 
       // ---- Lights out ----
-      if (s.lights < out) { const p = pier.lampAt(s.lights); kit.fx.burst({ x: p.x, y: p.y, z: p.z + 0.5 }, { kind: 'smoke', n: 4, color: ['#8c7fb0'], speed: 1, size: 0.4 }); out = s.lights; kit.dim(0.52 + 0.48 * (out / LIGHTS), 0.7, '#8f86e0'); }
+      if (s.lights < out) { const p = pier.lampAt(s.lights); kit.fx.burst({ x: p.x, y: p.y, z: p.z + 0.5 }, { kind: 'smoke', n: 4, color: ['#8c7fb0'], speed: 1, size: 0.4 }); out = s.lights; kit.dim(0.66 + 0.34 * (out / LIGHTS), 0.7, '#8f86e0'); }
       const show = end?.ok ? (over > 1 ? LIGHTS : s.lights) : s.lights;
       pier.frame(clock, s.over || end ? [180, 180] : s.marks, show, pulse);
       if (end) {
@@ -129,9 +145,18 @@ export default defineView3D<State>((v) => {
 
       // ---- Words on the picture ----
       const g = v.g;
-      if (!end && t < 9.5 && t > 0) {
-        const a = clamp((9.5 - t) / 0.6, 0, 1), x = 960 + going * (60 + 40 * Math.sin(clock * 5)), y = 290;
-        g.save(); g.globalAlpha = a; g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = 16; g.lineJoin = 'round'; g.beginPath(); arrowPath(g, x + going * 40, y, 250, 62, going > 0 ? 0 : Math.PI); g.stroke(); g.fillStyle = GOLD; g.fill(); g.restore();
+      const told = clock - say.at;
+      if (!end && told < 2.6) {
+        const k = told < 0.35 ? ease.outBack(told / 0.35) : clamp((2.6 - told) / 0.18, 0, 1), W1 = textWidth(say.text, 92, 'Bagel Fat One'), W2 = say.sub ? textWidth(say.sub, 48) + 44 : 0, W = W1 + W2 + 120;
+        g.save(); g.translate(960, 980 + (1 - k) * 150); g.fillStyle = INK; g.beginPath(); g.roundRect(-W / 2, -70, W, 140, 34); g.fill(); g.fillStyle = say.color; g.beginPath(); g.roundRect(-W / 2 + 12, 48, W - 24, 10, 5); g.fill();
+        displayText(g, say.text, -W / 2 + 60 + W1 / 2, -8, { size: 92, fill: say.color, outline: INK });
+        if (say.sub) { g.font = font(48); g.textAlign = 'left'; g.fillStyle = CREAM; g.fillText(say.sub, -W / 2 + 60 + W1 + 44, 48 * capMiddle() - 6); }
+        g.restore();
+      } else if (!end && t < 9.5 && t > 0) {
+        // Which way to lean, on the water right under the ship.
+        const a = clamp((9.5 - t) / 0.6, 0, 1), x = 960 + going * (30 + 30 * Math.sin(clock * 5)), y = 984;
+        g.save(); g.globalAlpha = a; g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = 16; g.lineJoin = 'round'; g.beginPath(); arrowPath(g, x - going * 190, y, 380, 76, going > 0 ? 0 : Math.PI); g.stroke(); g.fillStyle = GOLD; g.fill();
+        g.font = font(58, 'Bagel Fat One'); g.textAlign = 'center'; g.fillStyle = INK; g.fillText('LEAN', x - going * 42, y + 58 * capMiddle('Bagel Fat One')); g.restore();
       }
       if (end && over > 1.4) {
         const w = v.player(end.best), text = end.ok ? `Captain ${w.name}` : bestDeg >= 150 ? `${bestDeg}° of 180. So close.` : `${bestDeg}° of 180`, k2 = ease.outBack(clamp((over - 1.4) / 0.35, 0, 1)), W = textWidth(text, 76) + 110;

@@ -9,9 +9,14 @@ import { arrowMesh, bunkGeo, buildGarden, CREAM, gnomeGeo, INK, mowerGeo, ringGe
 import { Lawn } from './lawn';
 import { FLIGHT, strip, WORTH, type State } from './logic';
 
-const Y = new THREE.Vector3(0, 1, 0), PALE = ['#ffb26b', '#7fa6ff'] as const, BASE = 0.98;
-/** The crew sits the way its arrows point: up on top, left and right side by side, down at the bottom. Fewer people are bigger people. */
-const CREW = [{ floors: [1, 1], storey: 1.74, person: 2.5 }, { floors: [2, 1], storey: 1.6, person: 2.35 }, { floors: [1, 2, 1], storey: 1.46, person: 2.2 }] as const;
+const Y = new THREE.Vector3(0, 1, 0), PALE = ['#ffb26b', '#7fa6ff'] as const, BASE = 1.22;
+/**
+ * The crew sits the way its arrows point, like people in a team photo: down in front, left and right behind, up at the very back.
+ * Every bench stands `back` behind and `storey` above the last one, so that from up here nobody sits in front of a face. Fewer people are bigger people.
+ */
+const CREW = [{ floors: [1, 1], storey: 1.52, back: 0.94, person: 3 }, { floors: [2, 1], storey: 1.16, back: 0.82, person: 2.95 }, { floors: [1, 2, 1], storey: 1.02, back: 0.76, person: 2.75 }] as const;
+/** The machine is drawn larger than it is. What it cuts is the yellow ring, and that is true to the blade. */
+const BIG = 1.28;
 interface Rider { id: Pid; team: 0 | 1; rig: ReturnType<View3D['char']>; tall: number; seat: THREE.Group; floor: number; x: number; face: number; push: number }
 interface Arrow { spin: THREE.Group; mesh: THREE.Mesh; owner: Pid; out: number; pop: number }
 interface Team {
@@ -32,7 +37,7 @@ export default defineView3D<State>((v) => {
   // ---- Mowers and their towers ---------------------------------------------------------------------------------------
   const crews: Team[] = ([0, 1] as const).map((l) => {
     const ids = v.teams[l]!, kind = CREW[clamp(ids.length, 2, 4) - 2]!, { person, storey } = kind, root = new THREE.Group(), body = new THREE.Group(), pivot = new THREE.Group(); scene.add(root); root.add(body, pivot);
-    kit.mesh(mowerGeo(TEAM[l], PALE[l], deckOf(ids.length) / 2), '#ffffff', { parent: body, outline: 0.03 });
+    kit.mesh(mowerGeo(TEAM[l], PALE[l], deckOf(ids.length) / 2 / BIG), '#ffffff', { parent: body, outline: 0.03 }); body.scale.setScalar(BIG);
     // Painted over everything: a tower of four hides exactly the spot that is being mown.
     const ring = new THREE.Mesh(ringGeo(deckOf(ids.length) / 2), ringMat); ring.renderOrder = 7; ring.position.y = 0.1; root.add(ring);
     const floors = kind.floors.map((seats, i) => { const f = new THREE.Group(); pivot.add(f); kit.mesh(bunkGeo(TEAM[l], storey, person * 0.62, seats, i < kind.floors.length - 1), '#ffffff', { parent: f, outline: 0.03 }); return f; });
@@ -58,13 +63,13 @@ export default defineView3D<State>((v) => {
   }
 
   // ---- Camera --------------------------------------------------------------------------------------------------------
-  const FOV = 25, eye = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 200), probe = new THREE.Vector3(), HIGH = v.players.length > 6 ? 7.1 : 6.7;
+  const FOV = 25, eye = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 200), probe = new THREE.Vector3(), HIGH = v.players.length > 6 ? 8 : 7.5;
   function shot(pitch: number): { pos: [number, number, number]; look: [number, number, number] } {
     for (let dist = 24; ; dist += 0.25) for (let mid = -6; mid < 2; mid += 0.1) {
       const pos: [number, number, number] = [0, Math.sin(pitch) * dist, mid + Math.cos(pitch) * dist];
       eye.position.set(...pos); eye.lookAt(0, 0, mid); eye.updateMatrixWorld();
       const at = (x: number, y: number, z: number) => probe.set(x, y, z).project(eye);
-      if (dist > 70 || (at(12.5, 0, HALF).x < 0.99 && at(13.5, 2.9, 1).x < 0.99 && at(0, 0, HALF + 0.35).y > -0.99 && at(-6, HIGH, -4.9).y < 0.835)) return { pos, look: [0, 0, mid] };
+      if (dist > 70 || (at(12.5, 0, HALF).x < 0.99 && at(14.8, 2.9, 1).x < 0.99 && at(0, 0, HALF + 0.35).y > -0.99 && at(-6, HIGH, -4.9).y < 0.835)) return { pos, look: [0, 0, mid] };
     }
   }
   const main = shot(0.94), SKY = { pos: [0, 37.6, 2.3] as [number, number, number], look: [0, 0, 0.5] as [number, number, number] };
@@ -125,11 +130,11 @@ export default defineView3D<State>((v) => {
         if (speed > 0.7) c.ang = dampAngle(c.ang, Math.atan2(vx, vz), 9, dt); else if (!mowing && m.y === 0) c.ang = dampAngle(c.ang, l ? -0.5 : 0.5, 4, dt);
         c.body.rotation.y = c.ang; c.body.rotation.x = -m.y * 0.1;
         const hop = m.y > 0.01 ? 0.1 : 0; c.hop = damp(c.hop, hop, 12, dt);
-        let fx = 0, fy = BASE, fz = 0;
+        let fx = 0, fy = BASE, fz = 0.12;
         c.floors.forEach((f, i) => {
           const u = (i + 0.4) / 1.9, sx = L.x * u + Math.sin(t * 1.7 + i * 0.6 + l) * 0.012 * i, sz = L.z * u;
           f.position.set(fx, fy, fz); f.rotation.set(sz, 0, -sx);
-          fx += Math.sin(sx) * c.kind.storey; fz += Math.sin(sz) * c.kind.storey; fy += c.kind.storey * Math.cos(sx) * (1 + c.hop);
+          fx += Math.sin(sx) * c.kind.storey; fz += Math.sin(sz) * c.kind.storey - Math.cos(sz) * c.kind.back; fy += (c.kind.storey * Math.cos(sx) + Math.sin(sz) * c.kind.back) * (1 + c.hop);
         });
 
         const both = (a: number, b: number) => (m.on & a) > 0 && (m.on & b) > 0, stuck = both(1, 4) || both(2, 8), w = over && (won === l || won < 0);
@@ -153,9 +158,9 @@ export default defineView3D<State>((v) => {
           const on = (m.on & (1 << d)) > 0, r = riders.get(a.owner)!; a.out = damp(a.out, on ? 1 : 0, 20, dt); a.pop += dt;
           const born = ease.outBack(clamp((a.pop - 0.15 - d * 0.09) / 0.3, 0, 1)), k = (0.82 + a.out * 0.42 + (on ? Math.sin(t * 15) * 0.03 : 0)) * (v.time > 0 ? born : 1), at = c.floors[r.floor]!.position, o = a.out * 0.22;
           a.spin.visible = !over && s.phase !== 'air' && s.phase !== 'look' && k > 0.02;
-          if (d === 0) a.spin.position.set(at.x * 1.2, at.y + r.tall + 0.42 + o, at.z * 1.2);
-          else if (d === 2) a.spin.position.set(0, 0.66, Math.min(1.9 + o, 6.35 - m.z));
-          else a.spin.position.set(at.x + r.x + (d === 1 ? 1 : -1) * (reach + o), at.y + 0.68, at.z + 0.1);
+          if (d === 0) a.spin.position.set(at.x * 1.2, at.y + r.tall * 0.94 + 0.34 + o, at.z);
+          else if (d === 2) a.spin.position.set(0, 0.66, Math.min(2.1 + o, 6.35 - m.z));
+          else a.spin.position.set(at.x + r.x + (d === 1 ? 1 : -1) * (reach + o), at.y + 0.82, at.z + 0.1);
           a.spin.rotation.x = d === 2 ? -0.75 : -0.5; a.spin.scale.setScalar(k);
         });
 
@@ -182,7 +187,10 @@ export default defineView3D<State>((v) => {
         const f = marks.find((k) => k.id === q.id && t - k.at < FLIGHT);
         if (f) {
           const u = clamp((t - f.at) / FLIGHT, 0, 1);
-          gnomes.set(n++, lerp(f.x0, f.x1, u), 0.3 + u * (1 - u) * 21, lerp(f.z0, f.z1, u), { rx: -u * TAU * 2, rz: u * 3, s: 1.2 + u * (1 - u) * 1.1 }); f.m.set(f.x1, 0.5, f.z1, u, 0.8);
+          const fx = lerp(f.x0, f.x1, u), fy = 0.3 + u * (1 - u) * 21, fz = lerp(f.z0, f.z1, u), p = screen(fx, fy + 0.6, fz);
+          // The price flies along with the gnome, where it covers nobody.
+          displayText(v.g, '−3', clamp(p.x, 90, 1830), clamp(p.y - 84, 150, 980), { size: 92, fill: '#ffb1a8', outline: INK, outlineW: 15, scale: ease.outBack(clamp((t - f.at) / 0.2, 0, 1)), alpha: clamp((1 - u) * 6, 0, 1) });
+          gnomes.set(n++, fx, fy, fz, { rx: -u * TAU * 2, rz: u * 3, s: 1.2 + u * (1 - u) * 1.1 }); f.m.set(f.x1, 0.5, f.z1, u, 0.8);
         } else {
           const near = Math.hypot(q.x - crews[q.lawn]!.x, q.z - crews[q.lawn]!.z), fear = clamp((2.6 - near) / 1.4, 0, 1), up = clamp((t - growAt) / 0.5 - 0.4, 0, 1);
           gnomes.set(n++, q.x + Math.sin(t * 38) * 0.03 * fear, Math.abs(Math.sin(t * 2.2 + q.id)) * 0.03 + (1 - up) * -1.4, q.z, { ry: Math.sin(t * 0.8 + q.id * 2) * 0.3, rz: Math.sin(t * 2.2 + q.id) * 0.05, s: [1.2 + fear * 0.1, 1.2 - fear * 0.22, 1.2 + fear * 0.1] });
@@ -203,7 +211,9 @@ export default defineView3D<State>((v) => {
         for (const r of c.riders) {
           const own = s.arrows[l]!, side = l ? 3 : 1, d = own[0] === r.id ? 0 : own[1] === own[3] ? side : own.indexOf(r.id), a = c.arrows[d]!; if (!a.spin.visible) continue;
           a.mesh.getWorldPosition(tmp); const p = v.project(tmp), k = a.spin.scale.x, half = names.get(r.id)! / 2 + 52 * k;
-          v.tag(r.id, p.x + (d === 1 ? half : d === 3 ? -half : 0), d === 0 ? p.y - 54 * k : d === 2 ? p.y + 54 * k + 42 : p.y + 21, { size: 30 });
+          // No room next to the arrow at the side of the picture: then above it, clear of the driver in front.
+          const w = names.get(r.id)! / 2, shift = d === 1 ? half : d === 3 ? -half : 0, out = Math.abs(p.x + shift - 960) + w > 952;
+          v.tag(r.id, clamp(p.x + shift, w + 12, 1908 - w), d === 0 || (d !== 2 && out) ? p.y - 54 * k : d === 2 ? p.y + 54 * k + 42 : p.y + 21, { size: 30 });
         }
       });
       if (t - rushAt < 2.4) {
@@ -213,7 +223,7 @@ export default defineView3D<State>((v) => {
       }
       if (lookAt >= 0 && s.phase === 'look') ([0, 1] as const).forEach((l) => bill(l, s, t - lookAt - l * 0.12, l ? 1420 : 500, 128));
       if (airAt >= 0 && s.phase === 'air') ([0, 1] as const).forEach((l) => { lawns[l]!.glow = Math.max(0, 1 - Math.abs(t - airAt - 1.5) * 4); const u = t - airAt; if (u > 1.9 && u < 4.35) bill(l, s, u - 1.9 - l * 0.15, l ? 1420 : 500, 905); else if (u >= 4.35) { const n = grand(l, s, u - 4.35, l ? 1420 : 500, 905); if (!l && n !== ticks) { ticks = n; v.sfx('score_tick', { vol: 0.5 }); } } });
-      if (over && t - overAt > 1.2) for (const c of crews) for (const r of c.riders) { r.seat.getWorldPosition(tmp); tmp.y += r.tall * 0.45; const p = v.project(tmp); v.tag(r.id, p.x + (r.x ? Math.sign(r.x) : r.floor ? 1 : -1) * (won === r.team ? 190 : 130), p.y, { size: won === r.team ? 40 : 30 }); }
+      if (over && t - overAt > 1.2) for (const c of crews) for (const r of c.riders) { r.seat.getWorldPosition(tmp); tmp.y += r.tall * 0.45; const p = v.project(tmp), me = won === r.team, size = me ? 40 : 30; v.tag(r.id, p.x + (r.x ? Math.sign(r.x) : r.floor ? 1 : -1) * ((names.get(r.id)! * size) / 60 + (me ? 92 : 62)), p.y, { size }); }
       if (over) displayText(g, won < 0 ? 'Two perfect neighbours!' : `${won ? 'Blue' : 'Orange'} has the nicer lawn!`, 960, 168, { size: 108, fill: won < 0 ? CREAM : PALE[won as 0 | 1], outline: INK, outlineW: 22, maxW: 1560, scale: ease.outBack(clamp((t - overAt - 0.35) / 0.3, 0, 1)) });
     },
 
@@ -221,7 +231,6 @@ export default defineView3D<State>((v) => {
       const t = v.clock;
       if (name === 'bonk') {
         const k = marks[used++ % marks.length]!; Object.assign(k, { id: d.id, at: t, x0: d.x0, z0: d.z0, x1: d.x1, z1: d.z1 });
-        const p = screen(d.x0, 1.3, d.z0); v.fx.text(clamp(p.x, 160, 1760), clamp(p.y, 200, 900), '−3', { color: '#ffb1a8', size: 104, life: 1.1 });
         kit.fx.burst({ x: d.x0, y: 0.8, z: d.z0 }, { n: 12, kind: 'star', color: ['#ffd23f', '#ffffff', '#ff6a57'], speed: 5, size: 0.28 }); kit.cam.shake(0.3); crews[d.lawn]!.jam = 0.7; garden.cheer(1 - d.lawn, 0.6, 1);
       } else if (name === 'planted') { const k = marks.find((q) => q.id === d.id); if (k) { kit.fx.burst({ x: k.x1, y: 0.4, z: k.z1 }, { n: 10, kind: 'chunk', color: ['#7ccb3a', '#b8ee5c', '#8a5a33'], speed: 4, size: 0.15 }); const p = screen(k.x1, 1.6, k.z1); v.fx.text(clamp(p.x, 200, 1720), clamp(p.y, 200, 900), 'Returned!', { color: '#ffffff', size: 54, life: 0.9 }); } }
       else if (name === 'jam') { const c = crews[d.lawn]!; c.jam = 1; kit.fx.burst({ x: c.x, y: 1, z: c.z + 0.6 }, { n: 7, kind: 'smoke', color: '#dfe6ee', speed: 1.6, size: 0.55 }); }
@@ -232,7 +241,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'turbo') { rushAt = t; kit.cam.punch(0.5); for (const c of crews) kit.fx.burst({ x: c.x, y: 1.2, z: c.z }, { n: 12, kind: 'smoke', color: ['#4b5060', '#ffb43d'], speed: 3, size: 0.6 }); }
       else if (name === 'finish') {
         overAt = t; won = d.winner; kit.cam.drift(0.25); const side = won < 0 ? 0 : won ? 1 : -1;
-        kit.cam.to([side * 1.6, 7.6, 21.4], [side * 0.9, 3.15, 3.6], 1.5, 29);
+        kit.cam.to([side * 1.6, 7.8, 23.2], [side * 0.9, 3.2, 3.6], 1.5, 29);
       }
     },
     dispose() { for (const l of lawns) l.dispose(); ringMat.dispose(); },

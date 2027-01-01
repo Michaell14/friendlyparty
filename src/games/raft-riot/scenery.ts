@@ -78,7 +78,8 @@ function chunk(c: Course, rng: Rng, s0: number, s1: number, mat: THREE.Material,
     for (let k = 0; k < 5; k++) { g.tri(p[k]!, p[k + 1]!, n[k]!, col[k]!, 0.1); g.tri(p[k + 1]!, n[k + 1]!, n[k]!, col[k]!, 0.1); }
     if (a && a.w > 1.6 && s > a.f.s0 + 8) {
       const r = rng.next(), x = a.x + rng.range(-0.9, 0.9);
-      if (r < 0.3) palm(g, rng, x, y + 1.2, -s, rng.range(0.8, 1.05), rng.range(-0.35, 0.35)); else if (r < 0.62) broad(g, rng, x, y + 1.2, -s, rng.range(0.6, 0.9)); else if (r < 0.8) g.rock(0.7, STONE, { x, y: y + 1.3, z: -s, top: MOSS });
+      // Nothing tall in the middle of the river: a palm here would stand right in front of the camera.
+      if (r < 0.55) broad(g, rng, x, y + 1.2, -s, rng.range(0.45, 0.75)); else if (r < 0.8) g.rock(0.7, STONE, { x, y: y + 1.3, z: -s, top: MOSS });
     }
   }
   // Stones in the water: dark and pointed, with a pale wet line, so they never blend in.

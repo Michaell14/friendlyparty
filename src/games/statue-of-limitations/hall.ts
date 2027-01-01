@@ -17,6 +17,7 @@ export const floorX = (prog: number, y: number) => 150 + (1006 - y) * SLANT + pr
 /** Lanes run left to right; those further back are shifted right and drawn smaller, like a print in slanted perspective. */
 export function placeOf(n: number, lane: number, prog: number): Spot {
   const d = n > 1 ? lane / (n - 1) : 1, crowd = (n - 4) / 4;
-  const y = lerp(lerp(668, 566, crowd), lerp(1006, 1024, crowd), d);
+  // The more there are, the more of the floor they get: up to the skirting board and down to the edge of the picture.
+  const y = lerp(lerp(668, 534, crowd), lerp(1006, 1046, crowd), d);
   return { x: floorX(prog, y), y, h: lerp(lerp(222, 164, crowd), lerp(272, 214, crowd), d) };
 }

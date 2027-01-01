@@ -1,4 +1,4 @@
-import { displayText, font, keyed, rand, speech, Spring, starPath, type G } from '@/engine/draw2d';
+import { displayText, font, keyed, rand, speech, Spring, starPath, textBox, type G } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { CHAR_IDS } from '@/characters/roster';
@@ -16,7 +16,7 @@ const ART: [Pose, number, number, Mood][] = [
 ];
 const MUTTER = ['Hm?', 'Hoo’s there?', 'Hoo goes there?', 'What was that?'], NOTHING = ['Just the pipes.', 'Must be the wind.', 'Old buildings…', 'Never mind.'], DOUBT = ['Hmmm…', 'One moment.', 'Did that one blink?'], GOTCHA = ['HOO!', 'YOO-HOO!', 'AHA!', 'YOU MOVED!'];
 
-const newThief = () => ({ gait: 0, v: 0, last: 0, base: new Spring(0), pop: 0, wob: 0, caughtAt: -9, step: 0, frozen: 0, art: 0, hx: -200 });
+const newThief = () => ({ gait: 0, v: 0, last: 0, base: new Spring(0), pop: 0, wob: 0, caughtAt: -9, step: 0, frozen: 0, art: 0, hx: -200, aside: 0 });
 
 function gemPath(g: G, x: number, y: number, r: number) {
   g.moveTo(x - r, y - r * 0.28); g.lineTo(x - r * 0.55, y - r * 0.8); g.lineTo(x + r * 0.55, y - r * 0.8); g.lineTo(x + r, y - r * 0.28); g.lineTo(x, y + r * 0.86); g.closePath();
@@ -41,12 +41,14 @@ function crook(g: G, x: number, y: number, r: number, front: boolean) {
 
 export default defineView2D<State>((v) => {
   const g = v.g, n = v.players.length, gallery = printGallery(n, CHAR_IDS.filter((c) => !v.players.some((p) => p.char === c))), poster = printPoster(), owl = new Owl();
-  const anim = keyed(newThief), lane = new Map<Pid, number>(v.players.map((p, i) => [p.id, i]));
+  const anim = keyed(newThief);
+  /** Who is drawn first: the lanes from back to front. */
+  let rows: number[] | null = null;
   v.fx.style({ outline: KEY, flat: true, textOutline: KEY, textDepth: 0 });
   for (const p of v.players) warmChar(p.char, { h: 170, style: 'print', color: p.color }, ['idle', 'walk', 'run']);
 
   let ink: InkName = 'safe', under: InkName = 'safe', wipe = 1, st: Look = 'hum', since = 0, notes = 0, line = '', lineFor = 0, lineAt = 0, taken = 0, talk = 0, won: Pid[] | null = null, wonFor = 0;
-  let dome = 1;
+  let dome = 1, notice: [string, string] = ['', ''], noticeAt = -9;
   const say = (list: string[], sec: number) => { line = list[talk++ % list.length]!; lineFor = sec; lineAt = 0; };
 
   const inkFor = (look: Look): InkName => (look === 'look' ? 'look' : look === 'tell' || look === 'turn' || look === 'squint' ? 'tell' : look === 'alarm' ? (!v.calm && Math.floor(since / 0.65) % 2 ? 'look' : 'tell') : 'safe');
@@ -67,6 +69,19 @@ export default defineView2D<State>((v) => {
     g.ellipse(x, y, rx * open, q, 0, 0, TAU);
     g.clip(); g.drawImage(gallery.lit, 0, 0, 1920, 1080); g.restore();
     g.beginPath(); g.ellipse(x, y, rx * open, q, 0, 0, TAU); g.strokeStyle = KEY; g.lineWidth = 5; g.setLineDash([22, 14]); g.lineDashOffset = -v.clock * 60; g.stroke(); g.setLineDash([]);
+  }
+
+  /** House announcements hang on the wall, above the heads: nobody who is running has to look for himself behind them. */
+  function announce() {
+    const q = v.clock - noticeAt; if (q > 2.5 || st === 'look') return;
+    const down = q < 0.35 ? ease.outBack(clamp01(q / 0.35)) : 1 - ease.inQuad(clamp01((q - 2.2) / 0.3)), x = 774, w = 900, h = 176, y = lerp(-h - 20, 112, down);
+    g.save(); g.lineJoin = 'round'; g.strokeStyle = KEY; g.lineWidth = 7;
+    for (const q2 of [-340, 340]) { g.beginPath(); g.moveTo(x + q2, 0); g.lineTo(x + q2, y + 6); g.stroke(); }
+    g.fillStyle = KEY; g.beginPath(); g.roundRect(x - w / 2 + 9, y + 10, w, h, 14); g.fill();
+    g.fillStyle = STOCK; g.beginPath(); g.roundRect(x - w / 2, y, w, h, 14); g.fill(); g.stroke();
+    textBox(g, notice[0], x - w / 2 + 30, y + 10, w - 60, 100, { size: 84, color: KEY, family: 'Bagel Fat One', maxLines: 1 });
+    textBox(g, notice[1], x - w / 2 + 30, y + 110, w - 60, 48, { size: 36, color: KEY, maxLines: 1 });
+    g.restore();
   }
 
   function treasure(dt: number, left: number) {
@@ -92,7 +107,7 @@ export default defineView2D<State>((v) => {
   }
 
   function thief(s: State, i: number, dt: number) {
-    const t = s.thieves[i]!, a = anim(t.id), k = lane.get(t.id)!, p = placeOf(n, k, t.prog), red = s.owl.st === 'look';
+    const t = s.thieves[i]!, a = anim(t.id), k = t.lane, p = placeOf(n, k, t.prog), red = s.owl.st === 'look';
     const dv = dt > 0 ? (t.prog - a.last) / dt : 0;
     a.last = t.prog; a.v = damp(a.v, dv, 16, dt);
     const moving = t.st === 'go' && a.v > 0.35;
@@ -101,6 +116,8 @@ export default defineView2D<State>((v) => {
     a.pop = Math.max(0, a.pop - dt * 4); a.wob = Math.max(0, a.wob - dt);
     if (t.pose && t.pose !== a.art) { a.art = t.pose; a.wob = 0.4; }
     if (!t.pose) a.art = 0;
+    // Done: every other one steps aside with the loot, so that nobody stands in front of a neighbour when it is decided.
+    a.aside = damp(a.aside, n > 5 && t.st === 'home' && k % 2 ? 1 : 0, 9, dt); p.x = lerp(p.x, Math.min(p.x + 190, p.y > 650 ? 1485 : 1720), a.aside);
     a.base.step(t.tier, dt); const lift = Math.max(0, a.base.x) * 26;
 
     let pose: Pose = 'idle', time: number | undefined, lean = 0, mood: Mood | undefined, x = p.x, y = p.y - lift, squash = 1 + a.pop * 0.18, spin = 0;
@@ -126,10 +143,11 @@ export default defineView2D<State>((v) => {
     if (hook) { const inn = clamp01(since2 / 0.36), out = clamp01((since2 - 0.96) / 0.32); a.hx = since2 < 0.4 ? lerp(-260, x, ease.outCubic(inn)) : out > 0 ? lerp(x, -260, ease.inQuad(out)) : x; crook(g, a.hx, hy, r, false); }
     v.char(t.id, { x, y, h: p.h, pose, t: time, lean, mood, squash, spin, look: red && t.st === 'go' ? { x: 1, y: -0.5 } : undefined });
     if (hook) crook(g, a.hx, hy, r, true);
-    if (t.gem) jewel(g, x + 4, y - p.h - 34 + Math.sin(v.clock * 5 + i) * 5, t.gem === 1 ? 46 : 27, t.gem === 1 ? DIAMOND : LOOT[(t.gem - 2) % LOOT.length]!, Math.sin(v.clock * 3) * 0.1);
+    const big = t.gem === 1 ? 46 : 27, beside = n > 5 ? 26 : 0;
+    if (t.gem) jewel(g, x + 4 + beside, y - p.h - 34 + Math.sin(v.clock * 5 + i) * 5, big, t.gem === 1 ? DIAMOND : LOOT[(t.gem - 2) % LOOT.length]!, Math.sin(v.clock * 3) * 0.1);
     // Under the lamp everybody sweats.
     if (a.frozen > 0.1 && Math.hypot((p.x - s.spot.x) / SPOT.rx, (p.y - s.spot.y) / SPOT.ry) < 1) v.fx.burst({ x: x + v.rng.range(-0.3, 0.3) * p.h, y: y - p.h * 0.8, n: 7 * dt, kind: 'drop', color: '#cfeff5', size: 17, speed: 120, dir: -Math.PI / 2, spread: 0.9, gravity: 700, life: 0.5 });
-    if (t.st !== 'caught' && !t.gem) v.tag(t.id, x, y - p.h - 6, { size: n > 5 ? 21 : 25, compact: n > 5 });
+    if (t.st !== 'caught' && (!t.gem || beside)) v.tag(t.id, x - (t.gem ? big + 2 : 0), y - p.h - 6, { size: n > 5 ? 21 : 25, compact: n > 5 });
   }
 
   /** Opening night: the winner on a plinth, everybody else in the front row. */
@@ -180,9 +198,11 @@ export default defineView2D<State>((v) => {
       owl.draw(g, st, INKS[ink], st === 'look' || st === 'squint' ? s.spot : { x: OWL.x - 700, y: 700 }, s.owl.wired, v.clock);
 
       if (st === 'hum' && (notes -= dt) < 0) { notes = 0.6; const e = owl.eyes(); v.fx.burst({ x: OWL.x - 150 - v.rng.range(0, 50), y: e.y - 30, n: 1, kind: 'note', color: KEY, outline: STOCK, size: 46, speed: 90, dir: -2.3, spread: 0.3, gravity: -60, life: 1.3 }); }
+      announce();
       treasure(dt, s.thieves.filter((t) => t.gem < 2).length - (taken ? 0 : 1));
       v.fx.draw('back');
-      for (let i = 0; i < s.thieves.length; i++) thief(s, i, dt);
+      rows ??= s.thieves.map((_, i) => i).sort((a, b) => s.thieves[a]!.lane - s.thieves[b]!.lane);
+      for (const i of rows) thief(s, i, dt);
       for (const t of s.thieves) shownGem.set(t.id, t.gem);
 
       if ((lineFor -= dt) > 0) { lineAt += dt; const e = owl.eyes(); speech(g, line, OWL.x - 178, e.y + 34, { size: 46, fill: STOCK, stroke: KEY, color: KEY, lw: 6, family: 'Bagel Fat One', pop: ease.outBack(clamp01(lineAt / 0.18)), dx: -150, lift: 30, kind: line === line.toUpperCase() && line.length > 3 ? 'shout' : 'say', bounds: { x: 900, y: 118, w: 700, h: 400 } }); }
@@ -191,7 +211,7 @@ export default defineView2D<State>((v) => {
     },
 
     event(name, d, s) {
-      const at = (id: Pid) => { const t = s.thieves.find((x) => x.id === id)!; return placeOf(n, lane.get(id)!, t.prog); };
+      const at = (id: Pid) => { const t = s.thieves.find((x) => x.id === id)!; return placeOf(n, t.lane, t.prog); };
       if (name === 'tell') { if (d.by) say(['Hey!', 'Hoo said that?', 'Rude.'], 0.9); else say(MUTTER, 0.9); } else if (name === 'fake') say(NOTHING, 1.3); else if (name === 'squint') say(DOUBT, 1.1);
       else if (name === 'look') v.fx.shake(0.12);
       else if (name === 'psst') {
@@ -204,11 +224,11 @@ export default defineView2D<State>((v) => {
         const p = at(d.id), a = anim(d.id); a.caughtAt = v.clock; owl.startle(); say(GOTCHA, 1);
         v.fx.shake(0.32); v.fx.hitstop(0.05); v.fx.text(p.x + 10, p.y - p.h - 60, '!', { color: INKS.tell, size: 130, life: 0.7, rise: 30, tilt: 0.1 });
         if (a.base.x > 0.5) v.fx.burst({ x: p.x, y: p.y - 30, n: 16, kind: 'shard', color: [STOCK, INKS.look], size: 34, speed: 620, dir: -Math.PI / 2, spread: 1.2, floor: p.y + 14, life: 0.9 });
-      } else if (name === 'coffee') { say(['AWAKE.', 'SO AWAKE.'], 1.8); owl.startle(); } else if (name === 'gem') {
+      } else if (name === 'coffee') { say(['AWAKE.', 'SO AWAKE.'], 1.8); owl.startle(); notice = ['The owl found the coffee', 'Shorter naps, more double takes']; noticeAt = v.clock; } else if (name === 'gem') {
         const p = at(d.id); taken = Math.max(taken, d.n);
         if (d.n === 1) for (const q of v.players) warmChar(q.char, { h: 200, style: 'print', color: q.color, view: 'back' }, ['cheer', 'point', 'think']);
         v.fx.burst({ x: p.x, y: p.y - p.h, n: d.n === 1 ? 34 : 14, kind: 'star', color: ['#ffffff', DIAMOND, '#ffd45e'], speed: 620, size: 40 });
-        if (d.n === 1) { v.fx.shake(0.5); v.fx.ring(p.x, p.y - p.h * 0.6, { color: STOCK, to: 420, width: 22 }); say(['WHAT.', 'MY DIAMOND!'], 1.8); }
+        if (d.n === 1) { v.fx.shake(0.5); v.fx.ring(p.x, p.y - p.h * 0.6, { color: STOCK, to: 420, width: 22 }); say(['WHAT.', 'MY DIAMOND!'], 1.8); notice = ['Everybody run!', 'The diamond is gone and the owl is seeing double']; noticeAt = v.clock; }
       } else if (name === 'finish') { won = d.winners; v.sfx('applause', { vol: 0.7 }); v.sfx('camera'); }
     },
   };

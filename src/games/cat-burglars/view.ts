@@ -1,6 +1,6 @@
 import { defineView2D } from '@/engine/view';
-import { displayText, keyed, speech, Spring, starPath, sunburst, withAlpha } from '@/engine/draw2d';
-import { warmChar, type PaintOpts } from '@/characters/paint';
+import { displayText, keyed, makeCanvas, speech, Spring, starPath, sunburst, withAlpha } from '@/engine/draw2d';
+import { paintChar, warmChar, type PaintOpts } from '@/characters/paint';
 import { blink, clamp, clamp01, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { DUCHESS, LURE, type Burglar, type Cat, type State } from './logic';
@@ -18,7 +18,7 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) warmChar(p.char, { h: TALL, style: 'flat', color: p.color, view: 'side' }, ['run', 'carry', 'idle']);
   const street = bakeStreet(), post = lampPost(), bushes = [bush(0), bush(1)], trees = [tree(0), tree(1)], milk = milkFloat(), leaves = corner();
 
-  const actor = keyed(() => ({ x: 0, y: 0, move: 0, pop: new Spring(1, 3, 0.35), lean: 0, call: -9, since: 0, st: 'run' }));
+  const actor = keyed(() => ({ x: 0, y: 0, move: 0, pop: new Spring(1, 3, 0.35), lean: 0, call: -9, since: 0, st: 'run', moving: false, cx: 0, cy: 0, o: { x: 0, y: 0, h: TALL } as PaintOpts }));
   const kitty = keyed(() => ({ say: -9, love: -9, hide: 1 }));
   const beams: { cat: number; side: 0 | 1; at: number }[] = [];
   const flash: [number, number] = [-9, -9];
@@ -31,20 +31,41 @@ export default defineView2D<State>((v) => {
     ...TREES.map((q, t) => ({ y: q.y, draw: (y: number, s: State) => { const hide = s.players.some((p) => Math.abs(p.x - q.x) < 130 && p.y < q.y + 4 && p.y > q.y - 190); const k = kitty(`tree${t}`); k.hide += ((hide ? 0.42 : 1) - k.hide) * 0.12; g.globalAlpha = k.hide; const w = Math.sin(v.clock * 0.9 + t * 2) * 0.012; g.save(); g.translate(q.x, y); g.transform(1, 0, w * 2, 1, 0, 0); g.drawImage(trees[t]!, -130, -330, 260, 340); g.restore(); g.globalAlpha = 1; } })),
   ];
 
-  function burglar(p: Burglar, s: State, dt: number) {
+  /** Side by side, every figure of this frame as a flat shape in the colour of its side. Drawn a few units out in all directions it makes the edge that tells friend from foe in a crowd. */
+  const CELL = 300, FOOT = 232, EDGE = 7, sheet = makeCanvas(4, 4), sg = sheet.getContext('2d')!;
+  function shapes(s: State) {
+    const k = g.getTransform().a || 1, w = Math.ceil(CELL * 4 * k), h = Math.ceil(CELL * 2 * k);
+    if (sheet.width !== w) { sheet.width = w; sheet.height = h; }
+    sg.setTransform(k, 0, 0, k, 0, 0); sg.clearRect(0, 0, CELL * 4, CELL * 2);
+    const seat = [0, 0];
+    for (const p of s.players) { const a = actor(p.id), info = v.player(p.id), t = side.get(p.id)!, i = seat[t]!++; a.cx = (i % 4) * CELL; a.cy = t * CELL; paintChar(sg, info.char, { ...a.o, x: a.cx + CELL / 2, y: a.cy + FOOT, style: 'flat', color: info.color, alpha: 1 }); }
+    sg.globalCompositeOperation = 'source-atop';
+    for (const t of [0, 1] as const) { sg.fillStyle = TEAM[t]; sg.fillRect(0, t * CELL, CELL * 4, CELL); }
+    sg.globalCompositeOperation = 'source-over';
+  }
+
+  /** What somebody is doing right now, and how that looks. */
+  function act(p: Burglar, s: State, dt: number) {
     const a = actor(p.id), info = v.player(p.id), t = v.clock + info.slot * 0.31, team = side.get(p.id)!, speed = Math.hypot(p.x - a.x, p.y - a.y) / Math.max(dt, 0.004);
     a.move += (clamp01(speed / 200) - a.move) * Math.min(1, dt * 12); a.x = p.x; a.y = p.y; if (a.st !== p.st) { a.st = p.st; a.since = 0; } a.since += dt;
-    const air = clamp01(1 - p.alt / 420), moving = a.move > 0.25;
+    const moving = (a.moving = a.move > 0.25);
+    const o: PaintOpts = (a.o = { x: p.x, y: p.y - p.alt, h: TALL * a.pop.step(1, dt), face: p.f, view: 'side', t }), look = (q: Partial<PaintOpts>) => void Object.assign(o, q);
+    if (p.st === 'leap') look({ pose: 'fly', mood: 'focus' }); else if (p.st === 'flop') look({ pose: 'slide', mood: 'shock' }); else if (p.st === 'down') look({ pose: a.since < 0.36 ? 'fall' : 'ko', view: 'front', mood: 'dead', spin: a.since < 0.36 ? a.since * 9 : 0 }); else if (p.st === 'fly') look({ pose: 'fall', mood: 'shock', spin: a.since * 8 * p.f, view: 'front' }); else if (p.st === 'dizzy') look({ pose: 'dizzy', view: 'front' });
+    else if (p.cat >= 0) look({ pose: 'carry', legs: moving ? 'run' : undefined, mood: s.cats.some((c) => c.id === p.cat) && s.players.some((q) => side.get(q.id) !== team && Math.hypot(q.x - p.x, q.y - p.y) < 260) ? 'shock' : 'smug', t: t * 0.8 });
+    else if (moving) look({ pose: 'run', mood: sideAt(p.x) === team ? 'angry' : 'smug', lean: 0.1 }); else if (v.clock - a.call < 0.5) look({ pose: 'point', view: 'front', mood: 'happy' }); else look({ pose: 'idle', view: 'front' });
+    if (p.safe && !v.calm && !blink(v.clock)) o.alpha = 0.5;
+  }
+
+  function burglar(p: Burglar, s: State, dt: number) {
+    const a = actor(p.id), o = a.o, { y, h } = o, team = side.get(p.id)!, t = v.clock + v.player(p.id).slot * 0.31, air = clamp01(1 - p.alt / 420);
     shadow(g, p.x + (sideAt(p.x) === 0 ? -1 : 1) * p.alt * 0.25, p.y + p.alt * 0.12, 52 * air, 128 * air);
     g.beginPath(); g.ellipse(p.x, p.y, 58 * air, 21 * air, 0, 0, TAU); g.fillStyle = withAlpha(TEAM[team], 0.5); g.fill(); g.lineWidth = 10; g.strokeStyle = '#0a2a36'; g.stroke(); g.lineWidth = 6; g.strokeStyle = TEAM[team]; g.stroke();
-    const act = (q: Partial<PaintOpts>) => void Object.assign(o, q), y = p.y - p.alt, h = TALL * a.pop.step(1, dt), o: PaintOpts = { x: p.x, y, h, face: p.f, view: 'side', t };
-    if (p.st === 'leap') act({ pose: 'fly', mood: 'focus' }); else if (p.st === 'flop') act({ pose: 'slide', mood: 'shock' }); else if (p.st === 'down') act({ pose: a.since < 0.36 ? 'fall' : 'ko', view: 'front', mood: 'dead', spin: a.since < 0.36 ? a.since * 9 : 0 }); else if (p.st === 'fly') act({ pose: 'fall', mood: 'shock', spin: a.since * 8 * p.f, view: 'front' }); else if (p.st === 'dizzy') act({ pose: 'dizzy', view: 'front' });
-    else if (p.cat >= 0) act({ pose: 'carry', legs: moving ? 'run' : undefined, mood: s.cats.some((c) => c.id === p.cat) && s.players.some((q) => side.get(q.id) !== team && Math.hypot(q.x - p.x, q.y - p.y) < 260) ? 'shock' : 'smug', t: t * 0.8 });
-    else if (moving) act({ pose: 'run', mood: sideAt(p.x) === team ? 'angry' : 'smug', lean: 0.1 }); else if (v.clock - a.call < 0.5) act({ pose: 'point', view: 'front', mood: 'happy' }); else act({ pose: 'idle', view: 'front' });
-    if (p.safe && !v.calm && !blink(v.clock)) o.alpha = 0.5;
+    const k = sheet.width / (CELL * 4), n = v.quality === 'low' ? 4 : 8; g.globalAlpha = o.alpha ?? 1;
+    for (let i = 0; i < n; i++) { const b = ((i + 0.5) / n) * TAU; g.drawImage(sheet, a.cx * k, a.cy * k, CELL * k, CELL * k, o.x - CELL / 2 + Math.cos(b) * EDGE, y - FOOT + Math.sin(b) * EDGE, CELL, CELL); }
+    g.globalAlpha = 1;
     v.char(p.id, o);
     if (p.cat >= 0) { const c = s.cats.find((q) => q.id === p.cat); if (c) drawCat(g, c.id, 'drape', p.x - p.f * 6, y - h * 0.94 + Math.sin(t * 16) * 2 * a.move, { face: p.f, t: v.clock, size: 1.02 }); }
-    if (moving && p.st === 'run' && v.quality !== 'low') fx.burst({ x: p.x - p.f * 14, y: p.y, n: dt * 7, kind: 'dot', color: '#8fb7ad', size: 15, speed: 50, life: 0.35, layer: 'back', alpha: 0.6 });
+    if (a.moving && p.st === 'run' && v.quality !== 'low') fx.burst({ x: p.x - p.f * 14, y: p.y, n: dt * 7, kind: 'dot', color: '#8fb7ad', size: 15, speed: 50, life: 0.35, layer: 'back', alpha: 0.6 });
     if (!photo) v.tag(p.id, p.x, y - h - (p.cat >= 0 ? 52 : 8));
   }
 
@@ -114,6 +135,8 @@ export default defineView2D<State>((v) => {
       for (const b of beams) beam(b, s); while (beams.length && v.clock - beams[0]!.at > 1.1) beams.shift();
       for (const h of HEDGES) LINE.forEach((x) => { for (let y = h.y + 20; y < h.y + h.h; y += 45) shadow(g, x, y, 46, 62); });
       fx.draw('back');
+      for (const p of s.players) act(p, s, dt);
+      shapes(s);
       const rows: { y: number; draw: () => void }[] = [];
       for (const q of scenery) rows.push({ y: q.y, draw: () => q.draw(q.y, s) });
       for (const c of s.cats) rows.push({ y: c.y + (c.st === 'hop' ? 40 : 0), draw: () => cat(c, dt) });

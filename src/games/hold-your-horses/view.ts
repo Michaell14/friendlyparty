@@ -12,6 +12,8 @@ import { feltText, forgetWords, patch, put, SEAM, sprite } from './sewing';
 const GROUND = [494, 1010] as const, TOP = [0, 599] as const, LOW = [547, 1080] as const;
 
 const FLAGS = ['#e8505b', '#fff6e4', '#ffd23f', '#3f9fc4'];
+/** Seconds with full names. After that the shape on everybody's own blanket says who is who, and the grass belongs to the discs that count down to the water. */
+const NAMES = 4;
 const ORDER = [0, 1] as const, REVERSE = [1, 0] as const;
 
 export default defineView2D<State>((v) => {
@@ -29,7 +31,7 @@ export default defineView2D<State>((v) => {
   const tape = tapeMeasure();
 
   interface Pole { x: number; y: number; vx: number; vy: number; r: number; vr: number; kind: number; t: number }
-  const lanes = [0, 1].map((i) => ({ i: i as 0 | 1, art: scenery(LOOKS[i]!, i), stable: null as ReturnType<typeof gate> | null, tape: 0, said: -9, horse: null as ReturnType<typeof costume> | null, front: OUT, cam: -OUT, down: new Set<string>(), poles: [] as Pole[], swim: -1, dust: 0, gone: 0, lift: 0, turn: 0, bounce: 0 }));
+  const lanes = [0, 1].map((i) => ({ i: i as 0 | 1, art: scenery(LOOKS[i]!, i), stable: null as ReturnType<typeof gate> | null, tape: 0, said: -9, horse: null as ReturnType<typeof costume> | null, front: OUT, cam: -OUT, down: new Set<string>(), poles: [] as Pole[], swim: -1, dust: 0, gone: 0, lift: 0, low: 0, turn: 0, bounce: 0 }));
   let winner = -1, wonAt = 0, gap = 0, split = 0, ahead = -1, aheadAt = -9;
 
   for (const p of v.players) warmChar(p.char, { h: RIDER, color: p.color, style: 'stitch' }, ['run', 'jump', 'idle', 'cheer', 'hit']);
@@ -43,7 +45,10 @@ export default defineView2D<State>((v) => {
   const strip = (l: Layer, cam: number, gy: number, lift = 0) => { let x = -(((cam * l.depth) % TILE) + TILE) % TILE; while (x > x0) x -= TILE; for (; x < x1; x += TILE) if (x + TILE > x0) g.drawImage(l.c, x, gy + l.y - lift, TILE, l.h); };
 
   function lane(s: State, i: 0 | 1, dt: number) {
-    const L = lanes[i]!, h = s.horses[i]!, gy = GROUND[i]!, n = h.legs.length;
+    const L = lanes[i]!, h = s.horses[i]!, n = h.legs.length;
+    // Once the names are gone from the grass the ground sinks into their place: more sky for whoever jumps.
+    L.low = damp(L.low, v.time > NAMES && winner < 0 ? 26 : 0, 4, dt);
+    const gy = GROUND[i]! + L.low;
     L.horse ??= costume(v, i, h.legs.map((l) => v.player(l.id)));
     // Half time: the horse stays, the picture walks over to its other end.
     const turned = h.leg === 1 || (h.st === 'wait' && h.x > TURN - 5);
@@ -82,7 +87,7 @@ export default defineView2D<State>((v) => {
       const left = dir > 0 ? x : x - o.w, p = o.k === 'last' ? things.last : things.water;
       put(g, p.all, left, base); put(g, things.brush, dir > 0 ? x - 26 : x + 34, base);
       put(g, o.k === 'last' ? things.big : things.together, sx(spot(h, countAt(o, 3) - 250)), base - 60);
-      for (const c of [3, 2, 1, 0] as const) { const cx = sx(spot(h, countAt(o, c))), hit = dir * (cx - (h.leg ? sx(spot(h, h.x)) : L.front)); g.save(); g.translate(cx, base + 12); if (hit < 0 && hit > -260) g.scale(1 + 0.25 * (1 + hit / 260), 1 + 0.25 * (1 + hit / 260)); put(g, things.n[c]!, 0, 0); g.restore(); }
+      for (const c of [3, 2, 1, 0] as const) { const cx = sx(spot(h, countAt(o, c))), hit = dir * (cx - (h.leg ? sx(spot(h, h.x)) : L.front)); g.save(); g.translate(cx, base + 8); if (hit < 0 && hit > -260) g.scale(1 + 0.25 * (1 + hit / 260), 1 + 0.25 * (1 + hit / 260)); put(g, things.n[c]!, 0, 0); g.restore(); }
     });
 
     const end = sx(spot(h, HOME)), finale = h.leg === 1 && end > -300 && end < 2200;
@@ -139,7 +144,7 @@ export default defineView2D<State>((v) => {
         const k = mine ? lerp(1, 1.28, split) : lerp(1, 0.72, split), n = s.horses[i]!.legs.length, mid = L.front - ((n - 1) * span) / 2 + 40;
         g.save(); g.beginPath(); g.rect(0, y0, 1920, y1 - y0 + 2); g.clip();
         // Keep the middle of the horse in the middle and its feet near the lower edge.
-        const tx = lerp(0, 960 - mid * k, split), ty = lerp(0, (mine ? y1 - 62 * k : y0 + 18 + 372 * k) - GROUND[i]! * k, split);
+        const tx = lerp(0, 960 - mid * k, split), ty = lerp(0, (mine ? y1 - 62 * k : Math.max(y0 + 18, 94) + 372 * k) - GROUND[i]! * k, split);
         if (split > 0) { const low = ty + (GROUND[i]! - 40) * k; g.fillStyle = LOOKS[i]!.sky; g.fillRect(0, y0, 1920, low - y0); g.fillStyle = LOOKS[i]!.grass; g.fillRect(0, low, 1920, y1 + 2 - low); }
         g.translate(tx, ty); g.scale(k, k); x0 = -tx / k; x1 = (1920 - tx) / k;
         lane(s, i, dt);
@@ -151,7 +156,7 @@ export default defineView2D<State>((v) => {
         g.save(); g.translate(0, y - TAPE.y); measure(s); g.restore();
       }
       // Names lie in the grass under everybody's own feet: above the heads they would hide whoever jumps.
-      for (const i of [0, 1] as const) if (split < 0.02) s.horses[i]!.legs.forEach((l, k) => v.tag(l.id, lanes[i]!.horse!.bodies[k]!.x + 2, GROUND[i]! + 57));
+      for (const i of [0, 1] as const) if (v.time < NAMES && split < 0.02) s.horses[i]!.legs.forEach((l, k) => v.tag(l.id, lanes[i]!.horse!.bodies[k]!.x + 2, GROUND[i]! + 57));
       // Why it goes backwards now. The left half of the lane is empty at that moment.
       s.horses.forEach((h, i) => {
         const L = lanes[i]!, on = h.leg === 0 && h.st === 'wait' && h.x > 0 && winner < 0;
@@ -171,7 +176,7 @@ export default defineView2D<State>((v) => {
       const L = lanes[d?.h as 0 | 1], h = L && s.horses[d.h as 0 | 1];
       if (name === 'finish') return;
       if (!L || !h) return;
-      const c = L.horse, base = GROUND[L.i] + L.lift, body = c?.bodies[d.k ?? 0], dir = h.leg ? 1 : -1;
+      const c = L.horse, base = GROUND[L.i] + L.low + L.lift, body = c?.bodies[d.k ?? 0], dir = h.leg ? 1 : -1;
       // The side the horse runs towards is free for words.
       const say = (text: string, color: string, size: number, life: number, up = 316) => { if (v.clock < L.said + 0.9) return; L.said = v.clock; const edge = h.leg ? c!.bodies.at(-1)!.x - 130 : c!.bodies[0]!.x + 330; fx.text(h.leg ? edge / 2 : (edge + 1920) / 2, base - up, text, { color, size, life }); };
       if (!c) return;

@@ -3,7 +3,7 @@ import { bake, makeCanvas, mix, rand, shade, type G } from '@/engine/draw2d';
 import { ROWS, type Item } from './board';
 
 export const T = 30, LW = 640, LH = 360, TOP = 30, RISE = 8;
-export const INK = '#140a26', FLOOR = '#2a1a55', PINK = '#ff4fa3', CYAN = '#27d3ff', GOLD = '#ffd23f', LIME = '#7dff6a';
+export const INK = '#140a26', FLOOR = '#1c1d5c', PINK = '#ff4fa3', CYAN = '#27d3ff', GOLD = '#ffd23f', LIME = '#7dff6a';
 type Art = HTMLCanvasElement;
 
 const r = (g: G, c: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -25,11 +25,11 @@ const block = (top: string, front: string, paint: (g: G) => void) => bake(T, T +
 });
 
 /** Pillars are amplifiers; `pump` 0..2 moves the cone. */
-export const pillarArt = () => [0, 1, 2].map((pump) => block('#7f78b0', '#4c4680', (g) => {
-  for (const [x, y] of [[2, 2], [T - 4, 2], [2, 12], [T - 4, 12]] as const) r(g, '#c9c4ea', x, y, 2, 2);
-  r(g, '#5d5790', 8, 5, 14, 6); r(g, INK, 9, 6, 12, 4); r(g, pump ? LIME : '#3d7a4a', 10, 7, 2, 2); r(g, pump > 1 ? GOLD : '#7a6430', 13, 7, 2, 2); r(g, '#7a3050', 16, 7, 2, 2);
+export const pillarArt = () => [0, 1, 2].map((pump) => block('#c3bdec', '#8880c4', (g) => {
+  for (const [x, y] of [[2, 2], [T - 4, 2], [2, 12], [T - 4, 12]] as const) r(g, '#ffffff', x, y, 2, 2);
+  r(g, '#8d86c4', 8, 5, 14, 6); r(g, INK, 9, 6, 12, 4); r(g, pump ? LIME : '#3d7a4a', 10, 7, 2, 2); r(g, pump > 1 ? GOLD : '#7a6430', 13, 7, 2, 2); r(g, '#7a3050', 16, 7, 2, 2);
   cone(g, 14, 26, 7 + pump * 0.7, pump ? PINK : '#a03a78');
-  r(g, '#c9c4ea', 2, 18, 2, 1); r(g, '#c9c4ea', 2, 33, 2, 1); r(g, '#c9c4ea', T - 4, 18, 2, 1);
+  r(g, '#e4e0ff', 2, 18, 2, 1); r(g, '#e4e0ff', 2, 33, 2, 1); r(g, '#e4e0ff', T - 4, 18, 2, 1);
 }));
 
 /** The ceiling: matt black speakers, cone up front, neon edge. */
@@ -109,13 +109,13 @@ export function hallArt(w: number): Art {
   for (let y = 0; y < LH; y += 10) for (let x = -((y / 10) % 2) * 10; x < LW; x += 20) { r(g, rand(x, y) < 0.2 ? '#24154a' : '#1e123c', x, y, 19, 9); }
   r(g, INK, ox - 1, TOP - 1, w * T + 2, ROWS * T + 1);
   for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const X = ox + x * T, Y = TOP + y * T, base = (x + y) % 2 ? FLOOR : '#332062', s = rand(x, y);
+    const X = ox + x * T, Y = TOP + y * T, base = (x + y) % 2 ? FLOOR : '#252870', s = rand(x, y);
     r(g, base, X, Y, T, T); r(g, shade(base, 0.09), X, Y, T, 1); r(g, shade(base, 0.09), X, Y, 1, T); r(g, shade(base, -0.25), X, Y + T - 1, T, 1); r(g, shade(base, -0.25), X + T - 1, Y, 1, T);
     if (s < 0.25) for (let i = 0; i < 4; i++) r(g, shade(base, -0.16), X + 4 + Math.floor(rand(i, x * 31 + y) * 20), Y + 4 + Math.floor(rand(i, x + y * 37) * 22), 2 + Math.floor(rand(i, x) * 4), 1);
     r(g, shade(base, 0.05), X + 3, Y + 3, 4, 1); r(g, shade(base, 0.05), X + 3, Y + 3, 1, 4);
   }
   // Rails on top of the walls.
-  const wall = '#4b2d7e', lit = '#6d46ad', dark = '#341d5c', rail = '#b9b0d8', wood = '#2a1748';
+  const wall = '#6a2f93', lit = '#9a53c4', dark = '#45206a', rail = '#b9b0d8', wood = '#2a1748';
   r(g, wall, ox, TOP - 1, w * T, 4); r(g, lit, ox, TOP - 1, w * T, 1);
   r(g, wall, ox, TOP + 10 * T, w * T, T); r(g, wall, ox, TOP, T, ROWS * T); r(g, wall, right - T, TOP, T, ROWS * T);
   r(g, lit, ox, TOP, 1, ROWS * T); r(g, dark, ox + T - 2, TOP + 17, 2, 9 * T + 13); r(g, lit, right - T, TOP + 17, 1, 9 * T + 13); r(g, dark, right - 2, TOP, 2, ROWS * T); r(g, lit, ox + T, TOP + 10 * T, (w - 2) * T, 2);

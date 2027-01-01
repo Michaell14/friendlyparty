@@ -5,6 +5,7 @@
  * television, never on the person: nothing about looks, bodies, gender, origin, religion or being clever. No words that Britain
  * and America spell differently. Only the server needs this file; screens get the finished titles in `results.titles`.
  */
+import { KNOWING } from '@/shared/night';
 import type { Rng } from '@/shared/rng';
 import type { GameCategory, GameMode, Pid } from '@/shared/types';
 
@@ -89,7 +90,6 @@ const RARE: Record<string, Stat[]> = {
 };
 /** Games in which people really fall down. Others count spins, freezes, splashes or wrecks as falls, and gravity had nothing to do with those. */
 const GRAVITY = new Set(['dish-duty', 'floor-is-cancelled', 'globe-trotters', 'golden-slide', 'landslide', 'pane-management', 'rocket-boots', 'tilt-trip', 'true-or-falls']);
-const KNOWING = new Set<GameCategory>(['trivia', 'words', 'puzzle']);
 
 function look(f: TitleFacts, settled: boolean): Seen {
   const sides = f.mode === 'teams' || f.mode === '1vAll', draw = !f.won && f.place === 1, out = !f.won && !draw;

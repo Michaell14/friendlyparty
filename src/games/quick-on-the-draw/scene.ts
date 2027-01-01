@@ -6,7 +6,8 @@ export const CREAM = '#f8f3e4', NIGHT = '#33375f', SLATE = '#22254a', BOARD = '#
 /** Inside of the board, and the square on it that belongs to the artist. */
 export const B = { x: 226, y: 118, w: 1468, h: 654 }, ART = { x: 694, y: 126, s: 532 };
 /** In a duel two sheets hang side by side, an artist on either side. */
-export const PAIR = [{ x: 494, y: 126, s: 446 }, { x: 980, y: 126, s: 446 }] as const;
+/** In a duel the two drawings are the picture: as large as the board allows, a little smaller once the verdict needs a line. */
+export const PAIR = [{ x: 408, y: 122, s: 546 }, { x: 966, y: 122, s: 546 }], JUDGED = [{ x: 470, y: 122, s: 484 }, { x: 966, y: 122, s: 484 }];
 const S = 1.25;
 
 export const chalkInk = (g: G, color: string) => pattern(g, texture('chalkdust', { color }));

@@ -1,16 +1,23 @@
 .cg { position: absolute; inset: 0; z-index: 10; background: var(--ink); color: var(--phosphor); box-shadow: 0 0 0 calc(var(--u) * 400) var(--ink); animation: cg-in 300ms var(--out) both; outline: 0; }
 @keyframes cg-in { from { transform: translateY(calc(6% * var(--move, 1))); opacity: 0; } }
-.cg-head { position: absolute; left: calc(var(--u) * 60); right: calc(var(--u) * 60); top: calc(var(--u) * 36); height: calc(var(--u) * 90); display: flex; align-items: center; gap: calc(var(--u) * 44); }
+.cg-head { position: absolute; left: calc(var(--u) * 60); right: calc(var(--u) * 60); top: calc(var(--u) * 36); height: calc(var(--u) * 90); display: flex; align-items: center; gap: calc(var(--u) * 32); }
 .cg-head h2 { font-size: calc(var(--u) * 76); color: var(--yellow); }
 .cg-tabs { display: flex; gap: calc(var(--u) * 10); font-size: calc(var(--u) * 32); font-weight: 700; }
-.cg-tabs button { display: flex; gap: 0.5em; padding: 0.42em 0.95em 0.5em; border-radius: 9em; background: var(--ink-2); }
+.cg-tabs button { display: flex; gap: 0.45em; padding: 0.42em 0.7em 0.5em; border-radius: 9em; background: var(--ink-2); }
 .cg-tabs i { font-style: normal; opacity: 0.7; font-weight: 500; }
 .cg-tabs button[aria-selected='true'] { background: var(--phosphor); color: var(--ink); }
-.cg-close { margin-left: auto; display: grid; place-items: center; width: calc(var(--u) * 80); height: calc(var(--u) * 80); border-radius: 50%; background: var(--ink-2); font-size: calc(var(--u) * 40); }
+.cg-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.4em; height: calc(var(--u) * 64); padding: 0 0.7em; border-radius: 9em; background: var(--phosphor); color: var(--ink); font-size: calc(var(--u) * 32); }
+.cg-find:focus-within { box-shadow: 0 0 0 calc(var(--u) * 6) var(--ink), 0 0 0 calc(var(--u) * 12) var(--yellow); }
+.cg-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0; font-weight: 700; }
+.cg .cg-find input:focus-visible { outline: 0; }
+.cg-find input::placeholder { color: var(--ink-3); opacity: 1; font-weight: 600; }
+.cg-none { grid-column: 1 / -1; padding: calc(var(--u) * 60) 0; font-size: calc(var(--u) * 40); font-weight: 700; text-align: center; }
+.cg-close { display: grid; place-items: center; width: calc(var(--u) * 80); height: calc(var(--u) * 80); border-radius: 50%; background: var(--ink-2); font-size: calc(var(--u) * 40); }
 .cg-close:hover { background: var(--red); color: var(--ink); }
 .cg :focus-visible { outline: calc(var(--u) * 6) solid var(--yellow); outline-offset: calc(var(--u) * 4); }
-.cg-list { position: absolute; left: 0; top: calc(var(--u) * 148); bottom: 0; width: calc(var(--u) * 985); padding: calc(var(--u) * 12) calc(var(--u) * 30) calc(var(--u) * 50) calc(var(--u) * 60); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: calc(var(--u) * 10) calc(var(--u) * 20); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
-.cg-card { display: block; width: 100%; text-align: left; border-radius: calc(var(--u) * 26); transition: transform 140ms var(--out-back); content-visibility: auto; contain-intrinsic-size: calc(var(--u) * 285) calc(var(--u) * 252); }
+.cg-list { position: absolute; left: 0; top: calc(var(--u) * 148); bottom: 0; width: calc(var(--u) * 985); padding: 0 calc(var(--u) * 17) calc(var(--u) * 50) calc(var(--u) * 47); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+/* The room around it is for the yellow frame: a card that is drawn only when needed also cuts off what hangs out of it. */
+.cg-card { display: block; width: 100%; padding: calc(var(--u) * 13) calc(var(--u) * 13) 0; text-align: left; border-radius: calc(var(--u) * 26); transition: transform 140ms var(--out-back); content-visibility: auto; contain-intrinsic-size: calc(var(--u) * 285) calc(var(--u) * 252); }
 .cg-card:hover { transform: translateY(calc(var(--u) * -6)); }
 .cg-cover { height: calc(var(--u) * 172); border-radius: calc(var(--u) * 26); }
 .cg-card.is-on .cg-cover { box-shadow: 0 0 0 calc(var(--u) * 7) var(--ink), 0 0 0 calc(var(--u) * 13) var(--yellow); }

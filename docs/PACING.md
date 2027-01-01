@@ -46,7 +46,8 @@ All judgement; the rules are in `src/shared/lineup.ts`. Each game gets two marks
 5. Never two team games in a row; one against all at most every third game; in any four games at least one with team-mates.
 6. 120 s or more: only in the middle half, never twice running.
 7. Never four 2D or four 3D in a row; every vote offers both.
-8. Games this group has not seen come first, earlier parties included.
+8. In the vote, what has not stood in one tonight comes first. No game should turn up in every evening: with 8 games the most frequent ones stand in about half of them.
+9. Games this group has not seen come first, earlier parties included.
 
 ## 4. Limits for sound and motion
 | | Limit | Basis |

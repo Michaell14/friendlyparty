@@ -113,11 +113,23 @@ export function bakeCourt(n: number, tones: readonly [string, string, string]): 
       g.save(); g.rotate(a); g.beginPath(); g.moveTo(r * 0.28, 0); g.quadraticCurveTo(r * 0.62, -d * 1.5, r, 0); g.quadraticCurveTo(r * 0.62, d * 1.5, r * 0.28, 0); g.fillStyle = mix(c, tones[0], rand(i, r) * 0.45); g.fill();
       g.strokeStyle = withAlpha(INKS.lead, 0.75); g.lineWidth = 4; g.stroke(); g.restore();
     }
-    g.beginPath(); g.arc(0, 0, 40, 0, TAU); g.fillStyle = mix(tones[2], INKS.gold, 0.45); g.fill(); g.strokeStyle = INKS.lead; g.lineWidth = 6; g.stroke();
     const dim = g.createRadialGradient(0, 0, 60, 0, 0, R); dim.addColorStop(0, withAlpha(tones[0], 0)); dim.addColorStop(1, 'rgba(10,6,28,.55)'); g.fillStyle = dim; g.fillRect(-COURT / 2, -COURT / 2, COURT, COURT);
     g.restore();
   });
 }
+
+/** The boss in the middle, where the lights come from: a small leaded rose in everybody's colours. It turns, so it is a picture of its own. */
+export const BOSS = 150;
+export const bakeBoss = (colors: readonly string[]) => bake(BOSS, BOSS, (g) => {
+  const petals = colors.length < 7 ? colors.length * 2 : colors.length, step = TAU / petals;
+  g.translate(BOSS / 2, BOSS / 2); g.fillStyle = INKS.lead; g.beginPath(); g.arc(0, 0, 68, 0, TAU); g.fill(); g.fillStyle = INKS.gold; g.beginPath(); g.arc(0, 0, 62, 0, TAU); g.fill(); g.fillStyle = INKS.lead; g.beginPath(); g.arc(0, 0, 56, 0, TAU); g.fill();
+  for (let i = 0; i < petals; i++) {
+    const c = colors[i % colors.length]!; g.save(); g.rotate(i * step);
+    g.beginPath(); g.moveTo(14, 0); g.quadraticCurveTo(30, -56 * Math.tan(step / 2) * 0.9, 52, -44 * Math.tan(step / 2) * 0.9); g.quadraticCurveTo(57, 0, 52, 44 * Math.tan(step / 2) * 0.9); g.quadraticCurveTo(30, 56 * Math.tan(step / 2) * 0.9, 14, 0); g.fillStyle = mix(c, INKS.deep, 0.14); g.fill();
+    g.beginPath(); g.ellipse(41, -3, 8, 4, 0.1, 0, TAU); g.fillStyle = withAlpha(INKS.cream, 0.4); g.fill(); g.restore();
+  }
+  g.beginPath(); g.arc(0, 0, 19, 0, TAU); g.fillStyle = INKS.cream; g.fill(); lead(g, 5); g.beginPath(); g.arc(-4, -5, 7, 0, TAU); g.fillStyle = '#ffffff'; g.fill();
+}, 1.5);
 
 /** A crack runs from the wall into the glass. */
 export function crackPath(s: Side, u: number, seed: number): { lines: Path2D; hole: Path2D } {

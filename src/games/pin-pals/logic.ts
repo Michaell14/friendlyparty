@@ -61,7 +61,7 @@ export default defineLogic<State>({
               : swipe(s === 'roll' ? 'Hop!' : s === 'crash' ? 'Still standing' : 'Swap places'));
       }
     };
-    const hud = () => ctx.hud({ label: `Throw ${state.no}/${THROWS}`, scores: { ...Object.fromEntries(crew.map((id) => [id, pals.get(id)!.up])), [solo]: state.got }, out: [...state.bench, ...pins.filter((p) => p.who && p.st === 'down').map((p) => p.who!)] });
+    const hud = () => ctx.hud({ label: `Throw ${state.no}/${THROWS}`, scores: { ...Object.fromEntries(crew.map((id) => [id, pals.get(id)!.up])), [solo]: `${state.got}/${need}` }, out: [...state.bench, ...pins.filter((p) => p.who && p.st === 'down').map((p) => p.who!)] });
 
     /* ------------------------------------------------------------ a throw */
     function set() {

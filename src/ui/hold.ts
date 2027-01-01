@@ -43,3 +43,16 @@ export function useSettled(ms = 700) {
   const born = useRef(performance.now());
   return (fn: () => void) => () => { if (performance.now() - born.current > ms) fn(); };
 }
+
+/**
+ * For whatever slides under a thumb that is still hammering a game button: taps choose something only after the thumb has rested
+ * for a moment. Goes on the parent as `onClickCapture`. Keys and screen readers (detail 0) are always meant.
+ */
+export function useRested(ms = 350) {
+  const last = useRef(performance.now());
+  return (e: MouseEvent) => {
+    const now = performance.now();
+    if (!e.detail || now - last.current > ms) return;
+    last.current = now; e.preventDefault(); e.stopPropagation();
+  };
+}

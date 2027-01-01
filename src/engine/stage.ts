@@ -125,6 +125,7 @@ export class Stage {
         g.restore();
         fx.end();
       };
+      this.catchUp = fx.late;
       this.disposers.push(() => fx.clear());
     } else {
       const three = await import('./stage3d');
@@ -143,7 +144,7 @@ export class Stage {
         project: (p) => world.project(p),
         tag3: (pid, p, o) => { const q = world.project(p, spot); if (q.visible) tags.draw(g, byId.get(pid)!, q.x, q.y, o); },
       };
-      this.resizeGl = world.resize; this.catchUp = world.kit.catchUp;
+      this.resizeGl = world.resize; this.catchUp = (sec) => { world.kit.catchUp(sec); fx.late(sec); };
       this.disposers.push(() => { fx.clear(); world.dispose(); });
       this.view = await factory.create(v);
       this.renderFrame = (dt, state) => {
@@ -233,6 +234,9 @@ export class Stage {
 
   /** Force a quality level (settings menu, tests). */
   setQuality(q: Quality, scale = q === 'high' ? 1 : q === 'medium' ? 0.8 : 0.6) { this.stats.quality = q; this.stats.scale = scale; this.governor.chosen(); this.resize(); }
+
+  /** Somebody has sat down in place of a computer player: same character, and from now on their name over it. */
+  rename(now: readonly { id: Pid; name: string }[]) { for (const p of this.opts.players) p.name = now.find((q) => q.id === p.id)?.name || p.name; }
 
   dispose() {
     this.dead = true;

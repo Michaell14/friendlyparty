@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { displayText } from '@/engine/draw2d';
+import { displayText, font, textWidth } from '@/engine/draw2d';
 import { ballGeo, fuse, torusGeo, tubeGeo, type Part } from '@/engine/kit3d/geo';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
@@ -10,6 +10,7 @@ import { PIGS, POST, SKUNK, SOW, SOW_WORTH, YARD, type State } from './logic';
 import { Mud, PUDDLES } from './mud';
 
 const plate = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+const NAMED = { size: 30 }, BADGE = { compact: true, fixed: true };
 const INK = '#2a1a22', LOW = 0.6, HIGH = 1.1, SEG = 8;
 
 interface Actor { id: Pid; team: 0 | 1; n: number; root: THREE.Group; rig: ReturnType<View3D['char']>; tall: number; px: number; pz: number; speed: number; blow: number; wet: number }
@@ -35,6 +36,8 @@ export default defineView3D<State>((v) => {
   // ---- Elastic -------------------------------------------------------------------------------------------------------
   const cords = kit.pool(tubeGeo(1, 1, 1, 0, 7), '#ffffff', 2 * 5 * 2 * SEG + 8, { kind: 'cloth', outline: 0.03 });
   const belts = kit.pool(torusGeo(0.47, 0.095, 12).clone().rotateX(Math.PI / 2), '#ffffff', actors.length * 2, { kind: 'cloth', outline: 0.03, cast: false });
+  // Everybody stands on a plate in the colour of their side: in a knot of eight it still says who pulls for whom.
+  const plates = kit.pool(tubeGeo(1, 1, 0.05, 0, 26), '#ffffff', actors.length * 2, { kind: 'flat', cast: false }), edge = new THREE.Color(INK);
   const twang = [Array(5).fill(0), Array(5).fill(0)] as [number[], number[]], tone = colors.map((c) => new THREE.Color(c)), tense = [0, 0], tc = new THREE.Color();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
   let cord = 0;
@@ -111,6 +114,18 @@ export default defineView3D<State>((v) => {
     g.restore();
   }
 
+  /** What is new this time hangs on a plank at the near fence. The middle belongs to the pigs. */
+  let news = { title: '', sub: '', at: -99 };
+  function plank() {
+    const t = v.clock - news.at; if (t > 3.4) return;
+    const { g } = v, up = t < 3.1 ? ease.outBack(clamp(t / 0.3, 0, 1)) : clamp((3.4 - t) / 0.3, 0, 1), a = textWidth(news.title, 58, 'Bagel Fat One'), b = textWidth(news.sub, 40, 'Gabarito'), w = a + b + 120;
+    g.save(); g.translate(960, 1150 - up * 138); g.rotate(-0.008);
+    g.fillStyle = INK; plate(g, -w / 2 - 7, -51, w + 14, 102, 20); g.fillStyle = '#9a6238'; plate(g, -w / 2, -44, w, 88, 14); g.fillStyle = '#b0764a'; plate(g, -w / 2, -44, w, 30, 14);
+    displayText(g, news.title, -w / 2 + 40, 2, { size: 58, align: 'left', fill: '#ffe27a', outline: INK, outlineW: 10, depth: 0 });
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(40, 'Gabarito', 800); g.fillStyle = '#fff6e0'; g.fillText(news.sub, -w / 2 + a + 76, 3);
+    g.restore();
+  }
+
   return {
     frame(s, dt) {
       const t = v.clock, over = s.phase === 'over', frozen = s.phase === 'bell', since = t - rang;
@@ -152,7 +167,7 @@ export default defineView3D<State>((v) => {
       });
       for (let i = cord; i < cords.mesh.count; i++) cords.hide(i);
       cords.commit();
-      actors.forEach((a, i) => { [LOW, HIGH].forEach((y, j) => { const k = i * 2 + j; if (over) { belts.hide(k); return; } belts.set(k, a.px, y, a.pz, { s: 1, color: s.loops[a.team].bad === 1 ? GREY : tone[a.team]! }); }); }); belts.commit();
+      actors.forEach((a, i) => { [LOW, HIGH].forEach((y, j) => { const k = i * 2 + j; if (over) { belts.hide(k); return; } belts.set(k, a.px, y, a.pz, { s: 1, color: s.loops[a.team].bad === 1 ? GREY : tone[a.team]! }); }); plates.set(i, a.px, 0.05, a.pz + 0.06, { s: [0.94, 1, 0.94], color: edge }); plates.set(i + actors.length, a.px, 0.09, a.pz + 0.06, { s: [0.85, 1, 0.85], color: tone[a.team]! }); }); belts.commit(); plates.commit();
 
       // Animals
       const flat = s.herd;
@@ -196,10 +211,17 @@ export default defineView3D<State>((v) => {
       // Pigs report in one after the other.
       while (popped < order.length && t > order[popped]!.at) { const o = order[popped]!, b = herd[o.i]!; popped++; b.hop = 1; b.pop = 0; v.sfx('pop', { vol: 0.35, rate: 0.9 + Math.min(20, popped) * 0.035 }); if (popped % 3 === 0) v.sfx('burp', { vol: 0.16, rate: 1.9 + rnd() * 0.7 }); }
 
-      if (!over) for (const a of actors) v.tag3(a.id, { x: a.px, y: a.tall + 0.1, z: a.pz }, { size: 30 });
+      // Names while everybody finds their place, then only the shape, on a badge with a broad rim in the colour of the side.
+      if (!over) for (const a of actors) {
+        if (v.time < 4) { v.tag3(a.id, { x: a.px, y: a.tall + 0.1, z: a.pz }, NAMED); continue; }
+        const c = screen(a.px, a.tall + 0.1, a.pz), y = Math.max(c.y, 146), { g } = v;
+        for (const [q, fill] of [[35, INK], [31, colors[a.team]]] as const) { g.fillStyle = fill; g.beginPath(); g.arc(c.x, y - 22, q, 0, TAU); g.fill(); }
+        v.tag(a.id, c.x, y, BADGE);
+      }
       if (!over) { board(0, s, dt); board(1, s, dt); }
       else if (t - overAt > 1.6) for (const a of actors) { const w = s.won === a.team || s.won === -1; v.tag3(a.id, w ? { x: a.px, y: -0.2, z: a.pz + 0.9 } : { x: a.px, y: a.tall + 0.1, z: a.pz }, { size: w ? 46 : 34 }); }
 
+      if (!over) plank();
       const left = t - tock.at;
       if (tock.i && left < 0.95 && s.phase === 'run') { const { g } = v, k = ease.outBack(clamp(left / 0.22, 0, 1)); g.save(); g.globalAlpha = clamp((0.95 - left) * 5, 0, 1); displayText(g, `${tock.i}`, 960, 186, { size: 160, scale: 0.1 + k * 0.9, fill: tock.i === 1 ? '#ff6b57' : '#ffffff', outline: INK, outlineW: 20 }); g.restore(); }
     },
@@ -216,8 +238,8 @@ export default defineView3D<State>((v) => {
         for (const k of [0, 1]) for (let i = 0; i < 5; i++) twang[k]![i] = 1;
         later(1.15, () => {
           for (const k of [0, 1] as const) {
-            // Near their own post, so that the two numbers never run into each other.
-            const x = clamp(lerp(mid[k]!.x, k ? 1700 : 220, 0.4), 330, 1590), y = clamp(mid[k]!.y, 300, 860);
+            // Near their own post, so that the two numbers never run into each other. The last ones go over the heads of the closing picture.
+            const x = clamp(lerp(mid[k]!.x, k ? 1700 : 220, 0.4), 330, 1590), y = last ? 390 : clamp(mid[k]!.y, 300, 860);
             if (bad[k]) { v.fx.text(x, y, bad[k] === 1 ? 'KNOTTED!' : 'SKUNK!', { color: bad[k] === 1 ? '#e4dbe8' : '#b9f05a', size: 104, life: 1.2 }); }
             else { v.fx.text(x, y, got[k] ? `+${got[k]}` : 'NOBODY', { color: got[k] ? colors[k] : '#e4dbe8', size: got[k] ? 170 : 84, life: 1.2 }); if (got[k]) v.fx.burst({ x, y, n: 16, kind: 'star', color: [colors[k], '#ffffff'], speed: 620, size: 26, life: 0.6 }); }
           }
@@ -233,6 +255,7 @@ export default defineView3D<State>((v) => {
         if (t - fweet > 0.45) { fweet = t; v.fx.text(clamp(q.x, 160, 1760), clamp(q.y, 170, 940), 'FWEEET!', { color: '#ffffff', size: 46, life: 0.6 }); }
         for (const b of herd) if (Math.hypot(b.x - a.px, b.z - a.pz) < d.r) b.hop = Math.max(b.hop, 0.4 + rnd() * 0.4);
       } else if (name === 'feed') { const h = heaps[d.i]!; h.at = t; h.x = d.x; h.z = d.z; h.landed = false; h.g.visible = true; h.g.rotation.y = rnd() * TAU; heaps.forEach((o, i) => { if (i >= d.of) o.g.visible = false; }); }
+      else if (name === 'news') news = { title: d.title, sub: d.sub, at: t };
       else if (name === 'stampede') { kit.cam.shake(0.6, 0.8); farm.flutter(); }
       else if (name === 'finish') {
         overAt = t; heaps.forEach((h) => { h.g.visible = false; });

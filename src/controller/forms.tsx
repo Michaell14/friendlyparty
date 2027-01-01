@@ -345,7 +345,7 @@ export function Info({ spec, player }: WidgetProps<'info'>) {
         {spec.body && <p>{spec.body}</p>}
         {spec.note && <p class="ct-card-note">{spec.note}</p>}
       </div>
-      <Figure char={player.char} color={player.color} mood={t.mood} pose={t.pose} class="ct-info-fig" />
+      <Figure char={player.char} color={player.color} mood={t.mood} pose={t.pose} fill={0.82} wide={0.92} class="ct-info-fig" />
     </div>
   );
 }

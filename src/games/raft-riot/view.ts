@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { INK, textBox, textWidth, type G } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, clamp01, damp, dampAngle, ease, lerp, smoothstep } from '@/shared/math';
 import { createRng } from '@/shared/rng';
@@ -17,6 +18,19 @@ interface RaftView { root: THREE.Group; tilt: THREE.Group; flags: THREE.Group[];
 
 /** Same swell as the water shader, for things that float. */
 const swell = (x: number, z: number, t: number, quick: boolean) => (Math.sin(x * 0.9 + t * 1.7) * 0.5 + Math.sin(z * 0.75 - t * 2.6 + x * 0.4) * 0.5) * (quick ? 0.23 : 0.13);
+
+/** A call at the side of the picture instead of the middle, where it would stand in front of the very people it is meant for. */
+function callout(g: G, x: number, y: number, a: string, b: string, color: string, q: number, sec: number) {
+  const s = ease.outBack(clamp01(q / 0.25)) * (1 - ease.inQuad(clamp01((q - sec) / 0.2))), W = 520; if (q > sec + 0.2 || s <= 0) return;
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const l = textBox(g, a, -W / 2, -110, W, 220, { size: 104, family: 'Bagel Fat One', color, outline: INK, outlineW: 11, maxLines: 2 });
+  if (b) {
+    const wide = textWidth(b, 38) + 56, w = wide > W ? 430 : wide, h = wide > W ? 106 : 62, top = l.h / 2 + 14;
+    g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2, top, w, h, 30); g.fill();
+    textBox(g, b, -w / 2 + 22, top, w - 44, h, { size: 38, color: '#ffffff', maxLines: 2 });
+  }
+  g.restore();
+}
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, rng = createRng(23);
@@ -178,12 +192,15 @@ export default defineView3D<State>((v) => {
     cam.swing = v.time > 0 ? Math.min(1, cam.swing + dt / 2) : 0;
     const e = smoothstep(cam.swing), th = Math.PI * (1 - e), g = cam.gap;
     // th = pi: in front of the rafts looking at faces; 0: behind them looking downstream.
-    const dist = lerp(10.6, 9.8 + g * 0.3 + cam.back * 2.8, e), up = lerp(2.5, 8.1 + g * 0.27 + cam.back * 1.2, e) + Math.sin(e * Math.PI) * 2.6;
+    // The further apart the rafts, the longer the lens: from a distance both crews are nearly the same size (0.7 at 14 m).
+    const far = clamp01(g / 14), reach = lerp(15.9, 35, far), tilt = lerp(0.492, 0.5, far), ahead = lerp(4.2, 9, far);
+    const dist = lerp(10.6, Math.cos(tilt) * reach - ahead + cam.back * 2.8, e), up = lerp(2.5, Math.sin(tilt) * reach + 0.6 + cam.back * 1.2, e) + Math.sin(e * Math.PI) * 2.6;
     const drift = v.time <= 0 ? Math.sin(v.clock * 0.4) * 1.6 : 0;
-    kit.cam.set([cam.x + Math.sin(th) * 8 + drift - cam.look * 0.22 * e, cam.y + up, -cam.s + Math.cos(th) * dist], [cam.x + cam.look * 0.5 * e, cam.y + lerp(2.05, 0.6, e), -cam.s - lerp(0, 4.2 + g * 0.45, e)], lerp(40, 46, e));
+    kit.cam.set([cam.x + Math.sin(th) * 8 + drift - cam.look * 0.22 * e, cam.y + up, -cam.s + Math.cos(th) * dist], [cam.x + cam.look * 0.5 * e, cam.y + lerp(2.05, 0.6, e), -cam.s - lerp(0, ahead, e)], lerp(40, lerp(46, 29, far), e));
     kit.shadowAt(cam.x, -(cam.s + 5 + cam.gap * 0.4));
   }
 
+  let callAt = -9, callX = 300;
   return {
     frame(s, dt) {
       if (!ready) build(s);
@@ -208,6 +225,7 @@ export default defineView3D<State>((v) => {
         m.tail.forEach((q, j) => { q.rotation.y = Math.sin(t * (k.st === 'bite' ? 12 : 4.5) - j * 0.9 + i) * 0.32; });
       });
       camera(s, dt);
+      if (over < 0) callout(v.g, callX, 250, 'Waterfall ahead!', 'Everybody paddle', '#7ff5e4', v.clock - callAt, 1.9);
       // Mist climbs out of the gorge long before the edge is in sight.
       if (v.quality !== 'low' && (over >= 0 || here > len - 110) && v.rng.chance(dt * (over >= 0 ? 30 : 18))) {
         if (over >= 0) kit.fx.burst({ x: v.rng.range(-half, half), y: base - FALL + 0.4, z: -(len + v.rng.range(4.5, 8)) }, { n: 1, kind: 'smoke', color: '#fbfff4', speed: 1.8, size: 0.85, life: 1.5, gravity: -1.4 });
@@ -224,6 +242,8 @@ export default defineView3D<State>((v) => {
       if (!ready) return;
       const above = (raft: number, up = 4) => v.project({ x: s.rafts[raft]!.x, y: s.rafts[raft]!.y + up, z: s.rafts[raft]!.z });
       switch (name) {
+        // On the bank the rafts are further away from.
+        case 'falls': callAt = v.clock; callX = above(0).x + above(1).x > 1920 ? 300 : 1620; break;
         case 'stroke': { const p = byId(d.id); p.st = 0; p.power = d.p; p.wet = false; break; }
         case 'surge': {
           const rv = rafts[d.raft]!, r = s.rafts[d.raft]!, q = above(d.raft, 3.6);

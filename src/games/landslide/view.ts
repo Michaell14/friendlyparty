@@ -1,18 +1,32 @@
 import * as THREE from 'three';
+import { INK, textBox, textWidth, type G } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
-import { blink, clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
+import { blink, clamp, clamp01, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { BALL_FLY, catFront, CAT_WARN, DROP, HEAVE, RIDE, type Climber, type State } from './logic';
 import * as M from './models';
 import { dirOf, GAPS, HUTS, landY, LEGS, ledgeY, ledgeZ, LOG_R, RISE, rockAt, ROCK_R, spotAt, STEP, TOTAL, wideAt, WIDE } from './path';
 
-const TALL = 2.55, BOSS = 3.5, ROCKS = 8, LOGS = 5, WAVE = 54;
+const TALL = 2.6, BOSS = 4.3, ROCKS = 8, LOGS = 5, WAVE = 54;
 interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; at: THREE.Vector3; from: THREE.Vector3; prog: number; tp: number; fly: number; face: number; roll: number; speed: number; seat: number; throwT: number; aside?: number }
+
+/** A call at the side of the picture instead of the middle, where it would stand in front of the very people it is meant for. */
+function callout(g: G, x: number, y: number, a: string, b: string, color: string, q: number, sec: number) {
+  const s = ease.outBack(clamp01(q / 0.25)) * (1 - ease.inQuad(clamp01((q - sec) / 0.2))), W = 520; if (q > sec + 0.2 || s <= 0) return;
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const l = textBox(g, a, -W / 2, -110, W, 220, { size: 104, family: 'Bagel Fat One', color, outline: INK, outlineW: 11, maxLines: 2 });
+  if (b) {
+    const wide = textWidth(b, 38) + 56, w = wide > W ? 430 : wide, h = wide > W ? 106 : 62, top = l.h / 2 + 14;
+    g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2, top, w, h, 30); g.fill();
+    textBox(g, b, -w / 2 + 22, top, w - 44, h, { size: 38, color: '#ffffff', maxLines: 2 });
+  }
+  g.restore();
+}
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, skin = { kind: 'toon' } as const;
   kit.env('sunset', { top: '#2f79b8', bottom: '#ffdcb0', low: '#e7a9c4', horizon: 'mountains', below: 'clouds', shadowArea: 17, fogNear: 44, fogFar: 150, sun: [0.6, 1, 0.8], sunColor: '#ffe9cf', ground: -20 });
-  kit.cam.set([0, 13.9, 25.5], [0, 6.7, -5.5], 33.8);
+  kit.cam.set([0, 14.6, 26.6], [0, 7.6, -5.9], 35);
   kit.cam.drift(0.3);
 
   /* ---------------------------------------------------------------- set */
@@ -109,7 +123,7 @@ export default defineView3D<State>((v) => {
     // Tumbling spins about the middle of the body, not the feet.
     const mid = TALL * 0.42; rig.group.rotation.set(0, a.face, 0); a.root.rotation.z = -a.roll;
     a.root.position.x += Math.sin(-a.roll) * mid; a.root.position.y += mid - Math.cos(a.roll) * mid;
-    if (!over) v.tag3(c.id, { x: a.at.x, y: a.at.y + rig.height * a.size + 0.12 + (v.time < 1.5 && v.players.length > 4 ? (i % 3) * 0.62 : 0), z: a.at.z }, { size: 30 });
+    if (!over) v.tag3(c.id, { x: a.at.x, y: a.at.y + rig.height * a.size + 0.12, z: a.at.z }, { size: 30 });
   }
 
   function drawBoss(s: State, dt: number) {
@@ -127,7 +141,7 @@ export default defineView3D<State>((v) => {
       boss.mood(bossT > 0 ? 'happy' : s.cross ? 'angry' : 'smug');
       if (walk) boss.play('walk', { speed: 1.5 }); else boss.play(bossT > 0 ? 'cheer' : 'idle');
     }
-    if (!over) v.tag3(v.solo!, { x: bossX, y: M.RIDGE_Y - 0.62, z: M.RIDGE_Z + 1.8 }, { size: 28 });
+    if (!over) v.tag3(v.solo!, { x: bossX, y: M.RIDGE_Y - 1.1, z: M.RIDGE_Z + 1.5 }, { size: 28 });
     // Four little lights down the face show where a boulder would land.
     for (let k = 0; k < LEGS; k++) { const x = b.x * WIDE[k]!; if (over) aim.hide(k); else aim.set(k, x, landY(k, x) + 0.16, ledgeZ(k) + 0.2, { ry: v.clock * 2, s: 1 + 0.15 * Math.sin(v.clock * 6 - k) }); }
     aim.commit();
@@ -203,8 +217,23 @@ export default defineView3D<State>((v) => {
     hint.position.set(x, y + 3.1 + Math.sin(v.clock * 5) * 0.12, z);
   }
 
+  /* ---------------------------------------------------------------- camera */
+  // It climbs with whoever is last: boss and flag always in the picture, and below them only as much mountain as is still needed.
+  const top = [{ x: M.FLAG.x, y: M.FLAG.y + 4.7, z: M.FLAG.z }, { x: 0, y: M.RIDGE_Y + BOSS + 0.1, z: M.RIDGE_Z }], feet = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }], shot = [...top, ...feet];
+  let low = 0, calmFor = 0;
+  const call = { a: '', b: '', color: '', sec: 0, at: -9 };
+  function follow(s: State, dt: number) {
+    let last = s.goat && v.time > 1 ? s.goat.leg : LEGS - 1;
+    for (const c of s.climbers) if (c.st !== 'top') last = Math.min(last, spotAt(c.prog).leg);
+    // Down at once, up only after everybody has been higher for a while: no seesaw when somebody tumbles.
+    if (last <= low) { low = last; calmFor = 0; } else if ((calmFor += dt) > 1.5) { low = last; calmFor = 0; }
+    feet.forEach((f, i) => { const d = i ? 1 : -1; f.x = d * (WIDE[low]! + 0.5); f.y = ledgeY(low, f.x) - 0.1; f.z = ledgeZ(low) + 1; });
+    kit.cam.frame(shot, { pad: 0.1, min: 20, rate: 0.9 });
+  }
+
   return {
     frame(s, dt) {
+      if (!over) follow(s, dt);
       s.climbers.forEach((c, i) => drawClimber(c, actors.get(c.id)!, s, dt, i));
       drawBoss(s, dt); drawRocks(s); drawLogs(s); drawCat(s, dt); drawGoat(s, dt);
       const p = flagGeo.getAttribute('position'), P = p.array as Float32Array, t = v.clock;
@@ -218,10 +247,13 @@ export default defineView3D<State>((v) => {
         const u = i * 0.618 % 1, x = 22 - ((i * 5.17 + blown * (0.8 + u * 0.5)) % 44); flakes.set(i, x, 15 - ((i * 3.31 + blown * 0.22) % 17) + Math.sin(x * 0.4 + i) * 0.4, 3.5 - (i * 2.13 % 13), { rz: 0.24, s: gale * (0.7 + u * 0.7) });
       }
       flakes.commit();
+      // In the sky on the right: boss, flag and paths are all further left or lower down.
+      if (!over) callout(v.g, 1650, 238, call.a, call.b, call.color, v.clock - call.at, call.sec);
       for (const b of balls) { if (b.t > BALL_FLY) { b.m.visible = false; continue; } b.t += dt; const q = clamp(b.t / BALL_FLY, 0, 1); b.m.visible = q < 1; b.m.position.set(lerp(b.from.x, bossX, q), lerp(b.from.y, M.RIDGE_Y + BOSS * 0.7, q) + Math.sin(q * Math.PI) * 1.6, lerp(b.from.z, M.RIDGE_Z + 1, q)); }
     },
     event(name, d, s) {
       const a = d?.id ? actors.get(d.id) : undefined, say = (text: string, p: { x: number; y: number; z: number }, color: string, size = 44) => { const q = v.project(p); v.fx.text(clamp(q.x, 160, 1760), Math.max(130, q.y), text, { color, size }); };
+      if (name === 'call') { Object.assign(call, d, { at: v.clock }); return; }
       if (name === 'knock' && a) {
         kit.fx.burst({ x: a.at.x, y: a.at.y + 1.2, z: a.at.z }, { n: 12, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 }); a.rig.flash(0.12); a.rig.squash(0.6); kit.cam.shake(0.3, 0.25); bossT = 0.9; if (d.why !== 'cat') v.fx.hitstop(0.05);
       } else if (name === 'crack') kit.fx.burst(d, { n: 8, kind: 'chunk', color: ['#7d72a0', '#a497bd', '#ffffff'], speed: 7, size: 0.26 });
@@ -249,7 +281,7 @@ export default defineView3D<State>((v) => {
           for (let k = 0; k < 3; k++) kit.fx.burst({ x: -10 + k * 2.4, y: RISE * LEGS + 1, z: ledgeZ(LEGS) + 0.5 }, { n: 34, kind: 'confetti', color: ['#ff3f4f', '#ffc52e', '#ffffff', '#2f8d80'], speed: 11, up: 1.6, size: 0.3 });
         } else {
           const x = bossX + (bossX > 1 ? -1.8 : 1.8); cat.position.y = M.RIDGE_Y - 7;
-          kit.cam.to([x, 13.2, 0.4], [x, 11.8, -13], 1.3, 40);
+          kit.cam.to([x, 15.2, 2.4], [x, 13.7, -13], 1.3, 40);
           for (const k of [-1, 1]) kit.fx.burst({ x: bossX + k * 3, y: M.RIDGE_Y + 1, z: M.RIDGE_Z }, { n: 34, kind: 'confetti', color: [v.player(v.solo!).color, '#ffffff', '#ffc52e'], speed: 11, up: 1.4, size: 0.32 });
         }
       }

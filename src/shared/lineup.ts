@@ -22,6 +22,8 @@ export interface Moment {
   played: readonly Meta[];
   /** Already known to this room, from earlier parties too. */
   seen: ReadonlySet<string>;
+  /** Stood in a vote tonight. Who lost once lets the others have a turn first. */
+  offered?: ReadonlySet<string>;
 }
 
 /** Most important first: when too few games are left, the last rule goes first. */
@@ -58,13 +60,18 @@ export function allowed<T extends Meta>(pool: readonly T[], m: Moment, want = 3)
 export function offer<T extends Meta>(pool: readonly T[], m: Moment, rng: Rng, want = 3): T[] {
   const list = rng.shuffle(allowed(pool, m, want)), out: T[] = [];
   const last = m.played.at(-1);
+  // A handful of games of one mode: without this, being different would put the same few into every vote.
+  const rare = new Set(list.map((g) => g.mode).filter((k, _, all) => all.filter((x) => x === k).length < 6));
   while (out.length < want && list.length) {
     let best = 0, top = -Infinity;
     list.forEach((g, i) => {
       let s = rng.next();
-      for (const c of out) { if (c.category === g.category) s -= 3; if (c.mode === g.mode) s -= 1.2; }
+      for (const c of out) { if (c.category === g.category) s -= 3; if (c.mode === g.mode) s -= 0.5; if (rare.has(g.mode)) s -= 0.2; }
       if (last?.category === g.category) s -= 1.5;
       if (m.seen.has(g.id)) s -= 5;
+      if (m.offered?.has(g.id)) s -= 2;
+      // The rules above let few games for writing, drawing and talking through, and a party wants one of them.
+      if (words(g) === 3) s += 0.1;
       // With the last seat, make good what the vote still lacks: something quiet after something loud, one drawn and one modelled world.
       if (out.length === want - 1) {
         if (last && noise(last) === 3 && noise(g) === 1 && !out.some((c) => noise(c) === 1)) s += 6;

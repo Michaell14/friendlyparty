@@ -292,7 +292,7 @@ export default defineLogic<State>({
         if (ctx.finished) return;
         const left = LENGTH + Math.min(p.z, q.z);
         if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) ctx.hud({ teamScores: metres() });
-        if (boats[0]!.lead === 0 && left < 92) { boats[0]!.lead = 1; ctx.banner('Waterfall ahead!', { sub: 'Everybody paddle', color: '#7ff5e4' }); ctx.sfx('sting_suspense'); ctx.sfx('rumble', { vol: 0.8 }); }
+        if (boats[0]!.lead === 0 && left < 92) { boats[0]!.lead = 1; ctx.emit('falls'); ctx.sfx('sting_suspense'); ctx.sfx('rumble', { vol: 0.8 }); }
         const lead = Math.abs(p.z - q.z) < 3 ? 0 : p.z < q.z ? -1 : 1;
         if (lead && lead !== boats[1]!.lead) { if (boats[1]!.lead && t > 6) ctx.emit('lead', { raft: lead < 0 ? 0 : 1 }); boats[1]!.lead = lead; }
       },

@@ -4,24 +4,22 @@ import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
-import { cardBack, cardFace, easel, gavel, GOLD, GOLD_HI, goldFrame, hall, hang, INK, LEAF, PAPER, PEN, plate, portrait, portraitEyes, RED, TEAL, velvet, wander, type Frame } from './scene';
+import { cardBack, cardFace, easel, gavel, GOLD, GOLD_HI, goldFrame, hall, hang, INK, LEAF, PAPER, PEN, plate, RED, TEAL, velvet, type Frame } from './scene';
+import { studio as paintRoom } from './studio';
 import { DOT, LATE, REPLAY, UNVEIL } from './timing';
 
-interface Actor { id: Pid; x: number; y: number; h: number; tx: number; ty: number; th: number; face: 1 | -1; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; say: { text: string; at: number } | null; seed: number }
+interface Actor { id: Pid; x: number; y: number; h: number; tx: number; ty: number; th: number; face: 1 | -1; hop: number; act: { pose: Pose; mood?: Mood; until: number } | null; seed: number }
 /** A title card: `turn` 0 back … 1 face; flies in from its author. */
 interface Card { x: number; y: number; from: { x: number; y: number } | null; at: number; flip: number; dim: number; pop: Spring }
 
 const CX = 960, CY = 470, ART = 560, HEAD = 'Cabin Sketch', DASH = [22, 16], SOLID: number[] = [], SPEECH_SEC = 2.7;
-/** The sign in the studio has opinions. */
-const SIGNS = ['Please do not feed them.', 'No peeking.', 'Genius takes a minute.', 'If it drips, it is art.', 'Applause only on request.', 'That is meant to look like that.', 'Every hand here is a crab.'];
 const money = (n: number) => `$${n}`;
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, n = v.players.length, tall = n <= 4 ? 310 : n === 5 ? 290 : n === 6 ? 268 : 244;
   fx.style({ outline: PEN, font: 'Gabarito', textOutline: INK, textDepth: 5 });
-  const back = hall(), main = goldFrame(ART, ART, 60), cloth = velvet(ART + 24, ART + 20, '#1f7a80'), sign = goldFrame(720, 250, 42);
-  const plaque = plate(690, 92), stand = easel(), hammer = gavel(), folk = { pear: portrait('pear'), egg: portrait('egg') };
-  const drapes = new Map(v.players.map((p) => [p.id, velvet(214, 210, p.color)]));
+  const back = hall(), main = goldFrame(ART, ART, 60), cloth = velvet(ART + 24, ART + 20, '#1f7a80');
+  const plaque = plate(690, 92), stand = easel(), hammer = gavel();
   const sizes = new Map<string, HTMLCanvasElement>();
   const sheet = (kind: 'back' | 'face' | 'fake' | 'real', h: number) => {
     const key = kind + h; let c = sizes.get(key);
@@ -32,11 +30,11 @@ export default defineView2D<State>((v) => {
 
   /* ------------------------------------------------------------- people */
 
-  const actors = v.players.map((p, i): Actor => ({ id: p.id, x: 0, y: 1030, h: tall, tx: 0, ty: 1030, th: tall, face: 1, hop: 0, act: null, say: null, seed: i * 1.7 }));
+  const actors = v.players.map((p, i): Actor => ({ id: p.id, x: 0, y: 1030, h: tall, tx: 0, ty: 1030, th: tall, face: 1, hop: 0, act: null, seed: i * 1.7 }));
   const byId = new Map(actors.map((a) => [a.id, a]));
   const go = (a: Actor, x: number, y = 1030, h = tall) => { a.tx = x; a.ty = y; a.th = h; };
   const act = (id: Pid, pose: Pose, sec: number, mood?: Mood) => { byId.get(id)!.act = { pose, mood, until: v.clock + sec }; };
-  const studio = () => { const pitch = Math.min(420, 1800 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch - pitch * 0.02, 978, n <= 4 ? 450 : n === 5 ? 410 : n === 6 ? 370 : 330)); };
+  const studio = () => { const pitch = Math.min(420, 1800 / n); actors.forEach((a, i) => go(a, CX + (i - (n - 1) / 2) * pitch - pitch * 0.02, 978, n <= 4 ? 410 : n === 5 ? 390 : n === 6 ? 360 : 330)); };
   /** The artist in the middle under the painting, everybody else to the left and right of it. */
   const viewing = (artist: Pid) => {
     const rest = actors.filter((a) => a.id !== artist), left = Math.ceil(rest.length / 2);
@@ -223,32 +221,27 @@ export default defineView2D<State>((v) => {
     g.beginPath(); g.arc(0, -92, 45, 0, TAU); g.fillStyle = PAPER; g.fill(); g.lineWidth = 5; g.strokeStyle = PEN; g.stroke(); g.beginPath(); shapePath(g, shape, 28, 0, -92); g.fillStyle = color; g.fill(); g.lineWidth = 3.5; g.stroke(); g.restore();
   }
   function names() { for (const a of actors) if (!over || over.win.includes(a.id)) v.tag(a.id, a.x, over ? 1070 : 1072, { size: n > 6 ? 28 : 32 }); }
+  /** One voice at a time. While a painting hangs there, people talk in a single line along its lower rail: never across the art, nor across the titles. */
+  let voice: { id: Pid; text: string; at: number } | null = null, queue: { id: Pid; text: string }[] = [];
   function bubbles(s: State) {
-    for (const a of actors) {
-      if (!a.say) continue;
-      const t = v.clock - a.say.at;
-      if (t > SPEECH_SEC) { a.say = null; continue; }
-      const pop = t < 0.24 ? ease.outBack(t / 0.24) : t > SPEECH_SEC - 0.16 ? (SPEECH_SEC - t) / 0.16 : 1;
-      speech(g, a.say.text, a.x + a.face * 10, a.y - a.h * 0.98, { family: 'Gochi Hand', size: 50, min: 42, maxW: s.artist === a.id ? 700 : 400, lift: s.artist === a.id ? 16 : undefined, fill: PAPER, stroke: PEN, lw: 5, color: PEN, pop, shadow: 6, shadowColor: 'rgba(44,16,48,.45)' });
-    }
+    if (queue.length && (!voice || v.clock - voice.at > 1.3)) voice = { ...queue.shift()!, at: v.clock };
+    if (!voice) return;
+    const t = v.clock - voice.at, a = byId.get(voice.id)!;
+    if (t > SPEECH_SEC) { voice = null; return; }
+    const pop = t < 0.24 ? ease.outBack(t / 0.24) : t > SPEECH_SEC - 0.16 ? (SPEECH_SEC - t) / 0.16 : 1, look = { family: 'Gochi Hand', fill: PAPER, stroke: PEN, lw: 5, color: PEN, pop, shadow: 6, shadowColor: 'rgba(44,16,48,.45)' } as const;
+    if (s.phase === 'title') speech(g, voice.text, a.x + a.face * 10, 826, { ...look, size: 44, maxW: 900, pad: 17, lift: 18, dx: a.x < CX - 60 ? -130 : a.x > CX + 60 ? 130 : 0 });
+    else speech(g, voice.text, a.x + a.face * 10, a.y - a.h * 0.98, { ...look, size: 50, min: 42, maxW: 400 });
   }
+  const hushed = () => { voice = null; queue = []; };
 
   /* -------------------------------------------------------------- walls */
 
-  function studioWall(s: State) {
-    for (const [who, x] of [['pear', 226], ['egg', 1694]] as const) {
-      const look = Math.sin(v.clock * 0.7 + x) > 0 ? wander(v.clock, x) * 1.4 : x < CX ? 0.9 : -0.9;
-      g.drawImage(folk[who], x - 175, 128, 350, 430); portraitEyes(g, who, x, 340, 1, clamp(look, -1, 1), 0.7, (v.clock + x) % 4.3 < 0.16);
-    }
-    hang(g, sign, CX, 330);
-    text('Artists at work', CX, 296, 112, PEN, 660); const turn = v.clock / 8, open = turn % 1, tilt = clamp01(Math.min(open, 1 - open) * 40);
-    g.save(); g.translate(CX, 384); g.scale(1, s.last || s.done.length === n ? 1 : tilt); text(s.done.length === n ? 'Everybody, brushes down!' : s.last ? `Only ${v.player(s.last).name} is still painting.` : SIGNS[Math.floor(turn) % SIGNS.length]!, 0, 0, 54, '#7a4660', 640, 'Gochi Hand'); g.restore();
-  }
+  /** Done: the work is on the wall, and nothing stands between its maker and the applause. */
+  const room = paintRoom(v, (id) => byId.get(id)!, (id) => { const a = byId.get(id)!; if (!a.act) { a.act = { pose: 'hit', mood: 'shock', until: v.clock + 0.6 }; } });
   function easels(s: State) {
     for (const a of actors) {
-      const k = (a.h / 330) * 0.57, x = a.x - 40 * k, y = 1058 - 340 * k, done = s.done.includes(a.id);
-      g.save(); g.translate(x, y); g.scale(k, k); if (!done) g.rotate(Math.sin(v.clock * 9 + a.seed) * 0.006); g.drawImage(stand, 0, 0, 260, 350);
-      if (done) { g.drawImage(drapes.get(a.id)!, 3, 20, 254, 260); g.translate(130, 150); g.beginPath(); shapePath(g, v.player(a.id).shape, 44); g.fillStyle = PAPER; g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); }
+      const k = (a.h / 330) * 0.57, x = a.x - 40 * k, y = 1058 - 340 * k; if (s.done.includes(a.id)) continue;
+      g.save(); g.translate(x, y); g.scale(k, k); g.rotate(Math.sin(v.clock * 9 + a.seed) * 0.006); g.drawImage(stand, 0, 0, 260, 350);
       g.restore();
     }
   }
@@ -293,7 +286,7 @@ export default defineView2D<State>((v) => {
         saleWall(s);
         const w = over.win.slice(0, 2);
         w.forEach((id, i) => painting(s, id, w.length > 1 ? 560 + i * 800 : 640, 500, 0.55 * clamp01((v.clock - over!.at - 0.2) / 0.7)));
-        if (v.clock - over.at > 0.7) board(w.length > 1 ? 'Shared masterpieces' : 'The new master', 148);
+        if (v.clock - over.at > 0.7) board(over.win.length > 2 ? 'A shared triumph' : w.length > 1 ? 'The new masters' : `New master: ${v.player(w[0]!).name}`, 148);
       } else if (s.phase === 'sale' || s.phase === 'end') saleWall(s);
       else if (shown) {
         if (last && since < 0.4) painting(s, last, CX, CY - (since / 0.4) ** 2 * 1000, 99);
@@ -303,9 +296,9 @@ export default defineView2D<State>((v) => {
         if (parade && s.late && since > 0.35) caption(s.late, since - 0.35);
         // For a moment after the switch the state may still be the last lot's.
         if (s.artist === shown && !parade) drawCards(s, dt);
-      } else studioWall(s);
+      } else room.wall(dt, s.done, s.last);
 
-      if (!shown && !over && s.phase === 'draw') { for (const a of actors) person(a, s, dt); easels(s); } else {
+      if (!shown && !over && s.phase === 'draw') { for (const a of actors) person(a, s, dt); easels(s); room.wet(dt); } else {
         const order = over ? [...actors].sort((a, b) => a.h - b.h) : [...actors].sort((a, b) => Number(a.id === s.artist) - Number(b.id === s.artist));
         for (const a of order) person(a, s, dt);
       }
@@ -314,15 +307,15 @@ export default defineView2D<State>((v) => {
     },
 
     event(name, e, s) {
-      if (name === 'say') byId.get(e.id)!.say = { text: e.text, at: v.clock };
-      else if (name === 'painted') { const a = byId.get(e.id)!; a.hop = 1; act(e.id, 'cheer', 1.3); fx.burst({ x: a.x + 80, y: a.y - 170, n: 14, kind: 'spark', color: [v.player(e.id).color, GOLD_HI], speed: 420 }); }
+      if (name === 'say') { queue = queue.filter((q) => q.id !== e.id); queue.push({ id: e.id, text: e.text }); if (queue.length > 2) queue.shift(); }
+      else if (name === 'painted') { const a = byId.get(e.id)!; a.hop = 1; act(e.id, 'cheer', 1.3); room.done(e.id); fx.burst({ x: a.x + 80, y: a.y - 170, n: 14, kind: 'spark', color: [v.player(e.id).color, GOLD_HI], speed: 420 }); }
       else if (name === 'open') { for (const a of actors) { a.act = { pose: 'cheer', until: v.clock + 1.6 }; a.hop = 1; } }
       else if (name === 'lot') {
-        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; votesAt = -9; swing.x = 0; swing.kick(0.9); viewing(e.id);
+        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; votesAt = -9; swing.x = 0; swing.kick(0.9); viewing(e.id); hushed();
         for (const a of actors) a.act = null;
       } else if (name === 'late') {
         last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; roses = []; parade = true; swing.x = 0; swing.kick(0.7); viewing(e.id);
-        for (const a of actors) { a.act = null; a.say = null; a.th = 212; }
+        hushed(); for (const a of actors) { a.act = null; a.th = 212; }
         act(e.id, 'cheer', LATE, 'happy');
       } else if (name === 'rose') {
         // They land on both sides of the artist, never under the name.
@@ -332,7 +325,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'card') {
         const a = byId.get(e.id)!, i = cards.length, at = cardAt(i, s.slots); a.hop = 1; act(e.id, 'throw', 0.55);
         cards.push({ x: at.x, y: at.y, from: { x: a.x, y: a.y - a.h * 0.7 }, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) });
-      } else if (name === 'titles') { cards.forEach((c, i) => { c.from = null; c.at = v.clock + 0.1 + i * 0.09; }); for (const a of actors) a.say = null; }
+      } else if (name === 'titles') { cards.forEach((c, i) => { c.from = null; c.at = v.clock + 0.1 + i * 0.09; }); hushed(); }
       else if (name === 'paddle') { const a = byId.get(e.id)!; a.hop = 0.8; }
       else if (name === 'votes') { votesAt = v.clock; call = ''; }
       else if (name === 'fake') {
@@ -356,7 +349,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'finish') {
         over = { at: v.clock, win: e.winners }; v.sfx('camera'); zoom.x = 1; swing.x = 0; soldAt = -9;
         const rest = actors.filter((a) => !e.winners.includes(a.id)), win = actors.filter((a) => e.winners.includes(a.id));
-        for (const a of actors) { a.act = null; a.say = null; a.y = 1500; }
+        hushed(); for (const a of actors) { a.act = null; a.y = 1500; }
         // Level on money can be all of them, and all of them belong in the picture.
         const gap = Math.min(420, 1720 / win.length);
         win.forEach((a, i) => { go(a, win.length > 1 ? 960 + (i - (win.length - 1) / 2) * gap : 1340, 1030, win.length > 2 ? Math.min(400, gap * 1.15) : win.length > 1 ? 470 : 640); });

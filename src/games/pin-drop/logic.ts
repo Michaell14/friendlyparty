@@ -2,10 +2,10 @@ import type { Place } from '@/content/types';
 import { clamp } from '@/shared/math';
 import { defineLogic, type Pid } from '@/shared/types';
 import { at, elsewhere, pictureOf, plan } from './places';
-import { kmBetween, SHOW, STOPS, tagAt, TWIST, type Motif } from './trip';
+import { kmBetween, READ, SHOW, STOPS, tagAt, TWIST, type Motif } from './trip';
 
 /** Time to find the place. A stop ends as soon as every pin is in. */
-const THINK = [15, 14, 15, 13, 9, 14];
+const THINK = [14, 13, 14, 12, 8, 13];
 /** `FEE` for every rival who believed a false pin, `TOLD` for every rival who got lost although the right spot was on the TV. */
 const WELCOME = 1.9, CLOSEST = 20, FEE = 15, TOLD = 10;
 /** Believed: this close to the advice, and this far from the truth. Good advice: this close to the truth. */
@@ -38,7 +38,7 @@ export default defineLogic<State>({
     const minds = new Map<Pid, Mind>(ids.map((id) => [id, { guess: null, guessAt: 0, tipAt: 0, tipDone: false, km: 0, exact: 0, fooled: 0, best: 20000, knew: false, lockAt: 0, lieAt: 0 }]));
     const seat = (id: Pid) => state.seats.find((s) => s.id === id)!, mind = (id: Pid) => minds.get(id)!, name = (id: Pid) => ctx.player(id).name;
     const round3 = (v: number) => Math.round(v * 1000) / 1000;
-    let here: Place = trip[0]!, closeAt = 0;
+    let here: Place = trip[0]!, closeAt = 0, full = 0;
 
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.seats.map((s) => [s.id, s.pts])) });
     ctx.control('all', { kind: 'info', icon: 'flag', title: 'Bags packed?', body: 'Six stops. A map comes up here.' });
@@ -49,7 +49,7 @@ export default defineLogic<State>({
     function open(n: number) {
       here = trip[n - 1]!;
       const twist = TWIST[n] ?? null, riddle = twist === 'riddle', think = THINK[n - 1]! * ctx.patience;
-      closeAt = ctx.time + think;
+      closeAt = ctx.time + READ + think; full = Math.ceil(think);
       state.phase = { st: 'guess', at: round3(ctx.time) };
       state.stop = { n, name: riddle ? null : here.name, hint: here.hint, motif: pictureOf(here), twist };
       state.tips = []; state.truth = null;
@@ -175,7 +175,7 @@ export default defineLogic<State>({
       state,
       tick() {
         if (state.phase.st !== 'guess') return;
-        ctx.hud({ timer: Math.max(0, Math.ceil(closeAt - ctx.time)) });
+        ctx.hud({ timer: Math.min(full, Math.max(0, Math.ceil(closeAt - ctx.time))) });
         if (ctx.time >= closeAt) show();
       },
       onAction(id, act) {

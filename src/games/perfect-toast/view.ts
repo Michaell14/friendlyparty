@@ -97,7 +97,9 @@ export default defineView2D<State>((v) => {
   /** On the way up nobody can tell how it turned out. */
   function flying(r: Row, i: number) {
     const q = v.clock - anim(r.id).popAt; if (q > 0.75) return;
-    g.save(); g.translate(colX(i) + q * 40 * (i % 2 ? 1 : -1), feet - SLOT * k - ease.outQuad(clamp01(q / 0.7)) * 940); g.rotate(q * 7 * (i % 2 ? 1 : -1)); g.translate(0, 60 * k); slice(g, 150 * k + 20, 0.6); g.restore();
+    // Behind the menu board: what counts up there has to stay readable while others are still holding.
+    g.save(); g.beginPath(); g.rect(-60, -400, 2040, 1540); g.roundRect(960 - BOARD_W / 2, BOARD_Y, BOARD_W, BOARD_H, 40); g.clip('evenodd');
+    g.translate(colX(i) + q * 40 * (i % 2 ? 1 : -1), feet - SLOT * k - ease.outQuad(clamp01(q / 0.7)) * 940); g.rotate(q * 7 * (i % 2 ? 1 : -1)); g.translate(0, 60 * k); slice(g, 150 * k + 20, 0.6); g.restore();
   }
 
   function served(s: State, r: Row, i: number, dt: number) {

@@ -17,11 +17,14 @@ function outline(lift: number, sink: number, from = -W, to = W): [number, number
   return p;
 }
 
-export interface Seat { x: number; y: number; z: number; /** place of this sailor's lamp on the side of the ship */ lx: number; ly: number }
+/** The back wall of the ship: a board as wide as the crew, with round shoulders. */
+const WALL: [number, number][] = [[-5.9, -DECK + 0.5], [-5.75, -2.5], [-4.9, -1.25], [-3, -0.65], [0, -0.4], [3, -0.65], [4.9, -1.25], [5.75, -2.5], [5.9, -DECK + 0.5]];
+
+export interface Seat { x: number; y: number; z: number; /** place of this sailor's lamp on the side of the ship */ lx: number; ly: number; /** stands in the second row */ back: boolean }
 /** Up to four sit in one row, more in two: the second row is raised and looks over the heads of the first. */
 export function seats(n: number): { list: Seat[]; size: number } {
   const one = n <= 4, front = one ? n : Math.ceil(n / 2), gap = one ? 2.65 : 2.5;
-  const list = Array.from({ length: n }, (_, i) => { const back = i >= front, m = back ? n - front : front, k = back ? i - front : i, x = (k - (m - 1) / 2) * gap + (m === front && back ? 0.55 : !one && m === front && n % 2 === 0 ? -0.55 : 0); return { x, y: -DECK + (back ? STEP : 0), z: back ? -1.25 : 0.5, lx: 0, ly: 0 }; });
+  const list = Array.from({ length: n }, (_, i) => { const back = i >= front, m = back ? n - front : front, k = back ? i - front : i, x = (k - (m - 1) / 2) * gap + (m === front && back ? 0.55 : !one && m === front && n % 2 === 0 ? -0.55 : 0); return { x, y: -DECK + (back ? STEP : 0), z: back ? -1.25 : 0.5, lx: 0, ly: 0, back }; });
   // Lamps hang in one line, in the order in which people stand.
   [...list].sort((a, b) => a.x - b.x).forEach((q, k) => { q.lx = (k - (n - 1) / 2) * Math.min(1.5, 9.4 / n); q.ly = (top(q.lx) + keel(q.lx)) / 2 + 0.05; });
   return { size: one ? 2.35 : 1.9, list };
@@ -36,9 +39,11 @@ export function buildShip(v: View3D, count: number) {
   band(0.12, 0.4, '#ffc23d', 1.86);
   kit.extrude(outline(0.45, 0.2), 0.2, '#c93f2e', { ...CARD, z: -2.35, bevel: 0.05, outline: 0.05, parent: hull });
   for (const s of [-1, 1]) kit.box(1.5, 0.28, 3.9, '#ffc23d', { ...CARD, x: s * (W - 0.55), y: top(W - 0.55) + 0.18, z: -0.35, rz: s * 0.62, outline: 0.04, parent: hull });
-  if (count > 4) kit.box(10.4, STEP, 1.5, '#4a3d8f', { ...CARD, y: -DECK + STEP / 2, z: -1.4, outline: 0.05, parent: hull });
-  // A plain sail behind the crew, so that everybody stands out against it.
-  kit.extrude([[-5, -DECK + 0.3], [5, -DECK + 0.3], [0.55, -0.5], [-0.55, -0.5]], 0.12, '#ffe9c4', { ...CARD, z: -2.62, outline: 0.05, parent: hull });
+  // Everything behind the crew is light and never in the shade: whichever way up the ship hangs, eight faces stand out against it.
+  const light = { ...CARD, receive: false, parent: hull } as const;
+  if (count > 4) kit.box(10.4, STEP, 1.5, '#f0b878', { ...light, y: -DECK + STEP / 2, z: -1.4, outline: 0.05 });
+  kit.extrude(WALL, 0.12, '#ffe3b3', { ...light, z: -2.62, round: 0.5, outline: 0.07 });
+  for (let i = -3; i <= 3; i++) kit.box(0.07, 3.1, 0.05, '#f2c98f', { ...light, x: i * 1.5, y: -3.1, z: -2.53, cast: false });
   // Two long beams behind everybody, ropes in front. The ropes are what the fog leaves.
   for (const s of [-1, 1]) {
     const a = Math.atan2(4.4, DECK - 0.4), l = Math.hypot(4.4, DECK - 0.4);

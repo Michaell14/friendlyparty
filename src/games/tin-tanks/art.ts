@@ -147,11 +147,11 @@ export const pencilSprite = () => bake(120, 120, (g) => {
 }, 1.5);
 
 export interface TankArt { hull: HTMLCanvasElement[]; barrel: HTMLCanvasElement; rim: HTMLCanvasElement; back: HTMLCanvasElement; parts: HTMLCanvasElement[] }
-export const HULL = 128, BUST = 94, K = 1.5;
+export const HULL = 128, BUST = 94, EDGE = 14, K = 1.5;
 
-/** One player's tank from above, facing right, plus its spare parts. */
+/** One player's tank from above, facing right, plus its spare parts. The driver covers most of the hull, so the colour also goes under the tracks and round the driver: that is what tells eight of them apart from the sofa. */
 export function tankArt(char: string, color: string): TankArt {
-  const fill = mix(color, '#ffffff', 0.08), dark = mix(color, DEEP, 0.4), tread = mix(color, '#0d2a6b', 0.62);
+  const fill = mix(color, '#ffffff', 0.08), dark = mix(color, DEEP, 0.4), tread = mix(color, '#0d2a6b', 0.3);
   const track = (g: G, y: number, off: number) => {
     box(g, -52, y - 12, 104, 24, 8); g.fillStyle = tread; g.fill(); g.save(); g.clip(); g.beginPath(); for (let x = -60 + off; x < 60; x += 13) { g.moveTo(x, y - 12); g.lineTo(x, y + 12); } stroke(g, 3, 0.85); g.restore(); box(g, -52, y - 12, 104, 24, 8); stroke(g, 3.4);
   };
@@ -163,13 +163,13 @@ export function tankArt(char: string, color: string): TankArt {
   };
   const barrel = (g: G) => { box(g, 0, -8, 40, 16, 3); g.fillStyle = fill; g.fill(); stroke(g, 3.4); box(g, 36, -11, 15, 22, 4); g.fillStyle = dark; g.fill(); stroke(g, 3.4); };
   const at = (w: number, h: number, draw: (g: G) => void) => bake(w, h, (g) => { g.translate(w / 2, h / 2); draw(g); }, K);
-  // A white pencil edge around the driver, so the figure stands clear of walls and floor.
+  // A white pencil edge around the driver and a broad one in the player's colour, so the figure stands clear of walls, floor and the others.
   const solid = makeCanvas(BUST * K, BUST * K), sg = solid.getContext('2d')!; paintBust(sg, char, { x: (BUST * K) / 2, y: (BUST * K) / 2, size: BUST * K, style: 'flat', color });
   return {
-    hull: [0, 3.25, 6.5, 9.75].map((off) => at(HULL, HULL, (g) => { track(g, -36, off); track(g, 36, off); body(g); g.beginPath(); g.arc(0, 0, 31, 0, TAU); g.fillStyle = dark; g.fill(); stroke(g, 3); })),
+    hull: [0, 3.25, 6.5, 9.75].map((off) => at(HULL, HULL, (g) => { box(g, -58, -53, 116, 106, 18); g.fillStyle = DEEP; g.globalAlpha = 0.55; g.fill(); g.globalAlpha = 1; box(g, -54, -49, 108, 98, 15); g.fillStyle = fill; g.fill(); stroke(g, 2.4, 0.9); track(g, -36, off); track(g, 36, off); body(g); g.beginPath(); g.arc(0, 0, 31, 0, TAU); g.fillStyle = dark; g.fill(); stroke(g, 3); })),
     barrel: bake(60, 30, (g) => { g.translate(4, 15); barrel(g); }, K),
     rim: at(96, 48, (g) => { g.beginPath(); g.moveTo(-40, -8); g.quadraticCurveTo(0, 14, 40, -8); g.lineTo(37, 6); g.quadraticCurveTo(0, 28, -37, 6); g.closePath(); g.fillStyle = fill; g.fill(); stroke(g, 3.2); g.fillStyle = LINE; for (const [x, y] of [[-29, 4], [-10, 10], [10, 10], [29, 4]] as const) { g.beginPath(); g.arc(x, y, 2.2, 0, TAU); g.fill(); } }),
-    back: bake(BUST + 12, BUST + 12, (g) => { const w = silhouette(solid, LINE), d = silhouette(solid, '#0d2a6b'); for (const [img, r] of [[d, 5.5], [w, 3]] as const) for (let i = 0; i < 12; i++) g.drawImage(img, 6 + Math.cos((i / 12) * TAU) * r, 6 + Math.sin((i / 12) * TAU) * r, BUST, BUST); }, K),
+    back: bake(BUST + EDGE * 2, BUST + EDGE * 2, (g) => { const w = silhouette(solid, LINE), d = silhouette(solid, '#0d2a6b'), c = silhouette(solid, fill); for (const [img, r] of [[d, 12], [c, 9.5], [w, 3]] as const) for (let i = 0; i < 20; i++) g.drawImage(img, EDGE + Math.cos((i / 20) * TAU) * r, EDGE + Math.sin((i / 20) * TAU) * r, BUST, BUST); }, K),
     parts: [
       at(90, 90, (g) => { g.beginPath(); g.arc(0, 0, 31, 0, TAU); g.fillStyle = fill; g.fill(); stroke(g, 3.4); g.beginPath(); g.arc(0, 0, 20, 0, TAU); stroke(g, 2.4); }),
       at(120, 60, (g) => track(g, 0, 0)),

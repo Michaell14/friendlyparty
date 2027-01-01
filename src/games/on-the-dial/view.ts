@@ -3,7 +3,7 @@ import { fitSize, font, glow, layoutText, rand, shade, speech, Spring, textBox, 
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { AMBER, bands, cabinet, CARD, clueText, CREAM, dialX, DUO, FEET, GLASS, LABEL, labelW, lamp, magicEye, microphone, MINT, NIGHT, PANE, paneW, RADIO_H, ready, RED, room, scale, SOLO, STRIP, token, TOP } from './art';
+import { AMBER, bands, cabinet, CARD, clueText, CREAM, dialX, DUO, FEET, GLASS, LABEL, labelW, lamp, magicEye, microphone, MINT, NIGHT, PANE, paneW, RADIO_H, ready, RED, room, RUG, rug, scale, SOLO, STRIP, token, TOP } from './art';
 import type { Radio, State } from './logic';
 import { BANDS, beats } from './rules';
 
@@ -16,10 +16,10 @@ export default defineView2D<State>((v) => {
   fx.style({ outline: NIGHT, textOutline: NIGHT, textDepth: 5 });
   const wall = room(), box = [cabinet(DUO.w, [meta[0]]), cabinet(DUO.w, [meta[1]])], big = cabinet(SOLO.w, [...meta]);
   const sheets = { duo: [scale(DUO.w, false), scale(DUO.w, true)] as const, solo: [scale(SOLO.w, false), scale(SOLO.w, true)] as const };
-  const mic = microphone(), tick = ready();
+  const mic = microphone(), tick = ready(), rugs = meta.map((c) => rug(c));
   const cast = players.map((p) => {
-    const t = sides[0]!.includes(p.id) ? 0 : 1, team = sides[t]!, k = team.indexOf(p.id), gap = Math.min(n > 4 ? 236 : 310, DUO.w / team.length);
-    return { id: p.id, i: p.slot, t, x: DUO.xs[t]! + DUO.w / 2 + (k - (team.length - 1) / 2) * gap, disc: token(p), tx: 0, ty: 0, ts: 0, tick: 0, hop: new Spring(0, 3, 0.3), wave: new Spring(0, 5, 0.2), lean: 0, last: 50, say: { text: '', until: 0, soft: false }, fun: { pose: '' as Pose | '', mood: undefined as Mood | undefined, until: 0 } };
+    const t = sides[0]!.includes(p.id) ? 0 : 1, team = sides[t]!, k = team.indexOf(p.id), gap = team.length > 3 ? 212 : n > 4 ? 236 : 310;
+    return { id: p.id, i: p.slot, t, x: (t ? 1446 : 474) + (k - (team.length - 1) / 2) * gap, disc: token(p), tx: 0, ty: 0, ts: 0, tick: 0, hop: new Spring(0, 3, 0.3), wave: new Spring(0, 5, 0.2), lean: 0, last: 50, say: { text: '', until: 0, soft: false }, fun: { pose: '' as Pose | '', mood: undefined as Mood | undefined, until: 0 } };
   });
   type Kid = (typeof cast)[number];
   const byId = new Map<Pid, Kid>(cast.map((k) => [k.id, k]));
@@ -78,10 +78,11 @@ export default defineView2D<State>((v) => {
   }
 
   /** Sign-off: the radio says how it went. */
-  function closing(text: string, x: number, y: number, w: number, h: number, t: number, on: number) {
+  function closing(text: string, x: number, y: number, w: number, h: number, t: number, on: number, small = '') {
     if (on <= 0) return; const own = over!.win < 0 || t === over!.win;
     g.save(); g.translate(x + w / 2, y + h / 2); g.scale(1, on); g.fillStyle = own ? CREAM : '#b9a894'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 18); g.fill(); g.fillStyle = meta[t]!; g.beginPath(); g.roundRect(-w / 2, -h / 2, 18, h, [18, 0, 0, 18]); g.fill();
-    g.fillStyle = NIGHT; g.font = font(fitSize(text, w - 90, own ? 92 : 72, 'Bagel Fat One'), 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 8, 4); g.restore();
+    g.fillStyle = NIGHT; g.font = font(fitSize(text, w - 90, small ? 56 : own ? 92 : 72, 'Bagel Fat One'), 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 8, small ? -26 : 4);
+    if (small) { g.font = font(fitSize(small, w - 90, 46, 'Gabarito', 800), 'Gabarito', 800); g.fillText(small, 8, 32); } g.restore();
   }
 
   /** The cloth with the clue. In the last round each team has its own half. */
@@ -100,7 +101,7 @@ export default defineView2D<State>((v) => {
       for (let i = 0; i < traps; i++) { const z = i === traps - 1 ? trapPop[r.id]!.x : 1, bx = x0 + sw + 16 + i * (bw + 8) + bw / 2; g.fillStyle = col; g.fillRect(bx - (bw / 2) * z, by - 17 * z, bw * z, 32 * z); g.fillStyle = NIGHT; for (let q = 0; q < 4; q++) g.fillRect(bx + (-13 + q * 8) * z, by + (-9 + rand(q + i * 5, 2) * 10) * z, 5 * z, 10 * z); }
       return;
     }
-    if (over) { closing(over.win < 0 ? 'Same wavelength' : r.id === over.win ? 'What a reception!' : 'Slight static', x, y, w, h, r.id, ease.outBack(clamp01((v.clock - over.at - 0.35) / 0.4))); return; }
+    if (over) { const even = s.even && over.win !== r.id && over.win >= 0; closing(over.win < 0 ? 'Same wavelength' : r.id === over.win ? 'What a reception!' : even ? 'Level on points' : 'Slight static', x, y, w, h, r.id, ease.outBack(clamp01((v.clock - over.at - 0.35) / 0.4)), even ? `${over.win ? 'Blue' : 'Orange'} missed by less.` : ''); return; }
     if (r.clue === null) return;
     const on = s.ph === 'air' ? ease.outBack(clamp01((t - b.start(r.id) + 0.35) / 0.35)) : 1, typed = s.ph === 'air' ? Math.floor((t - b.start(r.id)) / b.key) : 99; if (on <= 0) return;
     const hot = r.jam && s.ph === 'air' ? clamp01(1 - Math.abs(t - b.start(r.id) - r.clue.length * b.key - 0.35) / 0.35) : 0;
@@ -204,6 +205,7 @@ export default defineView2D<State>((v) => {
         lit[q] = damp(lit[q]!, tuned ? 1 : s.ph === 'air' ? 0.35 : 0, 6, dt);
         const key = r.left + r.right; if (shownEnds[q] !== key) { shownEnds[q] = key; flip[q] = 0; } flip[q] = clamp01(flip[q]! + dt * 2.2);
       }
+      const rest = over && over.win >= 0 ? 1 - clamp01((v.clock - over.at) / 0.6) : 1; if (rest > 0) { g.globalAlpha = rest; rugs.forEach((c, q) => g.drawImage(c, (q ? 1446 : 474) - RUG.w / 2, 928, RUG.w, RUG.h)); g.globalAlpha = 1; }
       // Warm light on the wall and the sideboard.
       if (v.quality !== 'low') { const a = 0.2 * Math.max(lit[0]!, lit[1]!); if (a > 0.01) { glow(g, 500, 240, 760, AMBER, a); glow(g, 1420, 240, 760, AMBER, a); } }
       if (solo > 0.01) { g.fillStyle = withAlpha(NIGHT, 0.45 * solo); g.fillRect(0, 0, 1920, 1080); if (v.quality !== 'low') glow(g, 960, 900, 1000, AMBER, 0.3 * solo); }

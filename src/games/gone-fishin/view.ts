@@ -1,9 +1,10 @@
 import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { BIG, BOOT, CARP, FLY, KG, LANDED, LX, LZ, MEDIUM, seat, SHARE, spot, type Angler, type State } from './logic';
+import { BIG, BOOT, CARP, FEED_AT, FLY, KG, LANDED, LX, LZ, MEDIUM, seat, SHARE, spot, type Angler, type State } from './logic';
 import { lake } from './water';
-import { bootGeo, buildLake, DECK, fishGeo, knotGeo, shadowGeo } from './scenery';
+import { dusk } from './dusk';
+import { bootGeo, buildLake, CABIN, DECK, fishGeo, knotGeo, shadowGeo } from './scenery';
 
 const ROD = 6, LINE = 9, DOTS = 9, INK = '#17122b';
 const LONG = [0.85, 0.95, 1.45, 2.25, 2.5], SKIN = ['#8a5a44', '#ffb54a', '#46cfc2', '#ff6b81', '#ffd42e'];
@@ -17,12 +18,14 @@ interface Actor {
 }
 
 export default defineView3D<State>((v) => {
-  const { kit, scene } = v, n = v.players.length, size = n > 6 ? 2 : n > 4 ? 2.2 : 2.45;
+  const { kit, scene } = v, n = v.players.length, size = n > 6 ? 2.4 : n > 4 ? 2.6 : 2.85, K = size / 2.1;
   kit.env('sunset', { top: '#40388f', bottom: '#ff9d78', fog: '#a9688f', fogNear: 24, fogFar: 62, horizon: 'pines', below: 'none', sun: [-0.55, 0.62, 0.42], sunColor: '#ffc48a', sunPower: 1.02, ambient: 1.12, shadowArea: 13, ground: -50 });
   const seats = v.players.map((_, i) => seat(i, n));
-  const halos = buildLake(kit, scene, v.players.map((p) => p.color), v.quality === 'low');
-  const water = lake(halos.map((q) => q.position));
-  scene.add(water.mesh);
+  // The sun goes down in the gap between two anglers in the middle.
+  const CAM = { y: 8.2, z: 15.6 }, mid = Math.ceil(n / 2), slope = n % 2 ? ((seats[mid - 2]!.x + seats[mid - 1]!.x) / 2) / (CAM.z + LZ) : 0;
+  const halos = buildLake(kit, scene, v.players.map((p) => p.color), size, v.quality === 'low');
+  const water = lake(halos.map((q) => q.position), slope, CAM.z), sky = dusk(slope, CAM.z);
+  scene.add(water.mesh, sky.mesh);
 
   /* ---- moving parts ---- */
   const shade = shadowGeo(), flat = { kind: 'flat', cast: false, receive: false } as const;
@@ -40,7 +43,7 @@ export default defineView3D<State>((v) => {
     const s = seats[i]!, rig = v.char(p.id), g = rig.group;
     g.scale.setScalar(size / Math.max(1.6, rig.height)); g.position.set(s.x, DECK + 0.12, s.z); scene.add(g);
     // Beside the stool, on the side away from the lantern.
-    pails.set(i, s.x + Math.sin(s.face) * 0.86 + Math.cos(s.face) * 0.35, DECK + 0.25, s.z - Math.cos(s.face) * 0.86 + Math.sin(s.face) * 0.35, { color: '#b9c6e6' });
+    pails.set(i, s.x + (Math.sin(s.face) * 0.86 + Math.cos(s.face) * 0.35) * K, DECK + 0.25 * K, s.z + (-Math.cos(s.face) * 0.86 + Math.sin(s.face) * 0.35) * K, { s: K, color: '#b9c6e6' });
     return { id: p.id, color: p.color, rig, sx: s.x, sz: s.z, face: s.face, yaw: s.face, st: 'aim', since: 0, pitch: 0.7, bend: 0, tip: { x: s.x, y: 2, z: s.z }, from: { x: 0, y: 0, z: 0 }, bob: { x: s.x, y: 1, z: s.z }, dip: 0, nib: 0, knot: null, prize: -1, prizeFrom: { x: 0, y: 0, z: 0 }, joy: 0 };
   });
   pails.commit();
@@ -48,7 +51,7 @@ export default defineView3D<State>((v) => {
   const crown = kit.prop('crown', { scale: 0.55 });
   crown.visible = false;
 
-  kit.cam.set(n > 4 ? [0, 12, 15.2] : [0, 11.3, 14.2], [0, 0.6, -0.75], 40); kit.shadowAt(0, -0.5);
+  kit.cam.set([0, CAM.y, CAM.z], [0, 0, -7], 40); kit.shadowAt(0, -0.5);
   const soon: { t: number; f: () => void }[] = [];
   let clock = 0, hunts = 0, over = false, lead: Pid | null = null, glow = 0, night = 0, winner: Actor | null = null, trophy = 0;
 
@@ -189,9 +192,9 @@ export default defineView3D<State>((v) => {
           const x = lerp(a.prizeFrom.x, a.sx, e), y = lerp(0, headY + 0.35, e) + Math.sin(u * Math.PI) * 1.3 - w * 1.6, z = lerp(a.prizeFrom.z, a.sz, e), sc = l * (1 - w * 0.5);
           if (a.prize === BOOT) boot3.set(airBoot++, x, y, z, { rz: (1 - u) * 9, ry: 0.3, s: sc * 1.1 }); else fish3.set(air++, x, y, z, { rz: (1 - u) * 7 + Math.sin(clock * 22) * 0.16, ry: Math.sin(clock * 9) * 0.25, s: sc * 1.15, color: SKIN[a.prize]! });
         }
-        const bag = s.bags[a.id]!, px = a.sx + Math.sin(a.face) * 0.86 + Math.cos(a.face) * 0.35, pz = a.sz - Math.cos(a.face) * 0.86 + Math.sin(a.face) * 0.35;
+        const bag = s.bags[a.id]!, px = a.sx + (Math.sin(a.face) * 0.86 + Math.cos(a.face) * 0.35) * K, pz = a.sz + (-Math.cos(a.face) * 0.86 + Math.sin(a.face) * 0.35) * K;
         let shown = 0;
-        for (let k = CARP; k > BOOT && shown < 5; k--) for (let c = 0; c < bag[k]! && shown < 5; c++, shown++) { const t = shown * 2.4 + i; fish3.set(air++, px + Math.cos(t) * 0.14 * Math.min(1, shown), DECK + 0.52 + LONG[k]! * 0.12, pz + Math.sin(t) * 0.14 * Math.min(1, shown), { rz: -Math.PI / 2 + Math.cos(t) * 0.35, rx: Math.sin(t) * 0.35, ry: t, s: LONG[k]! * (k >= BIG ? 0.4 : 0.5), color: SKIN[k]! }); }
+        for (let k = CARP; k > BOOT && shown < 5; k--) for (let c = 0; c < bag[k]! && shown < 5; c++, shown++) { const t = shown * 2.4 + i; fish3.set(air++, px + Math.cos(t) * 0.14 * Math.min(1, shown), DECK + 0.52 * K + LONG[k]! * 0.12, pz + Math.sin(t) * 0.14 * Math.min(1, shown), { rz: -Math.PI / 2 + Math.cos(t) * 0.35, rx: Math.sin(t) * 0.35, ry: t, s: LONG[k]! * (k >= BIG ? 0.4 : 0.5) * K, color: SKIN[k]! }); }
         if (bag[BOOT]) boot3.set(airBoot++, px + 0.45 * Math.sin(a.face), DECK + 0.2, pz - 0.45 * Math.cos(a.face), { s: 0.55, ry: i });
 
         if (over) return;
@@ -214,14 +217,14 @@ export default defineView3D<State>((v) => {
 
       /* fireflies come out as it gets darker */
       glow = damp(glow, s.feed ? 1 : 0.55, 0.8, dt); night = damp(night, s.feed && !over ? 1 : 0, 0.7, dt);
-      water.set(clock, night);
+      water.set(clock, night); sky.set(clock, clamp(now / FEED_AT, 0, 1.15), night);
       for (let i = 0; i < FLIES; i++) {
         const a = i * 2.4 + Math.sin(clock * 0.13 + i) * 0.5, q = 0.55 + ((i * 37) % 50) / 60, on = Math.max(0, Math.sin(clock * (0.9 + (i % 5) * 0.2) + i * 1.7));
         flies.set(i, Math.cos(a) * LX * q + Math.sin(clock * 0.5 + i) * 0.7, 0.9 + (i % 7) * 0.32 + Math.sin(clock * 0.8 + i * 2) * 0.35, Math.sin(a) * LZ * q - 0.6, { s: on * glow * 1.15, color: i % 4 ? '#fff08a' : '#ffc46b' });
       }
       flies.commit();
       halos.forEach((q, i) => q.scale.setScalar((1 + Math.sin(clock * 7 + i * 2) * 0.03 + Math.sin(clock * 3.1 + i) * 0.04) * (0.9 + glow * 0.25)));
-      if (v.rng.chance(dt * 1.6)) kit.fx.burst({ x: 5.2, y: 3.9, z: -11.3 }, { n: 1, kind: 'smoke', color: '#e8c9d8', speed: 0.5, size: 0.6, up: 1, gravity: -0.6, life: 2.2 });
+      if (v.rng.chance(dt * 1.6)) kit.fx.burst({ x: CABIN.x + 0.8, y: CABIN.y + 3.4, z: CABIN.z - 0.3 }, { n: 1, kind: 'smoke', color: '#e8c9d8', speed: 0.5, size: 0.3, up: 1, gravity: -0.6, life: 2.2 });
 
       if (s.lead !== lead && !over) { lead = s.lead; crown.visible = !!lead; if (lead) byId.get(lead)!.rig.wear(crown); }
     },
@@ -272,6 +275,6 @@ export default defineView3D<State>((v) => {
         soon.push({ t: clock + 0.9, f: () => { for (const k of [-1, 1]) kit.fx.burst({ x: w.sx - cz * k * 1.6, y: 1.2, z: w.sz + cx * k * 1.6 }, { n: 40, kind: 'confetti', speed: 9, up: 1.5, size: 0.2 }); } });
       }
     },
-    dispose() { water.dispose(); },
+    dispose() { water.dispose(); sky.dispose(); },
   };
 });

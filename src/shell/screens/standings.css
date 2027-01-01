@@ -38,3 +38,5 @@
 .st-who canvas { width: 100%; height: 100%; border-radius: 50%; }
 .st-host.host { right: calc(var(--u) * 90); top: calc(var(--u) * 656); width: calc(var(--u) * 264); }
 .st-host .host-bubble { right: calc(var(--u) * -10); max-width: calc(var(--u) * 460); }
+/* The card is at its tallest before the last game: her sentence has to manage with two lines. */
+.is-last ~ .st-host .host-bubble { max-width: calc(var(--u) * 500); }

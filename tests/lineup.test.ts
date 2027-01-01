@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GAMES } from '@/games/registry';
 import { breathers } from '@/shared/breaks';
 import { allowed, noise, offer, words, type Moment } from '@/shared/lineup';
 import { createRng } from '@/shared/rng';
@@ -60,6 +61,24 @@ describe('the order of games', () => {
     const pool = catalogue(3), first = evening(pool, 14, 3).played, seen = new Set(first.map((g) => g.id));
     const again = evening(pool, 14, 4, seen).played.filter((g) => seen.has(g.id));
     expect(again.length).toBeLessThanOrEqual(1);
+  });
+
+  it('no game of ours turns up in every evening, and every game in some', () => {
+    const stood = new Map(GAMES.map((g) => [g.id, 0])), first = new Map<string, number>(), N = 300;
+    let creative = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const rng = createRng(seed), played: GameMeta[] = [], seen = new Set<string>(), offered = new Set<string>();
+      for (let round = 1; round <= 8; round++) {
+        const three = offer(GAMES.filter((g) => !seen.has(g.id)), { round, rounds: 8, played, seen, offered }, rng), pick = rng.pick(three);
+        for (const g of three) { stood.set(g.id, stood.get(g.id)! + 1); offered.add(g.id); if (round === 1) first.set(g.id, (first.get(g.id) ?? 0) + 1); }
+        played.push(pick); seen.add(pick.id);
+      }
+      creative += played.filter((g) => words(g) === 3).length;
+    }
+    expect(Math.max(...stood.values()) / N).toBeLessThan(0.7);
+    expect(Math.min(...stood.values()) / N).toBeGreaterThan(0.02);
+    expect(Math.max(...first.values()) / N).toBeLessThan(0.25);
+    expect(creative / N).toBeGreaterThan(0.8);
   });
 
   it('long evenings stay open and get a rest', () => {

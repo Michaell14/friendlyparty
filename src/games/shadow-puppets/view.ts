@@ -39,7 +39,7 @@ export default defineView2D<State>((v) => {
 
   const sign = new Spring(-420, 1.7, 0.6), boardW = new Spring(560, 2, 0.8), hang = new Spring(BOARD, 1.4, 0.8), press = new Spring(0, 5, 0.35);
   let act = -1, twist: Twist = 'plain', scene = sceneOf('plain', 0), old: HTMLCanvasElement | null = null, slide = 1, night = 0, dark = false, darkLeft = 0, tick = 0, step = -1, heard = 0, answered = 0, tiles = 0;
-  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null, spray = { a: 0, t: 0 }, told = false;
+  let arrow = { d: 0, t: 9, x: 0, on: false }, toss = 9, crown = 0, over = 0, winner = -1, mark: { i: number; got: number; t: number; x: number } | null = null, spray = { a: 0, t: 0 }, told = false, praise = { all: false, t: 9 };
 
   /** The crab laughs with its eyes shut, and on a shadow that leaves no face at all. */
   const glad = (i: number): Mood => (v.players[i]!.char === 'crabonara' ? 'normal' : 'happy');
@@ -152,6 +152,13 @@ export default defineView2D<State>((v) => {
     displayText(g, txt, 960, y - 127, { size: 66, fill: SEAL, outline: null, depth: 0 }); if (twist !== 'crown') thumbs(g, 960, y - 178, SIZE); g.globalAlpha = 1;
   }
 
+  /** A word of praise in ink on the bright paper: left of the maestro, or between the two of them. */
+  function praised(dt: number) {
+    praise.t += dt; const u = praise.t / 1.1; if (u >= 1 || twist === 'dark' && night > 0.3) return;
+    const two = twist === 'crown', text = praise.all ? 'All together!' : 'In step!', size = fitSize(text, two ? 270 : 420, praise.all ? 84 : 70, 'Bagel Fat One');
+    displayText(g, text, two ? 960 : 450, (two ? 262 : 330) - ease.outCubic(u) * 14, { size, family: 'Bagel Fat One', fill: praise.all ? SEAL : LEATHER, outline: CREAM, outlineW: 9, depth: 0, scale: ease.outBack(clamp(praise.t / 0.16, 0, 1)), alpha: clamp((1 - u) * 4, 0, 1) });
+  }
+
   /** The wooden sign that says what kind of act this is. */
   function plaque(s: State, dt: number) {
     // Gone before the first move: nobody should have to guess what happened behind it.
@@ -186,7 +193,7 @@ export default defineView2D<State>((v) => {
       }
       // One bead per right move.
       if (!over) for (let k = 0; k < s.act.len; k++) { const on = k < p.k && s.phase.k !== 'intro' && s.phase.k !== 'show', bx = a.x + (k - (s.act.len - 1) / 2) * 23; g.beginPath(); g.arc(bx, 1018, on ? 9 : 6.5, 0, TAU); g.fillStyle = on ? v.players[i]!.color : 'rgba(255,225,170,.4)'; g.fill(); }
-      const name = v.players[i]!.name; v.tag(v.players[i]!.id, a.x, 1076, { size: Math.max(24, Math.floor(fitSize(name, gap - 66, 30))) });
+      const name = v.players[i]!.name; v.tag(v.players[i]!.id, a.x, 1076, { size: Math.max(24, Math.floor(fitSize(name, gap - 66, 30))), compact: n > 6 && v.time > 3 });
     });
     if (mark) {
       mark.t += dt; const a = actors[mark.i]!, k = clamp(mark.t / 0.6, 0, 1), e = ease.inOutQuad(k), tx = a.x + (Math.min(a.lit, CANDLES - 1) - 1) * 58, fx0 = lerp(mark.x, tx, e), fy = lerp(STRING, 926, e) - Math.sin(k * Math.PI) * 260;
@@ -235,7 +242,7 @@ export default defineView2D<State>((v) => {
         maestros.forEach((m, i) => { m.holding = hold; m.step(dt, t + i); if (i && at[1].x > 2100) return; const has = !two ? 'hat' : toss > 0.55 && i === crown ? 'crown' : 'cap'; m.draw(g, at[i]!.x, y + 2, SIZE, has); });
         if (two && toss <= 0.55) { const u = toss / 0.55, from = maestros[1 - crown]!.top, to = maestros[crown]!.top; maestros[0].crown(g, lerp(from.x, to.x, u), lerp(from.y, to.y, u) - Math.sin(u * Math.PI) * 80, SIZE, u * TAU * (crown ? 1 : -1)); }
         if (two && s.phase.k === 'show' && toss > 0.55) { const c = maestros[crown]!.top; glow(g, c.x, c.y - 20, 120, '#ffe28a', 0.4 + Math.sin(t * 5) * 0.1); }
-        placard(s, y, dt); answer(s, y, dt);
+        placard(s, y, dt); answer(s, y, dt); praised(dt);
         // Behind the paper lamp: far puppets first, whoever is still thinking stays in front.
         for (const back of [true, false]) s.p.forEach((_, i) => { if (far(i) === back) puppet(i, s, dt); });
         if (night > 0.01) { g.globalAlpha = night * 0.92; g.fillStyle = '#0d0610'; g.fillRect(PAPER.x - 40, 60, PAPER.w + 80, 850); g.globalAlpha = 1; }
@@ -263,7 +270,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'go') { step = s.act.len; told = false; }
       else if (name === 'step') {
         for (const id of d.ids) { const q = actors[v.players.findIndex((p) => p.id === id)]!; if (!q.loose) q.joy = 0.7; fx.burst({ x: q.x, y: GROUND - h * 0.75, n: 5, kind: 'star', color: ['#ffd45e', CREAM], speed: 260, size: 22, life: 0.6 }); }
-        if (d.all || !told) fx.text(960, BOARD + 22, d.all ? 'All together!' : 'In step!', { color: d.all ? '#ffd45e' : CREAM, size: d.all ? 76 : 56, rise: 14, tilt: 0 }); told = true;
+        if (d.all || !told) praise = { all: !!d.all, t: 0 }; told = true;
       }
       else if (name === 'slip' && a) {
         shatter(a); fx.burst({ x: a.x, y: GROUND - h * 0.5, n: 14, kind: 'shard', color: [LEATHER, v.players[i]!.color], speed: 420, size: 22 }); fx.shake(0.22, 0.25);

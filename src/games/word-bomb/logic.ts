@@ -89,7 +89,7 @@ export default defineLogic<State>({
     function spawn(to: Pid) {
       const frag = pickSyllable(rng, clamp(age() * 0.62, 0, 0.85), frags); frags.add(frag);
       const b: Bomb = { id: ++bombId, frag, st: 'load', from: null, to, at: round3(ctx.time), sec: LOAD, hot: 0, big: ctx.time > bigAt };
-      if (b.big && !grown) { grown = true; ctx.banner('Big bombs', { sub: 'Two hearts each.', color: '#ffd91f', sec: 1.4 }); ctx.sfx('alarm', { vol: 0.6 }); }
+      if (b.big && !grown) { grown = true; ctx.emit('strip', { k: 1 }); ctx.sfx('alarm', { vol: 0.6 }); }
       const burn = rng.range(6.5, 11.5) * lerp(1, 0.5, Math.min(1, age())) * ctx.patience;
       fuses.set(b.id, { end: ctx.time + LOAD + LOB + burn, safe: 0, left: turns(), begun: ctx.time + LOAD + LOB, fed: 0 });
       state.bombs = [...state.bombs, b];
@@ -157,7 +157,7 @@ export default defineLogic<State>({
       ctx.after(BOOM, () => {
         if (over) return;
         const n = alive().length;
-        if (n === 2 && last && !duel) { duel = true; ctx.banner('Final two', { sub: 'One lair. One throne.', color: '#b6f23c', sec: 1.5 }); ctx.sfx('sting_suspense', { vol: 0.6 }); }
+        if (n === 2 && last && !duel) { duel = true; ctx.emit('strip', { k: 2 }); ctx.sfx('sting_suspense', { vol: 0.6 }); }
         if (state.bombs.length < (crowd && n > 2 ? 2 : 1)) spawn(after(id));
       });
       phones();
@@ -200,7 +200,7 @@ export default defineLogic<State>({
     ctx.after(HELLO, () => {
       state.phase = { st: 'play', at: round3(ctx.time) };
       const first = rng.int(0, ids.length - 1); spawn(ids[first]!);
-      if (crowd) ctx.after(3, () => { if (over) return; ctx.banner('Two bombs', { sub: 'Mind your own.', color: '#b6f23c', sec: 1.3 }); spawn(after(ids[(first + (ids.length >> 1)) % ids.length]!)); });
+      if (crowd) ctx.after(3, () => { if (over) return; ctx.emit('strip', { k: 0 }); spawn(after(ids[(first + (ids.length >> 1)) % ids.length]!)); });
     });
 
     return {

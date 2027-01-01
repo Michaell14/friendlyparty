@@ -59,17 +59,31 @@ export default defineView2D<State>((v) => {
       if (grid[y * w + x] === '#' || grid[y * w + x] === 'c' || grid[y * w + x] === 'X') continue;
       const mx = x - (w - 1) / 2, my = y - 5, q = k % 4 === 0 ? x + y - b : k % 4 === 1 ? Math.round(Math.hypot(mx, my)) - b : k % 4 === 2 ? x * 2 + (y % 2) * 2 + b : Math.abs(mx) + Math.abs(my) + b, m = ((q % 4) + 4) % 4;
       if (m > 1) continue;
-      g.globalAlpha = (m ? 0.1 : 0.26) * fade * (1 + thump * 1.6); g.fillStyle = lightColors[(((q >> 2) + k) % 4 + 4) % 4]!; g.fillRect(ox + x * T + 1, TOP + y * T + 1, T - 2, T - 2);
+      g.globalAlpha = (m ? 0.12 : 0.32) * fade * (1 + thump * 1.6); g.fillStyle = lightColors[(((q >> 2) + k) % 4 + 4) % 4]!; g.fillRect(ox + x * T + 1, TOP + y * T + 1, T - 2, T - 2);
     }
     g.globalAlpha = 1;
   }
 
-  /** Tiles a box is about to hit glow in its owner's colour, filling up towards the drop. */
+  /** The mirror ball under the roof: specks of light that wander slowly over the floor, so that the hall is awake between two blasts too. */
+  function mirrorBall() {
+    const n = v.quality === 'low' ? 24 : 56;
+    for (let i = 0; i < n; i++) {
+      const ring = 1 + (i % 4), a = v.clock * 0.16 * (i % 2 ? 1 : -1) + rand(i, 2) * TAU, x = LW / 2 + Math.cos(a) * ring * 82, y = TOP + 168 + Math.sin(a) * ring * 42, e = 2 + ring;
+      g.globalAlpha = 0.34 + 0.4 * thump; g.fillStyle = i % 3 ? '#cfe6ff' : lightColors[i % 4]!; g.fillRect(Math.round(x), Math.round(y), e, e - 1);
+    }
+  }
+
+  /** Tiles a box is about to hit fill up in its owner's full colour; on the last beat the whole tile is lit and gets a bright edge. */
+  const bright = v.players.map((p) => mix(p.color, '#ffffff', 0.7));
   function warn(s: State) {
     for (const b of s.boxes) {
       const left = b.at - v.time; if (left > 1.25) continue;
-      const k = 1 - Math.max(0, left) / 1.25, c = Math.round(b.y) * w + Math.round(b.x); g.fillStyle = v.players[b.o]!.color;
-      const tile = (q: number) => { const e = Math.round(lerp(3, T / 2, k)), x = ox + (q % w) * T, y = TOP + Math.floor(q / w) * T; g.globalAlpha = 0.16 + 0.26 * k; g.fillRect(x + T / 2 - e, y + T / 2 - e, e * 2, e * 2); };
+      const k = 1 - clamp01((left - BEAT) / (1.25 - BEAT)), last = left <= BEAT, c = Math.round(b.y) * w + Math.round(b.x), e = Math.round(lerp(4, T / 2 - 1, k)), color = v.players[b.o]!.color;
+      const tile = (q: number) => {
+        const x = ox + (q % w) * T + T / 2 - e, y = TOP + Math.floor(q / w) * T + T / 2 - e;
+        g.globalAlpha = last ? 1 : 0.45 + 0.35 * k;
+        if (last) { g.fillStyle = bright[b.o]!; g.fillRect(x, y, e * 2, e * 2); g.fillStyle = color; g.fillRect(x + 2, y + 2, e * 2 - 4, e * 2 - 4); } else { g.fillStyle = color; g.fillRect(x, y, e * 2, e * 2); }
+      };
       tile(c); blast(c, b.r, w, (q) => { const t = grid[q]; if (t === '#' || t === 'X' || t === undefined) return false; tile(q); return t !== 'c'; });
     }
     g.globalAlpha = 1;
@@ -201,8 +215,8 @@ export default defineView2D<State>((v) => {
       compare(s.grid);
       thump = damp(thump, 0, 3, dt); px.clear(); backdrop(bt); dance(bt);
       g.save(); g.beginPath(); g.rect(ox + T, TOP + T, (w - 2) * T, 9 * T); g.clip();
-      for (let i = 0; i < 4; i++) { const a = v.clock * 0.33 + i * 1.7; g.globalAlpha = 0.3; g.drawImage(pools[i]!, Math.round(LW / 2 - 66 + Math.sin(a) * (w * 12)), Math.round(150 + Math.cos(a * 1.3) * 100)); }
-      g.globalAlpha = 1; g.restore();
+      for (let i = 0; i < 4; i++) { const a = v.clock * 0.33 + i * 1.7; g.globalAlpha = 0.48; g.drawImage(pools[i]!, Math.round(LW / 2 - 66 + Math.sin(a) * (w * 12)), Math.round(150 + Math.cos(a * 1.3) * 100)); }
+      mirrorBall(); g.globalAlpha = 1; g.restore();
       warn(s);
       // Shadows of what is coming down.
       const t = now - CLOSE_AT, closing = t > -1 && !champs.length;

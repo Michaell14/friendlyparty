@@ -181,7 +181,7 @@ export default defineLogic<State>({
     CALLS.forEach((at, k) => ctx.after(at, () => {
       const call = calls[k]!;
       state.mood = { ...state.mood, call };
-      ctx.banner(call === 'dance' ? 'EVERYBODY DANCE' : 'EVERYBODY FREEZE', { color: call === 'dance' ? '#ffd92e' : '#8ff0ff', sec: 1.5 });
+      ctx.emit('call', { call }); // on the booth, in big letters: over the floor they would hide whoever has to obey
       ctx.sfx(call === 'dance' ? 'horn' : 'record_scratch', { vol: 0.8 });
       for (const b of bodies) { b.mind.reply = ctx.time + 0.25 + Math.abs(rng.gauss()) * 0.33; if (b.pid === null && rng.chance(0.05)) b.mind.reply += 1.1; }
       ctx.after(CALL_SEC, () => { state.mood = { ...state.mood, call: null }; });

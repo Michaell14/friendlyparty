@@ -2,7 +2,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { AWARD_POINTS, PICK_CUES, tally } from '../src/shared/between';
 import { BREAK_SEC, breathers } from '../src/shared/breaks';
-import { cues, DEAF, DUEL_CUES, resultSeconds, skipTo } from '../src/shared/night';
+import { cues, DEAF, DUEL_CUES, KNOWING, resultSeconds, skipTo } from '../src/shared/night';
 import { gameKeys } from '../src/shared/gameKeys';
 import { DeltaEncoder } from '../src/shared/pack';
 import {
@@ -172,6 +172,8 @@ export class Room {
   /** Games that crashed in this room, and games the party quit: neither is offered again (the latter: until the next party). */
   private broken = new Set<string>();
   private skipped = new Set<string>();
+  /** Games that have stood in a vote in this room. The others come first. */
+  private offered = new Set<string>();
   /** Everything this room has played, over several parties, so the second party feels new. */
   private history = new Set<string>();
   /** Seats given up in the lobby, by token: a phone that was locked for a minute gets its character back. */
@@ -702,7 +704,9 @@ export class Room {
   /** Three options for the vote. What may follow what: shared/lineup.ts. */
   private lineup(): string[] {
     const played = this.played.map((id) => this.metas.get(id)).filter((g): g is GameMeta => !!g);
-    return offer(this.pool(), { round: this.round, rounds: this.rounds, played, seen: this.history }, this.rng).map((g) => g.id);
+    const three = offer(this.pool(), { round: this.round, rounds: this.rounds, played, seen: this.history, offered: this.offered }, this.rng).map((g) => g.id);
+    for (const id of three) this.offered.add(id);
+    return three;
   }
 
   private toGuide() {
@@ -739,12 +743,14 @@ export class Room {
 
   private toIntro(voted: string) {
     const id = this.arrange(voted), meta = this.metas.get(id)!;
-    const ids = this.seats.map((s) => s.id);
+    // Somebody still at the door of a seat made for them joins like one who arrives now: last, and without a trace if they turn round.
+    const late = this.seats.filter((s) => s.door && !s.door.was), ids = this.seats.filter((s) => !late.includes(s)).map((s) => s.id);
     const scores = Object.fromEntries(this.seats.map((s) => [s.id, s.score]));
     const { teams, solo } = makeTeams(meta.mode, ids, this.rng, this.soloCount, scores);
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
     this.dealSecrets(meta);
+    for (const s of late) if (this.enlist(s.id)) s.door!.run = this.game.run;
     this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? (this.history.has(id) ? this.t.introAgain : this.t.intro) * this.patience : this.t.introAlone);
     this.sendNotes();
     // Warm the code up while people read, so the first round of a game does not start with a hiccup. And see which keys it will hand out.
@@ -832,7 +838,7 @@ export class Room {
       s.gained = points.points[id] ?? 0;
       s.score += s.gained;
       if (points.winners.includes(id)) s.wins++;
-      for (const [k, v] of Object.entries(result.stats?.[id] ?? {})) s.stats[k] = (s.stats[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(result.stats?.[id] ?? {})) if (k !== 'correct' || KNOWING.has(meta.category)) s.stats[k] = (s.stats[k] ?? 0) + v;
       s.stats.lastPlaces = (s.stats.lastPlaces ?? 0) + (points.place[id] === ids.length ? 1 : 0);
       s.outings.push({
         game: meta.title, how: meta.mode === 'coop' ? 'together' : meta.mode === 'ffa' || id === game.solo ? 'alone' : 'side',
@@ -912,7 +918,7 @@ export class Room {
 
   private dealSecrets(meta: GameMeta) {
     this.missions = {}; this.bets = {};
-    if (this.twist?.k === 'mission') this.missions = dealMissions(meta, this.game!.teams, this.game!.solo, this.seats, this.rng);
+    if (this.twist?.k === 'mission') this.missions = dealMissions(meta, this.game!.teams, this.game!.solo, this.seats.filter((s) => this.game!.teams.some((t) => t.includes(s.id))), this.rng);
     if (this.twist?.k === 'allin') for (const s of this.seats) if (s.bot) this.bet(s, this.rng.chance(0.35) ? 'all' : 'safe');
   }
 

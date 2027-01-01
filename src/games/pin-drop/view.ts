@@ -6,7 +6,7 @@ import type { Pid } from '@/shared/types';
 import { card, CARD, cloud, dart, HEAD, jet, picture, pinHead, seal, SEAL } from './cards';
 import type { Pick, State } from './logic';
 import { CORAL, drawMap, MARGIN, MUSTARD, PAPER, table, TEAL, toX, toY, worldSheet, type Cam } from './map';
-import { SHOW, tagAt, type Motif } from './trip';
+import { READ, SHOW, tagAt, type Motif } from './trip';
 
 const WORLD: Cam = { x: 0.5, y: 0.5, s: 1828, sx: W / 2, sy: 556 };
 const FEET = 1002, DOCK = { x: 268, y: 652, k: 0.84, rot: -0.055 };
@@ -228,7 +228,7 @@ export default defineView2D<State>((v) => {
     const w = cardArt.width / 1.25, h = cardArt.height / 1.25; let x = DOCK.x, y = DOCK.y, k = DOCK.k, rot = DOCK.rot + noise1(v.clock * 0.5) * 0.01;
     if (s.phase.st === 'guess') {
       // Falls onto the table in the middle, stays a moment, slides aside.
-      const a = clamp01(t / 0.42), b = ease.inOutCubic(clamp01((t - 1.25) / 0.6)); const drop = ease.outCubic(a);
+      const a = clamp01(t / 0.42), b = ease.inOutCubic(clamp01((t - READ + 0.55) / 0.55)); const drop = ease.outCubic(a);
       x = lerp(W / 2, DOCK.x, b); y = lerp(lerp(1500, 560, drop), DOCK.y, b); k = lerp(lerp(1.5, 1.12, drop), DOCK.k, b); rot = lerp(lerp(0.5, 0.03, drop), rot, b);
     } else {
       const b = ease.inCubic(clamp01((t - 0.95) / (SHOW.truth - 0.95))); if (b >= 1 || !s.truth) return;
@@ -340,10 +340,10 @@ export default defineView2D<State>((v) => {
       if (st === 'show') reveal(s, t);
       fx.draw('back');
       if (!end) label(s, t);
-      if (st === 'show' || st === 'guess') { if (st === 'show' || t > 1.25) postcard(s, t); }
+      if (st === 'show' || st === 'guess') { if (st === 'show' || t > READ - 0.55) postcard(s, t); }
       if (st === 'guess' || (st === 'show' && t < 0.6)) tips(s, t);
       travellers(s, t, dt);
-      if (st === 'guess' && t <= 1.25) postcard(s, t);
+      if (st === 'guess' && t <= READ - 0.55) postcard(s, t);
       if (!end) for (const p of v.players) { const d = dartAt(p.id, s, t, s.truth?.picks.find((o) => o.id === p.id)); if (!d) continue; g.save(); g.globalAlpha = 0.22; g.translate(d.x + 10, d.y + 34); g.rotate(d.ang); g.scale(d.k, d.k); g.fillStyle = INK; g.beginPath(); g.moveTo(60, 0); g.lineTo(-60, 40); g.lineTo(-60, -40); g.fill(); g.restore(); g.save(); g.translate(d.x, d.y); g.rotate(d.ang); g.scale(d.k, d.k); g.drawImage(darts(p.id), -68, -48, 136, 96); g.restore(); }
       if (st === 'hello') { title ??= strip('', 'Six stops around the world'); const k = ease.outBack(clamp01(v.clock / 0.5)), w = title.width / 1.25, h = title.height / 1.25; g.drawImage(title, W / 2 - (w * k) / 2, 420 - (h * k) / 2, w * k, h * k); }
       finale(dt);

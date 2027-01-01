@@ -1,5 +1,5 @@
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
-import { bake, dropShadow, fitSize, font, INK, keyed, rand, speech, Spring, starPath, sunburst, textWidth, tornPath, withAlpha } from '@/engine/draw2d';
+import { bake, dropShadow, fitSize, font, INK, keyed, rand, shapePath, speech, Spring, starPath, sunburst, textWidth, tornPath, withAlpha } from '@/engine/draw2d';
 import { defineView2D, W } from '@/engine/view';
 import { clamp, clamp01, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -16,7 +16,7 @@ export default defineView2D<State>((v) => {
   fx.style({ outline: CREAM, font: 'Bagel Fat One', textOutline: CREAM, textDepth: 0, amount: n > 5 ? 0.75 : 1 });
   for (const p of v.players) warmChar(p.char, { h: tall * px, style: 'paper', color: p.color }, ['think', 'idle', 'cheer', 'dizzy']);
 
-  const sky = backdrop(Math.min(px, 1.4)), rock = skull(Math.min(px, 1.4)), seas = SEA.map((_, i) => water(i, Math.min(px, 1.2))), isles = Array.from({ length: m }, (_, i) => islet(i + 1)), dust = [scuffle(1), scuffle(2), scuffle(3)], hulls = keyed((id) => hull(v.player(String(id)).color));
+  const sky = backdrop(Math.min(px, 1.4)), rock = skull(Math.min(px, 1.4)), seas = SEA.map((_, i) => water(i, Math.min(px, 1.2))), isles = Array.from({ length: m }, (_, i) => islet(i + 1)), dust = [scuffle(1), scuffle(2), scuffle(3)], hulls = keyed((id) => hull(v.player(String(id)).color, v.player(String(id)).shape));
   const boxes = keyed((k) => { const [kind, open] = String(k).split('|'); return chest(kind as Kind, open === '1'); }), signs = keyed((k) => { const [value, kind, rule] = String(k).split('|') as [string, Kind, string]; return sign(value, kind, rule); });
   const berth = new Map<Pid, number>(v.players.map((p, i) => [p.id, W / 2 + (i - (n - 1) / 2) * gap])), isleX = (i: number) => W / 2 + (i - (m - 1) / 2) * isle, setAt = new Map<Pid, number>(), hop = keyed(() => new Spring(0, 3, 0.45));
   let tellW = 0, news: HTMLCanvasElement | null = null, newsOf = -1, talkOf = -1, landed = false, opened = false, end: { t: number; id: Pid; art: HTMLCanvasElement; gold: HTMLCanvasElement; berth: Map<Pid, Place> } | null = null;
@@ -67,7 +67,9 @@ export default defineView2D<State>((v) => {
     const art = hulls(id), hw = (art.width / 1.25) * bk, hh = (art.height / 1.25) * bk, wl = 84 * bk;
     g.save(); g.translate(at.x + jx, y); g.scale(k, k); g.rotate(tilt);
     const up = set && !end ? ease.outBack(clamp01((v.clock - (setAt.get(id) ?? -9)) / 0.35)) : 0;
-    if (up > 0 && !(pick && t > SHOW.arrive)) { const fx0 = -face * hw * 0.4, fy = -wl * 0.3 - 128 * up, d = -face; g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = '#8a5230'; g.beginPath(); g.moveTo(fx0, -wl * 0.3); g.lineTo(fx0, fy); g.stroke(); const wave = Math.sin(v.clock * 7 + p.slot) * 5; g.beginPath(); g.moveTo(fx0, fy); g.quadraticCurveTo(fx0 + d * 28, fy + wave, fx0 + d * 58, fy + 24); g.quadraticCurveTo(fx0 + d * 28, fy + 42 - wave, fx0, fy + 48); g.closePath(); g.fillStyle = CREAM; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2a9a5c'; g.lineJoin = 'round'; const cx = fx0 + d * 21; g.beginPath(); g.moveTo(cx - 11, fy + 24); g.lineTo(cx - 3, fy + 33); g.lineTo(cx + 12, fy + 14); g.stroke(); }
+    if (up > 0 && !(pick && t > SHOW.open)) { const fx0 = -face * hw * 0.4, fy = -wl * 0.3 - 128 * up, d = -face; g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = '#8a5230'; g.beginPath(); g.moveTo(fx0, -wl * 0.3); g.lineTo(fx0, fy); g.stroke(); const wave = Math.sin(v.clock * 7 + p.slot) * 5; g.beginPath(); g.moveTo(fx0, fy); g.quadraticCurveTo(fx0 + d * 28, fy + wave, fx0 + d * 58, fy + 24); g.quadraticCurveTo(fx0 + d * 28, fy + 42 - wave, fx0, fy + 48); g.closePath(); g.fillStyle = CREAM; g.fill(); const cx = fx0 + d * 21; g.lineJoin = 'round';
+      // A tick while people choose; once the boats are off, the flag says whose boat this is.
+      if (pick) { g.beginPath(); shapePath(g, p.shape, 15, cx, fy + 24); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.fillStyle = p.color; g.fill(); } else { g.lineWidth = 6; g.strokeStyle = '#2a9a5c'; g.beginPath(); g.moveTo(cx - 11, fy + 24); g.lineTo(cx - 3, fy + 33); g.lineTo(cx + 12, fy + 14); g.stroke(); } }
     v.char(id, { x: 0, y: -wl * 0.3 - lift, h: tall, pose, mood, look, face, t: v.clock + p.slot * 0.37, squash: 1 + clamp(spring.v * 0.015, -0.1, 0.12) });
     g.drawImage(art, -hw / 2, -wl, hw, hh);
     if (s.phase.st === 'talk' && s.gossip!.who.includes(id) && t > 0.5) { const q = ease.outBack(clamp01((t - 0.5) / 0.25)), z = 46 * q * (1 + Math.sin(v.clock * 6 + p.slot) * 0.05); g.save(); g.translate(hw * 0.36, -wl * 0.3 - tall * 0.86); g.rotate(0.12); g.beginPath(); starPath(g, 0, 0, z, 11, 0.72); g.fillStyle = CRIMSON; g.fill(); g.lineWidth = 5; g.strokeStyle = CREAM; g.stroke(); g.fillStyle = CREAM; g.font = font(62, 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.scale(q, q); g.fillText('!', 0, 3); g.restore(); }

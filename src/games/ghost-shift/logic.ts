@@ -160,7 +160,7 @@ export default defineLogic<State>({
     function closing() {
       lastOrders = true;
       for (let i = 0; i < 3; i++) bake(true);
-      ctx.sfx('clock'); ctx.banner('LAST ORDERS', { sub: `Golden doughnuts count as ${GOLD}. Ghosts dash twice as often.`, color: '#ffd45e', sec: 2.4 });
+      ctx.sfx('clock'); ctx.emit('orders', { text: `Golden doughnuts count as ${GOLD}. Ghosts dash twice as often.` });
     }
 
     /* ------------------------------------------------------------ bots */

@@ -113,6 +113,10 @@ export default defineView3D<State>((v) => {
     if (up === 1) v.tag3(a.id, { x: 0, y: 0.6 + a.rig.height * a.size * 1.12 + 0.3, z: 0 }, { size: 46 });
   }
 
+  /** News goes up on the tiles behind the taps, never over the water. */
+  let wall = -9;
+  const shout = (text: string, color: string, life: number) => { wall = v.clock; v.fx.text(960, 168, text, { color, size: 62, life, rise: 10, tilt: 0 }); };
+
   return {
     frame(s, dt) {
       const t = v.clock;
@@ -192,7 +196,7 @@ export default defineView3D<State>((v) => {
         const top = y + (a.rig.height - 0.74 * 0.72) * a.size + 0.25, pts = worth(w.line);
         // Names while people look for themselves, then what the line is worth: that is what everybody wants to know about everybody.
         if (v.time > 3 && pts) v.tag3(w.id, { x: w.x, y: top, z: w.z }, { text: s.foam ? '?' : `+${pts}`, size: 34 + Math.min(18, pts) });
-        else v.tag3(w.id, { x: w.x, y: top, z: w.z }, { size: 30 });
+        else v.tag3(w.id, { x: w.x, y: top, z: w.z }, v.players.length > 6 ? { size: 30, compact: true } : { size: 30 });
       }
 
       for (const f of s.free) {
@@ -263,12 +267,13 @@ export default defineView3D<State>((v) => {
         kit.fx.splash({ x: d.x, y: 0.1, z: d.z }, { size: 1.7, color: '#e9fdff' }); kit.fx.ring({ x: d.x, y: 0.12, z: d.z }, { color: '#ffffff', to: 3.6, width: 0.45, life: 0.45 });
       } else if (name === 'wet') { const a = byId.get(d.id)!; a.hurt = 0.35; a.rig.squash(1.3); }
       else if (name === 'bump') { byId.get(d.a)!.rig.squash(0.75); byId.get(d.b)!.rig.squash(0.75); }
-      else if (name === 'glug') { const a = byId.get(d.id)!; a.gone = 0; const q = at2(0, 1.6, 0); v.fx.text(q.x, q.y, 'GLUG!', { color: v.player(d.id).color, size: 92, life: 1.1 }); kit.fx.ring({ x: 0, y: 0.4, z: 0 }, { color: '#ffffff', to: 2.6 }); }
+      else if (name === 'glug') { const a = byId.get(d.id)!; a.gone = 0; if (v.clock - wall > 1.6) v.fx.text(750 + v.player(d.id).slot * 60, 168, 'GLUG!', { color: v.player(d.id).color, size: 66, life: 1.1, rise: 10 }); kit.fx.ring({ x: 0, y: 0.4, z: 0 }, { color: '#ffffff', to: 2.6 }); }
       else if (name === 'spit') pour = 0.7;
       else if (name === 'plop') { const a = byId.get(d.id)!; a.rig.squash(0.6); kit.fx.splash({ x: d.x, y: 0.1, z: d.z }, { size: 1.5, color: '#e9fdff' }); }
-      else if (name === 'gold') { pour = 1.1; const q = at2(0, 3.2, -B + 1); v.fx.text(q.x, q.y, 'GOLDEN DUCKLING', { color: '#ffd42a', size: 60, life: 1.5 }); }
+      else if (name === 'gold') { pour = 1.1; if (v.clock - wall > 2) shout('GOLDEN DUCKLING', '#ffd42a', 1.5); }
       else if (name === 'gurgle') { kit.fx.ring({ x: 0, y: 0.1, z: 0 }, { color: '#e9fdff', to: 5, life: 1.2 }); plug.visible = true; plugAt = v.clock + GURGLE; plugDir = 1; }
-      else if (name === 'plug') { kit.fx.splash({ x: 0, y: 0.1, z: 0 }, { size: 2.2, color: '#e9fdff' }); kit.cam.shake(0.5, 0.4); }
+      else if (name === 'foam') shout('BUBBLE BATH! BRING THEM HOME!', '#ffd0dc', 2.4);
+      else if (name === 'plug') { shout('WHO PULLED THE PLUG?', '#8ff0ff', 2); kit.fx.splash({ x: 0, y: 0.1, z: 0 }, { size: 2.2, color: '#e9fdff' }); kit.cam.shake(0.5, 0.4); }
       else if (name === 'plugged') { plug.visible = true; plugAt = v.clock; plugDir = -1; kit.fx.splash({ x: 0, y: 0.1, z: 0 }, { size: 1.6, color: '#e9fdff' }); }
       else if (name === 'foam') kit.fx.burst({ x: 0, y: 1, z: 0 }, { n: 30, kind: 'snow', color: '#ffffff', speed: 9, size: 0.5, life: 1.6, gravity: 3 });
       else if (name === 'finish') {

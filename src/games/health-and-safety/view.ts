@@ -1,15 +1,17 @@
 import { paintBust, warmChar, type Mood, type Pose } from '@/characters/paint';
-import { displayText, font, INK, Spring, stamp, sunburst, textWidth, withAlpha, speech } from '@/engine/draw2d';
+import { bake, displayText, font, glow, INK, Spring, stamp, stickerize, sunburst, textWidth, withAlpha, speech } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { EXIT, KINDS, MAT, shots, type Block, type Prop } from './course';
+import { EXIT, KINDS, MAT, plankX, SETS, shots, type Block, type Prop } from './course';
 import { drawInspector } from './inspector';
 import type { Runner, State } from './logic';
 import { drawBalls, drawBehind, drawProp, helmet, type PropLook } from './props';
 import { backdrop, counter, drawBlock, furniture, hazard, shape, shutter } from './set';
 
-const TALL = 150, RIDER = 124, GOLD = '#ffd23d', CREAM = '#fff7e0', DUST = ['#fff7e0', '#e9dcc3', '#cdbfe0'];
+/** On the rope only the shape: names of eight would hang over each other's props. */
+const HANGING = { compact: true, fixed: true };
+const TALL = 150, RIDER = 132, GOLD = '#ffd23d', CREAM = '#fff7e0', DUST = ['#fff7e0', '#e9dcc3', '#cdbfe0'];
 /** How the others take it in the last picture. */
 const TAKES: [Pose, Mood][] = [['cheer', 'happy'], ['shrug', 'normal'], ['sad', 'sad'], ['cheer', 'smug'], ['dizzy', 'dead'], ['shrug', 'shock'], ['cheer', 'happy']];
 const LINES = ['Looks safe to me.', 'Who ordered all this?', 'I will just lie down.'];
@@ -22,7 +24,7 @@ export default defineView2D<State>((v) => {
   const actors = new Map<Pid, Actor>(v.players.map((p, n) => [p.id, { id: p.id, n, x: 0, y: 0, py: 0, vy: 0, row: 0, sq: new Spring(0, 4, 0.4), back: 9, joy: 0, hop: 9, roll: 9 }]));
   const walls: HTMLCanvasElement[] = [], wall = (i: number) => (walls[i] ??= backdrop(i)), pieces = new Map<Block['look'], HTMLCanvasElement>();
   const piece = (b: Block) => { const k = b.look; let c = b.look === 'start' || b.look === 'exit' ? undefined : pieces.get(k); if (!c) { c = furniture(b); pieces.set(k, c); } return c; };
-  let setAt = v.clock, readyAt = -9, saidAt = v.clock, verdictAt = 0, endAt = 0, winners: Pid[] = [], accidents = 0, flip = 9, shock = 0, faint = 0, inRound = 0, jolt = 0, lastAt = -9, low = false;
+  let setAt = v.clock, readyAt = -9, saidAt = v.clock, verdictAt = 0, endAt = 0, winners: Pid[] = [], accidents = 0, flip = 9, shock = 0, faint = 0, inRound = 0, jolt = 0, lastAt = -9, low = false, work = 1, sub = '';
   let round = -1, stage: { b: Block; img: HTMLCanvasElement }[] = [], before: { b: Block; img: HTMLCanvasElement }[] = [], hats: Hat[] = [], thanks: { id: Pid; prop: number; t: number }[] = [], shouts: { x: number; row: number; t: number }[] = [];
   const thrown = new Map<number, number>(), fired = new Map<number, number>();
   wall(0);
@@ -37,10 +39,18 @@ export default defineView2D<State>((v) => {
   }
   const pan = () => 1 - ease.inOutCubic(clamp01((v.clock - setAt) / 0.8));
 
+  /** While people build, the painted wall lies in the half-dark: furniture, props and builders stand out. The lamps come on with "Run!". */
+  function workLight(s: State, dt: number) {
+    const to = s.ph === 'build' || s.ph === 'ready' ? 1 : 0; if (!to && work > 0.98 && s.ph === 'run') v.sfx('clank', { vol: 0.3 });
+    work = damp(work, to, to ? 3 : 9, dt);
+  }
+  const LAMPS = [338, 650, 960, 1270, 1580];
   function scenery(dt: number) {
     const k = round > 0 ? pan() : 0, since = v.clock - setAt - (round > 0 ? 0.55 : 0.05);
     if (k > 0) { g.save(); g.translate(-1920 * (1 - k), 0); g.drawImage(wall(round - 1), 0, 0); for (const q of before) drawBlock(g, q.img, q.b, 0); g.restore(); }
     g.save(); g.translate(1920 * k, 0); g.drawImage(wall(round), 0, 0);
+    if (work > 0.01) { g.fillStyle = withAlpha('#2b2180', (round === 2 ? 0.16 : 0.4) * work); g.fillRect(0, 90, 1920, 990); }
+    if (work < 0.9 && work > 0.02) for (const x of LAMPS) glow(g, x, 190, 300, '#fff0b8', Math.sin(work * Math.PI) * 0.8);
     stage.forEach((q, i) => {
       const at = since - i * 0.09, u = clamp01(at / 0.5), drop = i === 0 || i === stage.length - 1 ? 0 : (1 - ease.outBounce(u)) * 950;
       drawBlock(g, q.img, q.b, drop);
@@ -49,6 +59,13 @@ export default defineView2D<State>((v) => {
     counter(g, 165, 850, accidents, clamp01(flip / 0.35)); g.restore();
   }
 
+  /** The prop on the rope with an edge in its owner's colour. Baked once per builder and kind; x is where its middle lies. */
+  const EW = 340, EH = 330, EY = 170, edges = new Map<string, { c: HTMLCanvasElement; pad: number }>();
+  function edge(p: Prop, color: string) {
+    const key = `${p.id}${p.k}`; let e = edges.get(key);
+    if (!e) edges.set(key, e = stickerize(bake(EW, EH, (q) => { q.translate(EW / 2 - (p.k === 'plank' ? plankX(p, 0) : p.x), EY - p.y); drawProp(q, p, 0, { lies: false, since: 9, plan: true }); }), { border: 10, color, edge: INK, shadow: 0 }));
+    return e;
+  }
   function builders(s: State) {
     const t = v.clock, tags: (() => void)[] = [];
     for (const b of s.builders) {
@@ -57,12 +74,13 @@ export default defineView2D<State>((v) => {
       g.globalAlpha = 0.5; drawBehind(g, p, t, { lies: true, since: 9, plan: true, owner: v.player(b.id) }); g.globalAlpha = 1;
       g.save(); g.translate(q.x, 100); g.rotate(swing); g.translate(-q.x, -100);
       g.strokeStyle = INK; g.lineWidth = 9; g.beginPath(); g.moveTo(q.x + 34, 90); g.lineTo(q.x + 34, feet + 4); g.stroke(); g.strokeStyle = '#e2a35d'; g.lineWidth = 4; g.stroke();
-      if (bad) g.globalAlpha = 0.55; drawProp(g, p, 0, { lies: false, since: 9, plan: true, owner: v.player(b.id) }); g.globalAlpha = 1;
+      const e = edge(p, v.player(b.id).color), ew = EW + e.pad * 2, eh = EH + e.pad * 2; g.drawImage(e.c, (k === 'plank' ? plankX(p, 0) : q.x) - ew / 2, q.y - EY - e.pad, ew, eh);
+      if (bad) g.globalAlpha = 0.5; drawProp(g, p, 0, { lies: false, since: 9, plan: true, owner: v.player(b.id) }); g.globalAlpha = 1;
       v.char(b.id, { x: q.x, y: feet + 3, h: RIDER, pose: 'carry', mood: bad ? 'sad' : 'smug', t: t + q.n * 0.4, squash: 1 + q.sq.x });
       g.restore();
-      const low = q.y + (def.board ? def.h : def.h / 2) + 44;
-      if (bad) tags.push(() => { const text = b.can === 'mean' ? 'Too mean' : 'No room', w = textWidth(text, 32, 'Gabarito', 800) + 74; shape(g, b.can === 'mean' ? '#ff8a3c' : CREAM, () => g.roundRect(q.x - w / 2, low - 24, w, 48, 24), 5); g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.moveTo(q.x - w / 2 + 20, low - 9); g.lineTo(q.x - w / 2 + 38, low + 9); g.moveTo(q.x - w / 2 + 38, low - 9); g.lineTo(q.x - w / 2 + 20, low + 9); g.stroke(); g.fillStyle = INK; g.font = font(32, 'Gabarito', 800); g.textAlign = 'left'; g.fillText(text, q.x - w / 2 + 52, low + 11); });
-      v.tag(b.id, q.x, feet - RIDER - 8);
+      // No place for it here: a cross on the prop itself. The reason comes once, as the answer to PLACE.
+      if (bad) tags.push(() => { const x = k === 'plank' ? plankX(p, 0) : q.x, y = q.y + (def.board ? def.h / 2 : 0), a = 34; for (const [c, w] of [[INK, 30], [CREAM, 22], [b.can === 'mean' ? '#ff8a1c' : '#f0304a', 14]] as const) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - a, y - a); g.lineTo(x + a, y + a); g.moveTo(x + a, y - a); g.lineTo(x - a, y + a); g.stroke(); } });
+      v.tag(b.id, q.x, feet - RIDER - 6, HANGING);
     }
     for (const f of tags) f();
   }
@@ -112,19 +130,19 @@ export default defineView2D<State>((v) => {
   function verdict(s: State) {
     const u = v.clock - verdictAt, k = ease.outBack(clamp01(u / 0.4)), some = s.verdict === 'some', worth = s.stake + 1, more = !some && s.round < 2, arrived = s.runners.filter((r) => r.st === 'in').length;
     if (!verdictAt || u > 3.75) return;
-    const w = some ? Math.max(860, N * 168 + 70) : 1060, h = some ? 378 : more ? 372 : 250, y = 176, out = ease.inBack(clamp01((u - 3.4) / 0.35)) * 640;
+    const w = some ? Math.max(1120, N * 172 + 60) : 1060, h = some ? 300 : more ? 372 : 250, y = some ? 132 : 176, out = ease.inBack(clamp01((u - 3.4) / 0.35)) * 640;
     g.save(); g.translate(960, y + h / 2 - out); g.scale(k, k); g.rotate(-0.012); g.translate(0, -h / 2);
     shape(g, INK, () => g.roundRect(-w / 2 + 8, 14, w, h, 26)); shape(g, some ? '#2f2550' : '#5a3a63', () => g.roundRect(-w / 2, 0, w, h, 26)); hazard(g, -w / 2 + 26, 14, w - 52, 16, GOLD, INK, 22);
-    displayText(g, some ? `${arrived} of ${N} across${s.stake > 1 ? `, ×${s.stake}` : ''}` : s.verdict === 'all' ? 'Everybody across' : 'Nobody across', 0, some ? 84 : 104, { size: some ? 76 : 98, fill: CREAM, fill2: GOLD, maxW: w - 60 });
-    if (some) { g.font = font(34, 'Gabarito', 800); const text = 'Your prop tripped or carried somebody', tw = textWidth(text, 34, 'Gabarito', 800); sawMark(-tw / 2 - 12, 344, 17); g.fillStyle = '#cfc4ee'; g.textAlign = 'left'; g.fillText(text, -tw / 2 + 16, 355); }
+    displayText(g, some ? `${arrived} of ${N} across${s.stake > 1 ? `, ×${s.stake}` : ''}` : s.verdict === 'all' ? 'Everybody across' : 'Nobody across', some ? 40 - w / 2 : 0, some ? 74 : 104, { size: some ? 64 : 98, fill: CREAM, fill2: GOLD, maxW: some ? w - 700 : w - 60, align: some ? 'left' : 'center' });
+    if (some) { g.font = font(34, 'Gabarito', 800); const text = 'Your prop tripped or carried somebody', tw = textWidth(text, 34, 'Gabarito', 800); sawMark(w / 2 - tw - 66, 74, 18); g.fillStyle = '#cfc4ee'; g.textAlign = 'left'; g.fillText(text, w / 2 - tw - 38, 85); }
     if (some) v.players.forEach((p, i) => {
-      const x = (i - (N - 1) / 2) * 168, q = s.gains[p.id], pop = ease.outBack(clamp01((u - 0.5 - i * 0.05) / 0.3)), total = (q?.run ?? 0) + (q?.build ?? 0);
-      paintBust(g, p.char, { x, y: 186, size: 104, color: p.color, mood: total ? 'happy' : 'sad', t: v.clock + i });
+      const x = (i - (N - 1) / 2) * Math.min(230, (w - 60) / N), q = s.gains[p.id], pop = ease.outBack(clamp01((u - 0.5 - i * 0.05) / 0.3)), total = (q?.run ?? 0) + (q?.build ?? 0);
+      paintBust(g, p.char, { x, y: 176, size: 138, color: p.color, mood: total ? 'happy' : 'sad', t: v.clock + i });
       if (!q || pop <= 0) return;
-      if (!total) { displayText(g, '0', x, 276, { size: 50, fill: '#a99cc9', scale: pop }); return; }
+      if (!total) { displayText(g, '0', x, 258, { size: 50, fill: '#a99cc9', scale: pop }); return; }
       const both = q.run > 0 && q.build > 0;
-      if (q.run) displayText(g, `+${q.run}`, x - (both ? 38 : 0), 276, { size: 62, fill: GOLD, scale: pop });
-      if (q.build) { const bx = x + (both ? 38 : 0); g.save(); g.translate(bx, 276); g.scale(pop, pop); sawMark(0, 0, 40); g.restore(); displayText(g, `+${q.build}`, bx, 276, { size: 42, fill: '#fff', scale: pop }); }
+      if (q.run) displayText(g, `+${q.run}`, x - (both ? 38 : 0), 256, { size: 64, fill: GOLD, scale: pop });
+      if (q.build) { const bx = x + (both ? 38 : 0); g.save(); g.translate(bx, 256); g.scale(pop, pop); sawMark(0, 0, 40); g.restore(); displayText(g, `+${q.build}`, bx, 256, { size: 42, fill: '#fff', scale: pop }); }
     }); else {
       g.fillStyle = CREAM; g.font = font(44, 'Gabarito', 800); g.textAlign = 'center'; g.fillText('No points for anybody', 0, 206);
       if (more) { const pop = ease.outBack(clamp01((u - 1) / 0.3)); if (pop > 0) displayText(g, `Next set counts ${worth === 2 ? 'double' : 'triple'}`, 0, 272, { size: 62, fill: GOLD, scale: pop, maxW: w - 80 }); }
@@ -187,7 +205,7 @@ export default defineView2D<State>((v) => {
         if (dt > 0) q.vy = damp(q.vy, (q.y - q.py) / dt, 30, dt); q.py = q.y; q.sq.step(0, dt); q.back += dt; q.joy -= dt; q.hop += dt; q.roll += dt;
       }
       if (endAt) { finale(s, dt); return; }
-      scenery(dt);
+      workLight(s, dt); scenery(dt);
       const off = round > 0 ? 1920 * pan() : 0; g.save(); if (off) g.translate(off, 0);
       // Props are hung once the furniture has landed.
       const hung = v.clock - setAt > (round > 0 ? 1.3 : 0.8) || s.ph !== 'build', now = s.ph === 'build' ? 0 : t, looks = s.props.map((p) => look(s, p));
@@ -204,21 +222,25 @@ export default defineView2D<State>((v) => {
       builders(s);
       if (s.ph === 'run' && s.last) spotlight(s);
       // The portraits of the board, drawn where nobody looks, so that they are sharp when it drops.
-      if (s.ph === 'run') { const i = Math.floor(v.clock * 8) % (N * 2), p = v.players[i >> 1]!; paintBust(g, p.char, { x: -3000, y: 0, size: 104, color: p.color, mood: i % 2 ? 'happy' : 'sad', t: v.clock }); }
+      if (s.ph === 'run') { const i = Math.floor(v.clock * 8) % (N * 2), p = v.players[i >> 1]!; paintBust(g, p.char, { x: -3000, y: 0, size: 138, color: p.color, mood: i % 2 ? 'happy' : 'sad', t: v.clock }); }
       hats = hats.filter((h) => { h.vy += 1900 * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.spin * dt; helmet(g, h.color, h.x, h.y, 66, h.rot); return h.y < 1180; });
       thanks = thanks.filter((q) => { q.t += dt; const p = propOf(s, q.prop); if (p) { const k = ease.outBack(clamp01(q.t / 0.2)) * (1 - ease.inCubic(clamp01((q.t - 1.1) / 0.25))), y = p.y - (KINDS[p.k].board ? 62 : 92), c = v.player(q.id); if (k > 0.02) { g.save(); g.translate(p.x, y); g.scale(k, k); shape(g, c.color, () => g.arc(0, 0, 52, 0, TAU), 6); paintBust(g, c.char, { x: 0, y: 2, size: 84, color: c.color, mood: 'smug', t: v.clock }); g.restore(); } } return q.t < 1.35; });
       drawInspector(g, 1752, 1064, 1.02, { faint, cracks: s.round + clamp01(inRound / N) * 1.4, shock, hatch: 0, t: v.clock }); g.restore();
-      const said = v.clock - saidAt; if (s.ph === 'build' && said > 1.7 && said < 4.4) speech(g, LINES[round]!, 1690, s.round === 2 ? 900 : 790, { size: 36, maxW: 380, pop: ease.outBack(clamp01((said - 1.7) / 0.25)) * (1 - ease.inCubic(clamp01((said - 4.2) / 0.2))) });
+      const said = v.clock - saidAt; if (s.ph === 'build' && said > 1.7 && said < 4.4) speech(g, LINES[round]!, 1690, s.round === 2 ? 712 : 790, { size: 36, maxW: 380, pop: ease.outBack(clamp01((said - 1.7) / 0.25)) * (1 - ease.inCubic(clamp01((said - 4.2) / 0.2))) });
       const ready = v.clock - readyAt;
       if (ready < 2.2) { const i = Math.floor(ready / 0.55), k = (ready - i * 0.55) / 0.55; displayText(g, i < 3 ? String(3 - i) : 'Run!', 960, 330, { size: 230, fill: CREAM, fill2: GOLD, scale: ease.outBack(clamp01(k * 3)) * (i < 3 ? 1 : 1 + Math.max(0, ready - 1.65) * 0.3), alpha: i < 3 ? 1 : 1 - clamp01((ready - 1.95) / 0.25) }); }
       if (s.ph === 'verdict') verdict(s);
+      // Name of the set, on a board at the foot of the picture: overhead people are already building.
+      const sign = v.clock - setAt - (round > 0 ? 0.5 : 0.1), up = ease.outBack(clamp01(sign / 0.35)) * (1 - ease.inCubic(clamp01((sign - 3) / 0.3)));
+      if (s.ph === 'build' && up > 0) { const name = SETS[round]!.name, a = textWidth(name, 64, 'Bagel Fat One'), b = textWidth(sub, 42, 'Gabarito', 800), w = a + b + 122; g.save(); g.translate(960, 1070 + (1 - up) * 130); g.rotate(-0.008); shape(g, INK, () => g.roundRect(-w / 2, -102, w, 96, 16), 0); hazard(g, -w / 2 + 14, -95, w - 28, 11, GOLD, INK, 20); displayText(g, name, 36 - w / 2, -46, { size: 64, fill: CREAM, fill2: GOLD, align: 'left' }); g.fillStyle = CREAM; g.font = font(42, 'Gabarito', 800); g.textAlign = 'right'; g.fillText(sub, w / 2 - 36, -32); g.restore(); }
     },
     event(name, d, s) {
       const q = d?.id ? actors.get(d.id) : undefined;
       switch (name) {
         case 'pick': if (q) { q.sq.kick(4); dust(q.x, q.y, 5, 30); } break;
         case 'placed': { thrown.set(d.prop, v.clock); if (q) q.joy = 1.1; dust(d.x, d.y + 16, 12, 44); fx.ring(d.x, d.y, { color: v.player(d.id).color, to: 150, width: 12, life: 0.35 }); break; }
-        case 'nope': q?.sq.kick(-5); break;
+        case 'nope': q?.sq.kick(-5); fx.text(clamp(d.x, 420, 1500), clamp(d.y + 96, 300, 1000), d.why === 'mean' ? 'Too mean' : 'No room', { color: d.why === 'mean' ? '#ffb37a' : CREAM, size: 48, life: 0.9, rise: 14, tilt: 0 }); break;
+        case 'set': sub = d.sub; break;
         case 'ready': readyAt = v.clock; break;
         case 'go': for (const a of actors.values()) a.sq.kick(4); break;
         case 'land': q?.sq.kick(-3); if (q) dust(q.x, q.y, 4, 24); break;

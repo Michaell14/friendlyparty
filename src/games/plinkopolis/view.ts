@@ -8,13 +8,16 @@ import { BODY, DOMES, HALF, PEGS, POCKETS, pocketX, RIM, ROOF, ROWS } from './bo
 import type { Diver, State } from './logic';
 import { city, facade } from './paint';
 
-const STREET = -1.35, GOLD = '#ffc531', CHROME = '#b9c4ea';
+const STREET = -1.35, GOLD = '#ffc531', CHROME = '#7f8bc2';
 const COINS = 90, TRUCK_Z = 2.7;
+/** People grow as they dive toward the room: on the roof they have to fit under the score strip, on the board they are the biggest thing there is. */
+const SIZE: Record<Diver['st'], number> = { roof: 1, air: 1.34, in: 1.14, truck: 1.26 };
 
 interface Actor {
   id: Pid; rig: CharRig; pivot: THREE.Group; arrow: THREE.Mesh;
   st: Diver['st']; tp: number; px: number; py: number; vx: number; vy: number; z: number; spin: number; spinV: number; lift: number;
   hurt: number; hop: number; face: number; since: number; tier: number;
+  base: number; size: number;
 }
 interface Coin { from: THREE.Vector3; to: THREE.Vector3; t: number; sec: number; high: number; spin: number }
 
@@ -131,14 +134,26 @@ export default defineView3D<State>((v) => {
   // ---- Players ----------------------------------------------------------------------------------------------------
   const actors: Actor[] = v.players.map((p) => {
     const pivot = new THREE.Group(), rig = v.char(p.id, { castShadow: true });
-    rig.group.scale.setScalar(Math.min(1.36, 2.42 / rig.height)); rig.group.position.y = -1.08;
+    const base = Math.min(1.36, 2.42 / rig.height);
+    rig.group.scale.setScalar(base); rig.group.position.y = -1.08;
     pivot.add(rig.group); world.add(pivot);
     const arrow = kit.cone(0.34, 0.6, p.color, { rx: Math.PI, y: ROOF - 1.15, z: 0.6, segments: 4, outline: true, parent: world });
-    return { id: p.id, rig, pivot, arrow, st: 'roof', tp: -1, px: 0, py: 0, vx: 0, vy: 0, z: -0.3, spin: 0, spinV: 0, lift: 0.34, hurt: 0, hop: 0, face: 0, since: 0, tier: 0 };
+    return { id: p.id, rig, pivot, arrow, st: 'roof', tp: -1, px: 0, py: 0, vx: 0, vy: 0, z: -0.3, spin: 0, spinV: 0, lift: 0.34, hurt: 0, hop: 0, face: 0, since: 0, tier: 0, base, size: 1 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
+  /** The way down: a string of shrinking balls in the player's colour. Ribbons would crumple at every bounce. */
+  const DOTS = 14, DOT_SEC = 1, dots = kit.pool(kit.geo.ball(0.3, 10), '#ffffff', actors.length * DOTS, { kind: 'glow', cast: false, parent: world });
+  const path = actors.map((a) => ({ at: 0, x: 0, y: 0, color: v.player(a.id).color, dots: Array.from({ length: DOTS }, () => ({ x: 0, y: 0, t: -9 })) }));
+  function mark(a: Actor, x: number, y: number) {
+    const q = path[actors.indexOf(a)]!;
+    if (Math.hypot(x - q.x, y - q.y) < 0.72) return;
+    const o = q.dots[q.at]!; q.at = (q.at + 1) % DOTS; q.x = o.x = x; q.y = o.y = y; o.t = v.clock;
+  }
 
   const wide = { pos: [0, 8.6, 36.4] as [number, number, number], look: [0, 6.88, 0] as [number, number, number], fov: 27.7 };
+  /** Once the last ones are on the board the roof is empty: the camera comes closer, and leans with the truck, so that the jackpot stays in the picture. */
+  const near = { pos: [0, 7.25, 31.7], look: [0, 5.75, 0] };
+  let want = 0, close = 0, pan = 0;
   kit.cam.set(wide.pos, wide.look, wide.fov);
   kit.cam.drift(0.18);
   let lean = 0, leanV = 0, over = false, dealt = -1, run = 0;
@@ -151,6 +166,13 @@ export default defineView3D<State>((v) => {
       lateMat.opacity = damp(lateMat.opacity, last ? 1 : 0, 2.5, dt); late.visible = lateMat.opacity > 0.01;
       leanV += (-90 * lean - 7 * leanV) * dt; lean += leanV * dt;
       world.rotation.z = lean * 0.016; world.position.x = -lean * 0.25;
+
+      if (!over) {
+        want = damp(want, board.phase !== 'aim' && s.divers.every((d) => d.st !== 'roof' && d.y < 9.4) ? 1 : 0, 3.2, dt); close = damp(close, want, 3.2, dt);
+        const mid = (i: number, k: 'pos' | 'look') => wide[k][i]! + (near[k][i]! - wide[k][i]!) * close;
+        pan = damp(pan, clamp(s.truck.x * 0.115, -1.3, 1.3) * close, 3, dt);
+        kit.cam.set([pan, mid(1, 'pos'), mid(2, 'pos')], [pan, mid(1, 'look'), 0], wide.fov);
+      }
 
       // Signs
       plates.forEach((p, k) => {
@@ -176,7 +198,7 @@ export default defineView3D<State>((v) => {
         if (hide) { posts.hide(i); lamps.hide(i); continue; }
         posts.set(i, x, p.y, -0.3, { rx: Math.PI / 2, s: 1 + l.pop * 0.2 });
         const wanted = c === '.' && missing[p.row]! < 3;
-        lamps.set(i, x, p.y, 0.32, { s: 1 + l.pop * 0.75 + (wanted ? 0.15 + beg * 0.4 : 0), color: c === '.' ? (l.pop > 0.3 || wanted ? '#ffffff' : '#8f9cdd') : c === 'x' ? '#ffcf8a' : c === 'g' ? (Math.sin(t * 5 - p.x * 0.6) > 0 ? '#ffe37a' : '#ffc531') : v.players[Number(c)]!.color });
+        lamps.set(i, x, p.y, 0.32, { s: 1 + l.pop * 0.75 + (wanted ? 0.1 + beg * 0.3 : 0), color: c === '.' ? (l.pop > 0.3 ? '#ffffff' : wanted ? '#c3cbf2' : '#6b78bd') : c === 'x' ? '#ffcf8a' : c === 'g' ? (Math.sin(t * 5 - p.x * 0.6) > 0 ? '#ffe37a' : '#ffc531') : v.players[Number(c)]!.color });
       }
       posts.commit(); lamps.commit();
       rails.forEach((r, i) => { const first = PEGS.findIndex((p) => p.row === i); r.material = s.pegs[first] === 'g' ? railGold : railMat; r.position.x = ROWS[i]!.slides ? s.slide.x : 0; });
@@ -219,6 +241,8 @@ export default defineView3D<State>((v) => {
         coins.set(i, c.from.x + (c.to.x - c.from.x) * c.t, c.from.y + (c.to.y - c.from.y) * c.t + Math.sin(c.t * Math.PI) * c.high, c.from.z + (c.to.z - c.from.z) * c.t, { rx: Math.PI / 2 + c.t * 9, ry: c.spin + c.t * 7 });
       }
       coins.commit();
+      path.forEach((q, i) => q.dots.forEach((o, k) => { const u = 1 - (t - o.t) / DOT_SEC; if (u > 0) dots.set(i * DOTS + k, o.x, o.y, -0.45, { s: 0.25 + u * 0.75, color: q.color }); else dots.hide(i * DOTS + k); }));
+      dots.commit();
 
       for (const d of s.divers) {
         const a = byId.get(d.id)!, { rig } = a;
@@ -241,7 +265,7 @@ export default defineView3D<State>((v) => {
           face = walk ? Math.sign(a.vx) * 1.05 : 0; a.spin = damp(a.spin, 0, 12, dt); a.lift = damp(a.lift, 0.34, 10, dt); a.z = damp(a.z, -0.3, 8, dt);
           rig.look(0, walk ? 0 : -0.7);
         } else if (d.st === 'air') {
-          a.z = damp(a.z, 0.5, 6, dt); a.lift = damp(a.lift, 0.05, 6, dt);
+          a.z = damp(a.z, 0.5, 6, dt); a.lift = damp(a.lift, 0.05, 6, dt); mark(a, d.x, d.y);
           // Tumbles the way it was knocked, then finds its feet again.
           a.spinV += (-Math.sin(a.spin) * 26 - a.spinV * 2.4 - a.vx * 0.9) * dt; a.spin += a.spinV * dt;
           rig.play(a.hurt > 0 ? 'hit' : a.hop > 0 ? 'star' : a.vy > 1.5 ? 'jump' : 'skydive'); rig.mood(a.hurt > 0 ? 'shock' : a.hop > 0 ? 'angry' : d.y < 3.5 ? 'shock' : 'happy');
@@ -253,8 +277,8 @@ export default defineView3D<State>((v) => {
             let many = 0; for (const o of s.divers) if (o.st === 'in' && o.k === d.k) many++;
             // Two fit in a pocket. Whoever comes later stands on their shoulders.
             const k = Math.min(d.n, many - 1), tier = k >> 1, pair = (tier + 1) * 2 <= many;
-            x = damp(a.pivot.position.x, d.x + (pair ? (k % 2 ? 0.62 : -0.62) : 0) + (tier ? Math.sin(t * 2.6 + tier) * 0.05 * tier : 0), 12, dt); a.z = damp(a.z, tier ? 0.1 : k % 2 ? 0.1 : 0.4, 10, dt);
-            a.tier = damp(a.tier, tier * 1.32, 9, dt); y += a.tier; if (tier) a.spin = Math.sin(t * 2.6 + tier) * 0.07;
+            x = damp(a.pivot.position.x, d.x + (pair ? (k % 2 ? 0.66 : -0.66) : 0) + (tier ? Math.sin(t * 2.6 + tier) * 0.05 * tier : 0), 12, dt); a.z = damp(a.z, tier ? 0.1 : k % 2 ? 0.1 : 0.4, 10, dt);
+            a.tier = damp(a.tier, tier * 1.48, 9, dt); y += a.tier; if (tier) a.spin = Math.sin(t * 2.6 + tier) * 0.07;
             const val = board.vals[d.k]!, m = board.mult;
             if (over) { const how = v.player(d.id).slot % 3; rig.play(how === 0 ? 'cheer' : how === 1 ? 'sad' : 'shrug'); rig.mood(how === 0 ? 'happy' : how === 1 ? 'sad' : 'normal'); } else if (!val) { rig.play(a.since < 0.9 ? 'ko' : 'sad'); rig.mood(a.since < 0.9 ? 'dead' : 'sad'); } else if (val >= 30 * m) { rig.play('cheer'); rig.mood('happy'); } else if (val <= 10 * m) { rig.play('shrug'); rig.mood('normal'); } else { rig.play('idle'); rig.mood('smug'); }
           } else {
@@ -267,10 +291,14 @@ export default defineView3D<State>((v) => {
           rig.look(0, 0);
         }
         a.face = damp(a.face, face, 10, dt);
+        a.size = damp(a.size, SIZE[d.st], 7, dt);
+        // In the air they grow around their middle, elsewhere they stand on their feet.
+        const foot = -1.08 * (d.st === 'air' ? a.size : 1), high = rig.height * a.base * a.size;
+        rig.group.scale.setScalar(a.base * a.size); rig.group.position.y = damp(rig.group.position.y, foot, 12, dt);
         a.pivot.position.set(x, y + a.lift, a.z);
         a.pivot.rotation.set(0, a.face, a.spin);
-        if (over) { if (d.st === 'truck' && a.since > 0.8) v.tag3(d.id, { x, y: y + 1.75, z: a.z }, { size: 40 }); } else {
-          const head = d.st === 'roof' ? ROOF - 0.86 : y + 1.62;
+        if (over) { if (d.st === 'truck' && a.since > 0.8) v.tag3(d.id, { x, y: y + a.lift - 1.08 + high + 0.15, z: a.z }, { size: 40 }); } else {
+          const head = d.st === 'roof' ? ROOF - 0.86 : y + a.lift + rig.group.position.y + high + 0.08;
           if (d.st === 'roof') { if (board.drop === 0 ? v.time < 4.5 : a.since < 2.4) v.tag3(d.id, { x, y: head, z: 0.8 }, { size: 27 }); } else v.tag3(d.id, { x, y: head, z: a.z }, { size: 25, compact: true });
         }
       }
@@ -298,11 +326,11 @@ export default defineView3D<State>((v) => {
         const r = ROWS[d.row]!;
         for (let i = 0; i < 9; i++) kit.fx.burst({ x: -11 + i * 2.75, y: r.y, z: 0.7 }, { n: v.quality === 'high' ? 6 : 3, kind: 'star', color: [GOLD, '#ffffff'], speed: 5, size: 0.28 });
         say(0, r.y, 1, `ROW! +${d.v}`, col, 84);
-      } else if (name === 'pay') { const p = plates[d.k]!; p.pop = 1; const big = d.v >= 50; fly(clamp(Math.round(d.v / 4), 2, 16), { x: pocketX(d.k), y: 0.2, z: 1 }, { x: pocketX(d.k), y: 0.6, z: 0.8 }, big ? 3.4 : 1.9); say(pocketX(d.k), 3.1, 1, `+${d.v}`, big ? GOLD : '#ffffff', big ? 86 : 56); a!.rig.squash(0.55); if (big) kit.cam.punch(0.35); }
+      } else if (name === 'pay') { const p = plates[d.k]!; p.pop = 1; const big = d.v >= 50; fly(clamp(Math.round(d.v / 4), 2, 16), { x: pocketX(d.k), y: 0.2, z: 1 }, { x: pocketX(d.k), y: 0.6, z: 0.8 }, big ? 3.4 : 1.9); say(pocketX(d.k), 3.95, 1, `+${d.v}`, big ? GOLD : '#ffffff', big ? 86 : 56); a!.rig.squash(0.55); if (big) kit.cam.punch(0.35); }
       else if (name === 'bust') {
         plates[d.k]!.pop = 1; a!.rig.squash(0.35); a!.rig.tint('#2a1030', 0.5);
         kit.fx.burst({ x: pocketX(d.k), y: 0.8, z: 0.8 }, { n: 14, kind: 'smoke', color: ['#5a2440', '#2a1030'], speed: 3, size: 0.6, life: 0.8 });
-        say(pocketX(d.k), 3.1, 1, d.v ? `-${d.v}` : 'NOTHING TO LOSE', d.v ? '#ff8fa0' : '#ffffff', d.v ? 76 : 40);
+        say(pocketX(d.k), 3.95, 1, d.v ? `-${d.v}` : 'NOTHING TO LOSE', d.v ? '#ff8fa0' : '#ffffff', d.v ? 76 : 40);
         if (d.v) { fly(clamp(Math.round(d.v / 3), 3, 22), { x: pocketX(d.k), y: 1.2, z: 1 }, { x: s.truck.x, y: 1, z: TRUCK_Z }, 3.5); potPop = 1; }
       } else if (name === 'jackpot') {
         fly(34, { x: s.truck.x, y: 1.2, z: TRUCK_Z }, { x: s.truck.x, y: 0.8, z: TRUCK_Z }, 5); potPop = 1;

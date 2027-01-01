@@ -1,6 +1,6 @@
 import { defineLogic, type ControllerSpec, type GameResult, type Pid } from '@/shared/types';
 import { approach, clamp, stick } from '@/shared/math';
-import { BTN_R, BUTTONS, CARRY, CHUTE, D, HANG, HIGH, HOLD, inChute, LOW, needFor, PILES, PILE_R, W } from './pit';
+import { BTN_R, BUTTONS, CARRY, CHUTE, D, HANG, HIGH, HOLD, inChute, LOW, needFor, PILES, PILE_R, startAt, W } from './pit';
 
 export const LEN = 60;
 const TURBO = 20, RUN = 4.7, JUMP = 9.2, GRAVITY = 25, BODY = 0.6;
@@ -46,7 +46,7 @@ export default defineLogic<State>({
     const state: State = {
       need, got: 0,
       claw: { x: 0, y: HIGH, z: 0.4, st: 'move', grip: 1, dud: false },
-      toys: crew.map((id, i) => ({ id, x: r2((i - (n - 1) / 2) * Math.min(2, 11.4 / n) + 0.6), z: r2(i % 2 ? 1.2 : 0.3), alt: 0, st: 'run', safe: false, tp: 0 })),
+      toys: crew.map((id, i) => ({ id, ...startAt(i, n), alt: 0, st: 'run', safe: false, tp: 0 })),
       btn: { left: [-1, -1, -1, -1, -1], done: 0 },
       piles: PILES.map(() => 2),
     };
@@ -66,7 +66,7 @@ export default defineLogic<State>({
     // With a bigger crew two buttons burn at once, so the crowd splits and the claw has to choose.
     for (let i = 0; i < LIT; i++) ctx.after(1.2 + i * 0.9, light);
     ctx.after(LEN - TURBO, () => {
-      ctx.banner('Turbo claw!', { sub: 'Fresh plushies for everybody', color: '#ff5fb8', sec: 1.1 }); ctx.sfx('siren', { vol: 0.5 }); ctx.sfx('powerup');
+      ctx.emit('news', { title: 'Turbo claw!', sub: 'Fresh plushies for everybody', color: '#ff5fb8' }); ctx.sfx('siren', { vol: 0.5 }); ctx.sfx('powerup');
       state.piles = PILES.map(() => 3); ctx.emit('restock', {});
     });
 
@@ -225,7 +225,7 @@ export default defineLogic<State>({
           ctx.sfx('correct'); ctx.sfx('powerdown', { vol: 0.5 }); ctx.emit('done', { i, n: btn.done, id: c.id });
           if (btn.done >= 5) end(1); else {
             ctx.after(1.6, light); escape();
-            if (btn.done === 4 && Math.abs(ctx.time - (LEN - TURBO)) > 2.2) ctx.banner('Last button!', { color: '#7dffb0', sec: 1.2 });
+            if (btn.done === 4 && Math.abs(ctx.time - (LEN - TURBO)) > 2.2) ctx.emit('news', { title: 'Last button!', sub: 'Then it is out of order', color: '#7dffb0' });
           }
         }
         return;

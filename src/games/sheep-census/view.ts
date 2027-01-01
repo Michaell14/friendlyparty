@@ -1,4 +1,4 @@
-import { bake, fitSize, glow, noise1, panel, textBox, withAlpha } from '@/engine/draw2d';
+import { bake, fitSize, font, glow, noise1, panel, textBox, withAlpha } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -22,6 +22,13 @@ export default defineView2D<State>((v) => {
   const puffs = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ c: cotton(i * 7 + 1, 500), x: i * 372 - 250, y: [500, 640, 420, 590, 690, 450, 620][i]!, w: 400 + (i % 3) * 70, v: 34 + (i % 3) * 16 }));
   const H = n <= 4 ? 250 : n <= 6 ? 218 : 192;
   const seat = (i: number) => 110 + (1700 * (i + 0.5)) / n;
+  /** Names on the bench. With seven or eight each gets a plate cut to the width of the seat, so that nobody is only a shape beside neighbours with a name. */
+  const plates = new Map<Pid, string>(v.players.map((p) => {
+    g.save(); g.font = font(30, 'Gabarito', 800); const room = 1700 / n - 82; let name = p.name;
+    for (let k = p.name.length - 1; k > 2 && g.measureText(name).width > room; k--) name = `${p.name.slice(0, k).trimEnd()}…`;
+    g.restore(); return [p.id, name];
+  }));
+  const plate = (a: { id: Pid; x: number }) => v.tag(a.id, a.x, BENCH + 62, n > 6 ? { size: 30, text: plates.get(a.id)!, fixed: true } : { size: 30 });
   const actors = v.players.map((p, i): Actor => ({ id: p.id, big: 1, x: seat(i), y: BENCH, hop: 1, fromX: seat(i), fromY: BENCH, toX: seat(i), toY: BENCH, pop: 0, cheer: 0, jump: 0, baa: 0, hidden: false }));
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -229,8 +236,8 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(960, y); g.scale(k, k); g.rotate(Math.sin(v.clock * 1.3) * 0.006);
     g.drawImage(sign, -430, -85);
     const text = s.round.text, size = Math.floor(fitSize(text, s.round.double ? 670 : 720, 80, 'Rye'));
-    threadText(g, text, 0, s.round.sub && ask ? -16 : 0, size, '#7d1c46', 1, 0, true);
-    if (s.round.sub && ask) { g.font = '700 30px Gabarito'; g.textAlign = 'center'; g.fillStyle = SEAM; g.fillText(s.round.sub, 0, 46); }
+    threadText(g, text, 0, s.round.sub && ask ? -24 : 0, size, '#7d1c46', 1, 0, true);
+    if (s.round.sub && ask) { g.font = '700 38px Gabarito'; g.textAlign = 'center'; g.fillStyle = SEAM; g.fillText(s.round.sub, 0, 42); }
     if (s.round.double) { g.save(); g.translate(436, 24); g.rotate(0.14 + Math.sin(v.clock * 3) * 0.04); g.drawImage(doubleSign, -74, -74, 148, 148); threadText(g, '×2', 0, 0, 56, '#e0384c'); g.restore(); }
     g.restore();
     // The hoop waits with a question mark, then does the counting.
@@ -327,7 +334,7 @@ export default defineView2D<State>((v) => {
     a.hop = Math.min(1, a.hop + dt / 0.5); a.jump = Math.max(0, a.jump - dt); a.baa = Math.max(0, a.baa - dt); a.cheer = Math.max(0, a.cheer - dt);
     const k = smoothstep(clamp01(a.hop)), far = Math.hypot(a.toX - a.fromX, a.toY - a.fromY);
     a.x = lerp(a.fromX, a.toX, k); a.y = lerp(a.fromY, a.toY, k) - (far > 8 ? Math.sin(k * Math.PI) * 110 : 0);
-    if (me.away && st !== 'reveal') { a.pop = damp(a.pop, 0, 12, dt); g.drawImage(gone, a.x - 75, BENCH - 122); v.tag(a.id, a.x, BENCH + 62, { size: 26 }); return; }
+    if (me.away && st !== 'reveal') { a.pop = damp(a.pop, 0, 12, dt); g.drawImage(gone, a.x - 75, BENCH - 122); plate(a); return; }
     a.pop = damp(a.pop, 1, 10, dt);
     const pick = verdict ? s.shown?.picks[i] : undefined, thinking = st === 'answer' && !me.locked, h = H * (0.6 + 0.4 * a.pop) * (a.big = damp(a.big, st === 'answer' ? 1.16 : 1, 7, dt));
     const eyes = st === 'run' ? { x: clamp((FENCE - a.x) / 500, -1, 1), y: -0.8 } : undefined;
@@ -339,7 +346,7 @@ export default defineView2D<State>((v) => {
     const nod = st === 'run' && !calm ? Math.sin(v.time * 9 + i) * 0.018 : 0;
     v.char(a.id, { x: a.x, y: a.y + 4, h, pose, mood, t, face: a.x < 960 ? 1 : -1, look: eyes, lean: nod, squash: 1 - Math.sin(clamp01(a.jump / 0.4) * Math.PI) * 0.06 + baa * 0.07 });
     if (me.locked && st === 'answer') { const y = a.y - h - 34 + Math.sin(t * 4) * 3; g.drawImage(tick, a.x - 36, y - 30, 72, 72); }
-    if (st !== 'reveal') v.tag(a.id, a.x, BENCH + 62, { size: 26 });
+    if (st !== 'reveal') plate(a);
   }
 
   /** The best counter rides out on the big one, everybody else has nodded off. */

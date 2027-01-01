@@ -223,7 +223,7 @@ export default defineLogic<State>({
       const best = Math.max(...score.values()), top = ctx.ids.filter((id) => score.get(id) === best);
       for (const id of ctx.ids) ctx.control(id, { kind: 'info', icon: top.includes(id) ? 'crown' : 'star', title: `${score.get(id)} points`, body: top.includes(id) ? 'Best in class.' : tally.get(id)!.first ? `First to guess ${['', 'once', 'twice'][tally.get(id)!.first] ?? 'three times'}.` : 'Shows promise.', tone: top.includes(id) ? 'good' : 'calm' });
       ctx.sfx('fanfare_small'); ctx.sfx('applause');
-      ctx.finish(result(), { outro: 5, banner: top.length > 2 ? 'A gifted class!' : `${top.map(name).join(' and ')} ${top.length > 1 ? 'are' : 'is'} best in class!` });
+      ctx.finish(result(), { outro: 5, banner: '' });
     }
 
     /** Computer artists, also those who take over the chalk halfway. */

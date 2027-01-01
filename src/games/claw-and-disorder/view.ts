@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { displayText, font } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
 import { blink, clamp, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildCabinet, buildClaw, TRAY } from './cabinet';
 import { KNOCKS, type State, type Toy } from './logic';
-import { BUTTONS, D, needFor, PILES, W } from './pit';
+import { BUTTONS, D, needFor, PILES, startAt, W } from './pit';
 
-const GIANT = 5.6;
+const GIANT = 5.6, NAMED = { size: 30 };
 
 interface Actor {
   id: Pid; rig: ReturnType<View3D['char']>; x: number; y: number; z: number; px: number; pz: number; yaw: number; st: Toy['st']; kick: number; knock: number; tray: number; glee: number;
@@ -26,11 +27,15 @@ export default defineView3D<State>((v) => {
   // Necks and hats differ a lot: hang the figure by the top of its head, so that every face fills the window.
   const crown = new THREE.Object3D(), top = new THREE.Vector3(); giant.wear(crown); let headH = 0;
   const crew = v.players.filter((p) => p.id !== solo), SIZE = crew.length <= 3 ? 1.62 : crew.length <= 5 ? 1.52 : 1.42;
+  // Full names before the rush. A big crew in one heap wears only its shapes after that.
+  const running = crew.length > 4 ? { compact: true, fixed: true } : NAMED;
   const actors: Actor[] = crew.map((p) => {
     const rig = v.char(p.id, { castShadow: true }); rig.group.scale.setScalar(Math.min(SIZE, 2.75 / rig.height)); scene.add(rig.group);
     return { id: p.id, rig, x: 0, y: 0, z: 0, px: 0, pz: 0, yaw: 0, st: 'run', kick: 0, knock: 0, tray: -1, glee: 0, leap: 1, high: 1.8, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
+  // Everybody starts on a spot of light in their own colour. It goes out once they are off.
+  const lights = crew.map((p, i) => { const at = startAt(i, crew.length), g = new THREE.Group(); g.position.set(at.x, 0, at.z); scene.add(g); kit.disc(0.98, p.color, { y: 0.05, parent: g, segments: 32, kind: 'glow', opacity: 0.85 }); kit.ringMesh(0.98, 0.06, '#ffffff', { y: 0.06, rx: Math.PI / 2, parent: g, segments: 32, kind: 'glow' }); return g; });
   let aside = 0, over = false, won = -1, stage = 0, grip = 0, sway = 0, swayV = 0, lastX = 0, lastV = 0, look = 0, mood: 'focus' | 'happy' | 'angry' | 'shock' = 'focus', moodT = 0, jolt = 0, rain = 0, shout = -9, side = 1;
   const feel = (m: typeof mood, sec: number) => { mood = m; moodT = sec; };
   kit.cam.set([0, 9.8, 18.5], [0, 1.48, 0], 38.9);
@@ -106,13 +111,25 @@ export default defineView3D<State>((v) => {
     rig.play(anim, { speed }); rig.mood(face);
     g.position.set(c.x, y, c.z); g.rotation.set(0, a.yaw, tilt);
     rig.setAlpha(c.safe && !blink(v.clock) ? 0.5 : 1);
-    if (c.st !== 'hide') v.tag3(c.id, { x: c.x, y: y + rig.height * g.scale.x + 0.3, z: c.z }, { size: 30 });
+    if (c.st === 'hide') return;
+    // In the opening picture the front row wears its names at the feet, so that they cover neither the second row nor the bears.
+    if (v.time < 1 && c.z > 2.2) v.tag3(c.id, { x: c.x, y: -0.45, z: c.z + 0.9 }, { size: 30 }); else v.tag3(c.id, { x: c.x, y: y + rig.height * g.scale.x + 0.3, z: c.z }, v.time < 1 ? NAMED : running);
   }
 
   function finale(a: Actor, c: Toy) {
     const { rig } = a, g = rig.group; g.rotation.set(0, dampAngle(g.rotation.y, 0, 10, 0.016), 0); rig.setAlpha(1);
     if (won === 1) { rig.play((['dance', 'cheer', 'dance2', 'dance3'] as const)[crew.findIndex((p) => p.id === a.id) % 4]!); rig.mood('happy'); v.tag3(c.id, { x: g.position.x, y: g.position.y + rig.height * g.scale.x + 0.25, z: g.position.z }, { size: 30 }); }
     else { rig.play(a.tray >= 0 ? 'sad' : 'shrug'); rig.mood('sad'); if (a.tray < 0) g.position.y = Math.max(0, g.position.y - 0.12); }
+  }
+
+  /** The display on the front of the machine. */
+  let news = { title: '', sub: '', color: '#ffffff', at: -99 };
+  function display() {
+    const t = v.clock - news.at; if (t > 3.2 || over) return;
+    const { g } = v, k = clamp(t / 0.18, 0, 1) * clamp((3.2 - t) / 0.3, 0, 1);
+    g.save(); g.translate(1612, 1014); g.scale(1, k); g.fillStyle = '#140b30'; g.beginPath(); g.roundRect(-286, -62, 572, 124, 18); g.fill(); g.lineWidth = 6; g.strokeStyle = news.color; g.stroke();
+    displayText(g, news.title, 0, -18, { size: 68, fill: news.color, outline: '#140b30', outlineW: 4, depth: 0 }); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(36, 'Gabarito', 700); g.fillStyle = '#ffffff'; g.fillText(news.sub, 0, 34);
+    g.restore();
   }
 
   return {
@@ -122,6 +139,7 @@ export default defineView3D<State>((v) => {
       const busy = PILES.map((_, i) => s.toys.some((t) => t.st === 'hide' && Math.hypot(t.x - PILES[i]!.x, t.z - PILES[i]!.z) < 1.4));
       cab.update(clock, dt, s, busy, over && won === 1 ? 1 : 0, v.calm);
       drawClaw(s, dt);
+      const lit = clamp(1 - (v.time - 1.2) * 2.5, 0, 1); for (const q of lights) { q.visible = lit > 0; q.scale.setScalar(Math.max(0.01, lit)); }
       s.toys.forEach((t) => drawToy(byId.get(t.id)!, t, s, dt));
       if (!over) for (let i = 0; i < 5; i++) {
         // Hits left, on a counter at the foot of the button: under the crowd that is jumping on it, never over it.
@@ -133,6 +151,8 @@ export default defineView3D<State>((v) => {
         g.fillStyle = '#ffffff'; g.font = "50px 'Bagel Fat One', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 0, 3);
         g.restore();
       }
+
+      display();
 
       // ---- The face at the window
       crown.getWorldPosition(top); const h = (top.y - giant.group.position.y) / giant.group.scale.x; if (h > 0.4) headH = headH ? damp(headH, h, 2, dt) : h;
@@ -152,6 +172,7 @@ export default defineView3D<State>((v) => {
     },
 
     event(name, d, s) {
+      if (name === 'news') { news = { title: d.title, sub: d.sub, color: d.color, at: v.clock }; return; }
       const a = typeof d?.id === 'string' ? byId.get(d.id) : undefined, at = (x: number, y: number, z: number) => v.project({ x, y, z });
       if (name === 'jump') a!.rig.squash(1.2);
       else if (name === 'land') { a!.rig.squash(d.hard ? 0.55 : 0.78); if (d.hard) kit.fx.burst({ x: a!.px, y: 0.3, z: a!.pz }, { n: 12, kind: 'star', color: ['#ffffff', v.player(d.id).color], speed: 5, size: 0.24 }); }

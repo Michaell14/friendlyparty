@@ -156,6 +156,8 @@ export class GameRunner {
           const v = result.scores[pid];
           if (typeof v !== 'number' || !Number.isFinite(v)) result.scores[pid] = 0;
         }
+        // Most games write "12 points" and never think of the evening that ends with one.
+        for (const [pid, text] of Object.entries(result.display ?? {})) result.display![pid] = text.replace(/^1 (pt|point|hit|coin|ticket)s\b/, '1 $1');
         self.result = result;
         // Marked as well as dropped: finish() is often called from a timer, while others due on the same tick are still queued.
         for (const t of self.timers) t.dead = true;

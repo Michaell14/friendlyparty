@@ -88,7 +88,7 @@ export function rivals(players: readonly RoomPlayer[]): Rivals {
   let place = 0;
   list.forEach((group, i) => {
     const below = list[i + 1], bots = (l: RoomPlayer[]) => l.filter((p) => p.bot).length * 3;
-    if (group.length > 1) offer(level(group, i === 0), (i ? 1.4 : 0) + place * 0.6 + bots(group));
+    if (group.length > 1) offer(level(group, i === 0), (i ? 1.4 : 0) + place * 0.6 + bots(group) / group.length);
     else if (below?.length === 1) {
       const [a, b] = [group[0]!, below[0]!], gap = a.score - b.score;
       offer({ text: `${nameOf(b)} is ${points(gap)} behind ${nameOf(a)}`, who: [a.id, b.id], gap }, gap + place * 0.6 + bots([a, b]));

@@ -163,15 +163,15 @@ export const nameArt = (name: string) => bake(570, 240, (g) => {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = '400 50px "Bangers"'; g.fillText('NOBODY MOVES', -2, -50); g.font = '400 100px "Bangers"'; g.font = `400 ${Math.floor(Math.min(100, 48000 / g.measureText(t).width))}px "Bangers"`; g.fillText(t, -2, 44);
 });
 
-/** A hole in the page in the shape of whoever went through it: a torn paper edge, and the dark back of the comic behind. `figure` needs 24 units of air around it. */
-export function holeArt(figure: HTMLCanvasElement, color: string, seed: number): HTMLCanvasElement {
-  const w = figure.width, h = figure.height, paper = silhouette(figure, PAPER), dark = silhouette(figure, INK);
-  const deep = bake(w, h, (g) => {
-    g.drawImage(dark, 0, 0); g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = mix(color, INK, 0.8); g.fillRect(0, 0, w, h); g.fillStyle = pattern(g, halftone(mix(color, INK, 0.62), 11, 0.3)); g.fillRect(0, 0, w, h);
-  });
-  return bake(w, h, (g) => {
-    const ring = (img: HTMLCanvasElement, from: number, to: number, n: number) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU, q = from + rand(i, seed) * (to - from); g.drawImage(img, Math.cos(a) * q, Math.sin(a) * q); } };
-    ring(dark, 9, 12, 20); ring(paper, 5, 9, 20); ring(dark, 1.5, 1.5, 8); g.drawImage(deep, 0, 0);
-  });
+/** A hole in the page in the shape of whoever went through it: a thin torn paper edge, and behind it the same wall a shade darker, with a hint of their colour. Quiet on purpose, the fighters are the strong shapes here. `figure` needs 24 units of air around it. */
+export function holeArt(figure: HTMLCanvasElement, color: string, seed: number): { shade: HTMLCanvasElement; rim: HTMLCanvasElement } {
+  const w = figure.width, h = figure.height, paper = silhouette(figure, PAPER), edge = silhouette(figure, '#8d7f9c'), base = mix('#c3b9cc', color, 0.16);
+  return {
+    /** Multiplied onto the page. */
+    shade: bake(w, h, (g) => { g.drawImage(edge, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = base; g.fillRect(0, 0, w, h); g.fillStyle = pattern(g, halftone(shade(base, -0.12), 11, 0.3)); g.fillRect(0, 0, w, h); }),
+    rim: bake(w, h, (g) => {
+      const ring = (img: HTMLCanvasElement, from: number, to: number, n: number) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU, q = from + rand(i, seed) * (to - from); g.drawImage(img, Math.cos(a) * q, Math.sin(a) * q); } };
+      ring(paper, 3, 5.5, 20); ring(edge, 1.5, 1.5, 8); g.globalCompositeOperation = 'destination-out'; g.drawImage(edge, 0, 0);
+    }),
+  };
 }

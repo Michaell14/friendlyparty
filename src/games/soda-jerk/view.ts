@@ -29,7 +29,8 @@ export default defineView2D<State>((v) => {
 
   let round = 0, turn = 1, old = -1, duel = 0, line = 0, judged = 0, phase = '', over = 0, winner = -1, title = new Spring(1, 2.6, 0.45), jets: Jet[] = [], purse: number[] = [], jetT = -1, shout: { text: string; fill: string; t: number; sec: number; y: number } | null = null;
   const foamList: Puff[] = [];
-  const say = (text: string, fill: string, sec = 0.9, y = 500) => { shout = { text, fill, t: 0, sec, y }; };
+  /** Words burst over the headline once its hint has done its work, or small on the bottles, clear of the hint and the riders. */
+  const say = (text: string, fill: string, sec: number, y = 232) => { shout = { text, fill, t: 0, sec, y }; };
 
   /** All rims first, then all bodies: single bubbles become one cloud. */
   function cloud(list: Puff[]) {
@@ -203,17 +204,17 @@ export default defineView2D<State>((v) => {
       }
       if (!over) for (const [i, p] of v.players.entries()) v.tag(p.id, actors[i]!.x, 1064, { size: Math.max(24, Math.floor(fitSize(p.name, gap - 74, 32))) });
       if (over) headline(s, dt);
-      if (shout) { shout.t += dt; const q = shout, u = ease.outBack(clamp(q.t / 0.16, 0, 1)) * clamp((q.sec - q.t) / 0.15, 0, 1); if (q.t > q.sec) shout = null; else { g.save(); g.translate(960, q.y); g.scale(u, u); g.rotate(-0.05); g.lineJoin = 'round'; for (const [c, o] of [[INK, 10], [q.fill, 0]] as const) { g.beginPath(); burstPath(g, o, o, q.y < 400 ? 640 : 470, q.y < 400 ? 150 : 215, 7); g.fillStyle = c; g.fill(); } g.strokeStyle = INK; g.lineWidth = 8; g.stroke(); displayText(g, q.text, 0, 4, { size: q.y < 400 ? 128 : 170, maxW: q.y < 400 ? 860 : 640, family: FONT, fill: CREAM, outline: INK, outlineW: 20, depth: 10, depthColor: INK, spacing: 4 }); g.restore(); } }
+      if (shout) { shout.t += dt; const q = shout, u = ease.outBack(clamp(q.t / 0.16, 0, 1)) * clamp((q.sec - q.t) / 0.15, 0, 1); if (q.t > q.sec) shout = null; else { g.save(); g.translate(960, q.y); g.scale(u, u); g.rotate(-0.05); g.lineJoin = 'round'; for (const [c, o] of [[INK, 10], [q.fill, 0]] as const) { g.beginPath(); burstPath(g, o, o, q.y < 400 ? 600 : 315, q.y < 400 ? 128 : 143, 7); g.fillStyle = c; g.fill(); } g.strokeStyle = INK; g.lineWidth = 8; g.stroke(); displayText(g, q.text, 0, 4, { size: 116, maxW: q.y < 400 ? 820 : 430, family: FONT, fill: CREAM, outline: INK, outlineW: 20, depth: 10, depthColor: INK, spacing: 4 }); g.restore(); } }
     },
 
     event(name, d, s) {
       const i = d?.id ? index(d.id) : -1, a = actors[i];
       if (name === 'round') { jetT = -1; actors.forEach((q) => { if (q.air) { q.air = null; q.up = 0; } q.popped = -1; q.foam = 0; }); }
-      else if (name === 'go') say('SHAKE!', RED, 0.75);
+      else if (name === 'go') say('SHAKE!', RED, 0.8, 720);
       else if (name === 'pop' && a) {
         const y = COUNTER - (LIP + 30) * k; a.popped = 0; a.tilt.kick(v.rng.range(-1.5, 1.5)); a.sq.kick(-3);
         a.air = { x: a.x, y, vx: v.rng.range(-40, 40), vy: -1680, spin: 0, vs: v.rng.range(9, 14) * v.rng.sign(), down: false };
-        fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); if (d.chain === (n > 5 ? 4 : 3)) say('CHAIN REACTION!', '#2380a8', 1.4, 232); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
+        fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); if (d.chain === (n > 5 ? 4 : 3)) say('CHAIN REACTION!', '#2380a8', 1.4); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
       } else if (name === 'jolt') {
         for (const id of d.ids) { const q = actors[index(id)]!; q.jolt = 1; q.sq.kick(-3.4); q.tilt.kick(v.rng.range(0.7, 1.1) * v.rng.sign()); fx.ring(q.x, COUNTER + 6, { color: CREAM, to: 130, width: 10, flat: 0.22 }); }
       } else if (name === 'spray') { jets = d.jets; purse = s.b.map((b) => b.caps); jetT = 0; }

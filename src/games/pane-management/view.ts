@@ -107,9 +107,9 @@ export default defineView3D<State>((v) => {
 
         if ((q.st === 'hop' || falling) && !final) { a.trail ??= kit.fx.trail({ color: a.color, width: 0.75, life: 0.5, opacity: 0.8 }); a.trail.add(q.x, q.y + 1.1, q.z); } else if (a.trail) { a.trail.stop(); a.trail = null; }
         a.disc.visible = !falling && a.show > 0.3; a.disc.position.set(x, (q.st === 'hop' ? 0 : y) + 0.075, z); a.disc.scale.setScalar((q.st === 'hop' ? 0.6 : 1) * a.fit);
-        // In a crowd the shape has to do, and the last picture belongs to the winner.
-        if (q.st !== 'hop') a.tag = company > 3 ? HUDDLE : company > 2 ? SHAPE : NAME; else if (v.time < 3.2 && many) a.tag = HUDDLE;
-        if (!falling && !rejoin) v.tag3(q.id, { x, y: y + rig.height * a.size * a.fit + (step ? 0.62 : 0.12), z }, a.tag);
+        // In a crowd the shape has to do, and the last picture belongs to the winner, whose tag waits until the closing line is gone.
+        if (q.st !== 'hop') a.tag = company > 3 ? HUDDLE : company > 2 || (q.row < 0 && count > 5 && !over) ? SHAPE : NAME; else if (v.time < 3.2 && many) a.tag = HUDDLE;
+        if (!falling && !rejoin && !(over && won && since < 1.5)) v.tag3(q.id, { x, y: y + rig.height * a.size * a.fit + (step ? 0.62 : 0.12), z }, a.tag);
       }
     },
 
