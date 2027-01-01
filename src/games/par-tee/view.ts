@@ -266,11 +266,11 @@ export default defineView3D<State>((v) => {
         const p = { x: at + d.x, y: height(h, d.x, d.z) + 0.2, z: d.z };
         kit.fx.dust(p, { n: 4 + Math.round(d.p * 5), color: '#fff6d8', size: 0.24 + d.p * 0.2 });
         if (d.p > 0.55) { kit.fx.burst(p, { n: 8, kind: 'spark', color: ['#ffffff', a.color], speed: 7, size: 0.16 }); }
-        if (d.p > 0.9) kit.cam.shake(0.15, 0.2);
       } else if (name === 'knock') {
         const p = { x: at + d.x, y: height(h, d.x, d.z) + 0.35, z: d.z };
         kit.fx.burst(p, { n: 5 + Math.round(d.p * 12), kind: 'star', color: [v.player(d.a).color, '#ffffff', v.player(d.b).color], speed: 3 + d.p * 6, size: 0.24 });
-        if (d.p > 0.35) { kit.fx.ring({ ...p, y: p.y - 0.3 }, { to: 1.6 + d.p, color: '#ffffff' }); byId.get(d.b)!.mood = 0.9; byId.get(d.b)!.rig.squash(0.8); kit.cam.shake(d.p * 0.35, 0.25); }
+        if (d.p > 0.35) { kit.fx.ring({ ...p, y: p.y - 0.3 }, { to: 1.6 + d.p, color: '#ffffff' }); byId.get(d.b)!.mood = 0.9; byId.get(d.b)!.rig.squash(0.8); }
+        if (d.p > 0.8) kit.cam.shake(0.3, 0.25);
       } else if (name === 'bonk') kit.fx.burst({ x: at + d.x, y: 0.4, z: d.z }, { n: 2 + Math.round(d.p * 6), kind: 'spark', color: '#fff6f0', speed: 3 + d.p * 5, size: 0.13 });
       else if (name === 'kick') { courses[cur]!.poke(d.i); const p = h.posts![d.i]!; kit.fx.ring({ x: at + p.x, y: 0.5, z: p.z }, { color: '#fffbe0', to: p.r * 2.4, width: 0.3 }); kit.fx.burst({ x: at + d.x, y: 0.5, z: d.z }, { n: 9, kind: 'star', speed: 5, size: 0.22 }); }
       else if (name === 'jelly') { courses[cur]!.poke(d.i); const p = h.jelly![d.i]!; kit.fx.burst({ x: at + p.x, y: 0.5, z: p.z }, { n: 10, kind: 'drop', color: ['#ffffff', '#ffd0e4'], speed: 5, size: 0.14, up: 0.9 }); }
@@ -279,7 +279,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'wet') {
         const a = byId.get(d.id)!; a.mood = 0.8; a.happy = 0;
         splashes.push({ due: v.clock + 0.34, x: at + d.x, z: d.z });
-        if (d.by) { const b = byId.get(d.by)!, q = v.project({ x: at + d.x, y: 1.2, z: d.z }); b.happy = 1.3; say(q.x, q.y, `Splash! ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 52); kit.cam.shake(0.3, 0.3); }
+        if (d.by) { const b = byId.get(d.by)!, q = v.project({ x: at + d.x, y: 1.2, z: d.z }); b.happy = 1.3; say(q.x, q.y, `Splash! ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 52); }
       } else if (name === 'sunk') {
         const a = byId.get(d.id)!, p = { x: at + h.cup[0], y: height(h, h.cup[0], h.cup[1]) + 0.3, z: h.cup[1] };
         a.happy = 2.2; a.rig.flash(0.12);
@@ -290,7 +290,7 @@ export default defineView3D<State>((v) => {
         const q = v.project({ x: p.x, y: p.y + 2.6, z: p.z });
         say(q.x, q.y, `+${d.pts}`, a.color, d.place ? 72 : 100);
         if (d.by) { say(q.x, q.y + 74, `Shoved in by ${v.player(d.by).name} +${d.tip}`, v.player(d.by).color, 44); byId.get(d.by)!.mood = 0.9; }
-        if (!d.place || d.ace) { kit.cam.punch(0.5); kit.cam.shake(0.25, 0.3); }
+        if (!d.place || d.ace) kit.cam.shake(0.3, 0.25);
       } else if (name === 'heavy') { const a = byId.get(d.id)!, b = s.balls.find((q) => q.id === d.id)!; kit.fx.ring({ x: at + b.x, y: 0.05, z: b.z }, { color: '#5b5670', to: 2.2 }); kit.fx.dust({ x: at + b.x, y: 0.05, z: b.z }, { n: 8 }); a.happy = 0; }
       else if (name === 'sum') {
         boardT = Math.max(boardT, 3.9);
@@ -324,11 +324,11 @@ export default defineView3D<State>((v) => {
       a.x = a.fx + (a.tx - a.fx) * k; a.z = a.fz + (a.tz - a.fz) * k; a.y = a.fy + (gy - a.fy) * k + 4 * k * (1 - k) * 2.6;
       if (a.leap >= 1) {
         a.rig.squash(0.65); kit.fx.dust({ x: a.x, y: a.y, z: a.z }, { n: 7 });
-        if (won) { for (const s of [-1, 1]) kit.fx.burst({ x: a.x + s * 2.2, y: a.y + 0.3, z: a.z }, { n: 44, kind: 'confetti', speed: 11, up: 1.6, size: 0.3 }); kit.cam.shake(0.3); v.sfx('fanfare_small', { vol: 0.6 }); }
+        if (won) { for (const s of [-1, 1]) kit.fx.burst({ x: a.x + s * 2.2, y: a.y + 0.3, z: a.z }, { n: 44, kind: 'confetti', speed: 11, up: 1.6, size: 0.3 }); v.sfx('fanfare_small', { vol: 0.6 }); }
       }
     } else { a.rig.play(won ? (stage > 2 ? 'star' : 'cheer') : a.x % 2 > 1 ? 'shrug' : 'sad'); a.rig.mood(won ? 'happy' : 'sad'); }
     a.face = dampAngle(a.face, 0, 8, dt);
     a.rig.group.position.set(a.x, a.y, a.z); a.rig.group.rotation.y = a.face;
-    if (a.leap >= 1) v.tag3(a.id, { x: a.x, y: a.y + a.rig.height * a.rig.group.scale.x + 0.15, z: a.z }, { size: won ? 40 : 26, compact: !won && n > 5 });
+    if (a.leap >= 1) v.tag3(a.id, { x: a.x, y: a.y + a.rig.height * a.rig.group.scale.x + 0.15, z: a.z }, { size: won ? 40 : 30 });
   }
 });

@@ -165,6 +165,8 @@
   {"id": "champion_1", "text": "Your Friendly Party champion!"},
   {"id": "champion_2", "text": "Take that trophy! It's mostly real."},
   {"id": "champion_3", "text": "A star is born! Again!"},
+  {"id": "champions_1", "text": "Your Friendly Party champions!"},
+  {"id": "champions_2", "text": "One trophy, several hands. Good luck!"},
   {"id": "goodbye_1", "text": "That's all we have time for!"},
   {"id": "goodbye_2", "text": "Goodnight! Stay friendly!"},
   {"id": "goodbye_3", "text": "Same time next week?"},

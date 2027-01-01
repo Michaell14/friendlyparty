@@ -45,8 +45,8 @@ export default defineLogic<State>({
 
     const scores = () => Object.fromEntries(people.map((p) => [p.id, body.get(p.id)!.dmg]));
     const spec = (p: Person): ControllerSpec => p.st === 'out'
-      ? { kind: 'pad', title: 'Off the air', note: 'You sit on the scrap now. Cans hurt him too.', buttons: [{ id: 'a', label: 'THROW A CAN', cooldown: CAN_CD }] }
-      : { kind: 'pad', stick: true, note: p.carry ? 'Throw when his screen turns red.' : 'Walk over a glowing tube to grab it.', buttons: [{ id: 'a', label: 'JUMP' }, { id: 'b', label: 'THROW', disabled: !p.carry }] };
+      ? { kind: 'pad', title: 'Off the air', note: 'Cans hurt him too', buttons: [{ id: 'a', label: 'THROW A CAN', cooldown: CAN_CD }] }
+      : { kind: 'pad', stick: true, note: p.carry ? 'Throw when it turns red' : 'Grab a glowing tube', buttons: [{ id: 'a', label: 'JUMP' }, { id: 'b', label: 'THROW', disabled: !p.carry }] };
     for (const p of people) ctx.control(p.id, spec(p));
     ctx.hud({ timer: LIMIT, scores: scores() });
 

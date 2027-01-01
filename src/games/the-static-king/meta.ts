@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#2fd9cc',
   color2: '#ff5a3c',
   music: 'epic',
-  duration: 90,
+  duration: 85,
   does: 'Beat the giant together',
   howTo: ['Beat him together before time runs out.', 'Red screen? THROW a glowing tube at it.'],
   tips: ['JUMP the cable. Hide behind a TV from the laser.', 'You all share the revives.'],

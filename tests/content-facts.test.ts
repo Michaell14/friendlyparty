@@ -9,6 +9,7 @@ import { ORDERS } from '@/content/orders';
 import { PLACES } from '@/content/places';
 import { STATEMENTS } from '@/content/trueFalse';
 import { TRIVIA } from '@/content/trivia';
+import { SPARE } from '@/games/fake-news/spare';
 
 const CATS = ['science', 'history', 'geography', 'nature', 'food', 'screen', 'music', 'sport', 'words', 'oddities'];
 const len = (s: string) => [...s].length;
@@ -33,6 +34,8 @@ const repeated = (list: string[]) => list.filter((x, i) => list.indexOf(x) !== i
 
 /** The bundled fonts carry Latin-1 and common punctuation only; anything else would fall back to a different typeface. */
 const PRINTABLE = /^[\u0020-\u007e\u00a0-\u00ff\u0152\u0153\u2010-\u2027\u2030-\u205e\u20ac\u2212]*$/;
+/** Names that belong to somebody: brands, companies, products, games, characters, bands and titles still in copyright. */
+const OWNED = /\b(apple|macintosh|ipods?|iphones?|coca|coke|pepsi|disney(land)?|barbie|lego|toy story|rubik|scrabble|monopoly|tetris|pok[eé]mon|nintendo|star wars|yoda|lion king|dalmatians|lord of the rings|harry potter|batman|superman|james bond|haddock|tintin|asterix|eurovision|abba|ice ice baby|bohemian rhapsody|beatles|borat|friends episodes?|ebay|google|amazon|facebook|youtube|netflix|toyota|harrier|vespa|ferrari|ikea|mcdonald|guinness|botox)\b/i;
 const allText = [
   ...TRIVIA.flatMap((t) => [t.q, ...t.a, t.fact ?? '']),
   ...STATEMENTS.flatMap((t) => [t.s, t.fact]),
@@ -50,23 +53,51 @@ describe('all factual content', () => {
   });
 });
 
+/** The same for the two quiz lists, which also talk about apples and the Amazon. Whole words, so that marionettes and cabbages are safe. */
+const OWNED_QUIZ = new RegExp(`\\b(${[
+  'nintendo|disney|mickey|lego|coca|pepsi|mario|pixar|marvel|star wars|harry potter|minecraft|pac-?man|barbie|james bond|netflix|google|pok[eé]mon|pikachu|zelda|animal crossing|the sims',
+  'half-life|space invaders|tetris|simpsons?|doctor who|lord of the rings|black panther|yoda|chewbacca|darth|delorean|hunger games|toy story|nemo’s|finding nemo|shrek|lion king|jurassic park',
+  'batman|superman|spider-?man|tarzan|snoopy|garfield|smurfs?|muppets?|sherlock holmes|hercule poirot|gandalf|monopoly|scrabble|cluedo|playmobil|frisbee|rubik|play-doh|potato head',
+  'fedex|pringles|ikea|kitkat|ebay|samsung|nutella|marmite|michelin|lamborghini|ferrari|porsche|boeing|airbus|henry ford|velcro|jacuzzi|hoover|sellotape|photoshop|bluetooth',
+  'youtube|facebook|instagram|tiktok|whatsapp|iphone|microsoft|playstation|spotify|wikipedia|adidas|nike|heinz|kellogg|mcdonald|starbucks|red bull|guinness|harvard|the beatles|elvis|abba',
+].join('|')})\\b`, 'i');
+
+/**
+ * The names three shows used to filter out while picking their questions. The lists are clean now, and this keeps them that way.
+ * Left out because they are harmless here: the apple, poker, the film director John Ford, Snow White of the Brothers Grimm and the Latin word nemo.
+ */
+const OWNED_SHOWS = new RegExp(`\\b(${[
+  'nintendo|disney(land)?|mickey|lego|coca|mario|pixar|marvel|star wars|potter|minecraft|pac-man|barbie|james bond|netflix|google|pok[eé]mon|zelda|animal crossing|the sims|half-life',
+  'space invaders|simpsons?|doctor who|lord of the rings|one ring|black panther|yoda|chewbacca|darth|delorean|hunger games|toy story|finding nemo|shrek|lion king|hakuna|fedex|pringles',
+  'play-doh|potato head|ikea|kitkat|ebay|samsung|nutella|marmite|michelin|lamborghini|henry ford|benz|rubik',
+].join('|')})\\b`, 'i');
+
+describe('the four quiz lists', () => {
+  it('contain none of the names the shows once had to filter out', () => none([
+    ...TRIVIA.flatMap((t) => [t.q, ...t.a, t.fact ?? '']),
+    ...STATEMENTS.flatMap((t) => [t.s, t.fact]),
+    ...ESTIMATES.flatMap((t) => [t.q, t.unit, t.fact ?? '']),
+    ...HEADLINES.flatMap((t) => [t.text, t.truth, ...t.decoys, t.source]),
+  ].filter((s) => OWNED_SHOWS.test(s))));
+});
+
 describe('trivia', () => {
   it('has a big bank, spread over categories and difficulties', () => {
-    expect(TRIVIA.length).toBeGreaterThanOrEqual(420);
+    expect(TRIVIA.length).toBeGreaterThanOrEqual(620);
     for (const cat of CATS) {
       const own = TRIVIA.filter((t) => t.cat === cat);
-      expect(own.length, cat).toBeGreaterThanOrEqual(40);
-      for (const d of [1, 2, 3]) expect(own.filter((t) => t.d === d).length, `${cat} difficulty ${d}`).toBeGreaterThanOrEqual(7);
+      for (const d of [1, 2, 3]) expect(own.filter((t) => t.d === d).length, `${cat} difficulty ${d}`).toBeGreaterThanOrEqual(25);
     }
     expect(TRIVIA.every((t) => CATS.includes(t.cat))).toBe(true);
     const share = (d: number) => TRIVIA.filter((t) => t.d === d).length / TRIVIA.length;
-    expect(share(1)).toBeGreaterThan(0.3); expect(share(1)).toBeLessThan(0.4);
-    expect(share(2)).toBeGreaterThan(0.4); expect(share(2)).toBeLessThan(0.52);
-    expect(share(3)).toBeGreaterThan(0.15); expect(share(3)).toBeLessThan(0.25);
+    expect(share(1)).toBeGreaterThan(0.28); expect(share(1)).toBeLessThan(0.4);
+    expect(share(2)).toBeGreaterThan(0.33); expect(share(2)).toBeLessThan(0.5);
+    expect(share(3)).toBeGreaterThan(0.25); expect(share(3)).toBeLessThan(0.35);
   });
   it('fits the screens', () => {
-    none(TRIVIA.filter((t) => len(t.q) > 110 || len(t.q) < 12 || !/[?!:.]$|\?”$/.test(t.q)).map((t) => t.q));
-    none(TRIVIA.filter((t) => t.a.length !== 4 || t.a.some((a) => !a || len(a) > 32)).map((t) => t.q));
+    // The quiz show only takes questions of up to 74 characters with answers of up to 24.
+    none(TRIVIA.filter((t) => len(t.q) > 74 || len(t.q) < 12 || !/[?!:.]$|\?”$/.test(t.q)).map((t) => t.q));
+    none(TRIVIA.filter((t) => t.a.length !== 4 || t.a.some((a) => !a || len(a) > 24)).map((t) => t.q));
     none(TRIVIA.filter((t) => t.fact !== undefined && (len(t.fact) > 110 || len(t.fact) < 10)).map((t) => t.fact!));
   });
   it('has four different answers', () => none(TRIVIA.filter((t) => new Set(t.a.map((a) => (/[a-z]/i.test(a) ? norm(a) : a))).size !== 4).map((t) => t.q)));
@@ -81,14 +112,24 @@ describe('trivia', () => {
     // With the answer included, questions built on the same pattern ("What does … mean?") do not count as repeats.
     none(nearDuplicates(TRIVIA.map((t) => `${t.q} ${t.a[0]}`)));
   });
+  it('mentions nothing that belongs to somebody', () => none(TRIVIA.filter((t) => OWNED_QUIZ.test([t.q, ...t.a, t.fact ?? ''].join(' | '))).map((t) => t.q)));
+  it('does not open every question the same way', () => {
+    const first = new Map<string, number>();
+    for (const t of TRIVIA) { const w = norm(t.q).split(' ')[0]; first.set(w, (first.get(w) ?? 0) + 1); }
+    expect(Math.max(...first.values()) / TRIVIA.length).toBeLessThan(0.3);
+  });
 });
 
 describe('true or false', () => {
   it('is big and exactly balanced', () => {
-    expect(STATEMENTS.length).toBeGreaterThanOrEqual(180);
+    expect(STATEMENTS.length).toBeGreaterThanOrEqual(300);
     expect(STATEMENTS.filter((s) => s.t).length * 2).toBe(STATEMENTS.length);
   });
-  it('fits the screens', () => none(STATEMENTS.filter((s) => len(s.s) > 110 || len(s.s) < 12 || !/[.!”]$/.test(s.s) || !s.fact || len(s.fact) > 110).map((s) => `${s.s} / ${s.fact}`)));
+  it('has enough short ones for the rounds in a hurry', () => {
+    for (const t of [true, false]) expect(STATEMENTS.filter((s) => s.t === t && len(s.s) <= 46).length, String(t)).toBeGreaterThanOrEqual(60);
+  });
+  it('mentions nothing that belongs to somebody', () => none(STATEMENTS.filter((s) => OWNED_QUIZ.test(`${s.s} | ${s.fact}`)).map((s) => s.s)));
+  it('fits the screens', () => none(STATEMENTS.filter((s) => len(s.s) > 78 || len(s.s) < 12 || !/[.!”]$/.test(s.s) || !s.fact || len(s.fact) > 110).map((s) => `${s.s} / ${s.fact}`)));
   it('does not betray itself by length', () => {
     const avg = (t: boolean) => { const l = STATEMENTS.filter((s) => s.t === t); return l.reduce((n, s) => n + len(s.s), 0) / l.length; };
     expect(Math.abs(avg(true) - avg(false))).toBeLessThan(8);
@@ -105,7 +146,7 @@ describe('true or false', () => {
 
 describe('estimates', () => {
   it('is a big set with sensible ranges', () => {
-    expect(ESTIMATES.length).toBeGreaterThanOrEqual(110);
+    expect(ESTIMATES.length).toBeGreaterThanOrEqual(230);
     none(ESTIMATES.filter((e) => ![e.answer, e.min, e.max].every((n) => Number.isInteger(n) && n > 0)).map((e) => e.q));
     none(ESTIMATES.filter((e) => {
       if (e.min >= e.max) return true;
@@ -120,11 +161,27 @@ describe('estimates', () => {
     none(repeated(ESTIMATES.map((e) => norm(e.q))));
     none(nearDuplicates(ESTIMATES.map((e) => e.q), 0.75));
   });
+  it('runs from a handful to billions', () => {
+    const between = (lo: number, hi: number) => ESTIMATES.filter((e) => e.unit !== 'year' && e.answer >= lo && e.answer < hi).length;
+    for (const [lo, hi, least] of [[1, 20, 20], [20, 100, 30], [100, 1000, 30], [1000, 1e5, 30], [1e5, 1e9, 10], [1e9, 1e12, 3]]) expect(between(lo, hi), `${lo} to ${hi}`).toBeGreaterThanOrEqual(least);
+    // Years all feel alike after the third one.
+    expect(ESTIMATES.filter((e) => e.unit === 'year').length / ESTIMATES.length).toBeLessThan(0.15);
+  });
+  it('does not open every question the same way', () => {
+    const openings = new Map<string, number>();
+    for (const e of ESTIMATES) { const o = norm(e.q).split(' ').slice(0, 2).join(' '); openings.set(o, (openings.get(o) ?? 0) + 1); }
+    none([...openings].filter(([, n]) => n / ESTIMATES.length > 0.2).map(([o, n]) => `${o}: ${n}`));
+  });
+  it('does not answer one question in another', () => {
+    const numbers = (q: string) => (q.match(/\d[\d,]*/g) ?? []).map((n) => Number(n.replace(/,/g, '')));
+    none(ESTIMATES.filter((e) => e.answer >= 100).flatMap((e) => ESTIMATES.filter((o) => numbers(o.q).includes(e.answer) && (o === e || [...keywords(e.q)].some((w) => keywords(o.q).has(w)))).map((o) => `${e.q}  <>  ${o.q}`)));
+  });
+  it('names nothing that belongs to somebody', () => none(ESTIMATES.flatMap((e) => [e.q, e.unit, e.fact ?? '']).filter((s) => OWNED.test(s))));
 });
 
 describe('headlines', () => {
   it('is a big set, each with exactly one gap', () => {
-    expect(HEADLINES.length).toBeGreaterThanOrEqual(60);
+    expect(HEADLINES.length).toBeGreaterThanOrEqual(180);
     none(HEADLINES.filter((h) => h.text.split('____').length !== 2 || h.text.replace('____', '').includes('_')).map((h) => h.text));
     // A gap at the start would need capital letters in everything the players type.
     none(HEADLINES.filter((h) => h.text.startsWith('____')).map((h) => h.text));
@@ -136,6 +193,9 @@ describe('headlines', () => {
     none(repeated(HEADLINES.map((h) => norm(h.truth))));
     none(nearDuplicates(HEADLINES.map((h) => h.text)));
   });
+  it('has a made-up answer for every chair at a full table', () => none(HEADLINES.filter((h) => new Set([...h.decoys, ...(SPARE[h.truth] ?? '').split('|').filter(Boolean)].map(norm)).size < 8).map((h) => h.text)));
+  it('does not print the answer next to the gap', () => none(HEADLINES.filter((h) => len(h.truth) > 3 && ` ${norm(h.text)} `.includes(` ${norm(h.truth)} `)).map((h) => `${h.text} ${h.truth}`)));
+  it('names nothing that belongs to somebody', () => none(HEADLINES.flatMap((h) => [h.text, h.truth, ...h.decoys, h.source]).filter((s) => OWNED.test(s))));
 });
 
 describe('places', () => {

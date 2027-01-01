@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { clamp, damp, dampAngle } from '@/shared/math';
+import { blink, clamp, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildCabinet, buildClaw, TRAY } from './cabinet';
-import type { State, Toy } from './logic';
+import { KNOCKS, type State, type Toy } from './logic';
 import { BUTTONS, D, needFor, PILES, W } from './pit';
 
 const GIANT = 5.6;
@@ -53,7 +53,7 @@ export default defineView3D<State>((v) => {
     claw.hand.position.set(px + dx, y, c.z); claw.hand.rotation.z = -sway + (over && won === 1 ? Math.sin(v.clock * 9) * 0.25 : 0);
     const len = Math.max(0.1, 7.2 - y - 0.8); claw.cable.scale.y = len; claw.cable.position.set(px + dx * 0.5, y + 0.8 + len / 2, c.z);
     // The name hangs at the hand, clear of the score plates; once everybody knows, only the emblem stays.
-    if (!over && !s.toys.some((t) => t.st === 'held')) v.tag3(solo, { x: c.x + dx, y: y - 0.15, z: c.z + 0.75 }, { size: 24, compact: v.clock > 5 });
+    if (!over && !s.toys.some((t) => t.st === 'held')) v.tag3(solo, { x: c.x + dx, y: y - 0.15, z: c.z + 0.75 }, { size: 30 });
     const held = s.toys.some((t) => t.st === 'held'), want = c.st === 'open' || c.st === 'down' ? 0.62 : c.st === 'shut' || held || c.dud ? -0.1 : c.st === 'let' ? 0.7 : 0.18;
     grip = damp(grip, want + (held && c.grip < 0.35 ? Math.sin(v.clock * 50) * 0.08 : 0), 22, dt);
     claw.fingers.forEach((f) => { f.rotation.x = -grip; });
@@ -62,12 +62,12 @@ export default defineView3D<State>((v) => {
     claw.spot.scale.setScalar(c.st === 'move' ? 1 + Math.sin(v.clock * 4) * 0.04 : 0.98); claw.spot.rotation.y = v.clock * (c.st === 'move' ? 0.6 : 5);
     if (held && !over) {
       // Grip meter, the only number the whole room stares at.
-      const q = v.project({ x: c.x, y: c.y + 1.5, z: c.z }), g = v.g, w = 210, x = clamp(q.x - w / 2, 30, 1890 - w), y0 = Math.max(150, q.y - 20), k = clamp(c.grip, 0, 1), shake = k < 0.35 ? Math.sin(v.clock * 55) * 4 : 0;
+      const q = v.project({ x: c.x, y: c.y + 1.5, z: c.z }), g = v.g, w = 230, x = clamp(q.x - w / 2, 30, 1890 - w), y0 = Math.max(150, q.y - 20), k = clamp(c.grip, 0, 1), shake = k < 0.35 ? Math.sin(v.clock * 55) * 4 : 0;
       g.save(); g.translate(shake, 0);
-      g.fillStyle = '#1b1236'; g.beginPath(); g.roundRect(x - 6, y0 - 6, w + 12, 42, 21); g.fill();
-      g.fillStyle = '#4a3a78'; g.beginPath(); g.roundRect(x, y0, w, 30, 15); g.fill();
-      if (k > 0.02) { g.fillStyle = k < 0.35 ? '#ff4a5a' : k < 0.65 ? '#ffb81f' : '#3fe08a'; g.beginPath(); g.roundRect(x, y0, Math.max(30, w * k), 30, 15); g.fill(); }
-      g.fillStyle = '#ffffff'; g.font = '800 22px Gabarito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GRIP', x + w / 2, y0 + 16);
+      g.fillStyle = '#1b1236'; g.beginPath(); g.roundRect(x - 6, y0 - 6, w + 12, 52, 26); g.fill();
+      g.fillStyle = '#4a3a78'; g.beginPath(); g.roundRect(x, y0, w, 40, 20); g.fill();
+      if (k > 0.02) { g.fillStyle = k < 0.35 ? '#ff4a5a' : k < 0.65 ? '#ffb81f' : '#3fe08a'; g.beginPath(); g.roundRect(x, y0, Math.max(40, w * k), 40, 20); g.fill(); }
+      g.fillStyle = '#ffffff'; g.font = '800 30px Gabarito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GRIP', x + w / 2, y0 + 22);
       g.restore();
     }
   }
@@ -90,7 +90,7 @@ export default defineView3D<State>((v) => {
     if (c.st === 'out') {
       g.position.set(a.tx, a.ty, a.tz); g.rotation.set(0, dampAngle(g.rotation.y, a.knock > 0 ? Math.PI : 0, 14, dt), 0);
       if (a.knock > 0) { rig.play('punch', { speed: 1.6 }); rig.mood('angry'); } else { rig.play('sit'); rig.mood(s.claw.st === 'carry' ? 'shock' : 'sad'); }
-      v.tag3(c.id, { x: a.tx, y: a.ty + rig.height * g.scale.x + 0.1, z: a.tz }, { size: 22, compact: true });
+      v.tag3(c.id, { x: a.tx, y: a.ty + rig.height * g.scale.x + 0.1, z: a.tz }, { size: 30 });
       return;
     }
     let anim: Parameters<typeof rig.play>[0] = 'idle', speed = 1, face: Parameters<typeof rig.mood>[0] = 'normal', tilt = 0;
@@ -105,13 +105,13 @@ export default defineView3D<State>((v) => {
     a.yaw = dampAngle(a.yaw, yaw, 13, dt);
     rig.play(anim, { speed }); rig.mood(face);
     g.position.set(c.x, y, c.z); g.rotation.set(0, a.yaw, tilt);
-    rig.setAlpha(c.safe ? 0.62 + Math.sin(v.clock * 13) * 0.16 : 1);
-    if (c.st !== 'hide') v.tag3(c.id, { x: c.x, y: y + rig.height * g.scale.x + 0.3, z: c.z }, { size: crew.length > 3 ? 22 : 26, compact: crew.length > 3 || c.st === 'hang' });
+    rig.setAlpha(c.safe && !blink(v.clock) ? 0.5 : 1);
+    if (c.st !== 'hide') v.tag3(c.id, { x: c.x, y: y + rig.height * g.scale.x + 0.3, z: c.z }, { size: 30 });
   }
 
   function finale(a: Actor, c: Toy) {
     const { rig } = a, g = rig.group; g.rotation.set(0, dampAngle(g.rotation.y, 0, 10, 0.016), 0); rig.setAlpha(1);
-    if (won === 1) { rig.play((['dance', 'cheer', 'dance2', 'dance3'] as const)[crew.findIndex((p) => p.id === a.id) % 4]!); rig.mood('happy'); v.tag3(c.id, { x: g.position.x, y: g.position.y + rig.height * g.scale.x + 0.25, z: g.position.z }, { size: 24, compact: crew.length > 5 }); }
+    if (won === 1) { rig.play((['dance', 'cheer', 'dance2', 'dance3'] as const)[crew.findIndex((p) => p.id === a.id) % 4]!); rig.mood('happy'); v.tag3(c.id, { x: g.position.x, y: g.position.y + rig.height * g.scale.x + 0.25, z: g.position.z }, { size: 30 }); }
     else { rig.play(a.tray >= 0 ? 'sad' : 'shrug'); rig.mood('sad'); if (a.tray < 0) g.position.y = Math.max(0, g.position.y - 0.12); }
   }
 
@@ -155,25 +155,24 @@ export default defineView3D<State>((v) => {
       const a = typeof d?.id === 'string' ? byId.get(d.id) : undefined, at = (x: number, y: number, z: number) => v.project({ x, y, z });
       if (name === 'jump') a!.rig.squash(1.2);
       else if (name === 'land') { a!.rig.squash(d.hard ? 0.55 : 0.78); if (d.hard) kit.fx.burst({ x: a!.px, y: 0.3, z: a!.pz }, { n: 12, kind: 'star', color: ['#ffffff', v.player(d.id).color], speed: 5, size: 0.24 }); }
-      else if (name === 'open') kit.cam.punch(0.12);
-      else if (name === 'miss') { kit.fx.dust({ x: d.x, y: 0.1, z: d.z }, { n: 8, color: '#ffffff', size: 0.4 }); kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { to: 2.2 }); kit.cam.shake(0.22, 0.2); feel('angry', 0.8); }
+      else if (name === 'miss') { kit.fx.dust({ x: d.x, y: 0.1, z: d.z }, { n: 8, color: '#ffffff', size: 0.4 }); kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { to: 2.2 }); feel('angry', 0.8); }
       else if (name === 'grab') {
-        a!.kick = 1; a!.rig.flash(0.12); v.fx.hitstop(0.07); kit.cam.punch(0.5); kit.cam.shake(0.35, 0.25); feel('happy', 0.9);
+        a!.kick = 1; a!.rig.flash(0.12); v.fx.hitstop(0.07); kit.cam.shake(0.3, 0.25); feel('happy', 0.9);
         const q = at(s.claw.x, 3.4, s.claw.z); v.fx.text(q.x, q.y, 'GOTCHA!', { color: boss.color, size: 78 });
         kit.fx.ring({ x: s.claw.x, y: 0.1, z: s.claw.z }, { to: 3, color: boss.color });
       } else if (name === 'dud') {
-        const p = PILES[d.i]!; cab.puff[d.i] = 1; feel('angry', 1.1); kit.cam.shake(0.25, 0.2);
+        const p = PILES[d.i]!; cab.puff[d.i] = 1; feel('angry', 1.1);
         kit.fx.burst({ x: p.x, y: 1.2, z: p.z }, { n: 16, kind: 'smoke', color: ['#ffffff', '#ffd3ea', '#bfe9ff'], speed: 4, size: 0.4 });
         const q = at(p.x, 2.8, p.z); v.fx.text(q.x, q.y, 'JUST FLUFF', { color: '#ffffff', size: 56 });
       } else if (name === 'toss') kit.fx.burst({ x: d.x, y: 4, z: d.z }, { n: 10, kind: 'smoke', color: ['#ffffff', '#ff8fc4'], speed: 4, size: 0.35 });
       else if (name === 'wriggle') a!.kick = 1;
       else if (name === 'hang') { a!.kick = 1; if (v.clock - shout < 0.9) return; shout = v.clock; const q = at(a!.px, 4.2, a!.pz); v.fx.text(q.x + 110, q.y, 'HANG ON!', { color: v.player(d.id).color, size: 46 }); }
       else if (name === 'slip') {
-        feel('shock', 1.2); jolt = 0.5; kit.cam.shake(0.3, 0.25);
+        feel('shock', 1.2); jolt = 0.5;
         const q = at(d.x, 4.2, d.z); v.fx.text(q.x, q.y, d.ids.length > 1 ? 'RESCUED!' : 'SLIPPED!', { color: '#7dffb0', size: 80 });
         kit.fx.burst({ x: d.x, y: 3.4, z: d.z }, { n: 20, kind: 'star', color: ['#7dffb0', '#ffffff', '#ffd23f'], speed: 7, size: 0.28 });
         for (const id of d.ids) byId.get(id)!.glee = 1.6;
-      } else if (name === 'chute') { feel('happy', 1.4); const q = at(d.x, 3.2, d.z); v.fx.text(q.x + 60, q.y, d.lucky.length ? 'TOO MANY!' : d.ids.length > 1 ? 'TWO FOR ONE!' : 'WON!', { color: '#ffd23f', size: 88 }); kit.cam.punch(0.4); }
+      } else if (name === 'chute') { feel('happy', 1.4); const q = at(d.x, 3.2, d.z); v.fx.text(q.x + 60, q.y, d.lucky.length ? 'TOO MANY!' : d.ids.length > 1 ? 'TWO FOR ONE!' : 'WON!', { color: '#ffd23f', size: 88 }); }
       else if (name === 'won') kit.fx.burst({ x: -6.3, y: TRAY.y + 1.4, z: TRAY.z + 0.5 }, { n: 22, kind: 'confetti', speed: 7, size: 0.26, up: 1 });
       else if (name === 'free') {
         a!.tray = -1; a!.st = 'fall'; a!.glee = 1.8; hop(a!, d.x, 0, d.z, 5.4); feel('shock', 1.2);
@@ -188,7 +187,7 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: b.x, y: 0.8, z: b.z }, { n: 26, kind: 'spark', color: ['#7dffb0', '#ffffff', '#ffd23f'], speed: 9, size: 0.3, up: 1 }); kit.fx.ring({ x: b.x, y: 0.2, z: b.z }, { to: 4, color: '#7dffb0', width: 0.5 });
         const q = at(b.x, 2.6, b.z); v.fx.text(q.x, q.y, d.n < 5 ? `${d.n} OF 5` : 'ZAP!', { color: '#7dffb0', size: 76 });
       } else if (name === 'lit') { const b = BUTTONS[d.i]!; kit.fx.ring({ x: b.x, y: 0.3, z: b.z }, { to: 3.4, color: cab.buttons[d.i]!.color, width: 0.4 }); }
-      else if (name === 'knock') { a!.knock = 0.5; jolt = 0.6; kit.cam.shake(0.18, 0.2); kit.fx.ring({ x: a!.tx, y: TRAY.y + 1.2, z: TRAY.z - 0.6 }, { to: 1.4 }); }
+      else if (name === 'knock') { a!.knock = 0.5; jolt = 0.6; kit.fx.ring({ x: a!.tx, y: TRAY.y + 1.2, z: TRAY.z - 0.6 }, { to: 1.4 }); if (d.n < KNOCKS) { const q = at(a!.tx, TRAY.y + 3, TRAY.z); v.fx.text(Math.max(120, q.x), q.y, `${d.n}/${KNOCKS}`, { color: v.player(a!.id).color, size: 56 }); } }
       else if (name === 'restock') { PILES.forEach((p, i) => { cab.puff[i] = 1; kit.fx.burst({ x: p.x, y: 2.4, z: p.z }, { n: 14, kind: 'confetti', speed: 5, size: 0.24 }); }); feel('happy', 1.2); }
       else if (name === 'finish') {
         over = true; won = d.winner;

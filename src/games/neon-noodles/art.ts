@@ -60,7 +60,7 @@ export function topping(kind: Kind): HTMLCanvasElement {
   return bake(180, 180, (g) => {
     const c = TINT[kind], ring = path((p) => p.arc(0, 0, 38, 0, TAU)); g.translate(90, 78);
     g.fillStyle = withAlpha(NIGHT, 0.9); g.fill(ring); neon(g, c, 6, ring); neon(g, c, 5, ICON[kind]);
-    g.font = '800 23px Gabarito'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = INK; g.strokeText(LABEL[kind], 0, 66); g.fillStyle = mix(c, '#ffffff', 0.5); g.fillText(LABEL[kind], 0, 66);
+    g.font = '800 30px Gabarito'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = INK; g.strokeText(LABEL[kind], 0, 68); g.fillStyle = mix(c, '#ffffff', 0.5); g.fillText(LABEL[kind], 0, 68);
   }, 1.5);
 }
 

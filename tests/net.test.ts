@@ -231,3 +231,21 @@ describe('a refusal', () => {
     expect(socks.at(-1)!.sent.at(-1)).toEqual({ t: 'claim', pid: 'p7' });
   });
 });
+
+describe('the stick', () => {
+  it('answers at once, then at most 40 times a second, and never forgets where it ended up', async () => {
+    await join();
+    const sent = () => socks[0]!.sent.filter((m) => m.t === 'p');
+    net.pad(0.5, 0, 0);
+    expect(sent()).toHaveLength(1);
+    for (let i = 0; i < 100; i++) { net.pad(Math.sin(i), 0, 0); await pass(5); }
+    expect(sent().length).toBeLessThanOrEqual(22);
+    net.pad(0.9, 0, 0); net.pad(1, 0, 0); await pass(30);
+    expect(sent().at(-1)).toMatchObject({ x: 1, y: 0 });
+  });
+  it('waits for nothing when a button goes down', async () => {
+    await join();
+    net.pad(0.5, 0, 0); net.pad(0.6, 0, 1);
+    expect(socks[0]!.sent.at(-1)).toMatchObject({ t: 'p', x: 0.6, b: 1 });
+  });
+});

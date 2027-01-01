@@ -6,9 +6,8 @@ import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
 import { sleepy } from './device';
 import { Icon } from './icons';
-import { playersLine, settingsLine } from './Menu';
 import { Faces, IconKey, Motif, openSheet, press, Reactions, Star, Strap, useReacting, useWatch } from './parts';
-import { plural } from './words';
+import { playersLine, plural, settingsLine } from './words';
 
 export function Lobby({ edit }: { edit: () => void }) { return isVip.value ? <Desk edit={edit} /> : <Seat edit={edit} />; }
 
@@ -34,7 +33,7 @@ function Seat({ edit }: { edit: () => void }) {
 }
 
 /** Says beforehand what a dark screen means, on phones that cannot be kept awake. */
-const Sleepy = () => (sleepy.value ? <small class="rm-sleepy">If your phone falls asleep, just wake it up. Your seat is safe.</small> : null);
+const Sleepy = () => (sleepy.value ? <small class="rm-sleepy">If this screen falls asleep, just wake it up. Your seat is safe.</small> : null);
 
 /** One of the eight chairs on the producer's desk. */
 function Chair({ p, open }: { p?: RoomPlayer; open?: boolean }) {

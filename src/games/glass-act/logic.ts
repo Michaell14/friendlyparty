@@ -2,11 +2,13 @@ import { defineLogic, type ControllerSpec, type GameResult, type Pid } from '@/s
 import { clamp, damp, stick, TAU } from '@/shared/math';
 import { CX, CY, FACE, halfPad, R, R_BIG, reach, sides, WALL } from './rose';
 
-const LIVES = 4, TIME = 75, LAST_CHANCE = 63, SLIDE = 720, WINDOW = 0.2, LATE = 0.17, REST = 0.65, SAFE = 1.2, CHARGE = 1.1;
+/** How many lights somebody in the wall has to bite to get out again. */
+export const BITES = 4;
+const LIVES = 4, TIME = 72, LAST_CHANCE = 52, SLIDE = 720, WINDOW = 0.2, LATE = 0.17, REST = 0.65, SAFE = 1.2, CHARGE = 1.1;
 /** When another light joins in, and whether it is the big one. */
 const JOIN: readonly (readonly [number, boolean])[] = [[6, false], [14, false], [24, true], [34, false]];
 /** Four players see every light twice as often as eight do: slower lights and later company even that out. */
-const CALM = [0.72, 0.8, 0.9, 1, 1.06], WAIT = [2.1, 1.9, 1.6, 1.15, 0.9], BELLS = [44, 48, 51, 54, 54];
+const CALM = [0.72, 0.8, 0.9, 1, 1.06], WAIT = [2.1, 1.9, 1.6, 1.15, 0.9], BELLS = [44, 47, 48, 49, 49];
 
 export interface Pane {
   id: Pid;
@@ -17,18 +19,20 @@ export interface Pane {
   cr: number[];
   stone: boolean;
   safe: boolean;
+  /** Lights bitten from inside the wall, or -1 once there is no way back any more. */
+  bites: number;
 }
 export interface Light { id: number; x: number; y: number; /** index of the player whose colour it has, -1 = nobody's */ o: number; big: boolean; /** 0 = flying, else how far it has charged (0..1) */ prog: number; ang: number }
 export interface State { panes: Pane[]; lights: Light[]; bells: boolean }
 
-interface Body { vu: number; par: number; cool: number; safe: number; dealt: number; parries: number; diedAt: number; back: boolean; seen: number; at: number; goal: number; plan: number; late: number; sway: number }
+interface Body { vu: number; par: number; cool: number; safe: number; dealt: number; parries: number; diedAt: number; seen: number; at: number; goal: number; plan: number; late: number; sway: number }
 interface Orb { vx: number; vy: number; boost: number; hitBy: number; hitAt: number; wait: number; /** changes with every bounce */ course: number; next: { side: number; u: number; t: number } }
 
 export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length, { rng } = ctx, walls = sides(n), half = halfPad(n), max = reach(n);
-    const state: State = { panes: ctx.players.map((p) => ({ id: p.id, u: 0, lives: LIVES, cr: [], stone: false, safe: false })), lights: [], bells: false };
-    const bodies: Body[] = ctx.players.map(() => ({ vu: 0, par: 0, cool: 0, safe: 0, dealt: 0, parries: 0, diedAt: 0, back: false, seen: -1, at: 0, goal: 0, plan: 0, late: 0, sway: rng.range(0, 6) }));
+    const state: State = { panes: ctx.players.map((p) => ({ id: p.id, u: 0, lives: LIVES, cr: [], stone: false, safe: false, bites: 0 })), lights: [], bells: false };
+    const bodies: Body[] = ctx.players.map(() => ({ vu: 0, par: 0, cool: 0, safe: 0, dealt: 0, parries: 0, diedAt: 0, seen: -1, at: 0, goal: 0, plan: 0, late: 0, sway: rng.range(0, 6) }));
     const orbs = new Map<number, Orb>();
     let nextId = 1, course = 1, lastAim = -1, joined = 0, hush = 0;
     const index = new Map(ctx.ids.map((id, i) => [id, i]));
@@ -40,7 +44,8 @@ export default defineLogic<State>({
       return Math.abs(ny) < 0.2 ? h : Math.abs(nx) < 0.2 ? v : Math.abs(nx) > 0.8 ? `${h}, ${ny < 0 ? 'upper' : 'lower'}` : `${v} ${h}`;
     };
     const guard = (i: number): ControllerSpec => ({ kind: 'pad', title: `Your pane: ${where(i)}`, note: Math.abs(walls[i]!.nx) > 0.8 ? 'Slide up and down' : 'Slide left and right', stick: true, buttons: [{ id: 'a', label: 'PARRY' }] });
-    const HAUNT: ControllerSpec = { kind: 'pad', title: 'You haunt the wall', note: 'Break a pane and you are back', stick: true, buttons: [{ id: 'a', label: 'BITE' }] };
+    const HAUNT: ControllerSpec = { kind: 'pad', title: 'You haunt the wall', note: `Bite ${BITES} lights, come back`, stick: true, buttons: [{ id: 'a', label: 'BITE' }] };
+    const LOST: ControllerSpec = { ...HAUNT, note: 'Bite lights, tease the others' };
     ctx.ids.forEach((id, i) => ctx.control(id, guard(i)));
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.panes.map((p) => [p.id, p.stone ? '✕' : p.lives])), out: state.panes.filter((p) => p.stone).map((p) => p.id) });
     hud(); ctx.hud({ timer: TIME });
@@ -84,6 +89,7 @@ export default defineLogic<State>({
       ctx.emit(sharp ? 'parry' : 'tap', { i, x: Math.round(l.x), y: Math.round(l.y), big: l.big });
       ctx.sfx(sharp ? 'swing' : p.stone ? 'rock' : 'ding', { vol: sharp ? 0.7 : 0.55, rate: sharp ? 1.3 : rng.range(0.9, 1.15) });
       if (sharp) { ctx.sfx('bell', { rate: 1.25, vol: 0.6 }); ctx.buzz(ctx.ids[i]!, 'hit'); } else ctx.buzz(ctx.ids[i]!, 'tick');
+      if (sharp && p.stone && p.bites >= 0 && ++p.bites >= BITES) revenge(i);
     }
 
     function crack(i: number, l: Light, o: Orb) {
@@ -95,10 +101,20 @@ export default defineLogic<State>({
       ctx.buzz(ctx.ids[i]!, 'hit');
       if (p.lives > 0) {
         ctx.emit('crack', { i, by, x: Math.round(l.x), y: Math.round(l.y), n: hits }); ctx.sfx('glass_break', { vol: 0.5, rate: 1.5 }); ctx.sfx('gasp', { vol: 0.35 });
+        if (by >= 0) revenge(by);
         l.o = -1; o.boost = 1;
         send(l, o, w.a + Math.PI + rng.range(-0.7, 0.7));
       } else shatter(i, by, l);
       hud();
+    }
+
+    /** Four bites or one crack from inside the wall: the haunting is over, one life left. */
+    function revenge(by: number) {
+      const s = state.panes[by]!, sq = bodies[by]!;
+      if (!s.stone || s.bites < 0 || ctx.time >= LAST_CHANCE) return false;
+      s.bites = 0; s.stone = false; s.lives = 1; s.cr = [-0.55, 0, 0.55].map((k) => Math.round(k * max)); s.safe = true; sq.safe = 2; sq.cool = 0;
+      ctx.control(ctx.ids[by]!, guard(by)); ctx.emit('back', { i: by }); ctx.sfx('respawn'); ctx.sfx('cheer_big', { vol: 0.8 });
+      return true;
     }
 
     function shatter(i: number, by: number, l: Light) {
@@ -106,16 +122,12 @@ export default defineLogic<State>({
       p.stone = true; p.safe = false; p.cr = []; q.diedAt = ctx.time; q.par = 0;
       ctx.emit('shatter', { i, by, x: Math.round(l.x), y: Math.round(l.y) });
       ctx.sfx('glass_break', { rate: 0.8 }); ctx.sfx('explosion_small', { vol: 0.5 }); ctx.sfx(by >= 0 ? 'ooh' : 'aww');
-      ctx.buzz(ctx.ids[i]!, 'lose'); ctx.control(ctx.ids[i]!, HAUNT);
+      ctx.buzz(ctx.ids[i]!, 'lose'); ctx.control(ctx.ids[i]!, p.bites < 0 ? LOST : HAUNT);
       // The light goes out with the pane and starts again from the middle.
       state.lights = state.lights.filter((x) => x !== l); orbs.delete(l.id);
       if (by >= 0) {
-        const s = state.panes[by]!, sq = bodies[by]!;
-        if (s.stone && !sq.back && ctx.time < LAST_CHANCE) {
-          // Revenge from inside the wall: the haunting is over, one life left.
-          s.stone = false; s.lives = 1; s.cr = [-0.55, 0, 0.55].map((k) => Math.round(k * max)); s.safe = true; sq.safe = 2; sq.back = true; sq.cool = 0;
-          ctx.control(ctx.ids[by]!, guard(by)); ctx.emit('back', { i: by }); ctx.sfx('respawn'); ctx.sfx('cheer_big', { vol: 0.8 });
-        } else if (!s.stone && s.lives < LIVES) { s.lives++; s.cr = s.cr.slice(0, -1); ctx.emit('mend', { i: by }); ctx.sfx('heal', { vol: 0.7 }); }
+        const s = state.panes[by]!;
+        if (!revenge(by) && !s.stone && s.lives < LIVES) { s.lives++; s.cr = s.cr.slice(0, -1); ctx.emit('mend', { i: by }); ctx.sfx('heal', { vol: 0.7 }); }
       }
       if (alive() > 1) ctx.after(0.9, () => light(l.big && rng.chance(0.5)));
     }
@@ -176,6 +188,7 @@ export default defineLogic<State>({
       if (Math.hypot(l.x - CX, l.y - CY) > WALL / Math.cos(Math.PI / n) + 60) { l.x = CX; l.y = CY; send(l, o, rng.range(0, TAU)); }
     }
 
+    ctx.after(LAST_CHANCE, () => { for (const p of state.panes) p.bites = -1; });
     ctx.after(BELLS[n - 4]!, () => {
       if (ctx.finished) return;
       state.bells = true; hush = 1.8;

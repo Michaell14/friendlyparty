@@ -13,10 +13,10 @@ export default defineMeta({
   color: '#2b5fc4',
   color2: '#ffd98a',
   music: 'action_b',
-  duration: 48,
+  duration: 55,
   maxTime: 90,
   does: 'Bash them off',
   howTo: ['Bash everyone else off the ice.', 'Hit at full speed. Hearts are your lives.'],
-  tips: ['Catch the star to become huge.', 'Red ice is about to drop.', 'Out? Knock somebody off by snowball and you are back in.'],
+  tips: ['Catch the star to become huge.', 'Red ice is about to drop.', 'Out? Three snowball hits, or one knock-off, and you are back in.'],
   controls: [{ icon: 'stick', label: 'Roll' }, { icon: 'a', label: 'Dash' }],
 });

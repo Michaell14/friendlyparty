@@ -1,5 +1,5 @@
 /** What every widget needs: game clock, safe sending, keyboard, sizes, colours, touch feedback. */
-import { computed } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { act, ping, serverNow, shell, status, vibrate } from '@/engine/net';
@@ -24,6 +24,12 @@ export function feel(sound: SfxName | null = 'ui_tap', vol = 0.5, rate = 1, ms =
 export { calmNow as calm } from '@/engine/calm';
 /** A real keyboard is likely, so show which keys work. */
 export const hasKeys = () => matchMedia('(any-pointer: fine) and (any-hover: hover)').matches;
+/** The picture is on this very screen, next to the keys: "the TV" would be somewhere else. Set by LaptopApp. */
+export const pictureHere = signal(false);
+export const eyes = () => (pictureHere.value ? 'Watch the show.' : 'Eyes on the TV.');
+export const onScreen = () => (pictureHere.value ? 'on screen' : 'on the TV');
+/** What a finger or a mouse does. */
+export const Tap = () => (hasKeys() ? 'Click' : 'Tap');
 
 /* ------------------------------------------------------------------ clock */
 

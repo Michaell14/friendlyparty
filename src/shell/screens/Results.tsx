@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
+import { factorLabel } from '@/shared/between';
 import { ease } from '@/shared/math';
 import { resultCues } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -18,35 +19,44 @@ type G = CanvasRenderingContext2D;
 const FLOOR = 1160;
 /** Seconds: pedestals rise. Everything after that is in shared/night.ts, so phones can follow. */
 const RISE = 0.25;
-const STEPS = [400, 322, 276, 244, 222, 206, 194, 186];
-/** The lowest pedestal that still has room for a name and a title. */
-const LOW = 184;
+/** How high the places stand: even the last one has room for a name, a title of three lines and a number. Up to five people get bigger steps. */
+const STEPS = [400, 360, 344, 330, 320, 311, 304, 298], FEW = [400, 342, 316, 294, 278];
+/** Where the place may begin, from the top of a pedestal, and how big it gets in what is left of it there. */
+const UNDER_SCORE = 134, UNDER_TITLE = 190;
+const bigPlace = (h: number, from: number) => Math.min(170, (h - from) * 1.05);
+/** The music steps back in the last seconds, so that what comes next does not cut it off: [seconds before the end, volume]. */
+const SOFTER = [[3, 0.75], [2.2, 0.55], [1.4, 0.4]] as const;
 
 interface Column { p: RoomPlayer; x: number; w: number; h: number; tall: number; place: number; won: boolean; order: number; score: string; points: number; tint: string }
 
-/** One player's own score in a game of sides: as big as it goes on one line, or "36 in sync, 2 bonks" one part per line. */
-function personal(g: G, score: string, x: number, y: number, max: number) {
+/** Every way to break words over `n` lines. */
+const breaks = (words: string[], n: number): string[][] => (n === 1 ? [[words.join(' ')]] : words.slice(0, 1 - n).flatMap((_, i) => breaks(words.slice(i + 1), n - 1).map((rest) => [words.slice(0, i + 1).join(' '), ...rest])));
+/** One player's own score in a game of sides, hanging from `top`: as big as it goes on one line, or "36 in sync, 2 bonks" one part per line, a long one broken in two. */
+function personal(g: G, score: string, x: number, top: number, max: number) {
   g.font = `62px ${DISPLAY}`;
-  if ((62 * max) / g.measureText(score).width >= 34) { label(g, score, x, y, { size: 62, max }); return; }
-  const parts = score.split(', ');
-  parts.forEach((part, i) => label(g, part, x, y + (i - (parts.length - 1) / 2) * 38, { size: 34, max, min: 28, font: 'text', weight: 700 }));
+  if ((62 * max) / g.measureText(score).width >= 34) { label(g, score, x, top + 34, { size: 62, max }); return; }
+  g.font = `700 30px ${TEXT}`;
+  const wide = (v: string) => g.measureText(v).width;
+  const lines = score.split(', ').flatMap((part) => (wide(part) <= max || !part.includes(' ') ? [part] : breaks(part.split(' '), 2).sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0]!));
+  lines.forEach((l, i) => label(g, l, x, top + 20 + i * 37, { size: 34, max, min: 30, font: 'text', weight: 700 }));
 }
-/** Tonight's title: one or two lines on a dark sash across the pedestal. */
-function sash(g: G, text: string, x: number, y: number, w: number, k: number) {
-  const words = text.split(' '), max = w - 36, font = (px: number) => { g.font = `800 ${px}px ${TEXT}`; };
-  let lines = [text], size = 34;
-  font(size);
-  if (g.measureText(text).width > max && words.length > 1) {
-    const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
-    const wide = (l: string[]) => Math.max(...l.map((v) => g.measureText(v).width));
-    lines = cuts.sort((a, b) => wide(a) - wide(b))[0]!; size = 32; font(size);
+/** Tonight's title on a dark sash across the pedestal, hanging from `top`: as few lines as stay readable from the sofa, three at most. */
+function sash(g: G, text: string, x: number, top: number, w: number, k: number): number {
+  const words = text.split(' '), max = w - 52;
+  g.font = `800 100px ${TEXT}`;
+  const wide = (l: string[]) => Math.max(...l.map((v) => g.measureText(v).width));
+  let lines = [text], size = 0;
+  for (const n of [1, 2, 3].slice(0, words.length)) {
+    const cut = breaks(words, n).sort((a, b) => wide(a) - wide(b))[0]!, px = Math.min([34, 32, 30][n - 1]!, (100 * max) / wide(cut));
+    if (px > size) { lines = cut; size = px; }
+    if (size >= 30) break;
   }
-  const widest = Math.max(...lines.map((l) => g.measureText(l).width));
-  if (widest > max) size *= max / widest;
-  g.save(); g.translate(x, y); g.scale(k, 1);
-  g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2 + 9, -41, w - 18, 80, 14); g.fill();
-  lines.forEach((l, i) => label(g, l, 0, (i - (lines.length - 1) / 2) * 33 + 1, { size, font: 'text', color: PHOSPHOR }));
+  const h = lines.length > 2 ? 102 : 80;
+  g.save(); g.translate(x, top + h / 2); g.scale(k, 1);
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2 + 9, -h / 2, w - 18, h, 14); g.fill();
+  lines.forEach((l, i) => label(g, l, 0, (i - (lines.length - 1) / 2) * (lines.length > 2 ? 31 : 33) + 1, { size, font: 'text', color: PHOSPHOR }));
   g.restore();
+  return h;
 }
 /** A dark bubble with points in it. */
 function bubble(g: G, text: string, x: number, y: number, w: number, k: number, fill: string = INK, ink = '#ffd60a') {
@@ -83,18 +93,20 @@ function columns(s: ShellState, meta: GameMeta): Column[] {
   const n = ids.length;
 
   if ((meta.mode === 'teams' || meta.mode === '1vAll') && r.teams.length === 2) {
-    const sides = r.teams.map((t) => t.filter((id) => ids.includes(id))), gap = 90, w = Math.min(250, (1800 - gap) / n), left = 960 - (n * w + gap) / 2, tints = sideColors(meta);
+    const sides = r.teams.map((t) => t.filter((id) => ids.includes(id))), gap = 90, w = Math.min(330, (1800 - gap) / n), left = 960 - (n * w + gap) / 2, tints = sideColors(meta);
     let i = 0;
     return sides.flatMap((team, k) => team.map((id) => {
-      const h = winners.length ? (winners.includes(id) ? 356 : 206) : 320;
-      return make(id, left + (i++ + 0.5) * w + k * gap, w, h, winners.includes(id) ? 262 : 218, winners.includes(id) ? 0 : 1, tints[k]!);
+      // The tallest jump of the winners (the toaster's) ends below the card with the news.
+      const h = winners.length ? (winners.includes(id) ? 332 : 206) : 320;
+      return make(id, left + (i++ + 0.5) * w + k * gap, w, h, winners.includes(id) ? 238 : 210, winners.includes(id) ? 0 : 1, tints[k]!);
     }));
   }
   ids.sort((a, b) => place[a]! - place[b]! || points[b]! - points[a]!);
   const w = Math.min(420, 1780 / n), left = 960 - (n * w) / 2;
   // Several people at the top: a little lower, so the headline fits above all of them.
   const shared = winners.length !== 1 && meta.mode !== 'coop';
-  return ids.map((id, i) => make(id, left + (i + 0.5) * w, w, Math.max(LOW, STEPS[place[id]! - 1]! * (shared ? 0.82 : 1)), i === 0 && !shared ? (n > 6 ? 258 : 300) : n > 6 ? 208 : 236, n - i, byId(s, id)!.color));
+  const steps = n > FEW.length ? STEPS : FEW, low = steps.at(-1)!, flat = shared ? (328 - low) / (400 - low) : 1;
+  return ids.map((id, i) => make(id, left + (i + 0.5) * w, w, low + (steps[place[id]! - 1]! - low) * flat, i === 0 && !shared ? (n > 6 ? 258 : 300) : n > 6 ? 208 : 236, n - i, byId(s, id)!.color));
 }
 
 export function Results({ s }: { s: ShellState }) {
@@ -130,6 +142,8 @@ export function Results({ s }: { s: ShellState }) {
     return list.sort((a, b) => a.at - b.at);
   }, [s.phaseId]);
   useCues(clock, plan.map((p) => p.at), (i) => plan[i]!.do());
+  const long = ((s.endsAt ?? Infinity) - s.startedAt) / 1000;
+  useCues(clock, SOFTER.map(([left]) => long - left), (i) => audio.music('results', { vol: SOFTER[i]![1] }));
   const beat = beats[useCues(clock, beats.map((b) => b.at)) - 1];
   const said = useCues(clock, [named]) > 0, env = useCues(clock, envelope ? [envelope.up, envelope.open, paid - 0.05, paid + 0.35] : []);
   const factorKnown = !envelope || env > 2, titleKnown = !pirate || !!beat;
@@ -149,16 +163,19 @@ export function Results({ s }: { s: ShellState }) {
       g.save(); g.beginPath(); g.roundRect(x, top, w, FLOOR, [24, 24, 0, 0]); g.clip();
       g.fillStyle = c.tint; g.fillRect(x, top, w, 34); g.fillStyle = INK; g.fillRect(x, top + 34, w, 6); g.restore();
       const ty = top + 72;
-      const nw = label(g, nameOf(c.p), c.x + 18, ty + 2, { size: 34, max: w - 62, min: 28, font: 'text' });
+      const nw = label(g, nameOf(c.p), c.x + 18, ty + 2, { size: 34, max: w - 62, min: 30, font: 'text' });
       glyph(g, c.p.shape, c.x - nw / 2 - 5, ty, 13, win ? INK : mix(c.p.color, INK, 0.15));
       // Tonight's title takes the line of the score; whatever is big moves down for it if there is room, or leaves.
       const title = r.titles[c.p.id], sk = title ? ease.outCubic(during(t, cues.titles + (cols.length - c.order) * 0.06, 0.28)) : 0;
       // Sides are not ranked one by one, so there the personal score takes the big spot.
-      const ranked = meta.mode === 'ffa', roomy = c.h > 290;
-      if (ranked && c.h > 250) label(g, String(c.place), c.x, top + (c.h > 300 ? 236 : 196) + sk * 34, { size: (c.h > 300 ? 170 : 104) * (1 - sk * (c.h > 380 ? 0.08 : 0.28)), color: INK });
+      const ranked = meta.mode === 'ffa', roomy = c.h > 270;
       if (ranked) label(g, c.score, c.x, ty + 40, { size: 30, max: w - 26, font: 'text', weight: 600, color: '#453c6b' });
-      else if (roomy || sk < 0.5) personal(g, c.score, c.x, ty + 76 + sk * 76, w - 26);
-      if (sk > 0) sash(g, title!, c.x, top + 137, w, sk);
+      const hides = sk > 0 ? sash(g, title!, c.x, top + 96, w, sk) : 0;
+      if (ranked) {
+        const head = UNDER_SCORE + (Math.max(UNDER_TITLE, 104 + hides) - UNDER_SCORE) * sk, size = bigPlace(c.h, head);
+        label(g, String(c.place), c.x, top + head + Math.min((c.h - head) / 2, size * 0.62), { size, color: INK });
+      }
+      if (!ranked && (roomy || sk < 0.5)) personal(g, c.score, c.x, top + 112 + sk * hides, w - 26);
 
       const y = top + 14, idle = t + c.p.slot * 0.6;
       let pose: Pose = 'idle', mood: Mood = 'normal';
@@ -204,9 +221,9 @@ export function Results({ s }: { s: ShellState }) {
       <header class="rs-head" style={{ '--x': what.side === 'left' ? cols[0]!.x + cols[0]!.w / 2 + 34 : 90 }}>
         <p class="rs-tags in" style={{ '--wait': '60ms' }}>
           {pirate ? <b>Pirate broadcast</b> : <><span class="pill">CH {channelNo(meta.channel)}</span><b>{meta.title}</b></>}
-          {r.multiplier > 1 && factorKnown && <span class="pill rs-double">{['', '', 'Double points', 'Triple points'][r.multiplier] ?? `Points ×${r.multiplier}`}</span>}
+          {r.multiplier > 1 && factorKnown && <span class="pill rs-double">{factorLabel(r.multiplier)}</span>}
         </p>
-        <Fit as="h1" text={what.title} lines={2} class="display outlined rs-title in-pop" />
+        <Fit as="h1" text={what.title} class={`display rs-title in-pop${colors.length ? ' is-won' : ''}`} />
         <div class="rs-slot" role="status">{beat ? <BeatCard key={beat.at} b={beat} /> : <p class="rs-say in" style={{ '--wait': 'calc(var(--named) + 250ms)' }}><LogoMark class="rs-mark" />{remark.text}</p>}</div>
       </header>
       {factorKnown && <ol class="sr">{cols.slice().sort((a, b) => a.place - b.place).map(({ p, place, score, points }) => (

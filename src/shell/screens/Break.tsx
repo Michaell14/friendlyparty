@@ -1,12 +1,13 @@
 /** Half time in a long party: a real pause. Drinks, gossip, a look at the table, and room for whoever is still at the door. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { partyNow, ui, you } from '@/engine/net';
+import { isVip, partyNow, ui } from '@/engine/net';
 import { ahead, CALL_BACK, clockText, freeSeats } from '@/shared/between';
 import type { ShellState } from '@/shared/protocol';
 import { useCountdown } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
+import { useBeside } from '../beside';
 import { joinHost, joinUrl } from '../device';
 import { boss, nameOf } from '../lib';
 import { line } from '../lines';
@@ -20,6 +21,7 @@ import './break.css';
 const R = 478, ROUND = 2 * Math.PI * R;
 
 export function Break({ s }: { s: ShellState }) {
+  const beside = useBeside(); // a tablet's remote has these buttons itself
   const left = useCountdown(s.endsAt) ?? 0, soon = left <= CALL_BACK;
   // Stretched by a minute the ring fills up again: it always shows what is left of all of it.
   const share = s.endsAt ? Math.max(0, Math.min(1, (left * 1000) / (s.endsAt - s.startedAt))) : 1;
@@ -68,7 +70,7 @@ export function Break({ s }: { s: ShellState }) {
 
       <Dial s={s} class="br-dial in" />
       {/* Whoever plays along has these on the phone or the panel next to the picture. */}
-      {boss.value && !you.value && !s.paused && (
+      {boss.value && !(beside === 'panel' && isVip.value) && !s.paused && (
         <div class="br-keys in" style={{ '--i': 5 }}>
           <Button color="phosphor" onPress={() => ui({ a: 'more' })}>One more minute</Button>
           <Button color="yellow" sound="ui_confirm" onPress={() => ui({ a: 'skip' })}>Go on now<Icon name="play" /></Button>

@@ -6,26 +6,29 @@
 .ctli .f { fill: var(--phosphor); stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; }
 .ctli .l { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .ctli .s { fill: var(--ink); }
-.ctli .go-ring { fill: none; stroke: var(--m); stroke-width: 8; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 32px 32px; animation: ctl-ring 1.8s linear infinite; }
+.ctli .go-ring { fill: none; stroke: var(--m); stroke-width: 8; stroke-dasharray: 101 101; transform: rotate(-90deg); transform-origin: 32px 32px; }
 .ctli .go-cut { stroke-dasharray: 9 6; }
-.go-x { animation: ctl-x 1.6s ease-in-out infinite; } .go-x.small { animation-name: ctl-x-s; }
-.go-y { animation: ctl-y 1.6s ease-in-out infinite; }
-.go-round { animation: ctl-round 2.2s ease-in-out infinite; }
-.go-press { animation: ctl-press 1.2s ease-in-out infinite; }
-.go-mash { animation: ctl-press 0.24s ease-in-out infinite; }
-.go-tilt { animation: ctl-tilt 1.8s ease-in-out infinite; transform-origin: 32px 32px; }
-.go-shake { animation: ctl-shake 0.22s linear infinite; }
-.go-pull { animation: ctl-pull 1.6s ease-in-out infinite; }
-.go-hop { animation: ctl-hop 1.4s ease-in-out infinite; }
-@keyframes ctl-ring { from { stroke-dashoffset: 100; } 75%, to { stroke-dashoffset: 0; } }
-@keyframes ctl-x { 0%, 100% { transform: translateX(-9px); } 50% { transform: translateX(9px); } }
-@keyframes ctl-x-s { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
-@keyframes ctl-y { 0%, 100% { transform: translateY(-9px); } 50% { transform: translateY(9px); } }
-@keyframes ctl-round { 0%, 100% { transform: translate(-7px, -3px); } 25% { transform: translate(4px, -7px); } 50% { transform: translate(8px, 3px); } 75% { transform: translate(-3px, 7px); } }
-@keyframes ctl-press { 0%, 55%, 100% { transform: none; } 70% { transform: translateY(6px); } }
-@keyframes ctl-tilt { 0%, 100% { transform: rotate(-24deg); } 50% { transform: rotate(24deg); } }
-@keyframes ctl-shake { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
-@keyframes ctl-pull { 0% { transform: translateY(-12px); } 60%, 80% { transform: none; } 90%, 100% { transform: translateY(-14px); } }
+.ctli .go-tilt { transform-origin: 32px 32px; }
+/* The gesture is shown twice, from rest to rest, while somebody above says .is-live. Next to text people read, everything else stands still. */
+.is-live :is(.go-ring, .go-x, .go-y, .go-round, .go-press, .go-mash, .go-tilt, .go-shake, .go-pull, .go-hop) { animation: ctl-press 1.2s ease-in-out 2; }
+.is-live .go-ring { animation-name: ctl-ring; animation-timing-function: linear; }
+.is-live .go-x { animation-name: ctl-x; } .is-live .go-x.small { animation-name: ctl-x-s; }
+.is-live .go-y { animation-name: ctl-y; }
+.is-live .go-round { animation-name: ctl-round; }
+.is-live .go-mash { animation-duration: 0.3s; animation-iteration-count: 8; }
+.is-live .go-tilt { animation-name: ctl-tilt; }
+.is-live .go-shake { animation: ctl-shake 0.2s linear 12; }
+.is-live .go-pull { animation-name: ctl-pull; }
+.is-live .go-hop { animation-name: ctl-hop; }
+@keyframes ctl-ring { from { stroke-dashoffset: 101; } 75%, to { stroke-dashoffset: 0; } }
+@keyframes ctl-x { 0%, 100% { transform: none; } 25% { transform: translateX(-9px); } 70% { transform: translateX(9px); } }
+@keyframes ctl-x-s { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
+@keyframes ctl-y { 0%, 100% { transform: none; } 25% { transform: translateY(-9px); } 70% { transform: translateY(9px); } }
+@keyframes ctl-round { 0%, 100% { transform: none; } 20% { transform: translate(7px, -4px); } 42% { transform: translate(3px, 8px); } 64% { transform: translate(-8px, 2px); } 84% { transform: translate(-3px, -7px); } }
+@keyframes ctl-press { 0%, 30%, 75%, 100% { transform: none; } 45%, 60% { transform: translateY(6px); } }
+@keyframes ctl-tilt { 0%, 100% { transform: none; } 25% { transform: rotate(-24deg); } 70% { transform: rotate(24deg); } }
+@keyframes ctl-shake { 0%, 50%, 100% { transform: none; } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes ctl-pull { 0%, 60%, 78%, 100% { transform: none; } 20% { transform: translateY(-14px); } 88% { transform: translateY(-16px); } }
 @keyframes ctl-hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-9px); } }
 .modei { height: 1em; width: auto; aspect-ratio: 100 / 48; flex: none; overflow: visible; }
 .modei .x { fill: var(--mx, var(--ink)); } .modei .y { fill: var(--my, var(--ink)); opacity: 0.62; }

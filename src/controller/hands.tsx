@@ -209,7 +209,7 @@ export function Cut(p: WidgetProps<'cut'>) {
       </div>
       <div class="ct-cut-tools">
         {wide && prompt}
-        {sent ? <Done>Cut. Eyes on the TV.</Done> : <>
+        {sent ? <Done>Cut.</Done> : <>
           <p class="ct-hint" role="status">{!line ? 'Draw a line right across the shape.' : valid ? 'Drag the ends to fine-tune.' : 'The line has to go through the shape.'}</p>
           <Button color="yellow" wide disabled={!valid} sound={null} onPress={submit}>Cut</Button>
         </>}
@@ -290,7 +290,7 @@ export function Order(p: WidgetProps<'order'>) {
         </ol>
       </div>
       <span class="sr" role="status">{say}</span>
-      {sent ? <Done>Sent. Eyes on the TV.</Done> : <Button color="yellow" wide sound={null} onPress={submit}>Send</Button>}
+      {sent ? <Done>Sent.</Done> : <Button color="yellow" wide sound={null} onPress={submit}>Send</Button>}
     </div>
   );
 }

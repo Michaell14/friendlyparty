@@ -102,11 +102,14 @@ function Face({ done, back }: { done?: () => void; back?: () => void }) {
         <div aria-live="polite" class="rm-stage-strap"><Strap top={def.name} bottom={<>{def.show}<span>{def.genre}</span></>} /><p class="rm-bio">{def.bio}</p></div>
       </section>
 
-      <div class="rm-cast" role="radiogroup" aria-label="Characters">
+      <div class="rm-cast" role="radiogroup" aria-label="Characters" onKeyDown={(e) => {
+        const d = /Right|Down/.test(e.key) ? 1 : /Left|Up/.test(e.key) ? -1 : 0, cast = e.currentTarget;
+        if (d) { e.preventDefault(); step(d); setTimeout(() => cast.querySelector<HTMLElement>('[aria-checked=true]')?.focus()); }
+      }}>
         {ROSTER.map((c) => {
           const by = holder(c.id);
           return (
-            <button type="button" role="radio" key={c.id} aria-checked={c.id === char} aria-disabled={!!by} aria-label={by ? `${c.name}, taken by ${by.name || 'another player'}` : c.name} class={by ? 'is-taken' : ''} style={by ? { '--p': by.color } : undefined}
+            <button type="button" role="radio" key={c.id} tabIndex={c.id === char ? 0 : -1} aria-checked={c.id === char} aria-disabled={!!by} aria-label={by ? `${c.name}, taken by ${by.name || 'another player'}` : c.name} class={by ? 'is-taken' : ''} style={by ? { '--p': by.color } : undefined}
               onClick={press(() => choose(c.id, ROSTER.findIndex((r) => r.id === char) < ROSTER.indexOf(c) ? 1 : -1), 'ui_move')}>
               <Bust char={c.id} color={by?.color ?? m.color} />
               {by && <><Shape shape={by.shape} /><span class="rm-taken"><span>{by.name || '…'}</span></span></>}

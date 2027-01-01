@@ -90,24 +90,23 @@ export default defineView3D<State>((v) => {
       } else if (name === 'tick') {
         const q = v.project(at.set(0, -0.35, HALF_D + 0.6));
         v.fx.text(q.x, q.y, String(e.sec), { color: e.sec === 1 ? '#ff3b52' : SUN, size: 128, life: 0.8 });
-        kit.cam.punch(0.18);
       } else if (name === 'spin') {
         signs.spin(); kit.cheer(0.4, 0.8);
       } else if (name === 'signs') {
-        relabel(e.flip); kit.cam.shake(0.35);
+        relabel(e.flip); if (e.real) kit.cam.shake(0.3, 0.25);
         for (const a of actors) a.rig.squash(0.75);
         const q = v.project(at.set(0, 3.1, 0)); v.fx.text(q.x, q.y, e.real ? 'SWAPPED!' : 'Just kidding', { color: e.real ? SUN : '#ffffff', size: e.real ? 120 : 76, life: 1 });
       } else if (name === 'lock') {
-        wantLight = 0.42; kit.dim(0.62, 0.3); kit.cam.shake(0.18);
+        wantLight = 0.42; kit.dim(0.62, 0.3);
         kit.cam.to([0, 6.2, 16.4], [0, 2.7, -1], 1.1, 40);
       } else if (name === 'shove') {
         const a = byId.get(e.id)!; a.rig.squash(1.25); a.rig.play('punch', { restart: true, speed: 1.6 }); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 4, color: CREAM, size: 0.35 });
       } else if (name === 'hit') {
         const a = byId.get(e.id)!; a.rig.squash(0.6); a.rig.flash(0.1); a.hurt = 0.4;
-        kit.fx.burst({ x: e.x, y: 1.5, z: e.z }, { n: 9, kind: 'star', color: [SUN, '#ffffff'], speed: 6, size: 0.4 }); kit.cam.shake(0.22); v.fx.hitstop(0.035);
+        kit.fx.burst({ x: e.x, y: 1.5, z: e.z }, { n: 9, kind: 'star', color: [SUN, '#ffffff'], speed: 6, size: 0.4 }); v.fx.hitstop(0.035);
       } else if (name === 'open') {
         const wrong = 1 - e.right;
-        wantLight = 1; kit.dim(1, 0.15); party = 1.2; doors[wrong as 0 | 1].open(); go(FALL, 0.75); kit.cam.shake(0.4);
+        wantLight = 1; kit.dim(1, 0.15); party = 1.2; doors[wrong as 0 | 1].open(); go(FALL, 0.75); kit.cam.shake(0.4, 0.3);
         kit.cheer(e.only ? 1 : 0.5, 1.6);
         for (const a of actors) {
           const g = e.gain[a.id] ?? 0; a.good = g > 0 && !e.bad.includes(a.id);
@@ -122,10 +121,10 @@ export default defineView3D<State>((v) => {
         shoved = e.pushes; shovedIn = shoved.length ? 0.75 : 0;
         for (const s2 of [-1, 1]) kit.fx.dust({ x: (e.right ? -1 : 1) * (HALF_W / 2 + s2 * 2), y: -0.5, z: HALF_D }, { n: 6, color: CREAM, size: 0.6 });
       } else if (name === 'plop') {
-        const q = s.p.find((x) => x.id === e.id)!, a = byId.get(e.id)!; a.rig.squash(0.5); pit.plop(q.x, q.z); kit.cam.shake(0.2);
+        const q = s.p.find((x) => x.id === e.id)!, a = byId.get(e.id)!; a.rig.squash(0.5); pit.plop(q.x, q.z);
         kit.fx.burst({ x: q.x, y: PIT + 0.8, z: q.z }, { n: 12, kind: 'chunk', color: ['#ffd23f', '#ff9a2e', CREAM, '#36c9ba'], speed: 7, size: 0.4, up: 1.3 });
       } else if (name === 'spring') { for (const q of s.p) if (q.st === 'up' || q.st === 'foam') { pit.plop(q.x, q.z, 1.2); byId.get(q.id)!.rig.squash(1.5); } }
-      else if (name === 'close') { for (const d of doors) d.close(); kit.cam.shake(0.15); go(PLAY, 0.9); }
+      else if (name === 'close') { for (const d of doors) d.close(); go(PLAY, 0.9); }
       else if (name === 'land') { const a = byId.get(e.id)!; a.rig.squash(0.6); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 5, color: CREAM, size: 0.4 }); }
       else if (name === 'last') {
         winners = e.win; for (const d of doors) d.close();

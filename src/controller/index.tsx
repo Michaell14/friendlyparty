@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { controller, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { ControllerKind, ControllerSpec } from '@/shared/types';
-import { dropQueue, feel, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
+import { dropQueue, feel, hasKeys, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
 import { Choice, Info, Slider, Text } from './forms';
 import { Lanes, Shake, StripLanes, StripShake, StripSwipe, Swipe } from './moves';
 import { easy, leftHanded } from './comfort';
@@ -25,6 +25,7 @@ import { Pad } from './pad';
 import { StripPad } from './strip';
 import './controller.css';
 
+export { pictureHere } from './core';
 export { keyHints } from './hints';
 export { easy, leftHanded, setEasy, setLeftHanded } from './comfort';
 export { Caps, KeyArt, keyColors, StickArt } from './look';
@@ -50,19 +51,23 @@ function Clock({ spec, time, at }: { spec: ControllerSpec; time: number; at: num
     if (!el) return;
     if (t.end !== spec.endsAt || ms > t.ms) { t.end = spec.endsAt!; t.ms = Math.max(1, ms); }
     const due = performance.now() + ms, gone = () => 1 - Math.max(0, due - performance.now()) / t.ms;
-    const run = el.animate([{ transform: `scaleX(${gone()})` }, { transform: 'scaleX(1)' }], { duration: Math.max(1, ms), fill: 'forwards' });
-    let id = 0;
-    const count = () => {
-      const left = Math.ceil((due - performance.now() - 15) / 1000);
-      setN(left <= 5 ? Math.max(0, left) : null);
-      if (left <= 3 && left > 0) vibrate([14]);
-      if (left <= 0) return;
-      const next = left > 5 ? due - performance.now() - 5000 : ((due - performance.now()) % 1000) + 5;
-      id = window.setTimeout(count, Math.max(20, next));
+    // An animation would keep the phone drawing at its full rate for the whole game. The bar moves in steps instead, a pixel each and ten a second at most.
+    const step = Math.max(100, t.ms / (el.parentElement?.clientWidth || 300));
+    let id = 0, last = -1;
+    const tick = () => {
+      const now = due - performance.now(), left = Math.ceil((now - 15) / 1000);
+      el.style.transform = `scaleX(${gone()})`;
+      if (left !== last) {
+        last = left;
+        setN(left <= 5 ? Math.max(0, left) : null);
+        if (left <= 3 && left > 0) vibrate([14]);
+      }
+      // Never late for a whole second at the end.
+      if (now > 0) id = window.setTimeout(tick, Math.max(20, Math.min(step, left > 5 ? now - 5000 : (now % 1000) + 5)));
     };
-    count();
+    tick();
     // On pause the bar freezes where it is.
-    return () => { clearTimeout(id); el.style.transform = `scaleX(${gone()})`; run.cancel(); };
+    return () => { clearTimeout(id); el.style.transform = `scaleX(${gone()})`; };
   });
   if (spec.endsAt === undefined) return null;
   return (
@@ -89,7 +94,7 @@ export function Secret({ label, text }: { label: string; text: string }) {
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); show(); }} onPointerUp={hide} onPointerCancel={hide} onContextMenu={(e) => e.preventDefault()}
       onClick={(e) => { if (e.detail > 0) return; if (open) hide(); else { show(); timer.current = window.setTimeout(hide, 6000); } }}>
       <span class="ct-secret-under"><small>{label}</small><b aria-live="polite" class={open ? '' : 'ct-hush'}>{text}</b></span>
-      <span class="ct-secret-cover"><b>{label}</b><small>Hold to peek</small></span>
+      <span class="ct-secret-cover"><b>{label}</b><small>Hold {hasKeys() && <kbd class="ct-cap">P</kbd>} to peek</small></span>
     </button>
   );
 }

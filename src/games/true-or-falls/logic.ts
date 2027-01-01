@@ -13,8 +13,6 @@ const SPEED = 7.4, BODY = 0.62, SHOVE_CD = 1.4, SHOVE_SEC = 0.22, SHOVE_V = 13, 
 const CREDIT = 2.2;
 /** Late packets still count: the wall needs a moment to come up. */
 const GRACE = 0.18;
-/** The show only quotes facts, never brands. */
-const BRANDS = /nintendo|disney|mickey|lego|coca|mario|snow white|\bford\b|\bbenz\b/i;
 
 export interface Contestant { id: Pid; x: number; y: number; z: number; ang: number; st: 'run' | 'shove' | 'stagger' | 'fall' | 'foam' | 'up' | 'pose'; tp: number }
 export interface State {
@@ -39,13 +37,13 @@ export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length;
     // Three or four of each kind in a random order; the short ones come last, when time is tight.
-    const clean = STATEMENTS.filter((q) => !BRANDS.test(q.s + q.fact)), trues = ctx.rng.chance(0.5) ? 4 : 3;
-    const take = (t: boolean, k: number, short: number) => [...ctx.rng.shuffle(clean.filter((q) => q.t === t && q.s.length <= 78)).slice(0, k - short), ...ctx.rng.shuffle(clean.filter((q) => q.t === t && q.s.length <= 46)).slice(0, short)];
+    const trues = ctx.rng.chance(0.5) ? 4 : 3;
+    const take = (t: boolean, k: number, short: number) => [...ctx.rng.shuffle(STATEMENTS.filter((q) => q.t === t && q.s.length <= 78)).slice(0, k - short), ...ctx.rng.shuffle(STATEMENTS.filter((q) => q.t === t && q.s.length <= 46)).slice(0, short)];
     let deck = [...new Set([...take(true, trues, 1), ...take(false, ROUNDS - trues, 2)])];
-    while (deck.length < ROUNDS) { const q = ctx.rng.pick(clean); if (!deck.includes(q)) deck.push(q); }
+    while (deck.length < ROUNDS) { const q = ctx.rng.pick(STATEMENTS); if (!deck.includes(q)) deck.push(q); }
     deck = ctx.rng.shuffle(deck).sort((a, b) => Number(b.s.length > 46) - Number(a.s.length > 46));
 
-    const spare = ctx.rng.shuffle(clean.filter((q) => q.s.length <= 46 && !deck.includes(q)))[0]; if (spare) deck.push(spare);
+    const spare = ctx.rng.shuffle(STATEMENTS.filter((q) => q.s.length <= 46 && !deck.includes(q)))[0]; if (spare) deck.push(spare);
 
     const spread = (i: number) => (i - (n - 1) / 2) * Math.min(1.75, 13 / n);
     const state: State = {
@@ -61,7 +59,7 @@ export default defineLogic<State>({
     function control(id: Pid) {
       const off = bodies.get(id)!.cd > 0, key = `${state.n}${off}`;
       let spec = pads.get(key);
-      if (!spec) pads.set(key, spec = { kind: 'pad', stick: true, title: 'Run to TRUE or FALSE', note: state.n > ROUNDS ? 'The decider. Wrong costs nothing now.' : state.n === ROUNDS ? 'Last one. Double points.' : `Statement ${state.n} of ${ROUNDS}`, buttons: [{ id: 'a', label: 'SHOVE', disabled: off }] });
+      if (!spec) pads.set(key, spec = { kind: 'pad', stick: true, title: 'Run to TRUE or FALSE', note: state.n > ROUNDS ? 'Decider: wrong costs nothing' : state.n === ROUNDS ? 'Last one: double points' : `Statement ${state.n} of ${ROUNDS}`, buttons: [{ id: 'a', label: 'SHOVE', disabled: off }] });
       ctx.control(id, spec);
     }
     const scores = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, bodies.get(id)!.pts])) });

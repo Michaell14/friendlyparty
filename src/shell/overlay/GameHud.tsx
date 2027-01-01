@@ -117,13 +117,14 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     node.parentElement!.style.transform = `scale(${Math.min(1, mem.current.room / w)})`;
   };
 
-  // Names and scores are fitted by arithmetic: one read of the plate's width per layout change, none while playing.
+  // Names and scores are fitted by arithmetic: one read of the plate's size per layout change, none while playing.
+  // A plate is 78 units high. In a small window its unit is larger than the picture's, see laptop.css.
   useLayoutEffect(() => {
     const el = root.current!;
     const fit = () => {
-      const stage = el.closest('.ov')!.clientWidth;
-      if (!stage || !el.clientWidth) return;
-      const plate = (el.clientWidth / stage) * 1920, [text, k] = fitName(label, plate - 18 - 27 - 2);
+      const unit = parseFloat(getComputedStyle(el).height) / 78;
+      if (!unit || !el.clientWidth) return;
+      const plate = el.clientWidth / unit, [text, k] = fitName(label, plate - 18 - 27 - 2);
       cut.value = text;
       name.current!.style.setProperty('--k', k.toFixed(3));
       name.current!.style.setProperty('--w', (textWidth(text, NAME, 'Gabarito', 700) * k + 1).toFixed(1));
@@ -162,7 +163,7 @@ const Plate = memo(function Plate({ p, i, hud, top }: { p: HudPlayer; i: number;
     // Long scores already fill their half of the plate: a big pop would land on the portrait.
     const wide = show(v).length > 3;
     const a = worth(before), b = worth(v), down = a !== null && b !== null && b < a;
-    node.animate(down ? [{ transform: 'translateX(-14%)' }, { transform: 'translateX(12%)' }, { transform: 'translateX(-7%)' }, { transform: 'none' }] : [{ transform: `scale(${wide ? 1.25 : 1.75}) rotate(${wide ? -3 : -7}deg)` }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
+    node.animate(down ? [{ transform: 'translateX(-14%)' }, { transform: 'translateX(12%)' }, { transform: 'translateX(-7%)' }, { transform: 'none' }] : [{ transform: `scale(${wide ? 1.14 : 1.36}) rotate(${wide ? -2 : -6}deg)` }, { transform: 'scale(.9)', offset: 0.6 }, { transform: 'none' }], { duration: down ? 260 : 340, easing: 'ease-out' });
   });
 
   useSignalEffect(() => { root.current?.classList.toggle('is-top', top.value.split(' ').includes(p.id)); });
@@ -226,7 +227,8 @@ function TeamScore({ hud, i, color }: { hud: Hud; i: number; color: string }) {
     const now = performance.now(), news = last.current !== undefined && now - changed.current > 1500 && !(typeof v === 'string' && v.endsWith('%'));
     last.current = v; changed.current = now;
     ref.current.textContent = show(v);
-    if (news && !calmNow()) ref.current.animate([{ transform: 'scale(1.5) rotate(-6deg)' }, { transform: 'scale(.9)', offset: 0.55 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    // Three digits fill their box: they only nod.
+    if (news && !calmNow()) ref.current.animate([{ transform: show(v).length > 2 ? 'scale(1.1) rotate(-2deg)' : 'scale(1.32) rotate(-6deg)' }, { transform: 'scale(.9)', offset: 0.55 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
   });
   return <div class="hud-team" style={{ '--team': color, '--on-team': luminance(color) > 0.2 ? 'var(--ink)' : 'var(--phosphor)' }}><span ref={ref} style={{ display: 'block' }} /></div>;
 }

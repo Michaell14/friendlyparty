@@ -1,4 +1,5 @@
 /** The front door: a television with the cast on it. Switch it on, or type a code and join. Sized in px, from 320 up. */
+import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { netError, status, stop, watchParty } from '@/engine/net';
@@ -9,13 +10,14 @@ import { Button } from '@/ui/Button';
 import { CodeField } from '@/ui/CodeField';
 import { ADVICE, useWaited } from '@/ui/waited';
 import { channelNo, MODE_NAMES } from './lib';
-import { Cover } from './parts/Cover';
 import { Logo, LogoMark } from './parts/Logo';
 import { Motif } from './parts/Motif';
 import { Host } from './parts/Host';
 import { HomeStage, useWide } from './sets/HomeStage';
 import './home.css';
 
+// Further down the page, so it does not hold up the two buttons.
+const Cover = lazy(() => import('./parts/Cover').then((m) => ({ default: m.Cover })));
 const HELLO = { id: 'home', text: 'Hello, hello! Your phones are the remotes.' };
 
 export default function Home() {
@@ -123,7 +125,7 @@ function Tonight() {
   if (GAMES.length < 6) return null;
   const cards = (copy: boolean) => (
     <ul aria-hidden={copy || undefined}>
-      {list.map((g) => <li key={g.id}><Cover meta={g} class="ht-cover" /><span class="ht-ch">CH {channelNo(g.channel)}</span><b>{g.title}</b><i>{MODE_NAMES[g.mode]}</i></li>)}
+      {list.map((g) => <li key={g.id}><Suspense fallback={<span class="ht-cover" style={{ background: g.color }} />}><Cover meta={g} class="ht-cover" /></Suspense><span class="ht-ch">CH {channelNo(g.channel)}</span><b>{g.title}</b><i>{MODE_NAMES[g.mode]}</i></li>)}
     </ul>
   );
   return (

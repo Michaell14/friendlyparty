@@ -24,7 +24,9 @@ interface Actor {
   st: 'up' | 'flat' | 'out';
   /** Tumbling after the red rope: time left and direction on screen. */
   tumble: number; side: number;
-  risen: number; seat: THREE.Vector3; outAt: number; from: THREE.Vector3; landed: boolean; bop: number; hop: number;
+  risen: number; seat: THREE.Vector3; outAt: number;
+  /** When the crowd threw them back in. */
+  ret: number; from: THREE.Vector3; landed: boolean; bop: number; hop: number;
   /** Flattened right now; `stay` bridges the moment between the event and the state that follows it. */
   wide: boolean; stay: number;
 }
@@ -120,7 +122,7 @@ export default defineView3D<State>((v) => {
     rig.group.scale.setScalar(size); root.add(rig.group); root.position.set(x, TOP, z); scene.add(root);
     // Everybody faces the audience, turned a little toward the booth.
     const face = -(x / R) * 0.5; rig.group.rotation.y = face;
-    return { id: p.id, n: i, th, x, z, root, rig, size, face, st: 'up', tumble: 0, side: 1, risen: 9, seat: seats[0]!, outAt: 0, from: new THREE.Vector3(), landed: false, bop: 0, wide: false, stay: 0, hop: 0 };
+    return { id: p.id, n: i, th, x, z, root, rig, size, face, st: 'up', tumble: 0, side: 1, risen: 9, seat: seats[0]!, outAt: 0, ret: -9, from: new THREE.Vector3(), landed: false, bop: 0, wide: false, stay: 0, hop: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -137,6 +139,13 @@ export default defineView3D<State>((v) => {
     a.outAt = v.clock; a.landed = false; a.from.copy(a.root.position);
     a.seat = seats[gone++ % seats.length]!;
     thin(a); a.rig.play('skydive'); a.rig.mood('shock');
+  }
+
+  /** And back onto the pedestal, thrown by the crowd. */
+  function thrown(a: Actor) {
+    a.ret = v.clock; a.from.copy(a.root.position); thin(a);
+    a.rig.group.rotation.set(0, a.face, 0); a.rig.group.position.set(0, 0, 0); a.rig.play('jump'); a.rig.mood('happy');
+    kit.fx.burst({ x: a.from.x, y: a.from.y + 1.4, z: a.from.z }, { n: 14, kind: 'confetti', speed: 6 });
   }
 
   function tiles(s: State, tick: number) {
@@ -201,11 +210,17 @@ export default defineView3D<State>((v) => {
 
       for (const a of actors) {
         const d = s.dancers[a.n]!, rig = a.rig;
-        if (d.st !== a.st) { if (d.st === 'out') fly(a); a.st = d.st; }
+        if (d.st !== a.st) { if (d.st === 'out') fly(a); else if (a.st === 'out') thrown(a); a.st = d.st; }
         a.risen += dt; a.stay -= dt; a.bop = Math.max(0, a.bop - dt);
         if (a === winner) { champion(a, one); continue; }
         if (a.st === 'out') { seated(a, t, one); continue; }
         if (over) continue;
+        if (a.ret > 0) {
+          const k = clamp((t - a.ret) / 0.8, 0, 1);
+          if (one || k === 1) { a.root.position.set(a.from.x + (a.x - a.from.x) * k, a.from.y + (TOP - a.from.y) * k + Math.sin(k * Math.PI) * 2.6, a.from.z + (a.z - a.from.z) * k); a.rig.group.rotation.y = a.face + k * TAU; }
+          if (k < 1) continue;
+          a.ret = -9; a.rig.group.rotation.y = a.face; a.rig.squash(0.7); crumbs(a, 9); v.sfx('land');
+        }
 
         if (one) a.root.position.set(a.x, TOP + d.y, a.z);
         // Tumbling: once around sideways, then flat as a pancake.
@@ -249,23 +264,23 @@ export default defineView3D<State>((v) => {
           shout(a!, 'KICK!', '#ffcf3f', 64);
           kit.fx.burst({ x: a!.x, y: TOP + 0.35, z: a!.z + 0.3 }, { n: 10, kind: 'spark', color: ['#ffe45c', '#ff9a1f'], speed: 8, size: 0.2 });
           kit.fx.ring({ x: a!.x, y: TOP + 0.05, z: a!.z }, { color: '#ffcf3f', to: 1.9, width: 0.3, life: 0.35 });
-          a!.rig.squash(-0.8); kit.cam.punch(0.2);
+          a!.rig.squash(-0.8);
           break;
         }
+        case 'back': shout(a!, 'BACK IN!', '#ff9ad0', 72); break;
         case 'heal':
           shout(a!, '+1 HEART', '#ff86a8', 56);
           kit.fx.burst({ x: a!.x, y: TOP + H, z: a!.z }, { n: 18, kind: 'star', color: ['#ff4d78', '#ffd0dc', '#ffffff'], speed: 6 });
           break;
         case 'wind': {
           const p = dj.head.getWorldPosition(at);
-          kit.cam.shake(0.15, 0.4);
           kit.fx.burst({ x: p.x, y: p.y + 1.1, z: p.z + 0.4 }, { n: 9, kind: 'drop', color: '#c9f0ff', speed: 5, size: 0.2, up: 1.2 }); // breaking a sweat
           break;
         }
         case 'go': kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#fff3a0', to: R - 0.9, width: 0.3, life: 0.4 }); break;
         case 'tempo':
           level = d.level;
-          kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#ffe08a', to: wide, width: 0.5, life: 0.7 }); kit.cam.punch(0.5);
+          kit.fx.ring({ x: 0, y: 0.2, z: 0 }, { color: '#ffe08a', to: wide, width: 0.5, life: 0.7 }); kit.cam.punch(0.3);
           if (level >= 4) lastDance();
           break;
         case 'unfold': kit.fx.burst({ x: 0, y: high, z: 0 }, { n: 20, kind: 'star', color: ['#4cc9d8', '#ffffff'], speed: 7 }); break;
@@ -292,14 +307,15 @@ export default defineView3D<State>((v) => {
     a.side = -Math.sin(a.th) * dir >= 0 ? 1 : -1;
     a.rig.flash(0.1); a.rig.setAlpha(1);
     kit.fx.burst({ x: a.x, y: TOP + (arm === 'high' ? H * 0.8 : 0.6), z: a.z }, { n: v.quality === 'high' ? 16 : 8, kind: 'chunk', color: [v.player(a.id).color, arm === 'high' ? BLUE : RED, '#fff0dc'], speed: 7, size: 0.23, up: 1 });
-    kit.cam.shake(0.45, 0.35); kit.cam.punch(0.35); v.fx.hitstop(0.07);
-    if (s.dancers[a.n]!.st === 'out') return;
+    // Twenty-odd hits a game: only the one that costs the last heart moves the picture.
+    if (s.dancers[a.n]!.st === 'out') { kit.cam.shake(0.5, 0.35); v.fx.hitstop(0.07); return; }
+    v.fx.hitstop(0.04);
     if (arm === 'low') { a.tumble = 0.3; a.rig.play('skydive'); a.rig.mood('shock'); } else splat(a);
   }
 
   function shout(a: Actor, text: string, color: string, size: number) {
     const q = v.project({ x: a.x, y: TOP + H + 0.7 + (a.root.position.y - TOP), z: a.z });
-    v.fx.text(q.x, Math.max(150, q.y - 34), text, { color, size, life: 0.8 });
+    v.fx.text(q.x, Math.max(210, q.y - 34), text, { color, size, life: 0.8 });
   }
 
   /** Bits of clay that come off a pedestal. */
@@ -347,7 +363,7 @@ export default defineView3D<State>((v) => {
     if (!a.landed) {
       a.landed = true; a.root.position.copy(a.seat); rig.group.rotation.set(0, a.seat.x > 0 ? -0.45 : 0.45, 0); rig.group.position.set(0, 0, 0);
       rig.play('star', { fade: 0.02 }); flatten(a); rig.mood('dead');
-      v.sfx('splat', { vol: 0.8, rate: 0.8 }); kit.cam.shake(0.3);
+      v.sfx('splat', { vol: 0.8, rate: 0.8 });
       kit.fx.burst(a.seat, { n: 12, kind: 'chunk', color: v.player(a.id).color, speed: 5, size: 0.22 });
       return;
     }

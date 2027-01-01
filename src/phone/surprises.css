@@ -22,39 +22,30 @@
 .rm-fate kbd { position: absolute; left: 0.45rem; top: 0.45rem; }
 .rm-fate-note { flex: none; min-height: 1.3rem; text-align: center; font-weight: 700; text-wrap: balance; line-height: 1.15; }
 
-/* Instructions with a mission or a bet: on small phones it takes the place of the figure and of what the headline says anyway. */
-@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .rm-intro.has-more .rm-wait { display: none; } }
-@container rm (max-height: 38rem) and (max-aspect-ratio: 5/4) {
-  .rm-intro.has-more { gap: 0.55rem; }
-  .rm-intro.has-more .is-known { display: none; }
-  .rm-intro.has-more .rm-hints { flex: none; min-height: 3rem; }
-  .rm-intro.has-more .rm-hints li { flex-direction: row; gap: 0.5rem; padding: 0.3rem 0.5rem; font-size: 0.95rem; text-align: left; line-height: 1.05; }
-  .rm-intro.has-more .rm-hint-g { flex: 0 0 2rem; min-height: 0; }
-  .rm-intro.has-more .rm-goal { font-size: 1.15rem; } .rm-intro.has-more .rm-brief { font-size: 0.98rem; gap: 0.3rem; padding: 0.55rem 0.8rem; } .rm-intro.has-more .rm-role { font-size: 1.15rem; }
-  .rm-intro.has-more .rm-head h1 { font-size: 1.5rem; }
-  .rm-intro.has-more .rm-ready .btn-l { font-size: 1.75rem; }
+/* Instructions with a mission or a bet: on small phones it takes the place of the figure and some of the room for the keys. */
+@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .rm-intro.has-more { gap: 0.6rem; } .rm-intro.has-more .rm-wait { display: none; } }
+@container rm (max-height: 41rem) and (max-aspect-ratio: 5/4) {
+  .has-more .rm-ctl { --art: 3.8rem; height: 7.5rem; } .has-more .rm-goal { font-size: 1.3rem; } .has-more .rm-brief-text { padding-block: 0.6rem; gap: 0.35rem; } .has-more .rm-role { font-size: 1.15rem; } .has-more .rm-ready .btn-l { font-size: 1.75rem; }
   .rm-mission, .rm-mission-in { min-height: 3.9rem; }
   .rm-mission-in span > span { font-size: 1rem; }
 }
+@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-intro.has-more { gap: 0.45rem; } .has-more .rm-ctl { --art: 3.1rem; height: 5.5rem; } .has-more .rm-more { min-height: 2.75rem; } }
+@container rm (max-height: 31rem) and (max-aspect-ratio: 5/4) { .has-more .rm-ctl { --art: 3rem; height: 5.4rem; } .has-more .rm-still { display: none; } }
 
 @container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
-  .rm-intro.has-more { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.1fr) minmax(0, 1fr); }
+  .rm-intro.has-more { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1.1fr) minmax(0, 1fr); }
   .rm-intro.has-more .rm-brief { grid-row: 2 / 5; }
-  .rm-intro.has-more .rm-hints { grid-area: 2 / 2; min-height: 2.9rem; }
-  .rm-intro.has-more .rm-hints li { flex-direction: row; gap: 0.5rem; padding: 0.3rem 0.5rem; text-align: left; line-height: 1.05; }
-  .rm-intro.has-more .rm-hint-g { flex: 0 0 2rem; min-height: 0; }
-  .rm-mission { grid-area: 3 / 2; align-self: center; } .rm-intro.has-more .rm-ready { grid-area: 4 / 2; }
+  .rm-intro.has-more .rm-ctl { grid-area: 1 / 2 / 3 / 3; }
+  .rm-mission { grid-area: 3 / 2; } .rm-intro.has-more .rm-ready { grid-area: 4 / 2; }
 }
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) {
-  .rm-intro.has-more .is-known { display: none; } .rm-intro.has-more .rm-hints:has(+ .is-known) { grid-row: 1; align-self: center; }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 26rem) {
+  .has-more .rm-ctl { --art: 3.2rem; font-size: 0.95rem; } .has-more .rm-ready { gap: 0.3rem; }
   .rm-mission-cover small { white-space: nowrap; }
   .rm-mission, .rm-mission-in { min-height: 3.6rem; } .rm-mission-in span > span { font-size: 1rem; } .rm-mission b { font-size: 1.2rem; }
   .has-more .rm-ready .rm-fate { min-height: 4.7rem; } .rm-ready .rm-fate .rm-art { display: none; } .has-more .rm-ready .rm-fate b { font-size: 1.45rem; } .has-more .rm-ready .rm-fate-face > span { font-size: 0.95rem; }
 }
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-intro.has-more .rm-sides .rm-faces { display: none; } .rm-intro.has-more { gap: 0.4rem 0.8rem; } .has-more .rm-ready .rm-fate b { font-size: 1.25rem; } }
-@container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .has-more .rm-mission-in b, .has-more .rm-mission-cover small span, .rm-intro:has(.rm-mission) .rm-sides { display: none; } .rm-intro:has(.rm-mission) .rm-hints { grid-row: 1; align-self: center; } .has-more :is(.rm-mission, .rm-mission-in) { min-height: 3.2rem; } }
-
-@container rm (max-width: 22.39rem) { .rm-intro.has-more .rm-sides .rm-faces { display: none; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-intro.has-more { gap: 0.4rem 0.8rem; } .has-more .rm-ready .rm-fate b { font-size: 1.25rem; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .has-more .rm-mission-in b, .has-more .rm-mission-cover small span, .has-more .rm-ready :is(.rm-slow, .rm-still) { display: none; } .has-more :is(.rm-mission, .rm-mission-in) { min-height: 3.2rem; } }
 
 /* All in, where the ready key would be. */
 .rm-ready .rm-fate-note { margin-top: 0.45rem; }
@@ -120,7 +111,7 @@
 
 /* ------------------------------------------------------------------ golden antenna */
 /* Lies over the name bar and its margins, never over a control. */
-.rm-gold { position: absolute; z-index: 12; left: calc(0.5rem + env(safe-area-inset-left)); right: calc(0.5rem + env(safe-area-inset-right)); top: calc(0.25rem + var(--sat, env(safe-area-inset-top))); height: 2.85rem; animation: rm-gold 380ms var(--out-back) both; }
+.rm-gold { position: absolute; z-index: 12; left: calc(0.5rem + env(safe-area-inset-left)); right: calc(0.5rem + env(safe-area-inset-right)); top: calc(0.25rem + var(--sat, env(safe-area-inset-top))); height: 2.85rem; animation: rm-gold 380ms var(--out-back) backwards; }
 @keyframes rm-gold { from { transform: translateY(-140%); } }
 .rm-gold.is-over { animation: rm-gold-out 200ms 1650ms var(--in) both; }
 @keyframes rm-gold-out { to { transform: translateY(-140%); } }
@@ -169,7 +160,7 @@
 .rm-side-card .rm-art { width: 78%; height: 78%; }
 .rm-side:first-child .rm-side-card { right: auto; left: 0.5rem; transform: rotate(-5deg); }
 @container rm (max-aspect-ratio: 5/4) and (max-height: 43.99rem) { .rm-side:nth-child(n) .rm-side-card { left: 19cqi; right: auto; top: 0.9rem; width: 62cqi; max-width: 7rem; border-radius: 1.2rem; } }
-@container (max-width: 9.4rem) { .rm-side .rm-tag b { font-size: 0.95rem; gap: 0.3rem; padding-inline: 0.45rem; } .rm-side .rm-tag > span { font-size: 0.95rem; padding-inline: 0.4rem; white-space: nowrap; } }
+@container (max-width: 10.4rem) { .rm-side .rm-tag b { font-size: 0.95rem; gap: 0.3rem; padding-inline: 0.45rem; } .rm-side .rm-tag > span { font-size: 0.95rem; padding-inline: 0.4rem; white-space: nowrap; } }
 /* A tall phone has room for two proper pictures, one above the other. */
 @container rm (min-height: 44rem) and (max-aspect-ratio: 5/4) {
   .rm-faceoff { grid-template: 1fr 1fr / minmax(0, 1fr); }
@@ -184,7 +175,7 @@
 .rm-call:active > span { transform: translateY(var(--drop)); }
 .rm-call .rm-art { width: 2.4rem; height: 2.4rem; } .rm-call b { font-size: 1.7rem; }
 /* The whole phone turns into a piece of cardboard. */
-.rm-sign { position: absolute; inset: 0; z-index: 15; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.8rem; justify-items: center; padding: calc(1.2rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); background: var(--c); border: 0.7rem solid var(--ink); animation: rm-sign 300ms var(--out-back) both !important; }
+.rm-sign { position: absolute; inset: 0; z-index: 15; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.8rem; justify-items: center; padding: calc(1.2rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); background: var(--c); border: 0.7rem solid var(--ink); animation: rm-sign 300ms var(--out-back) backwards !important; }
 @keyframes rm-sign { from { transform: translateY(70%) rotate(7deg); opacity: 0; } }
 .rm-sign > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; min-height: 0; transform: rotate(-3deg); }
 .rm-sign .rm-art { width: min(62cqw, 42cqh); height: min(62cqw, 42cqh); stroke-width: 2.8; }

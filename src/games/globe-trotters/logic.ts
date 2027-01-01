@@ -22,7 +22,9 @@ export const GUST_WARN = 1.5, GUST_R = 3.2;
 
 /** Whoever is out throws snowballs from beside the ice: flight time, reload, how far the splash reaches and how hard it shoves. */
 export const FLIGHT = 0.75;
-const RELOAD = 2.4, SPLASH = 3, SHOVE = 8.2, AIM = 11;
+const RELOAD = 2.1, SPLASH = 3, SHOVE = 8.2, AIM = 11;
+/** So many snowball hits, or one that knocks somebody off, and the thrower is back in: with eight players nobody should sit out half the game. */
+const HITS = 3;
 
 const ACCEL = 15, DRAG = 0.85, DASH = 9.5, DASH_CD = 1.6, GRAVITY = 30, RESPAWN = 1.5, SAFE = 1.6;
 
@@ -54,12 +56,11 @@ export interface State {
   gust: boolean;
 }
 
-interface Body { vx: number; vy: number; vz: number; cd: number; safe: number; back: number; hitBy: Pid | null; hitAt: number; snowBy: Pid | null; snowAt: number; kos: number; falls: number; diedAt: number; think: number; tx: number; tz: number; target: Pid | null; huge: number; greed: number }
+interface Body { vx: number; vy: number; vz: number; cd: number; safe: number; back: number; hits: number; hitBy: Pid | null; hitAt: number; snowBy: Pid | null; snowAt: number; kos: number; falls: number; diedAt: number; think: number; tx: number; tz: number; target: Pid | null; huge: number; greed: number }
 
 const PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DASH' }] };
-const BACK_IN = 'Get somebody off the ice and you are back in';
-const THROW: ControllerSpec = { kind: 'pad', title: 'Out in the cold', note: BACK_IN, stick: true, buttons: [{ id: 'a', label: 'THROW' }] };
-const THROW_WAIT: ControllerSpec = { kind: 'pad', title: 'Out in the cold', note: BACK_IN, stick: true, buttons: [{ id: 'a', label: 'THROW', disabled: true }] };
+/** `left`: hits still missing, 0 once nobody can come back any more. */
+const THROW = (left: number, rdy: boolean): ControllerSpec => ({ kind: 'pad', title: 'Out in the cold', note: left === HITS ? `${HITS} hits bring you back` : left ? `${left} more hit${left > 1 ? 's' : ''}` : 'You choose who wins', stick: true, buttons: [{ id: 'a', label: 'THROW', ...(rdy ? null : { disabled: true }) }] });
 const PAD_WAIT: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DASH', disabled: true }] };
 
 export default defineLogic<State>({
@@ -73,7 +74,7 @@ export default defineLogic<State>({
       star: { on: 0, x: 0, z: 0 },
       gust: false,
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vy: 0, vz: 0, cd: 0, safe: 0, back: 0, hitBy: null, hitAt: -9, snowBy: null, snowAt: -9, kos: 0, falls: 0, diedAt: 0, think: 0, tx: 0, tz: 0, target: null, huge: 0, greed: ctx.rng.next() }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vy: 0, vz: 0, cd: 0, safe: 0, back: 0, hits: 0, hitBy: null, hitAt: -9, snowBy: null, snowAt: -9, kos: 0, falls: 0, diedAt: 0, think: 0, tx: 0, tz: 0, target: null, huge: 0, greed: ctx.rng.next() }]));
     const radius = () => RINGS[state.ice.level]!;
     /** Past the edge with nothing left: the fall is only for show. */
     const lost = (g: Globe) => g.st === 'out' || (g.st === 'fall' && g.lives < 2 && g.y < -1.5);
@@ -92,7 +93,7 @@ export default defineLogic<State>({
       } })),
       ...STAR_AT.map((at) => ({ at, run: dropStar })),
       ...GUST_AT.map((at) => ({ at, run: gust })),
-      { at: TIP_AT, run: () => { ctx.banner("It's tipping!", { color: '#ffd98a' }); ctx.sfx('sting_suspense'); ctx.sfx('rumble', { vol: 0.6 }); ctx.emit('tip'); } },
+      { at: TIP_AT, run: () => { for (const m of state.aims) aimPad(m); ctx.banner("It's tipping!", { color: '#ffd98a' }); ctx.sfx('sting_suspense'); ctx.sfx('rumble', { vol: 0.6 }); ctx.emit('tip'); } },
     ].sort((p, q) => p.at - q.at);
 
     function programme(dt: number) {
@@ -131,6 +132,7 @@ export default defineLogic<State>({
       ctx.sfx('powerup'); ctx.sfx('ooh', { vol: 0.7 }); ctx.buzz(g.id, 'win'); ctx.emit('swell', { id: g.id });
     }
 
+    const aimPad = (m: Aim) => ctx.control(m.id, THROW(show < TIP_AT ? HITS - bodies.get(m.id)!.hits : 0, m.rdy));
     const hud = () => ctx.hud({ scores: Object.fromEntries(state.globes.map((g) => [g.id, lost(g) ? '✕' : '♥'.repeat(g.lives)])), out: state.globes.filter(lost).map((g) => g.id) });
     hud();
 
@@ -145,9 +147,9 @@ export default defineLogic<State>({
       if (ctx.finished) { g.st = 'out'; return; }
       if (g.lives <= 0) {
         g.st = 'out';
-        b.cd = 1; b.target = null; b.think = 0;
-        state.aims.push({ id: g.id, x: 0, z: -3, rdy: false });
-        ctx.control(g.id, THROW_WAIT);
+        b.cd = 1; b.target = null; b.think = 0; b.hits = 0;
+        const m: Aim = { id: g.id, x: 0, z: -3, rdy: false };
+        state.aims.push(m); aimPad(m);
       } else { g.st = 'drop'; b.back = RESPAWN; }
       hud();
     }
@@ -178,8 +180,10 @@ export default defineLogic<State>({
           o.vx += (nx * power) / mass(g); o.vz += (nz * power) / mass(g); o.hitBy = o.snowBy = m.id; o.hitAt = o.snowAt = ctx.time; hit = true;
           ctx.buzz(g.id, 'hit');
         }
-        ctx.sfx('snow_hit', { vol: hit ? 0.9 : 0.5 }); ctx.emit('snow', { x, z, hit });
+        const thrower = bodies.get(m.id)!, counts = hit && show < TIP_AT && state.aims.includes(m), n = counts ? ++thrower.hits : 0;
+        ctx.sfx('snow_hit', { vol: hit ? 0.9 : 0.5 }); ctx.emit('snow', { id: m.id, x, z, hit, n, of: HITS });
         if (hit) ctx.buzz(m.id, 'tick');
+        if (n >= HITS) { comeback(m.id); hud(); } else if (n) aimPad(m);
       });
     }
 
@@ -264,7 +268,7 @@ export default defineLogic<State>({
           b.cd = Math.max(0, b.cd - dt);
           if (pad.aDown && b.cd <= 0) { b.cd = RELOAD; lob(m); }
           const rdy = b.cd <= 0;
-          if (rdy !== m.rdy) { m.rdy = rdy; ctx.control(m.id, rdy ? THROW : THROW_WAIT); }
+          if (rdy !== m.rdy) { m.rdy = rdy; aimPad(m); }
         }
         // Collisions
         const list = state.globes;
@@ -312,7 +316,7 @@ export default defineLogic<State>({
           if (!o) return;
           const v = bodies.get(o.id)!, od = Math.hypot(o.x, o.z) || 1, dx = o.x + v.vx * 0.5 * skill - (o.x / od) * 0.9 + b.tx - m.x, dz = o.z + v.vz * 0.5 * skill - (o.z / od) * 0.9 + b.tz - m.z, d = Math.hypot(dx, dz);
           if (d > 0.5) { const k = Math.min(1, d / 2.5); pad.x = (dx / d) * k; pad.y = (dz / d) * k; }
-          else if (b.cd <= 0 && ctx.rng.chance(0.05)) pad.tapA();
+          if (d < 1.1 && b.cd <= 0 && ctx.rng.chance(0.03 + skill * 0.06)) pad.tapA();
           return;
         }
         if (g.st !== 'on') { pad.x = -g.x * 0.2; pad.y = -g.z * 0.2; return; }

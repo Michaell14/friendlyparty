@@ -91,7 +91,7 @@ export default defineView3D<State>((v) => {
       big.visible = !!s.jaw;
       if (s.jaw) {
         bigAt.vy -= 40 * dt; bigAt.y += bigAt.vy * dt;
-        if (bigAt.y < 0) { if (bigAt.vy < -6) { kit.cam.shake(0.6, 0.4); kit.fx.dust({ x: s.jaw.x, y: 0.1, z: s.jaw.z }, { n: 12, size: 0.5 }); kit.fx.ring({ x: s.jaw.x, y: 0.12, z: s.jaw.z }, { to: 3.4 }); v.sfx('thud'); } bigAt.y = 0; bigAt.vy *= -0.3; }
+        if (bigAt.y < 0) { if (bigAt.vy < -6) { kit.cam.shake(0.4, 0.3); kit.fx.dust({ x: s.jaw.x, y: 0.1, z: s.jaw.z }, { n: 12, size: 0.5 }); kit.fx.ring({ x: s.jaw.x, y: 0.12, z: s.jaw.z }, { to: 3.4 }); v.sfx('thud'); } bigAt.y = 0; bigAt.vy *= -0.3; }
         bigAt.squash = Math.max(0, bigAt.squash - dt * 5);
         const k = 0.8 + 0.2 * (s.jaw.hp / s.jaw.max), w = 1 + Math.sin(bigAt.squash * 14) * bigAt.squash * 0.12;
         big.position.set(s.jaw.x, bigAt.y + JAW * k + 0.06, s.jaw.z); big.scale.set(k * w, k / w, k * w); big.rotation.set(clock * 1.1, clock * 0.7, 0);
@@ -135,7 +135,7 @@ export default defineView3D<State>((v) => {
         else if (a.glee > 0) { rig.play('cheer', { speed: 1.4 }); rig.mood('happy'); }
         else { rig.play('drive', { speed: c.st === 'out' ? 2 : 1 }); rig.mood(c.st === 'out' ? 'angry' : s.frenzy ? 'happy' : 'focus'); }
         const p = { x: Math.cos(c.ang) * (HOME + 1.35), y: 0.6 + rig.height * rig.group.scale.x * (c.st === 'idle' ? 0.86 : 1) + 0.25, z: Math.sin(c.ang) * (HOME + 1.35) };
-        if (!over) v.tag3(c.id, p, { size: n > 5 ? 24 : 28, compact: n > 6 });
+        if (!over) v.tag3(c.id, p, { size: 30 });
         else if (won && lift >= 1) { const h = headAt(a), q = 1 - 0.95 / Math.hypot(h.x, h.z); v.tag3(c.id, { x: h.x * q, y: 0.5, z: h.z * q }, { size: 44, fixed: true }); }
       }
       bars.commit();
@@ -169,22 +169,21 @@ export default defineView3D<State>((v) => {
         a!.hot = 0.6; a!.tiltV += 3; a!.rig.flash(0.15);
         const p = headAt(a!, 0.7), ix = -Math.cos(a!.ang), iz = -Math.sin(a!.ang);
         for (let i = 0; i < 4; i++) kit.fx.burst({ x: p.x + ix * (0.8 + i * 0.7), y: 0.7, z: p.z + iz * (0.8 + i * 0.7) }, { n: 7, kind: i < 2 ? 'spark' : 'smoke', color: i < 2 ? ['#ffd23f', '#ff7a1a'] : ['#ffb08a', '#ffffff'], speed: 4, size: i < 2 ? 0.24 : 0.42 });
-        kit.cam.shake(0.45, 0.35);
         const q = v.project({ x: Math.cos(a!.ang) * (HOME - 0.4), y: 2.6, z: Math.sin(a!.ang) * (HOME - 0.4) });
         v.fx.text(q.x, q.y, 'ACHOO!', { color: '#ff7a1a', size: n > 5 ? 60 : 74 }); if (d.lost) v.fx.text(q.x, q.y + 52, `-${d.lost}`, { color: '#ffffff', size: 44 });
       } else if (name === 'bonk') {
         const p = { x: d.x, y: 1, z: d.z };
         kit.fx.burst(p, { n: 18, kind: 'star', color: [v.player(d.a).color, '#ffffff', v.player(d.b).color], speed: 8, size: 0.32 }); kit.fx.ring({ ...p, y: 0.15 }, { to: 2.8 });
-        kit.cam.shake(0.55, 0.35); kit.cam.punch(0.35); v.fx.hitstop(0.06);
+        kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.06);
         const q = v.project({ x: d.x, y: 1.8, z: d.z }); v.fx.text(q.x, q.y, 'BONK!', { color: '#ffffff', size: 70 });
         if (d.crown) { v.fx.text(q.x, q.y + 66, `-${d.crown.lost}`, { color: '#ffd23f', size: 60 }); kit.fx.burst(p, { n: 16, kind: 'star', color: '#ffd23f', speed: 9, size: 0.3 }); }
         for (const id of [d.a, d.b]) { const b = byId.get(id)!; b.tiltV += v.rng.sign() * 7; b.rig.squash(0.7); b.rig.flash(0.1); }
       } else if (name === 'jaw') { bigAt.y = 12; bigAt.vy = -4; }
-      else if (name === 'crack') { bigAt.squash = 1; kit.fx.burst({ x: d.x, y: 1.1, z: d.z }, { n: 12, kind: 'chunk', color: LAYERS, speed: 7, size: 0.22 }); kit.cam.shake(0.3, 0.2); a!.tiltV += 4; }
+      else if (name === 'crack') { bigAt.squash = 1; kit.fx.burst({ x: d.x, y: 1.1, z: d.z }, { n: 12, kind: 'chunk', color: LAYERS, speed: 7, size: 0.22 }); a!.tiltV += 4; }
       else if (name === 'burst') {
         const p = { x: d.x, y: 1, z: d.z };
         kit.fx.burst(p, { n: 34, kind: 'chunk', color: LAYERS, speed: 11, size: 0.34, up: 1 }); kit.fx.burst(p, { n: 16, kind: 'star', color: '#ffd23f', speed: 9, size: 0.34 }); kit.fx.ring({ ...p, y: 0.15 }, { to: 4.6, color: '#ffd23f', width: 0.6 });
-        kit.cam.shake(0.9, 0.5); kit.cam.punch(0.7); v.fx.hitstop(0.08);
+        kit.cam.shake(0.7, 0.5); v.fx.hitstop(0.08);
         const q = v.project({ x: d.x, y: 2.2, z: d.z }); v.fx.text(q.x, q.y, 'CRACKED!', { color: '#ffd23f', size: 88 });
       } else if (name === 'finish') {
         over = true; champ = d.winners[0] ?? null;

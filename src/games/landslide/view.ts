@@ -109,7 +109,7 @@ export default defineView3D<State>((v) => {
     // Tumbling spins about the middle of the body, not the feet.
     const mid = TALL * 0.42; rig.group.rotation.set(0, a.face, 0); a.root.rotation.z = -a.roll;
     a.root.position.x += Math.sin(-a.roll) * mid; a.root.position.y += mid - Math.cos(a.roll) * mid;
-    if (!over) v.tag3(c.id, { x: a.at.x, y: a.at.y + rig.height * a.size + 0.12 + (v.time < 1.5 && v.players.length > 4 ? (i % 3) * 0.62 : 0), z: a.at.z }, { size: 26, compact: v.players.length > 5 && v.time > 5 });
+    if (!over) v.tag3(c.id, { x: a.at.x, y: a.at.y + rig.height * a.size + 0.12 + (v.time < 1.5 && v.players.length > 4 ? (i % 3) * 0.62 : 0), z: a.at.z }, { size: 30 });
   }
 
   function drawBoss(s: State, dt: number) {
@@ -145,7 +145,7 @@ export default defineView3D<State>((v) => {
       const lvl = Math.ceil(q);
       if (lvl < o.lvl) {
         o.lvl = lvl;
-        if (lvl >= 0 && lvl < LEGS) { const x = r.u * WIDE[lvl]!, at = { x, y: landY(lvl, x) + 0.1, z: ledgeZ(lvl) }; kit.fx.dust(at, { n: 7, color: '#ffffff', size: 0.6 }); kit.fx.burst(at, { n: 5, kind: 'chunk', color: ['#7d72a0', '#ffffff'], speed: 5, size: 0.2 }); v.sfx('rock', { vol: 0.3, rate: 0.8 + v.rng.next() * 0.3 }); kit.cam.shake(0.16, 0.2); }
+        if (lvl >= 0 && lvl < LEGS) { const x = r.u * WIDE[lvl]!, at = { x, y: landY(lvl, x) + 0.1, z: ledgeZ(lvl) }; kit.fx.dust(at, { n: 7, color: '#ffffff', size: 0.6 }); kit.fx.burst(at, { n: 5, kind: 'chunk', color: ['#7d72a0', '#ffffff'], speed: 5, size: 0.2 }); v.sfx('rock', { vol: 0.3, rate: 0.8 + v.rng.next() * 0.3 }); }
       }
       for (let i = 0; i < LEGS; i++) { const due = r.at + (LEGS - i) * r.pace - v.time, x = r.u * WIDE[i]!; if (due > 0) o.marks[i]!.set(x, landY(i, x) + 0.1, ledgeZ(i) + 0.1, clamp(1 - due / ((LEGS - i) * r.pace), 0, 1)); else o.marks[i]!.hide(); }
     }
@@ -184,7 +184,7 @@ export default defineView3D<State>((v) => {
         const u = ((i * 0.618) % 1) * 2 - 1, back = (i % 5) * 0.32, x = u * w, g = f + back, hop = Math.abs(Math.sin(v.clock * 9 + i * 1.7)), size = 0.75 + ((i * 7) % 5) * 0.24;
         wave.set(i, x, (g > LEGS ? M.RIDGE_Y : RISE * g + (g < 0 ? g * 3 : 0)) + hop * 0.9 + 0.3, -STEP * g + 0.6, { rx: v.clock * 7 + i, ry: i, s: size * (1 - back * 0.25) });
       }
-      kit.cam.shake(0.35, 0.15);
+      if (t - dt < CAT_WARN) kit.cam.shake(0.6, 0.5);
       if (Math.random() < dt * 40) kit.fx.burst({ x: (Math.random() - 0.5) * 2 * w, y: y + 1, z: z + 1 }, { n: 2, kind: 'smoke', color: '#ffffff', size: 1.1, speed: 4 });
     }
     paws.forEach((p, i) => { const a = Math.sin(v.clock * 13 + i * Math.PI); p.position.y = 0.7 + Math.max(0, a) * 0.8; p.position.z = 2.6 + a * 0.6; p.rotation.x = -a * 0.35; });
@@ -223,7 +223,7 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       const a = d?.id ? actors.get(d.id) : undefined, say = (text: string, p: { x: number; y: number; z: number }, color: string, size = 44) => { const q = v.project(p); v.fx.text(clamp(q.x, 160, 1760), Math.max(130, q.y), text, { color, size }); };
       if (name === 'knock' && a) {
-        kit.fx.burst({ x: a.at.x, y: a.at.y + 1.2, z: a.at.z }, { n: 12, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 }); a.rig.flash(0.12); a.rig.squash(0.6); kit.cam.shake(0.4, 0.3); bossT = 0.9; if (d.why !== 'cat') v.fx.hitstop(0.05);
+        kit.fx.burst({ x: a.at.x, y: a.at.y + 1.2, z: a.at.z }, { n: 12, kind: 'star', color: [v.player(a.id).color, '#ffffff'], speed: 7, size: 0.42 }); a.rig.flash(0.12); a.rig.squash(0.6); kit.cam.shake(0.3, 0.25); bossT = 0.9; if (d.why !== 'cat') v.fx.hitstop(0.05);
       } else if (name === 'crack') kit.fx.burst(d, { n: 8, kind: 'chunk', color: ['#7d72a0', '#a497bd', '#ffffff'], speed: 7, size: 0.26 });
       else if (name === 'jump' && a) { a.rig.squash(-0.4); kit.fx.dust({ x: a.at.x, y: a.at.y + 0.1, z: a.at.z }, { n: 4, color: '#ffffff', size: 0.4 }); } else if (name === 'land' && a) { a.rig.squash(0.5); kit.fx.dust({ x: a.at.x, y: a.at.y + 0.1, z: a.at.z }, { n: 4, color: '#ffffff', size: 0.4 }); } else if (name === 'hole' && a) say('WHOOPS!', { x: a.at.x, y: a.at.y + 1.6, z: a.at.z }, '#ffffff', 40);
       else if (name === 'phew' && a) {
@@ -241,7 +241,7 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: a.at.x, y: a.at.y + 1.5, z: a.at.z }, { n: 40, kind: 'confetti', color: [v.player(a.id).color, '#ffffff', '#ffc52e'], speed: 9, size: 0.26 }); say(`${d.n}/${s.need}`, { x: a.at.x, y: a.at.y + 3.4, z: a.at.z }, v.player(a.id).color, 64);
       } else if (name === 'ball' && a) {
         a.throwT = 0.4; const b = balls.find((q) => q.t > BALL_FLY); if (b) { b.t = 0; b.from.set(a.at.x, a.at.y + 1.8, a.at.z); }
-      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') { kit.cam.shake(0.9, 0.8); kit.dim(0.9, 1.6, '#d9c4ff'); }
+      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') { kit.cam.shake(0.7, 0.5); kit.dim(0.9, 1.6, '#d9c4ff'); }
       else if (name === 'finish') {
         over = d.winner === 1 ? 'crew' : 'solo'; kit.dim(1, 1);
         if (over === 'crew') {

@@ -135,15 +135,15 @@ export default defineView3D<State>((v) => {
       man.step -= man.speed * dt; if (man.step < 0 && man.speed > 2) { man.step = 1.5; kit.fx.dust({ x: m.x, y: 0.05, z: m.z }, { n: 2, color: '#8f84c4', size: 0.24 }); }
     }
     r.group.rotation.y = man.yaw; r.update(dt);
-    const want = done ? 0 : m.flat ? 0.16 + 0.08 * Math.sin(v.clock * 14) : m.dazed ? (blink(v.clock, 0.5) ? 0.9 : 0.25) : !m.beam && m.battery < 25 ? 0.85 + 0.15 * Math.sin(v.clock * 14) : 1; man.power = damp(man.power, want, 16, dt);
+    const want = done ? 0 : m.flat ? 0.16 + 0.05 * Math.sin(v.clock * 6) : m.dazed ? (blink(v.clock, 0.5) ? 0.9 : 0.25) : !m.beam && m.battery < 25 ? 0.88 + 0.12 * Math.sin(v.clock * 6) : 1; man.power = damp(man.power, want, 16, dt);
     floor.update(r.group.position.x, r.group.position.z, man.yaw, m.beam && over < 0, man.power, s.witching, v.clock, dt);
     if (over >= 0) return;
     // Battery
     const q = v.project({ x: m.x, y: r.height * SIZE + 0.62, z: m.z }); if (v.time <= 0) return;
     man.low = m.battery < 25 ? 1 : damp(man.low, 0, 4, dt);
-    const g = v.g, w = 98, h = 24, x = q.x - w / 2, y = q.y - 58 + (m.battery < 25 ? Math.sin(v.clock * 18) * 2 : 0), slab = (px: number, py: number, pw: number, ph: number, c: string, rr: number) => { g.fillStyle = c; g.beginPath(); g.roundRect(px, py, pw, ph, rr); g.fill(); };
+    const g = v.g, w = 98, h = 24, x = q.x - w / 2, y = q.y - 80 + (m.battery < 25 ? Math.sin(v.clock * 12) * 2 : 0), slab = (px: number, py: number, pw: number, ph: number, c: string, rr: number) => { g.fillStyle = c; g.beginPath(); g.roundRect(px, py, pw, ph, rr); g.fill(); };
     slab(x - 6, y - 6, w + 12, h + 12, '#17122b', 12); slab(x + w + 5, y + 5, 9, h - 10, '#17122b', 4); slab(x, y, w, h, '#3d3566', 7); if (m.battery > 2) slab(x, y, Math.max(12, (w * m.battery) / 100), h, m.flat ? '#ff5d73' : m.battery < 25 ? '#ff8a4a' : m.beam ? '#fff0b8' : '#ffc84a', 7);
-    v.tag3(m.id, { x: m.x, y: r.height * SIZE + 0.5, z: m.z }, { compact: v.players.length > 5 });
+    v.tag3(m.id, { x: m.x, y: r.height * SIZE + 0.5, z: m.z }, { size: 30 });
   }
 
   function turn(a: number, b: number, k: number, dt: number) { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * Math.min(1, k * dt); }
@@ -163,14 +163,14 @@ export default defineView3D<State>((v) => {
         r.group.rotation.set(clamp(p.speed * 0.045, 0, 0.3), turn(r.group.rotation.y, g.burn ? g.dir + Math.sin(t * 12) * 0.5 : g.dir, 14, dt), 0);
         if (g.out) { r.play('ko'); r.mood('dead'); } else if (p.boo > 0) { r.play('armsup'); r.mood('angry'); } else if (g.burn) { r.play('hit', { speed: 1.4 }); r.mood('shock'); } else if (g.has >= 0) { r.play('carry'); r.mood('smug'); } else if (g.haunt >= 0) { r.play('tug'); r.mood('focus'); } else if (v.time <= 0) { r.play('cheer'); r.mood('happy'); } else { r.play(p.speed > 1 ? 'fly' : 'idle'); r.mood(p.speed > 4 ? 'happy' : 'smug'); }
         r.group.scale.setScalar(SIZE * (1 + ease.outBack(clamp01(p.boo / 0.55)) * 0.55 * (p.boo > 0 ? 1 : 0)));
-        r.tint('#ff8a3c', g.burn ? 0.6 + 0.2 * Math.sin(t * 14) : 0);
+        r.tint('#ff8a3c', g.burn ? 0.65 : 0);
         if (g.burn && rng.next() < dt * 26) kit.fx.burst({ x: g.x, y: 1.4, z: g.z }, { n: 2, kind: 'spark', color: ['#ffd98f', '#ff8a3c', '#ffffff'], speed: 3.4, size: 0.24, up: 2.4, life: 0.5 });
         const faint = g.has >= 0 ? 0.95 : Math.min(1, spark * 1.4); // a floating heirloom gives its thief away anyway
         if (over < 0 && !g.out && faint > 0.02 && p.alpha <= 0.4) v.tag3(g.id, { x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }, { compact: true, alpha: faint });
         if (over < 0 && !g.out && p.alpha > 0.4) {
-          v.tag3(g.id, { x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }, { compact: v.players.length > 5, alpha: clamp01((p.alpha - 0.4) * 2.5) });
+          v.tag3(g.id, { x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }, { size: 30, alpha: clamp01((p.alpha - 0.4) * 2.5) });
           const q = g.lit > 0.5 && v.time > 1.6 ? v.project({ x: g.x, y: r.height * SIZE + bob + 0.25, z: g.z }) : null;
-          if (q) { const c = v.g, w = 74, x = q.x - w / 2, y = q.y - 56; c.fillStyle = '#17122b'; c.beginPath(); c.roundRect(x - 5, y - 5, w + 10, 20, 10); c.fill(); c.fillStyle = g.essence < 35 ? '#ff5d73' : SOUL; c.beginPath(); c.roundRect(x, y, Math.max(8, (w * g.essence) / 100), 10, 5); c.fill(); }
+          if (q) { const c = v.g, w = 74, x = q.x - w / 2, y = q.y - 70; c.fillStyle = '#17122b'; c.beginPath(); c.roundRect(x - 5, y - 5, w + 10, 20, 10); c.fill(); c.fillStyle = g.essence < 35 ? '#ff5d73' : SOUL; c.beginPath(); c.roundRect(x, y, Math.max(8, (w * g.essence) / 100), 10, 5); c.fill(); }
         }
       }
       r.update(dt); r.setAlpha(p.alpha);
@@ -208,12 +208,12 @@ export default defineView3D<State>((v) => {
       const d = data as { id?: Pid; hit?: boolean; x?: number; z?: number; by?: Pid; winner?: number }, at = (id: Pid) => s.ghosts.find((g) => g.id === id)!;
       if (name === 'boo') {
         const g = at(d.id!), p = spooks.get(g.id)!; p.boo = 0.75; kit.fx.ring({ x: g.x, y: 0.2, z: g.z }, { color: SOUL, to: 3.3, life: 0.5, width: 0.35 }); say(d.hit ? 'BOO!' : 'boo?', g.x, 3.4, g.z, d.hit ? 92 : 48, d.hit ? '#ffffff' : '#b9c8ff');
-        if (d.hit) { watch.squash(-0.35); kit.cam.shake(0.32, 0.3); kit.fx.burst({ x: s.man.x, y: 2.4, z: s.man.z }, { n: 9, kind: 'star', color: ['#ffe07a', '#ffffff'], speed: 4, size: 0.34 }); }
+        if (d.hit) { watch.squash(-0.35); kit.fx.burst({ x: s.man.x, y: 2.4, z: s.man.z }, { n: 9, kind: 'star', color: ['#ffe07a', '#ffffff'], speed: 4, size: 0.34 }); }
       } else if (name === 'flat') { kit.fx.burst({ x: s.man.x, y: 1.4, z: s.man.z }, { n: 6, kind: 'smoke', color: '#8f84c4', speed: 1.2, size: 0.5 }); say('Battery empty!', s.man.x, 3.7, s.man.z, 46, '#ff8a7a'); }
-      else if (name === 'gone') { const p = spooks.get(d.id!)!; p.gone = 1.1; v.fx.hitstop(0.1); kit.cam.shake(0.45, 0.35); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: '#ffd98f', to: 3.8, life: 0.6, width: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.4, z: d.z! }, { n: 22, kind: 'spark', color: ['#ffffff', '#ffd98f', SOUL], speed: 6.5, size: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.2, z: d.z! }, { n: 10, kind: 'smoke', color: SOUL, speed: 2, size: 0.8, gravity: -1.4, life: 1.2 }); say('Poof!', d.x!, 3.6, d.z!, 72, GILT); }
+      else if (name === 'gone') { const p = spooks.get(d.id!)!; p.gone = 1.1; v.fx.hitstop(0.1); kit.cam.shake(0.4, 0.3); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: '#ffd98f', to: 3.8, life: 0.6, width: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.4, z: d.z! }, { n: 22, kind: 'spark', color: ['#ffffff', '#ffd98f', SOUL], speed: 6.5, size: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.2, z: d.z! }, { n: 10, kind: 'smoke', color: SOUL, speed: 2, size: 0.8, gravity: -1.4, life: 1.2 }); say('Poof!', d.x!, 3.6, d.z!, 72, GILT); }
       else if (name === 'return') { const p = spooks.get(d.id!)!; p.gone = 0; p.alpha = 1; kit.fx.burst({ x: d.x!, y: 1, z: d.z! }, { n: 8, kind: 'smoke', color: SOUL, speed: 2.4, size: 0.6, gravity: -1.2, life: 1.1 }); kit.fx.ring({ x: d.x!, y: 0.2, z: d.z! }, { color: SOUL, to: 3, life: 0.7, width: 0.35 }); }
-      else if (name === 'slam') { const e = EXITS[Number((data as { way: number }).way)]!; kit.cam.shake(0.3, 0.25); kit.fx.dust({ x: e.x, y: 0.1, z: e.z }, { n: 8, color: '#b9b0e0' }); }
-      else if (name === 'witching') { v.fx.flash('#b9a8ff', 0.22); kit.cam.shake(0.4, 0.5); }
+      else if (name === 'slam') { const e = EXITS[Number((data as { way: number }).way)]!; kit.fx.dust({ x: e.x, y: 0.1, z: e.z }, { n: 8, color: '#b9b0e0' }); }
+      else if (name === 'witching') { v.fx.flash('#b9a8ff', 0.3, 0.4); kit.cam.shake(0.4, 0.4); }
       else if (name === 'finish') { over = 0; won = d.winner ?? 0; stage(s); }
       else {
         const i = Number(d.id), o = things[i]!, p = { x: o.x, y: o.y, z: o.z };
@@ -222,7 +222,7 @@ export default defineView3D<State>((v) => {
         else if (name === 'drop') { kit.fx.dust({ x: p.x, y: 0.1, z: p.z }, { n: 7, color: '#b9b0e0' }); say('Dropped!', p.x, 2.9, p.z, 50, GILT); }
         else if (name === 'back') { kit.fx.burst({ x: d.x!, y: 0.7, z: d.z! }, { n: 10, kind: 'star', color: GILT, speed: 3.4, size: 0.32 }); kit.fx.ring({ x: RELICS[i]!.x, y: 0.9, z: RELICS[i]!.z }, { color: GILT, to: 1.7, life: 0.6, width: 0.25 }); say('Safe again!', d.x!, 3, d.z!, 52, '#ffffff'); }
         else if (name === 'knock') { say('rattle', p.x, p.y + 1.1, p.z, 36, '#c9c0f0'); }
-        else if (name === 'stolen') { o.away = 0; o.fromX = d.x!; o.fromZ = d.z!; const who = v.player(d.by!); say('Stolen!', d.x! * 0.9, 3.2, d.z! * 0.9, 84, who.color); kit.cam.shake(0.35, 0.3); kit.fx.ring({ x: d.x!, y: 0.1, z: d.z! }, { color: '#bcd6ff', to: 4.2, life: 0.7, width: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.4, z: d.z! }, { n: 20, kind: 'star', color: ['#ffffff', SOUL, who.color], speed: 5.5, size: 0.4 }); }
+        else if (name === 'stolen') { o.away = 0; o.fromX = d.x!; o.fromZ = d.z!; const who = v.player(d.by!); say('Stolen!', d.x! * 0.9, 3.2, d.z! * 0.9, 84, who.color); kit.cam.shake(0.3, 0.25); kit.fx.ring({ x: d.x!, y: 0.1, z: d.z! }, { color: '#bcd6ff', to: 4.2, life: 0.7, width: 0.4 }); kit.fx.burst({ x: d.x!, y: 1.4, z: d.z! }, { n: 20, kind: 'star', color: ['#ffffff', SOUL, who.color], speed: 5.5, size: 0.4 }); }
       }
     },
   };

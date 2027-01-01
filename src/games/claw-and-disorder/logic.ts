@@ -8,6 +8,8 @@ const TURBO = 20, RUN = 4.7, JUMP = 9.2, GRAVITY = 25, BODY = 0.6;
 const OPEN = 0.22, DOWN = 0.38, SHUT = 0.16, CYCLE = 1.3;
 /** Seconds a toy can hold its breath in a pile, and before it may dive in again. */
 const BREATH = 3, AIRING = 8;
+/** Knocks from inside the prize tray until the glass gives. A broken button is quicker. */
+export const KNOCKS = 5;
 
 export interface Toy {
   id: Pid;
@@ -28,13 +30,13 @@ export interface State {
   /** Toys in the prize tray right now. */
   got: number;
 }
-interface Body { vx: number; vz: number; vy: number; t: number; safe: number; buffer: number; coyote: number; hits: number; saves: number; caught: number; outAt: number; cd: number; pad: string; pile: number; think: number; gx: number; gz: number; scared: number; tap: number; nerve: number; sprung: number; /** wriggles in the tank, so that five honest taps a second are as good as twelve */ juice: number; aim: number }
+interface Body { vx: number; vz: number; vy: number; t: number; safe: number; buffer: number; coyote: number; hits: number; saves: number; caught: number; outAt: number; cd: number; knocks: number; pad: string; pile: number; think: number; gx: number; gz: number; scared: number; tap: number; nerve: number; sprung: number; /** wriggles in the tank, so that five honest taps a second are as good as twelve */ juice: number; aim: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const RUN_PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'JUMP' }] };
-const HANG_PAD: ControllerSpec = { kind: 'pad', stick: true, note: 'Hang on. Pull. Let go before the chute.', buttons: [{ id: 'a', label: 'PULL' }, { id: 'b', label: 'LET GO' }] };
+const HANG_PAD: ControllerSpec = { kind: 'pad', stick: true, note: 'Let go before the chute', buttons: [{ id: 'a', label: 'PULL' }, { id: 'b', label: 'LET GO' }] };
 const HELD_PAD: ControllerSpec = { kind: 'tap', label: 'WRIGGLE!' };
-const knockPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'You are a prize now', note: 'Knock on the glass to make the claw swing.', buttons: [{ id: 'a', label: 'KNOCK', disabled: !ready }] });
+const knockPad = (ready: boolean, left: number): ControllerSpec => ({ kind: 'pad', title: 'You are a prize now', note: left > 1 ? `${left} knocks free you` : 'One more knock', buttons: [{ id: 'a', label: 'KNOCK', disabled: !ready }] });
 
 export default defineLogic<State>({
   create(ctx) {
@@ -49,7 +51,7 @@ export default defineLogic<State>({
       piles: PILES.map(() => 2),
     };
     const claw = state.claw, btn = state.btn;
-    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, vy: 0, t: 0, safe: 0, buffer: 0, coyote: 0, hits: 0, saves: 0, caught: 0, outAt: 0, cd: 0, pad: '', pile: -1, think: rng.range(0, 0.4), gx: 0, gz: 0, scared: 0, tap: 0, nerve: rng.range(0.7, 1.3), sprung: 0, juice: 2, aim: -1 }]));
+    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, vy: 0, t: 0, safe: 0, buffer: 0, coyote: 0, hits: 0, saves: 0, caught: 0, outAt: 0, cd: 0, knocks: 0, pad: '', pile: -1, think: rng.range(0, 0.4), gx: 0, gz: 0, scared: 0, tap: 0, nerve: rng.range(0.7, 1.3), sprung: 0, juice: 2, aim: -1 }]));
     const v = { x: 0, z: 0 }, chain: Toy[] = [], brain = { think: 0, target: null as Pid | null, ex: 0, ez: 0, press: 0 };
     let t = 0, cool = 1.6, soloPad = '', drops = 0, hudAt = 0;
     const turbo = () => ctx.time > LEN - TURBO;
@@ -150,10 +152,10 @@ export default defineLogic<State>({
       ctx.sfx('pop'); ctx.emit('pop', { id: c.id });
     }
     function setPad(c: Toy) {
-      const b = bodies.get(c.id)!, key = c.st === 'out' ? `out${b.cd <= 0}` : c.st === 'hang' ? 'hang' : c.st === 'held' ? 'held' : 'run';
+      const b = bodies.get(c.id)!, key = c.st === 'out' ? `out${b.cd <= 0}${b.knocks}` : c.st === 'hang' ? 'hang' : c.st === 'held' ? 'held' : 'run';
       if (key === b.pad) return;
       b.pad = key;
-      ctx.control(c.id, c.st === 'out' ? knockPad(b.cd <= 0) : c.st === 'hang' ? HANG_PAD : c.st === 'held' ? HELD_PAD : RUN_PAD);
+      ctx.control(c.id, c.st === 'out' ? knockPad(b.cd <= 0, KNOCKS - b.knocks) : c.st === 'hang' ? HANG_PAD : c.st === 'held' ? HELD_PAD : RUN_PAD);
     }
     function runToy(c: Toy, dt: number) {
       const b = bodies.get(c.id)!, pad = ctx.pad(c.id), s = stick(pad);
@@ -163,7 +165,8 @@ export default defineLogic<State>({
       if (c.st === 'out') {
         if (pad.aDown && b.cd <= 0) {
           b.cd = 3.2; const push = 3.4 - size; v.x += rng.sign() * push; v.z += rng.range(-1, 1) * push * 0.5; if (chain.length) claw.grip -= 0.05;
-          ctx.sfx('wood', { rate: 0.8 }); ctx.sfx('hit_soft', { vol: 0.5 }); ctx.emit('knock', { id: c.id });
+          ctx.sfx('wood', { rate: 0.8 }); ctx.sfx('hit_soft', { vol: 0.5 }); ctx.emit('knock', { id: c.id, n: ++b.knocks });
+          if (b.knocks >= KNOCKS) escape(c);
         }
         return;
       }
@@ -171,7 +174,7 @@ export default defineLogic<State>({
       if (c.st === 'fall') {
         b.vy -= GRAVITY * dt; c.alt += b.vy * dt; c.x += b.vx * dt; c.z += b.vz * dt;
         if (b.t === 1) {
-          if (c.alt < -2.6) { c.st = 'out'; c.tp++; c.alt = 0; b.outAt = ctx.time; b.cd = 1.5; state.got++; ctx.sfx('chest'); ctx.sfx('retro_down'); ctx.buzz(c.id, 'lose'); ctx.emit('won', { id: c.id, got: state.got }); }
+          if (c.alt < -2.6) { c.st = 'out'; c.tp++; c.alt = 0; b.outAt = ctx.time; b.cd = 1.5; b.knocks = 0; state.got++; ctx.sfx('chest'); ctx.sfx('retro_down'); ctx.buzz(c.id, 'lose'); ctx.emit('won', { id: c.id, got: state.got }); }
         } else { bounds(c, b); if (c.alt <= 0) { c.alt = 0; c.st = 'flop'; b.t = 0.45; b.safe = 1.7; c.safe = true; ctx.sfx('squash', { vol: 0.6 }); ctx.emit('land', { id: c.id, hard: true }); } }
         return;
       }
@@ -200,9 +203,9 @@ export default defineLogic<State>({
       }
       c.x = r2(c.x); c.z = r2(c.z); c.alt = r2(c.alt);
     }
-    /** Every dead button jams the prize door: whoever sat in the tray longest is back in the game. */
-    function escape() {
-      const c = state.toys.filter((q) => q.st === 'out').sort((a, b) => bodies.get(a.id)!.outAt - bodies.get(b.id)!.outAt)[0];
+    /** Every dead button jams the prize door: whoever sat in the tray longest is back in the game. Enough knocks do the same. */
+    function escape(who?: Toy) {
+      const c = who ?? state.toys.filter((q) => q.st === 'out').sort((a, b) => bodies.get(a.id)!.outAt - bodies.get(b.id)!.outAt)[0];
       if (!c) return;
       const b = bodies.get(c.id)!;
       state.got--; c.st = 'fall'; c.tp++; c.x = r2(rng.range(-2.5, 3.5)); c.z = r2(rng.range(0.6, 1.8)); c.alt = 7; b.vx = b.vz = 0; b.vy = 1; b.t = 0; b.outAt = 0; b.cd = 0;

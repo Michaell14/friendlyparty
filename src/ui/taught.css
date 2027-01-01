@@ -1,0 +1,32 @@
+/* The controls in the instructions. Every picture stands on the same line, whether there is a word below it or not. */
+.te { display: flex; justify-content: space-evenly; align-items: flex-start; gap: 0.5em; margin: 0; padding: 0; list-style: none; }
+/* As wide as its words ask for: a long caption gets its room from the short ones next to it. */
+.te > li { flex: 1 1 auto; min-width: min(var(--art), 24%); display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
+.te-art { height: var(--art); display: flex; align-items: center; justify-content: center; gap: 0.35em; }
+.te-art > svg { height: 100%; width: auto; flex: none; }
+.te > .is-wide { flex-grow: 2.4; } .is-wide > .te-art { width: 100%; }
+.te-art.is-many > svg { flex: 0 1 calc(var(--art) * 0.66); min-width: 0; height: auto; }
+.te-key { display: grid; justify-items: center; gap: 0.12em; font-size: 0.78em; line-height: 1; font-weight: 750; }
+.te-art > .te-key { flex: none; } .te-key > svg { height: calc(var(--art) * 0.7); width: auto; }
+.te-word { text-align: center; text-wrap: balance; line-height: 1.08; font-weight: 750; }
+.te-art .ct-caps, .te-four { font-size: calc(var(--art) * 0.26); }
+.te-four { display: grid; justify-items: center; gap: 0.18em; }
+.te-four .ct-caps { font-size: 1em; }
+
+/* One after the other shows twice how it is used, 1.2 s each time: from rest to rest, so nothing jumps when it stops. */
+.te .is-live .te-face, .te .is-live .ct-cap { animation: te-press 1.2s ease-in-out 2; }
+.te .is-live .te-face.is-hold { animation-name: te-hold; }
+.te .is-live .te-face.is-mash { animation: te-press 300ms ease-in-out 8; }
+.te .is-live .te-knob { animation: te-round 1.2s ease-in-out 2; }
+.te .is-live .te-knob.is-x { animation-name: te-x; } .te .is-live .te-knob.is-y { animation-name: te-y; }
+/* Several keys take turns. */
+.te .is-live .te-art > :nth-child(2) .te-face, .te .is-live .ct-cap:nth-child(2) { animation-delay: 150ms; }
+.te .is-live .te-art > :nth-child(3) .te-face, .te .is-live .ct-cap:nth-child(3) { animation-delay: 300ms; }
+.te .is-live .te-art > :nth-child(4) .te-face, .te .is-live .ct-cap:nth-child(4) { animation-delay: 450ms; }
+.te .is-live .ct-cap { animation-name: te-cap; }
+@keyframes te-press { 0%, 30%, 75%, 100% { transform: none; } 45%, 60% { transform: translateY(7px); } }
+@keyframes te-hold { 0%, 15%, 95%, 100% { transform: none; } 27%, 80% { transform: translateY(7px); } }
+@keyframes te-cap { 0%, 30%, 75%, 100% { transform: none; background: var(--phosphor); } 45%, 60% { transform: translateY(0.12em); background: var(--m, var(--yellow)); } }
+@keyframes te-x { 0%, 100% { transform: none; } 25% { transform: translateX(-20px); } 70% { transform: translateX(20px); } }
+@keyframes te-y { 0%, 100% { transform: none; } 25% { transform: translateY(-20px); } 70% { transform: translateY(20px); } }
+@keyframes te-round { 0%, 100% { transform: none; } 20% { transform: translate(17px, -9px); } 42% { transform: translate(6px, 18px); } 64% { transform: translate(-18px, 4px); } 84% { transform: translate(-7px, -15px); } }

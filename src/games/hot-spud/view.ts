@@ -22,7 +22,7 @@ interface Throw { mesh: THREE.Mesh; x0: number; y0: number; z0: number; x: numbe
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length;
   kit.env('studio', { top: '#2b1a33', bottom: '#6b3d3a', low: '#3a2230', fog: '#6b3d3a', fogNear: 60, fogFar: 140, horizon: 'none', below: 'none', clouds: false, stars: false, shadowArea: 17, sun: [-0.45, 1, 0.35], sunColor: '#ffe0b0', sunPower: 1.1, ambient: 1.02 });
-  const room = buildRoom(v), spuds = Array.from({ length: n > 6 ? 3 : n > 5 ? 2 : 1 }, () => buildPotato(v));
+  const room = buildRoom(v), spuds = Array.from({ length: clamp(n - 1, 1, 3) }, () => buildPotato(v));
   const pillows = kit.pool(kit.geo.box(2.5, 1.35, 1.35, 0.39), '#ffffff', 64, { kind: 'cloth', outline: 0.05 });
   /** From baked to furious. The colour only ever climbs: no flicker. */
   const skins = Array.from({ length: 9 }, (_, k) => kit.mat(`#${new THREE.Color('#c98f52').lerp(new THREE.Color('#ff4a30'), k / 8).getHexString()}`, { kind: 'clay' })), gold = kit.mat('#e9b22e', { kind: 'metal' });
@@ -171,7 +171,7 @@ export default defineView3D<State>((v) => {
         else if (speed > 0.9) { rig.play('run', { speed: clamp(speed / 4.6, 0.6, 2) }); rig.mood(near < 4.5 ? 'shock' : a.whew > 0 ? 'happy' : 'focus'); }
         else { rig.play(near < 4.5 ? 'duck' : 'idle'); rig.mood(near < 4.5 ? 'shock' : a.whew > 0 ? 'happy' : 'normal'); }
         if (a.dash > 0) a.trail.add(q.x, 0.8, q.z);
-        if (!over) v.tag3(q.id, { x: a.home > 0 ? rig.group.position.x : q.x, y: (a.home > 0 ? rig.group.position.y : 0) + rig.height * a.size + (has ? 3.1 : 0.45), z: a.home > 0 ? rig.group.position.z : q.z }, { size: n > 6 ? 25 : 28 });
+        if (!over) v.tag3(q.id, { x: a.home > 0 ? rig.group.position.x : q.x, y: (a.home > 0 ? rig.group.position.y : 0) + rig.height * a.size + (has ? 3.1 : 0.45), z: a.home > 0 ? rig.group.position.z : q.z }, { size: 30 });
       }
 
       // ---- Potatoes
@@ -196,7 +196,7 @@ export default defineView3D<State>((v) => {
           m.root.rotation.set(0, Math.sin(t * 5) * 0.18, l.hop > 0 ? l.hop * 24 : Math.sin(t * (7 + p.heat * 30)) * (0.05 + p.heat * 0.12));
           if (l.hop <= 0) m.root.rotation.z = Math.sin(l.phase * TAU * 2) * (0.05 + p.heat * 0.14);
           l.tick -= dt; l.pulse = Math.max(0, l.pulse - dt * 6);
-          if (l.tick <= 0) { l.tick = lerp(0.8, 0.09, p.heat ** 1.25); l.pulse = 1; v.sfx('clock', { vol: 0.35 + p.heat * 0.45, rate: 0.85 + p.heat * 0.9 }); }
+          if (l.tick <= 0) { l.tick = lerp(0.8, 0.12, p.heat ** 1.25); l.pulse = 1; v.sfx('clock', { vol: (0.35 + p.heat * 0.25) * (p.heat === hottest ? 1 : 0.4), rate: 0.85 + p.heat * 0.9 }); }
           m.tip.getWorldPosition(tip);
           if (v.rng.chance(clamp((8 + p.heat * 50) * dt, 0, 1))) kit.fx.burst(tip, { n: 1 + Math.round(p.heat * 3), kind: 'spark', color: ['#ffd23f', '#ff8a2a', '#ffffff'], speed: 3 + p.heat * 6, size: 0.13 + p.heat * 0.12, life: 0.35 });
         }
@@ -221,7 +221,7 @@ export default defineView3D<State>((v) => {
         if (k >= 1) { c.mark.hide(); c.mesh.rotation.set(0, c.t, 0); c.mesh.scale.set(1.2, clamp(1 - (c.t - TOSS) * 2.4, 0, 0.7), 1.2); if (c.t > TOSS + 0.42) { c.t = -1; c.mesh.visible = false; } } else c.mesh.scale.setScalar(1);
       }
 
-      if (!v.calm && hottest > 0.62 && !over) { v.g.globalAlpha = (hottest - 0.62) * 1.5 * (0.45 + 0.4 * throb); v.g.drawImage(vignette, 0, 0, W, H); v.g.globalAlpha = 1; }
+      if (!v.calm && hottest > 0.62 && !over) { v.g.globalAlpha = (hottest - 0.62) * 1.3 * (0.75 + 0.15 * throb); v.g.drawImage(vignette, 0, 0, W, H); v.g.globalAlpha = 1; }
 
       if (over) {
         if (winner) {
@@ -243,14 +243,13 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined;
       if (name === 'dash' && a) { a.dash = 0.24; a.rig.squash(1.3); kit.fx.dust({ x: a.px, y: 0.2, z: a.pz }, { n: 7, color: '#e9dcc0', size: 0.5 }); }
-      else if (name === 'catch' && a) { a.rig.squash(0.65); kit.fx.ring({ x: a.px, y: 0.2, z: a.pz }, { color: '#ff4438', to: 3.4, width: 0.5 }); kit.cam.shake(0.3); say(a, "IT'S LIT!", '#ff8a5c', 54); }
+      else if (name === 'catch' && a) { a.rig.squash(0.65); kit.fx.ring({ x: a.px, y: 0.2, z: a.pz }, { color: '#ff4438', to: 3.4, width: 0.5 }); say(a, "IT'S LIT!", '#ff8a5c', 54); }
       else if (name === 'pass') {
         const from = byId.get(d.from)!, to = byId.get(d.to)!;
         for (const l of life) if (l.id >= 0 && s.spuds.some((p) => p.id === l.id && p.by === d.to)) l.hop = 0.26;
         from.whew = 1.2; from.rig.squash(1.2); to.rig.squash(0.7); to.rig.flash(0.12);
         kit.fx.burst({ x: d.x, y: 1.6, z: d.z }, { n: 9, kind: 'star', color: ['#ffd98a', '#ffffff'], speed: 6, size: 0.3 });
-        kit.cam.shake(d.late ? 0.45 : 0.18);
-        if (d.late) { v.fx.hitstop(0.06); say(to, 'NO, YOU!', v.player(d.from).color, 74); }
+        if (d.late) { kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.05); say(to, 'NO, YOU!', v.player(d.from).color, 74); }
       } else if (name === 'bang' && a) {
         a.out = 0; a.from = { x: d.x, z: d.z }; a.seat = freeSeat(a.id); a.sx = a.goal = room.seat(a.seat); a.home = 0; a.rig.tint('#1d1420', 0.72); a.blob.visible = false;
         const last = s.toys.filter((q) => q.st === 'in').length < 2; // the winner is usually right next to it: keep the smoke down
@@ -262,7 +261,7 @@ export default defineView3D<State>((v) => {
           const h = ((messAt - 1) % mess.length) * HEAPS + i, an = (i / HEAPS) * TAU + messAt * 1.7, q = 1.25 + ((i * 7 + messAt) % 5) * 0.3;
           heaps[h] = { x: d.x + Math.cos(an) * q, z: d.z + Math.sin(an) * q, s: 0.74 + ((i * 3 + messAt) % 4) * 0.14, left: 1 };
         }
-        kit.cam.shake(0.8, 0.6); kit.cam.punch(0.8); v.fx.hitstop(0.08); v.fx.flash('#fff3d0', 0.18, 0.55);
+        kit.cam.shake(0.6, 0.5); v.fx.hitstop(0.08); if (last) v.fx.flash('#fff3d0', 0.25, 0.4);
         const q = v.project({ x: d.x, y: 2.6, z: d.z });
         if (!last) v.fx.text(clamp(q.x, 240, 1680), clamp(q.y, 200, 940), 'MASHED!', { color: '#ffe066', size: 110 });
       } else if (name === 'swap' && a) { a.home = SWAP_FLY; a.rig.tint('#ffffff', 0); a.px = d.x; a.pz = d.z; a.blob.visible = true; }
@@ -273,7 +272,7 @@ export default defineView3D<State>((v) => {
         a.threw = v.clock;
         const c = tosses.find((x) => x.t < 0) ?? tosses[0]!, from = seatAt(a);
         c.t = 0; c.x0 = from.x; c.y0 = from.y + 1.8; c.z0 = from.z; c.x = d.x; c.z = d.z;
-      } else if (name === 'flop') { kit.fx.dust({ x: d.x, y: 0.2, z: d.z }, { n: 10, color: '#f1e3c6', size: 0.6 }); kit.fx.burst({ x: d.x, y: 0.6, z: d.z }, { n: 7, kind: 'snow', color: '#ffffff', speed: 4, size: 0.24, life: 1.2 }); kit.cam.shake(0.15); }
+      } else if (name === 'flop') { kit.fx.dust({ x: d.x, y: 0.2, z: d.z }, { n: 10, color: '#f1e3c6', size: 0.6 }); kit.fx.burst({ x: d.x, y: 0.6, z: d.z }, { n: 7, kind: 'snow', color: '#ffffff', speed: 4, size: 0.24, life: 1.2 }); }
       else if (name === 'finish') {
         over = true;
         for (const m of spuds) m.root.visible = false;

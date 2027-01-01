@@ -54,7 +54,7 @@ export function Antenna({ twist: a, players, paused, n }: { twist: Extract<Twist
         <div class="an-gold" ref={gold}><GoldenAntenna /></div>
       </div>
       {news && by && <p class="an-news"><Shape shape={by.shape} color={by.color} /><b class="display">{by.name || `Player ${by.slot + 1}`}</b><span>got it</span><b class="display">+{WORTH.antenna}</b></p>}
-      <p class="sr" role="status">{live ? 'Golden antenna. The first to grab it on their phone gets 2 points.' : news && by ? `${by.name} got the golden antenna` : ''}</p>
+      <p class="sr" role="status">{live ? 'Golden antenna. The first to grab it on their remote gets 2 points.' : news && by ? `${by.name} got the golden antenna` : ''}</p>
     </div>
   );
 }

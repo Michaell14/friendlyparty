@@ -88,7 +88,7 @@ export default defineView2D<State>((v) => {
     if (h.mirror) { g.strokeStyle = '#ff6a5e'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { const t = v.clock * 5 + i * Math.PI; g.beginPath(); g.arc(h.x, h.y, HEAD + 13, t, t + 1.5); g.stroke(); } }
     g.restore();
     if (h.fast && !lapping) fx.burst({ x: h.x - nx * HEAD, y: h.y - ny * HEAD, n: 40 * dt, kind: 'spark', color: ['#ffe14d', '#ff7a2e'], size: 30, speed: 420, dir: h.rot + Math.PI, spread: 0.6, life: 0.3, glow: true, layer: 'back' });
-    if (s.phase === 'ready' || (v.time < 5 && s.round === 1)) v.tag(h.id, h.x, h.y + (h.y > 520 ? HEAD + 44 : -HEAD - 26), { size: 27 });
+    if (s.phase === 'ready' || (v.time < 5 && s.round === 1)) v.tag(h.id, h.x, h.y + (h.y > 520 ? HEAD + 44 : -HEAD - 26), { size: 30 });
   }
 
   function border(s: State, dt: number) {

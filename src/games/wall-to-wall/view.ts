@@ -9,7 +9,7 @@ import * as G from './shapes';
 const FROM = -27, EDGE = 1.75, WATER = -1.15, MAX = 24, STAGE = 1, INK = '#2a1746';
 const FOAM: Record<Kind, [string, string]> = { same: ['#ffe3a8', '#ffbfd6'], each: ['#ffe3a8', '#b5e2ff'], double: ['#b9efca', '#ffe3a8'], flip: ['#d8c0ff', '#ffe3a8'], last: ['#ffe27a', '#ffb8d2'] };
 const NAME: Record<Kind, string> = { same: 'ALL TOGETHER NOW', each: 'ONE SHAPE EACH', double: 'TWO IN A ROW', flip: 'IT TURNS AROUND', last: 'THE LAST WALL' };
-interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; x: number; slot: number; lean: number; flat: number; cheer: number; grand: number; from: THREE.Vector3 }
+interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; x: number; slot: number; lean: number; flat: number; cheer: number; grand: number; /** climbing out of the pool, 1 to 0 */ up: number; from: THREE.Vector3 }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, clay = { kind: 'clay' } as const, n = v.players.length;
@@ -56,7 +56,7 @@ export default defineView3D<State>((v) => {
   const tiles = kit.pool(kit.geo.box(2.7, 0.2, 2.5, 0.08), '#ffffff', 8, { ...clay, cast: false }), hearts = kit.pool(kit.geo.prop('heart', '#ffffff'), '#ffffff', 24, { ...clay, cast: false }), rings = kit.pool(G.ringGeo(), '#ffffff', 8, clay);
   const actors = new Map<Pid, Actor>(v.players.map((p, i) => {
     const root = new THREE.Group(), rig = v.char(p.id), size = 2.65 / Math.max(1.72, rig.height); rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
-    return [p.id, { id: p.id, root, rig, size, x: (i - (n - 1) / 2) * G.CELL, slot: i, lean: 0, flat: 0, cheer: 0, grand: 1, from: new THREE.Vector3() }];
+    return [p.id, { id: p.id, root, rig, size, x: (i - (n - 1) / 2) * G.CELL, slot: i, lean: 0, flat: 0, cheer: 0, grand: 1, up: 0, from: new THREE.Vector3() }];
   }));
 
   let over = false, width = n, title = { text: '', sub: '', from: -9, to: -9 }, line = '', lineAt = -9, look = 0, rise = 0, heat = 0, spin = 0, dip = 0, duo = 0;
@@ -146,13 +146,14 @@ export default defineView3D<State>((v) => {
       a.root.position.set(a.x, WATER + 0.12 + Math.sin(v.clock * 1.9 + i) * 0.08, damp(a.root.position.z, z, 4, dt)); g.scale.setScalar(a.size * (over ? 0.86 : 0.76)); g.position.y = over ? -0.5 : -0.62;
       if (a.cheer > 0) { rig.play('point'); rig.mood('smug'); } else { rig.play(over ? 'cheer' : 'sit'); rig.mood(over ? 'happy' : 'normal'); }
       rings.set(i, a.x, a.root.position.y + 0.02, a.root.position.z, { rz: a.root.rotation.z, s: over ? 1 : 0.88, color: v.player(p.id).color });
-      if (!over) v.tag3(p.id, { x: a.x, y: WATER + 0.12, z: a.root.position.z + 1.25 }, { size: 26, compact: true });
-      return;
+      if (!over) v.tag3(p.id, { x: a.x, y: WATER + 0.12, z: a.root.position.z + 1.25 }, { size: 30 });
+      a.from.copy(a.root.position); return;
     } else {
       // At the end everyone else makes room for the winner.
       const mid = slotX(a.slot, Math.max(1, width)), x = over ? (mid < 0 || (mid === 0 && i % 2) ? -1 : 1) * (winners.size * 0.5 + 0.5 + others(s, p.id) * 0.74) * G.CELL : mid, was = a.x; a.x = damp(a.x, x, 7, dt);
       const near = ahead(s, p.id), eta = near ? near.hit - t : 9, walk = Math.abs(a.x - was) / Math.max(dt, 1e-3) > 0.6;
       a.root.position.set(a.x, 0, damp(a.root.position.z, over ? -1.3 : 0, 12, dt)); a.root.rotation.set(0, 0, 0);
+      if (a.up > 0) { a.up = Math.max(0, a.up - dt / 0.6); const q = a.up; a.root.position.set(a.x, lerp(0, a.from.y, q) + Math.sin(q * Math.PI) * 2.6, lerp(0, a.from.z, q)); }
       lean = p.pose === 'left' ? 1 : p.pose === 'right' ? -1 : 0;
       if (over) { rig.play(walk ? 'run' : 'sad'); rig.mood('sad'); } else if (p.pose === 'star') { rig.play('star'); rig.mood(eta < 0.35 ? 'shock' : 'happy'); } else if (p.pose === 'crouch') { rig.play('crouchwide'); rig.mood(eta < 0.35 ? 'shock' : 'focus'); } else if (lean) { rig.play('armsup'); rig.mood(eta < 0.35 ? 'shock' : 'focus'); } else if (a.cheer > 0) { rig.play('cheer', { speed: 1.3 }); rig.mood('happy'); } else if (walk) { rig.play('run'); rig.mood('focus'); } else {
         // Before the covers pop: knees bent, nervous look over the shoulder.
@@ -165,7 +166,7 @@ export default defineView3D<State>((v) => {
     g.rotation.z = a.lean * G.LEAN; g.position.x = a.lean * G.LEAN_X;
     a.grand = damp(a.grand, over && winners.has(p.id) ? 1.2 : 1, 4, dt); const z = a.size * a.grand;
     g.scale.set(z * (1 + a.flat * 0.12), z * (1 + a.flat * 0.08), z * (1 - a.flat * 0.84));
-    if (!over && p.st !== 'splat') v.tag3(p.id, { x: a.x + a.lean * -0.3, y: -0.36, z: EDGE + 0.35 }, { size: n > 6 ? 24 : 28 });
+    if (!over && p.st !== 'splat') v.tag3(p.id, { x: a.x + a.lean * -0.3, y: -0.36, z: EDGE + 0.35 }, { size: 30 });
   }
 
   /** How many of the dry ones already stand further in on the same side. */
@@ -227,7 +228,7 @@ export default defineView3D<State>((v) => {
       heat = damp(heat, s.twice && !over ? 1 : 0, 2, dt); spin += dt * (0.03 + heat * 0.07); wheel.rotation.z = spin; (wheel.material as THREE.MeshBasicMaterial).color.setRGB(1, 1 - heat * 0.3, 1 + heat * 1.6);
       const w = s.walls.find((q) => v.time < q.hit), mad = w ? clamp(1 - (w.hit - v.time) / 2, 0, 1) : 0;
       for (const e of eyes) { e.pupil.position.set(Math.sin(t * 0.8) * 0.5 - e.q * 0.3, -0.35, 1.3); e.lid.position.y = 1.55 - mad * 0.4 - heat * 0.35; e.lid.rotation.z = -e.q * 0.16 + e.q * heat * 0.42; e.g.position.y = high + 1.3 + Math.sin(t * 2 + e.q) * 0.08; }
-      for (let i = 0; i < BULBS; i++) { const lit = (Math.floor(t * (s.twice ? 7 : 4)) + i) % 3 === 0; bulbs.set(i, (i - (BULBS - 1) / 2) * 1.1, 0.24, EDGE - 0.1, { s: lit ? 1.15 : 0.85, color: lit ? '#fff7c2' : '#ff9f1c' }); }
+      for (let i = 0; i < BULBS; i++) { const lit = (Math.floor(t * (s.twice ? 5 : 3)) + i) % 3 === 0; bulbs.set(i, (i - (BULBS - 1) / 2) * 1.1, 0.24, EDGE - 0.1, { s: lit ? 1.15 : 0.85, color: lit ? '#fff7c2' : '#ff9f1c' }); }
       bulbs.commit();
       for (let i = 0; i < 5; i++) if (i < wet * 2) ducks.hide(i); else ducks.set(i, ((i * 9.7 + t * 0.35) % 40) - 20, WATER + 0.05 + Math.sin(t * 2 + i) * 0.07, 4.2 + ((i * 3) % 4) * 0.9, { ry: Math.sin(t * 0.6 + i) * 0.7 + 0.8, rz: Math.sin(t * 2.2 + i) * 0.08, s: 0.8 });
       ducks.commit();
@@ -245,10 +246,11 @@ export default defineView3D<State>((v) => {
         v.fx.text(q.x, q.y, `+${d.gain}`, { color: v.player(a.id).color, size: 56 + d.quick * 5 }); if (d.quick === 5) v.fx.text(q.x, q.y - 62, 'INSTANT!', { color: '#ffd021', size: 42 }); if (d.gold) v.fx.text(q.x, q.y - 62, 'HEART BACK!', { color: '#ff3d86', size: 46 });
         if (d.quick >= 4 || d.gold) kit.fx.burst({ x: a.x, y: 2, z: 0.6 }, { n: 10, kind: 'star', color: [v.player(a.id).color, '#ffd021'], speed: 6, size: 0.36 });
       } else if (ev === 'splat' && a) {
-        a.rig.flash(0.08); kit.fx.burst({ x: a.x, y: 1.6, z: 0.8 }, { n: 22, kind: 'chunk', color: ['#ffffff', '#fff4dc', '#ffd9e6'], speed: 9, size: 0.26 }); kit.cam.shake(0.5, 0.35); v.fx.hitstop(0.08);
+        a.rig.flash(0.08); kit.fx.burst({ x: a.x, y: 1.6, z: 0.8 }, { n: 22, kind: 'chunk', color: ['#ffffff', '#fff4dc', '#ffd9e6'], speed: 9, size: 0.26 }); kit.cam.shake(0.4, 0.3); v.fx.hitstop(0.08);
         const q = v.project(q3.set(a.x, 2.9, 0.6)); v.fx.text(q.x, q.y, 'SPLAT!', { color: '#ffffff', size: width > 6 ? 46 : 62 });
       } else if (ev === 'dunk' && a) { kit.fx.splash({ x: a.x, y: WATER, z: 5 }, { size: 1.3, color: '#d6fbff' }); kit.fx.ring({ x: a.x, y: WATER + 0.06, z: 5 }, { color: '#ffffff', to: 3 }); }
       else if (ev === 'back' && a) { a.rig.squash(0.6); kit.fx.burst({ x: a.x, y: 0.4, z: 0.3 }, { n: 10, kind: 'drop', color: '#aef4ff', speed: 4, size: 0.18 }); }
+      else if (ev === 'rescue' && a) { a.up = 1; a.cheer = 1; a.rig.squash(-0.6); kit.fx.splash({ x: a.x, y: WATER, z: a.from.z }, { size: 1, color: '#d6fbff' }); const w = s.walls.at(-1), k = w?.cells.findIndex((c) => c.id === a.id) ?? -1, q = v.project(q3.set(k < 0 ? a.x : slotX(k, w!.cells.length), 1.2, 1)); v.fx.text(clamp(q.x, 260, 1660), q.y, 'BACK IN!', { color: v.player(a.id).color, size: 62 }); say(`${name(a.id)} climbs back up, slightly damp.`); }
       else if (ev === 'out' && a) say(pick([`${name(a.id)} joins the pool team.`, `${name(a.id)} has found a better seat.`]));
       else if (ev === 'meddle' && a) { a.cheer = 1; const q = v.project(q3.set(a.x, 0.9, a.root.position.z)); v.fx.text(clamp(q.x, 300, 1620), q.y, `FLIP ${name(d.on).toUpperCase()}!`, { color: v.player(a.id).color, size: 40 }); }
       else if (ev === 'judged') {

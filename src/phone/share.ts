@@ -1,6 +1,7 @@
 /** The pictures people post: a poster of your character with place, points and awards, and prints from the album. Loaded at the finale only. */
 import { charById } from '@/characters/roster';
 import { paintBust, paintChar } from '@/characters/paint';
+import { placeOf } from '@/shared/night';
 import { PLAYER_COLORS, type ShellState } from '@/shared/protocol';
 import type { Pid } from '@/shared/types';
 import { splitCaption } from '@/shell/albumPrint';
@@ -9,7 +10,7 @@ import { ordinal } from './words';
 const W = 1080, H = 1350, INK = '#17122b', PHOSPHOR = '#f6f7ff', BARS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'];
 
 export async function drawCard(s: ShellState, pid: Pid): Promise<File> {
-  const m = s.players.find((p) => p.id === pid)!, order = s.finale!.order, place = order.indexOf(pid) + 1;
+  const m = s.players.find((p) => p.id === pid)!, order = s.finale!.order, place = placeOf(s.finale!, pid);
   const awards = s.finale!.awards.filter((a) => a.pid === pid);
   await Promise.all([document.fonts.load('40px "Bagel Fat One"', 'Aé'), document.fonts.load('700 40px Gabarito', 'Aé')]).catch(() => {});
   const c = document.createElement('canvas');

@@ -37,6 +37,8 @@ await page.addStyleTag({ content: 'vite-error-overlay{display:none!important}' }
 if ((await page.evaluate(() => document.body.dataset.ready)) === 'error') { console.error(await page.evaluate(() => document.body.dataset.error)); console.error(noise.join('\n')); await browser.close(); process.exit(1); }
 
 const files = [];
+/** Small jumps of the score strip run on the wall clock: shown settled, as they are nearly all the time. */
+const settle = () => page.evaluate(() => { for (const a of document.getElementById('hud').getAnimations({ subtree: true })) try { a.finish(); } catch { /* endless */ } });
 let at = 0;
 for (const t of times) {
   if (t <= 0) await page.evaluate(() => window.harness.idle(0.6));
@@ -45,12 +47,12 @@ for (const t of times) {
   at = Math.max(0, t);
   if (burst > 1) {
     const frames = [];
-    for (let i = 0; i < burst; i++) { const f = join(out, `_f${i}.png`); await page.screenshot({ path: f }); frames.push(f); if (i < burst - 1) { await page.evaluate((g) => window.harness.advance(g, 1 / 60), gap); at += gap; } }
+    for (let i = 0; i < burst; i++) { const f = join(out, `_f${i}.png`); await settle(); await page.screenshot({ path: f }); frames.push(f); if (i < burst - 1) { await page.evaluate((g) => window.harness.advance(g, 1 / 60), gap); at += gap; } }
     const cols = Math.min(3, burst), file = join(out, `burst-${t}s-p${players}.png`);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(out, '_f%d.png'), '-vf', `scale=${Math.round(1920 / cols)}:-1,tile=${cols}x${Math.ceil(burst / cols)}`, '-frames:v', '1', file]);
     for (const f of frames) execFileSync('rm', ['-f', f]);
     files.push(file);
-  } else { const file = join(out, `${t}s-p${players}.png`); await page.screenshot({ path: file }); files.push(file); }
+  } else { const file = join(out, `${t}s-p${players}.png`); await settle(); await page.screenshot({ path: file }); files.push(file); }
 }
 const info = await page.evaluate(() => window.harness.info());
 await browser.close();

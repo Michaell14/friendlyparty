@@ -92,7 +92,7 @@ export default defineView3D<State>((v) => {
         cracking[e.i] = 0; const p = where(e.i);
         kit.fx.burst({ ...p, y: 0 }, { n: v.quality === 'low' ? 14 : 30, kind: 'chunk', color: [ICE, '#c9f5ff', '#ffffff', e.forGood ? '#1c8fe0' : HOT], speed: 7, size: 0.42, up: 0.8, life: 1.2 });
         kit.fx.burst({ ...p, y: 0.2 }, { n: 10, kind: 'spark', color: '#ffffff', speed: 9, size: 0.28 });
-        kit.cam.shake(Math.min(0.6, 0.18 + e.n * 0.12)); if (e.n) v.fx.hitstop(0.04);
+        if (e.n) { kit.cam.shake(e.n > 2 ? 0.5 : 0.3, e.n > 2 ? 0.4 : 0.25); v.fx.hitstop(0.04); }
         // A whole crowd going down together deserves a word.
         if (e.n > 2) { const q = v.project(at.set(p.x, 2, p.z)); v.fx.text(q.x, q.y, e.n > 4 ? 'EVERYBODY OUT!' : 'TOO MANY!', { color: '#ffffff', size: 84, life: 1.2 }); }
       } else if (name === 'fall') { a!.rig.flash(0.1); a!.rig.group.rotation.x = 0; }
@@ -105,9 +105,8 @@ export default defineView3D<State>((v) => {
         prize.setText(next && e.place < count ? `+${next * s.bridge}` : '');
         kit.fx.burst({ x: q.x, y: 2, z: q.z }, { n: e.place === 1 ? 44 : 20, kind: 'confetti', color: [GOLD, '#ffffff', a!.color], speed: 9, up: 1.4, size: 0.3 });
         const p = v.project(at.set(q.x, 4.4, q.z)); v.fx.text(Math.min(p.x, 1780), Math.max(p.y, 170), `+${e.pts}`, { color: GOLD, size: e.place === 1 ? 120 : 84, life: 1.5 });
-        if (e.place === 1) kit.cam.punch(0.6);
       } else if (name === 'dance') { a!.pose = 1.6; a!.move = e.v; a!.rig.squash(1.2); }
-      else if (name === 'offline') { glass.power(false); dash = 7; kit.cam.shake(e.lost ? 0.6 : 0.2); }
+      else if (name === 'offline') { glass.power(false); dash = 7; if (e.lost) kit.cam.shake(0.5, 0.4); }
       else if (name === 'bridge') { cracking.fill(0); glass.power(true); mood(e.n); prize.setText(`+${PRIZE[0] * e.n}`); v.fx.flash(ICE, 0.25, 0.35); }
       else if (name === 'podium') {
         final = true; kit.dim(0.8, 0.1, '#ffffff'); glass.hide(); decks.all.visible = false; podium.group.visible = true; v.fx.flash(ABYSS, 0.4, 1);
@@ -115,7 +114,7 @@ export default defineView3D<State>((v) => {
         kit.cam.set([0, 6.6, far + 2.4], [0, 1.2, 0], 38); kit.cam.to([0, 4.2, far], [0, 1.15, 0], 3, 38);
       } else if (name === 'wobble') podium.wobble(a!.n);
       else if (name === 'drop') {
-        podium.drop(a!.n); a!.rig.flash(0.1); kit.cam.shake(0.3);
+        podium.drop(a!.n); a!.rig.flash(0.1); kit.cam.shake(0.3, 0.25);
         kit.fx.burst({ x: podiumX(a!.n, count), y: 0, z: 0 }, { n: 26, kind: 'chunk', color: [ICE, '#ffffff', a!.color], speed: 7, size: 0.4, up: 0.9, life: 1.2 });
       } else if (name === 'finish') {
         over = true; winners = e.winners; dash = 9; spot.power(1); kit.dim(1, 0.2);

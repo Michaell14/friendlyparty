@@ -2,7 +2,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { AWARD_POINTS } from '../src/shared/between';
 import { BREAK_SEC, breathers } from '../src/shared/breaks';
-import { resultSeconds } from '../src/shared/night';
+import { cues, DEAF, resultSeconds, skipTo } from '../src/shared/night';
 import { gameKeys } from '../src/shared/gameKeys';
 import { DeltaEncoder } from '../src/shared/pack';
 import {
@@ -22,6 +22,7 @@ import { ROSTER } from '../src/characters/roster';
 import { cleanText } from '../src/content/family';
 import { roundTitle, sideRank } from '../src/content/titles';
 import { cleanName } from './names';
+import { praise, type Outing } from './praise';
 
 export interface Conn {
   id: number;
@@ -66,6 +67,8 @@ export const TIMINGS = {
   duel: 24, duelHush: 1.4, duelOutcome: 7,
   /** How long the golden antenna is there for the taking. */
   antenna: 6,
+  /** The finale ignores presses this long: at the start, while the winner is up, and right after any other moment began. */
+  deafStart: DEAF.start, deafWinner: DEAF.winner, deafMoment: DEAF.moment,
   /** Pause between the last vote / ready and moving on. */
   allVoted: 1.2, allReady: 0.7,
   /** A dropped player is played by a bot after this long, and loses the menus and the lobby seat after these. */
@@ -96,6 +99,8 @@ interface Seat extends RoomPlayer {
   lastPhoto: number;
   /** For tonight's titles: wins and last places in a row, second places so far. */
   streak: { win: number; last: number; seconds: number };
+  /** Tonight's games as they went for this seat, for the kind word at the end. */
+  outings: Outing[];
   /** Bot that only makes up the numbers: first to go when a person wants in. */
   filler: boolean;
   /** A newcomer still choosing a name: whose place this was (null: it was made for them) and the game they joined during its instructions. */
@@ -103,7 +108,7 @@ interface Seat extends RoomPlayer {
   /** Bot that finishes the running game for a newcomer who turned out to be somebody else. Gone after it. */
   passing: boolean;
 }
-type Place = Pick<Seat, 'bot' | 'name' | 'char' | 'filler' | 'stats' | 'token' | 'entered' | 'ready' | 'connected' | 'droppedAt'>;
+type Place = Pick<Seat, 'bot' | 'name' | 'char' | 'filler' | 'stats' | 'outings' | 'token' | 'entered' | 'ready' | 'connected' | 'droppedAt'>;
 
 /** Screens show the action this much later than the server simulates it (interpolation buffer). */
 const VIEW_LAG = 0.07;
@@ -316,9 +321,9 @@ export class Room {
     let seat: Seat | undefined = this.seats.filter((s) => s.bot).sort((a, b) => a.score - b.score)[0];
     if (!seat && this.seats.length >= MAX_PLAYERS) seat = this.seats.find((s) => !s.connected && !s.door && (s.droppedAt === LEFT || (asks && Date.now() - s.droppedAt > this.t.abandoned * 1000)));
     if (seat) {
-      const { bot, name, char, filler, stats, token, entered, ready, connected, droppedAt } = seat;
-      seat.door = { was: { bot, name, char, filler, stats, token, entered, ready, connected, droppedAt }, run: 0 };
-      seat.bot = false; seat.filler = false; seat.passing = false; seat.token = newToken(); seat.stats = {};
+      const { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt } = seat;
+      seat.door = { was: { bot, name, char, filler, stats, outings, token, entered, ready, connected, droppedAt }, run: 0 };
+      seat.bot = false; seat.filler = false; seat.passing = false; seat.token = newToken(); seat.stats = {}; seat.outings = [];
       this.runner?.setAuto(seat.id, true); // see present()
     } else {
       if (this.seats.length >= MAX_PLAYERS) return undefined;
@@ -405,7 +410,7 @@ export class Room {
       id: `p${randomBytes(4).toString('hex')}`, token: bot ? '' : newToken(),
       name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler, door: null, passing: false,
       connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: 1, prevRank: 1, gained: 0,
-      conn: null, droppedAt: 0, stats: {}, lastReact: 0, lastPhoto: 0, streak: { win: 0, last: 0, seconds: 0 },
+      conn: null, droppedAt: 0, stats: {}, outings: [], lastReact: 0, lastPhoto: 0, streak: { win: 0, last: 0, seconds: 0 },
     };
     this.seats.push(seat);
     this.seats.sort((a, b) => a.slot - b.slot);
@@ -565,7 +570,10 @@ export class Room {
         this.sendTo(conn, { t: 'photo', i: u.i, data });
         return;
       }
-      case 'skip': if (boss && !this.paused && this.endsAt !== null) { this.endsAt = Date.now(); this.dirty = true; } return;
+      case 'skip':
+        if (!boss || this.paused) return;
+        if (this.finale) this.skipFinale(u.all === true); else if (this.endsAt !== null) { this.endsAt = Date.now(); this.dirty = true; }
+        return;
       case 'more': if (boss && !this.paused && this.phase === 'break' && this.endsAt !== null) { this.endsAt = Math.min(this.endsAt + this.t.breatherMore * 1000, this.clock() + 600_000); this.dirty = true; } return;
       case 'pause': if (boss && !this.paused && this.phase !== 'lobby' && this.phase !== 'finale') this.pause('vip', seat?.name || 'the TV'); return;
       case 'resume': if (boss) this.resume(); return;
@@ -583,6 +591,12 @@ export class Room {
         return;
       }
       case 'again': if (boss && this.phase === 'finale') this.toLobby(); return;
+      case 'goodnight': {
+        const f = this.finale, t = this.sinceStart();
+        // Offered with the final table, and not before.
+        if (boss && !this.paused && f?.bye === null && t >= cues(f).table) { f.bye = t; this.dirty = true; }
+        return;
+      }
       case 'react': {
         if (!seat || !(REACTIONS as readonly string[]).includes(u.emoji) || Date.now() - seat.lastReact < 350) return;
         seat.lastReact = Date.now();
@@ -630,7 +644,7 @@ export class Room {
   }
 
   private resetScores() {
-    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; s.streak = { win: 0, last: 0, seconds: 0 }; }
+    for (const s of this.seats) { s.score = 0; s.wins = 0; s.rank = 1; s.prevRank = 1; s.gained = 0; s.stats = {}; s.outings = []; s.streak = { win: 0, last: 0, seconds: 0 }; }
     this.guide = undefined; this.game = undefined; this.results = undefined; this.finale = undefined; this.duel = undefined;
     this.twists.clear(); this.kinds = []; this.pending = null; this.lastKind = null; this.duelled = []; this.titlesUsed.clear(); this.album = []; this.albumFrom = null;
     this.clearTwist();
@@ -811,6 +825,10 @@ export class Room {
       if (points.winners.includes(id)) s.wins++;
       for (const [k, v] of Object.entries(result.stats?.[id] ?? {})) s.stats[k] = (s.stats[k] ?? 0) + v;
       s.stats.lastPlaces = (s.stats.lastPlaces ?? 0) + (points.place[id] === ids.length ? 1 : 0);
+      s.outings.push({
+        game: meta.title, how: meta.mode === 'coop' ? 'together' : meta.mode === 'ffa' || id === game.solo ? 'alone' : 'side',
+        place: points.place[id]!, of: ids.length, won: meta.mode === 'coop' ? !!result.success : points.winners.includes(id),
+      });
     }
     const bonus = this.bonuses(ids, points, game.teams, result.scores);
     for (const b of bonus) { const s = this.seats.find((x) => x.id === b.pid)!; s.gained += b.points; s.score += b.points; }
@@ -1004,11 +1022,25 @@ export class Room {
     this.dropPassing();
     const awards = this.makeAwards();
     for (const a of awards) this.seats.find((s) => s.id === a.pid)!.score += a.points;
-    const order = this.seats.slice().sort((a, b) => b.score - a.score || b.wins - a.wins).map((s) => s.id);
-    order.forEach((id, i) => { const s = this.seats.find((x) => x.id === id)!; s.prevRank = s.rank; s.rank = i + 1; });
-    this.finale = { order, awards, album: [] };
+    // Same points and same number of won games: same place. Who sat down first decides nothing but who is listed first.
+    const order = this.seats.slice().sort((a, b) => b.score - a.score || b.wins - a.wins || a.slot - b.slot), places: number[] = [];
+    order.forEach((s, i) => {
+      const up = order[i - 1];
+      places.push(up && up.score === s.score && up.wins === s.wins ? places[i - 1]! : i + 1);
+      s.prevRank = s.rank; s.rank = places[i]!;
+    });
+    const evening = (s: Seat) => ({ outings: s.outings, stats: s.stats, awards: awards.filter((a) => a.pid === s.id).map((a) => a.id) });
+    const kind = Object.fromEntries(order.map((s) => [s.id, praise(evening(s), order.filter((o) => o !== s).map(evening))]));
+    this.finale = { order: order.map((s) => s.id), places, awards, praise: kind, album: [], bye: null };
     this.clearTwist(); this.duel = undefined; this.album = []; this.albumFrom = null;
     this.go('finale', null);
+  }
+
+  private sinceStart() { return (this.clock() - this.startedAt) / 1000; }
+  /** The whole room lives on the time since the finale began, so a press moves the beginning back: every screen arrives at the same moment. */
+  private skipFinale(all: boolean) {
+    const t = this.sinceStart(), { deafStart: start, deafWinner: winner, deafMoment: moment } = this.t, to = skipTo(this.finale!, t, all, { start, winner, moment });
+    if (to !== null && to > t) { this.startedAt -= (to - t) * 1000; this.dirty = true; }
   }
 
   /** Up to three bonus awards, each to a different player. */
@@ -1016,7 +1048,7 @@ export class Room {
     const defs: { id: string; title: string; blurb: string; stat: (s: Seat) => number }[] = [
       { id: 'wins', title: 'Channel Champion', blurb: 'Most minigames won', stat: (s) => s.wins },
       { id: 'comeback', title: 'Plot Twist', blurb: 'Biggest single climb up the leaderboard', stat: (s) => s.stats.climb ?? 0 },
-      { id: 'wooden', title: 'Cancelled Too Soon', blurb: 'Most last places', stat: (s) => s.stats.lastPlaces ?? 0 },
+      { id: 'wooden', title: 'Cancelled Too Soon', blurb: 'Deserved better luck tonight', stat: (s) => s.stats.lastPlaces ?? 0 },
       { id: 'falls', title: 'Stunt Double', blurb: 'Fell off the most things', stat: (s) => s.stats.falls ?? 0 },
       { id: 'hits', title: 'Action Hero', blurb: 'Landed the most hits', stat: (s) => s.stats.hits ?? 0 },
       { id: 'laughs', title: 'Writers’ Room MVP', blurb: 'Most votes for written and drawn work', stat: (s) => s.stats.votes ?? 0 },

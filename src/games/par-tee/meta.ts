@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#ff6fae',
   color2: '#7be26a',
   music: 'tropical',
-  duration: 70,
+  duration: 68,
   does: 'Race to the hole',
   howTo: ['Be first to get your ball in.', 'Pull back, let go. Everyone plays at once.'],
   tips: ['Already in? You get a heavy ball. Go bump somebody.', 'Shove a ball into the cup or the sea: 1 point for you.', 'A ball that still rolls at the end may drop.'],

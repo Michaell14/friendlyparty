@@ -4,7 +4,7 @@ import { CONE, D, EXITS, FURNITURE, INSIDE, inWall, LONG, NEAR, RELICS, roomOf, 
 
 const LIMIT = 65, WITCHING = 42;               // the clock strikes and everyone who was burned comes back
 const GLASS = [0, 0, 14, 26, 38];              // when the glass lifts off each heirloom, in a random order
-const RETURN = 60, AWAY = 12;                  // essence of a ghost that comes back, and after how long
+const RETURN = 60, AWAY = 10;                  // essence of a ghost that comes back, and after how long
 const WALK = 5.3, SLOW = 3.2;                  // the watchman, without and with the bright beam
 const FLOAT = 6.2, LADEN = 3, BRICK = 0.5;   // a ghost, one with an heirloom, and how much is left inside a wall
 const DRAIN = 32, CHARGE = 17, WAKE = 22;      // battery per second; how full it must be to switch on again
@@ -38,10 +38,10 @@ export default defineLogic<State>({
 
     const left = () => relics.filter((r) => !r.gone).length, alive = () => ghosts.filter((g) => !g.out);
     const hud = () => ctx.hud({ timer: LIMIT, label: '●'.repeat(5 - left()) + '○'.repeat(left()), scores: Object.fromEntries(ghosts.map((g) => [g.id, Math.ceil(g.essence)])), out: ghosts.filter((g) => g.out).map((g) => g.id) });
-    ctx.control(man.id, { kind: 'pad', stick: true, title: 'You are the watchman', note: 'Hold the beam on a ghost. It eats battery.', buttons: [{ id: 'a', label: 'BRIGHT BEAM' }] });
+    ctx.control(man.id, { kind: 'pad', stick: true, title: 'You are the watchman', note: 'Hold the beam on ghosts', buttons: [{ id: 'a', label: 'BRIGHT BEAM' }] });
     const spec = (g: Ghost, cooldown?: number): ControllerSpec => g.out
-      ? { kind: 'pad', title: 'You are a draught now', note: 'Back soon. Rattle things and fool him.', endsAt: souls.get(g.id)!.back, buttons: [{ id: 'a', label: 'RATTLE', cooldown }] }
-      : { kind: 'pad', stick: true, title: ROOMS[souls.get(g.id)!.room]!, note: g.has >= 0 ? `You have ${RELICS[g.has]!.name}. Out into the moonlight!` : 'You are here. Hover beside an heirloom.', buttons: [{ id: 'a', label: 'BOO!', cooldown }] };
+      ? { kind: 'pad', title: 'You are a draught now', note: 'Rattle things, fool him', endsAt: souls.get(g.id)!.back, buttons: [{ id: 'a', label: 'RATTLE', cooldown }] }
+      : { kind: 'pad', stick: true, title: ROOMS[souls.get(g.id)!.room]!, note: g.has >= 0 ? 'Out into the moonlight!' : 'Hover beside an heirloom', buttons: [{ id: 'a', label: 'BOO!', cooldown }] };
     const tell = (g: Ghost) => ctx.control(g.id, spec(g, Math.max(0, souls.get(g.id)!.boo) || undefined));
     for (const g of ghosts) ctx.control(g.id, spec(g));
     hud();

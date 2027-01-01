@@ -188,9 +188,8 @@ export default defineView3D<State>((v) => {
           lane.set(i * 14 + k, laneX(r, z), 0.06, z, { ry: Math.atan2(laneX(r, z + 0.3) - laneX(r, z - 0.3), 0.6), s: pulse * Math.min(1, r.prog * 5) });
         }
         if (rolling) {
-          if (!g.landed && r.z > -6.7) { g.landed = true; kit.cam.shake(0.8, 0.5); kit.fx.dust({ x: r.x, y: 0.2, z: r.z }, { n: 22, color: '#ffffff', size: 1 }); kit.fx.ring({ x: r.x, y: 0.08, z: r.z }, { color: '#ffffff', to: 5, width: 0.6 }); kit.cheer(1, 1.5); }
+          if (!g.landed && r.z > -6.7) { g.landed = true; kit.fx.dust({ x: r.x, y: 0.2, z: r.z }, { n: 22, color: '#ffffff', size: 1 }); kit.fx.ring({ x: r.x, y: 0.08, z: r.z }, { color: '#ffffff', to: 5, width: 0.6 }); kit.cheer(1, 1.5); }
           kit.fx.burst({ x: r.x, y: y - ROLL_R + 0.3, z: r.z - 0.6 }, { n: v.quality === 'low' ? 1 : 3, kind: 'smoke', color: '#ffffff', speed: 3, size: 0.6, life: 0.7 });
-          if (g.landed) kit.cam.shake(0.14, 0.1);
         }
       });
       if (!sign) for (let i = 0; i < 56; i++) lane.hide(i);
@@ -214,11 +213,11 @@ export default defineView3D<State>((v) => {
       if ((chimney -= dt) <= 0) { chimney = 0.55; const c = village.smoke[Math.floor(v.rng.range(0, village.smoke.length))]!; kit.fx.burst({ x: c[0], y: c[1], z: c[2] }, { n: 2, kind: 'smoke', color: '#fff1ea', speed: 0.7, size: 0.7, life: 2.2, gravity: -1.5 }); }
 
       if (!over) for (const q of s.p) {
-        const a = byId.get(q.id)!, y = q.st === 'roll' ? ROLL_R * 2 + 0.5 : rigTop(a) * (q.du ? 0.72 : 1) + (q.big ? 1.1 : 0) + (q.snow && q.st === 'ok' ? 0.18 : 0), many = v.players.length > 6;
-        v.tag3(q.id, { x: q.x, y, z: q.z }, { size: many ? 24 : 27, compact: many });
+        const a = byId.get(q.id)!, y = q.st === 'roll' ? ROLL_R * 2 + 0.5 : rigTop(a) * (q.du ? 0.72 : 1) + (q.big ? 1.1 : 0) + (q.snow && q.st === 'ok' ? 0.18 : 0);
+        v.tag3(q.id, { x: q.x, y, z: q.z }, { size: 30 });
         if (q.st === 'ice') {
           // Ice left, as a melting ring.
-          const c = v.project({ x: q.x, y: y + 0.1, z: q.z }), g = v.g, cy = c.y - (many ? 52 : 62);
+          const c = v.project({ x: q.x, y: y + 0.1, z: q.z }), g = v.g, cy = c.y - 66;
           g.save(); g.lineCap = 'round';
           for (const [col, w, k] of [['#1d1a3a', 15, 1], ['#ffffff', 8, 1], ['#4fb4ff', 8, clamp01(q.prog)]] as const) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(c.x, cy, 19, -Math.PI / 2, -Math.PI / 2 + TAU * k); g.stroke(); }
           g.restore();
@@ -233,7 +232,7 @@ export default defineView3D<State>((v) => {
         const big = !!d.big;
         kit.fx.burst({ x: d.x, y: d.y, z: d.z }, { n: big ? 34 : d.on === 'floor' ? 5 : 12, kind: 'chunk', color: ['#ffffff', '#dfe8ff'], speed: big ? 10 : 4.5, size: big ? 0.3 : 0.15 });
         kit.fx.burst({ x: d.x, y: d.y, z: d.z }, { n: big ? 12 : 3, kind: 'smoke', color: '#ffffff', speed: big ? 5 : 2, size: big ? 1 : 0.42, life: 0.5 });
-        if (big) { kit.cam.shake(0.5, 0.35); kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { color: '#ffffff', to: 3.2, width: 0.5 }); say(d.x, 2, d.z, 'WHUMP', '#ffffff', 84); }
+        if (big) { kit.cam.shake(0.3, 0.25); kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { color: '#ffffff', to: 3.2, width: 0.5 }); say(d.x, 2, d.z, 'WHUMP', '#ffffff', 84); }
       } else if (name === 'chip') { if (!d.left) { const b = BLOCKS[d.i]!; kit.fx.burst({ x: b.x, y: 0.5, z: b.z }, { n: 16, kind: 'chunk', color: ['#ffffff', b.team ? '#c6d6ff' : '#ffd3da'], speed: 5, size: 0.32 }); } }
       else if (name === 'build') { const b = BLOCKS[d.i]!; kit.fx.burst({ x: b.x, y: WALL_H[+s.walls[d.i]!] ?? 1, z: b.z }, { n: 6, kind: 'snow', color: '#ffffff', speed: 2, size: 0.2, life: 0.7 }); }
       else if (name === 'hit') { a!.hurt = 0.3; a!.rig.play('hit', { once: true, restart: true }); a!.rig.flash(0.1); a!.rig.squash(0.35); const by = byId.get(d.by); if (by) by.joy = 0.9; }
@@ -245,7 +244,7 @@ export default defineView3D<State>((v) => {
         const foe = 1 - a!.team;
         kit.fx.burst({ x: a!.x, y: 1.1, z: a!.z }, { n: 16, kind: 'star', color: ['#d8f0ff', '#8fd4ff'], speed: 6, size: 0.36 }); kit.fx.ring({ x: a!.x, y: 0.08, z: a!.z }, { color: '#a9dcff', to: 2.6, width: 0.4 });
         say(a!.x, 3.2, a!.z, d.n > 1 ? 'FROZEN +2' : 'FROZEN +1', LIGHT[foe]!, 68);
-        kit.cam.shake(0.28); fans[foe]!.cheer(1, 1.6);
+        kit.cam.shake(0.3, 0.25); fans[foe]!.cheer(1, 1.6);
       } else if (name === 'thaw') {
         a!.joy = 1.5; a!.rig.squash(-0.5);
         kit.fx.burst({ x: a!.x, y: 0.9, z: a!.z }, { n: 22, kind: 'chunk', color: ['#ffffff', '#cfe4ff'], speed: 7, size: 0.26 });
@@ -262,9 +261,8 @@ export default defineView3D<State>((v) => {
         const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(top, out).normalize(), top, out);
         G.quaternion.setFromRotationMatrix(m); G.scale.set(SIZE * 1.15, SIZE * 1.15, 0.5); G.position.copy(out).multiplyScalar(ROLL_R * 0.98).addScaledVector(top, -rig.height * SIZE * 0.55);
         a!.st = 'roll'; kit.cam.punch(0.5); say(a!.x, 3, a!.z, 'rolled up!', '#ffffff', 72);
-      } else if (name === 'warn') kit.cam.shake(0.25, 1.6);
-      else if (name === 'crash') {
-        kit.cam.shake(0.7, 0.55); kit.cheer(1, 2);
+      } else if (name === 'crash') {
+        kit.cam.shake(0.7, 0.5); kit.cheer(1, 2);
         kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 60, kind: 'chunk', color: ['#ffffff', '#dbe6ff'], speed: 12, size: 0.42 }); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 11, kind: 'smoke', color: '#ffffff', speed: 7, size: 0.75, life: 0.7 });
       } else if (name === 'finish') {
         over = true; for (let i = 0; i < streaks.length; i++) gusts.hide(i); gusts.commit();

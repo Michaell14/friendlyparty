@@ -193,22 +193,22 @@ export default defineView2D<State>((v) => {
           a.swing = Math.min(a.swing, 0.12); a.sq.kick(3);
           fx.burst({ x, y, n: d.hot === 2 ? 26 : 14, kind: 'spark', color: d.hot === 2 ? [INKS.gold, INKS.coral] : [INKS.paper, INKS.sun], speed: d.hot === 2 ? 1200 : 850 });
           fx.ring(x, y, { color: d.hot === 2 ? INKS.gold : INKS.paper, to: d.hot === 2 ? 210 : 130, width: 20 });
-          fx.shake(d.hot === 2 ? 0.45 : 0.2, 0.25); fx.hitstop(d.hot === 2 ? 0.09 : 0.05);
+          if (d.hot === 2) fx.shake(0.4, 0.3); fx.hitstop(d.hot === 2 ? 0.09 : 0.05);
           if (d.hot === 2) fx.text(x, y - 90, 'TEAM SPIKE!', { color: INKS.gold, size: 64, life: 0.7 });
           return;
         }
         a.bump = 0; a.sq.kick(d.how === 'face' ? -6 : -2.6);
-        if (d.how === 'face') { fx.burst({ x, y, n: 9, kind: 'star', color: [INKS.gold, INKS.paper], speed: 460 }); fx.text(x, y - 80, 'FACE!', { color, size: 60 }); fx.shake(0.25, 0.2); fx.hitstop(0.05); } else if (d.how === 'dig') { fx.text(x, y - 110, 'DIG!', { color, size: 60 }); sand(x, 12); } else if (d.how === 'block') { fx.text(x, y - 90, 'BLOCKED!', { color, size: 66 }); fx.ring(x, y, { color: INKS.paper, to: 170, width: 22 }); fx.shake(0.3, 0.2); fx.hitstop(0.07); } else {
+        if (d.how === 'face') { fx.burst({ x, y, n: 9, kind: 'star', color: [INKS.gold, INKS.paper], speed: 460 }); fx.text(x, y - 80, 'FACE!', { color, size: 60 }); fx.hitstop(0.05); } else if (d.how === 'dig') { fx.text(x, y - 110, 'DIG!', { color, size: 60 }); sand(x, 12); } else if (d.how === 'block') { fx.text(x, y - 90, 'BLOCKED!', { color, size: 66 }); fx.ring(x, y, { color: INKS.paper, to: 170, width: 22 }); fx.shake(0.3, 0.2); fx.hitstop(0.07); } else {
           fx.ring(x, y, { color: INKS.paper, to: 84, width: 12, life: 0.3 });
           fx.text(x, y - 60, d.n >= 3 ? '3!' : String(d.n), { color: d.n >= 3 ? INKS.gold : INKS.paper, size: d.n >= 3 ? 64 : 50, life: 0.6 });
         }
       } else if (name === 'swing' && a) a.swing = 0;
       else if (name === 'hop' && a) { a.sq.kick(4); sand(a.px, 5); } else if (name === 'thump' && a) { a.sq.kick(-5); sand(a.px, 6); } else if (name === 'dive' && a) { a.dir = d.dir; sand(a.px, 14); a.sq.kick(3); } else if (name === 'flat' && a) {
-        a.flat = true; if (clock - flatAt > 0.8) fx.text(a.px, SAND - H - 20, 'FLATTENED!', { color: INKS.coral, size: 72 }); flatAt = clock; sand(a.px, 26); fx.shake(0.5, 0.3); fx.hitstop(0.08);
-      } else if (name === 'net' || name === 'tape') { fence.kick((d.x < NET ? 1 : -1) * 22); if (name === 'tape') fx.text(d.x, d.y - 70, 'NET CORD!', { color: INKS.paper, size: 54 }); } else if (name === 'palm') { const k = d.x > NET ? 1 : 0; palms[k].kick(k ? 1.1 : -1.1); fx.burst({ x: k ? 1840 : 80, y: 330, n: 8, kind: 'leaf', color: [INKS.leaf, INKS.leafLight], speed: 200, area: 120 }); } else if (name === 'fire') { fx.ring(d.x, d.y, { color: INKS.gold, to: 240, width: 26 }); fx.text(d.x, d.y - 90, 'IT IS HEATING UP', { color: INKS.gold, size: 58 }); } else if (name === 'squawk') { shot = { x: d.x, y: d.y, vx: d.f * 160, vy: -360, a: 0, f: d.f }; fx.burst({ x: d.x, y: d.y, n: 16, kind: 'feather', color: ['#ffffff', '#c9d6dc'] }); fx.text(d.x, d.y - 40, 'SQUAWK!', { color: INKS.paper, size: 66 }); fx.shake(0.25, 0.2); } else if (name === 'point') {
+        a.flat = true; if (clock - flatAt > 0.8) fx.text(a.px, SAND - H - 20, 'FLATTENED!', { color: INKS.coral, size: 72 }); flatAt = clock; sand(a.px, 26); fx.shake(0.4, 0.3); fx.hitstop(0.08);
+      } else if (name === 'net' || name === 'tape') { fence.kick((d.x < NET ? 1 : -1) * 22); if (name === 'tape') fx.text(d.x, d.y - 70, 'NET CORD!', { color: INKS.paper, size: 54 }); } else if (name === 'palm') { const k = d.x > NET ? 1 : 0; palms[k].kick(k ? 1.1 : -1.1); fx.burst({ x: k ? 1840 : 80, y: 330, n: 8, kind: 'leaf', color: [INKS.leaf, INKS.leafLight], speed: 200, area: 120 }); } else if (name === 'fire') { fx.ring(d.x, d.y, { color: INKS.gold, to: 240, width: 26 }); fx.text(d.x, d.y - 90, 'IT IS HEATING UP', { color: INKS.gold, size: 58 }); } else if (name === 'squawk') { shot = { x: d.x, y: d.y, vx: d.f * 160, vy: -360, a: 0, f: d.f }; fx.burst({ x: d.x, y: d.y, n: 16, kind: 'feather', color: ['#ffffff', '#c9d6dc'] }); fx.text(d.x, d.y - 40, 'SQUAWK!', { color: INKS.paper, size: 66 }); } else if (name === 'point') {
         const x = d.x === null ? s.ball.x : clamp(d.x, 180, 1740), team = d.team as 0 | 1;
         call = team ? 1 : -1; blow = 1;
-        if (d.why === 'sand') { mark = { x: d.x, age: 0, broken: s.ball.k === 'coconut' }; sand(d.x, 34); fx.shake(0.35, 0.3); fx.hitstop(0.06); }
+        if (d.why === 'sand') { mark = { x: d.x, age: 0, broken: s.ball.k === 'coconut' }; sand(d.x, 34); fx.shake(0.3, 0.25); fx.hitstop(0.06); }
         const why = d.why === 'four' ? 'FOUR TOUCHES!' : d.by ? '' : 'WHOOPS!';
         if (why) fx.text(x, SAND - 330, why, { color: INKS.paper, size: 62 });
         const p = d.by ? s.p.find((q) => q.id === d.by) : null;

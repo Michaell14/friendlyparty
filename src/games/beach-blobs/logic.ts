@@ -29,7 +29,7 @@ interface Body {
 }
 
 const PLAY: ControllerSpec = { kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'JUMP' }, { id: 'b', label: 'SPIKE' }] };
-const SERVING: ControllerSpec = { kind: 'pad', title: 'Your serve', note: 'Lean the stick: long or short', stick: 'x', buttons: [{ id: 'a', label: 'SERVE' }] };
+const SERVING: ControllerSpec = { kind: 'pad', title: 'Your serve', note: 'Stick sets long or short', stick: 'x', buttons: [{ id: 'a', label: 'SERVE' }] };
 /** Two honest balls, then a silly one; the coconut always comes fourth. */
 const kindOf = (rally: number): BallKind => (rally % 4 === 0 ? 'coconut' : rally % 4 === 2 && rally > 2 ? 'balloon' : 'beach');
 

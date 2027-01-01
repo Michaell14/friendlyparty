@@ -233,17 +233,18 @@ export default defineView3D<State>((v) => {
       else if (name === 'late' && a) say({ x: a.bob.x, y: 0.5, z: a.bob.z }, 'Got away', '#ffffff', 38, 0.9);
       else if (name === 'hook' && a) {
         kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.5 + d.k * 0.16, color: '#eaf4ff' }); a.rig.squash(0.3);
-        if (d.help) say({ x: d.x, y: 0.2, z: d.z + 1.4 }, `Team up! +${SHARE} kg`, '#ffd94a', 48, 1.2); else if (d.k === CARP) { say({ x: d.x, y: 1, z: d.z }, `Cast here to help: +${SHARE} kg`, '#ffd94a', 44, 1.8); kit.cam.punch(0.35); } else if (d.k === BIG) say({ x: d.x, y: 0.8, z: d.z }, 'Big one!', '#ffffff', 40);
+        if (d.help) say({ x: d.x, y: 0.2, z: d.z + 1.4 }, `Team up! +${SHARE} kg`, '#ffd94a', 48, 1.2); else if (d.k === CARP) { say({ x: d.x, y: 1, z: d.z }, `Cast here to help: +${SHARE} kg`, '#ffd94a', 44, 1.8); } else if (d.k === BIG) say({ x: d.x, y: 0.8, z: d.z }, 'Big one!', '#ffffff', 40);
       } else if (name === 'hunt' && a) { const told = hunts++ > 0; say({ x: d.x, y: 0.2, z: d.z + 1.7 }, told ? '!?' : 'Something big is coming', '#ffffff', told ? 60 : 44, told ? 0.7 : 1); } else if (name === 'gulp' && a) {
         kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 1.5, color: '#eaf4ff' }); kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 3, width: 0.4, life: 0.6 });
-        say({ x: d.x, y: 0.9, z: d.z }, 'GULP!', '#ff8a9c', 84, 1.2); kit.cam.shake(0.3, 0.3); kit.cam.punch(0.4); v.fx.hitstop(0.06); a.rig.squash(0.5);
+        say({ x: d.x, y: 0.9, z: d.z }, 'GULP!', '#ff8a9c', 84, 1.2); kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.06); a.rig.squash(0.5);
       } else if (name === 'snap' && a) { say({ x: a.sx, y: DECK + size * 0.7, z: a.sz }, 'Snap!', '#ff5a4a', 60); kit.fx.burst(a.tip, { n: 8, kind: 'spark', color: '#ffffff', speed: 4, size: 0.2 }); a.rig.squash(-0.5); } else if (name === 'knot') {
         const k = { x: d.x, y: 0.75, z: d.z };
         for (const id of [d.a, d.b]) byId.get(id)!.knot = k;
         say({ ...k, y: 1.2 }, 'Tangled! Mash!', '#ffffff', 46, 1.2); kit.fx.burst(k, { n: 10, kind: 'spark', color: [v.player(d.a).color, v.player(d.b).color], speed: 4, size: 0.24 });
       } else if (name === 'untied' && a) { a.joy = 1.2; say({ x: a.sx, y: DECK + size * 0.6, z: a.sz }, 'Free!', a.color, 46, 0.9); } else if (name === 'catch') {
         kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.6 + d.k * 0.22, color: '#eaf4ff' });
-        if (d.k >= BIG) { kit.cam.shake(0.25, 0.25); kit.cam.punch(0.3); v.fx.hitstop(0.05); }
+        if (d.k === CARP) kit.cam.shake(0.4, 0.3);
+        if (d.k >= BIG) v.fx.hitstop(0.05);
         for (const id of d.ids as Pid[]) {
           const q = byId.get(id)!, kg = d.k === CARP && id !== d.first ? SHARE : KG[d.k]!;
           q.prize = d.k; q.prizeFrom = { x: d.x, y: 0, z: d.z }; q.joy = 1.6;

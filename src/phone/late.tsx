@@ -6,7 +6,11 @@ import { me, shell } from '@/engine/net';
 const load = () => import('./Surprises');
 type Acts = Awaited<ReturnType<typeof load>>;
 const late = <K extends keyof Acts>(name: K) => lazy(() => load().then((m) => ({ default: m[name] as ComponentType<any> }))) as unknown as Acts[K];
-export const preloadSurprises = () => void load().catch(() => { /* asked for again when one comes up */ });
+const loadFinale = () => import('./Finale');
+export const preloadSurprises = () => { for (const f of [load, loadFinale]) f().catch(() => { /* asked for again when it is time */ }); };
+
+/** Once per evening, at the very end. */
+export const Finale = lazy(() => loadFinale().then((m) => ({ default: m.Finale as ComponentType }))) as unknown as ComponentType;
 
 export const Pirate = late('Pirate'), MissionCard = late('MissionCard'), Bets = late('Bets'), DuelScreen = late('DuelScreen');
 

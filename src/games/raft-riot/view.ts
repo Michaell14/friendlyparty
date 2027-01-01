@@ -213,11 +213,10 @@ export default defineView3D<State>((v) => {
         if (over >= 0) kit.fx.burst({ x: v.rng.range(-half, half), y: base - FALL + 0.4, z: -(len + v.rng.range(4.5, 8)) }, { n: 1, kind: 'smoke', color: '#fbfff4', speed: 1.8, size: 0.85, life: 1.5, gravity: -1.4 });
         else kit.fx.burst({ x: v.rng.range(-half, half), y: base - 1.5, z: -(len + v.rng.range(1.5, 6)) }, { n: 1, kind: 'smoke', color: '#fbfff4', speed: 1.1, size: 0.65, life: 1.6, gravity: -1.7 });
       }
-      const crowded = v.players.length > 6;
       for (const p of crew) {
         if (over >= 0 && p.seat.raft !== over) continue;
         p.rig.group.getWorldPosition(tmp); tmp.y += p.rig.height * p.rig.group.scale.y + 0.3;
-        v.tag3(p.seat.id, tmp, { size: crowded ? 24 : 27, compact: crowded && over < 0 });
+        v.tag3(p.seat.id, tmp, { size: 30 });
       }
     },
 
@@ -248,7 +247,7 @@ export default defineView3D<State>((v) => {
           }
           const y = s.rafts[p.seat.raft]!.y + (d.croc ? 0.8 : 2.2);
           kit.fx.burst({ x: at.x, y, z: at.z }, { n: 12, kind: 'star', color: ['#ffd34d', '#ffffff'], speed: 6, size: 0.42 }); kit.fx.ring({ x: at.x, y: y - 0.4, z: at.z }, { color: '#ffffff', to: 2.4, width: 0.3 });
-          kit.cam.shake(0.35); v.fx.hitstop(0.05);
+          if (d.hit) kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.05);
           const q = v.project({ x: at.x, y: y + 1.6, z: at.z });
           v.fx.text(clamp(q.x, 260, 1660), q.y, d.hit ? 'Overboard!' : 'BONK!', { color: v.player(d.id).color, size: 62, life: 0.8 });
           if (d.hit) { const o = byId(d.hit); o.rig.flash(0.15); rafts[o.seat.raft]!.pushed = -p.swSide; } else rv.glow = 1;
@@ -259,18 +258,18 @@ export default defineView3D<State>((v) => {
           const rv = rafts[d.raft]!, r = s.rafts[d.raft]!;
           rv.pushed = clamp((r.x - d.x) / 2, -1, 1) * -d.p; rv.bobV += 3 * d.p;
           kit.fx.burst({ x: d.x, y: r.y + 0.6, z: d.z }, { n: 5 + Math.round(d.p * 12), kind: 'drop', color: FOAM, speed: 4 + d.p * 5, size: 0.26, up: 1.2 });
-          if (d.p > 0.35) { kit.fx.burst({ x: d.x, y: r.y + 0.6, z: d.z }, { n: 6, kind: 'chunk', color: ['#c98a52', '#8a5a3a'], speed: 5, size: 0.2 }); kit.cam.shake(d.p * 0.45); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.5 * d.p); }
+          if (d.p > 0.35) { kit.fx.burst({ x: d.x, y: r.y + 0.6, z: d.z }, { n: 6, kind: 'chunk', color: ['#c98a52', '#8a5a3a'], speed: 5, size: 0.2 }); if (d.p > 0.7) kit.cam.shake(0.3, 0.25); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.5 * d.p); }
           break;
         }
-        case 'clash': kit.cam.shake(0.25 * d.p + 0.1); kit.fx.burst({ x: d.x, y: s.rafts[0]!.y + 0.7, z: d.z }, { n: 14, kind: 'drop', color: FOAM, speed: 6, size: 0.26, up: 1.2 }); for (const [i, rv] of rafts.entries()) { rv.pushed = (s.rafts[i]!.x < d.x ? 1 : -1) * 0.7 * d.p; rv.bobV += 1.6; } break;
-        case 'bite': kit.fx.splash({ x: d.x, y: s.rafts[d.raft]!.y, z: d.z }, { size: 1.6 }); kit.cam.shake(0.6); rafts[d.raft]!.pushed = 1; { const q = above(d.raft); v.fx.text(q.x, q.y, 'CHOMP!', { color: '#9be05a', size: 76 }); } break;
+        case 'clash': kit.fx.burst({ x: d.x, y: s.rafts[0]!.y + 0.7, z: d.z }, { n: 14, kind: 'drop', color: FOAM, speed: 6, size: 0.26, up: 1.2 }); for (const [i, rv] of rafts.entries()) { rv.pushed = (s.rafts[i]!.x < d.x ? 1 : -1) * 0.7 * d.p; rv.bobV += 1.6; } break;
+        case 'bite': kit.fx.splash({ x: d.x, y: s.rafts[d.raft]!.y, z: d.z }, { size: 1.6 }); kit.cam.shake(0.5, 0.4); rafts[d.raft]!.pushed = 1; { const q = above(d.raft); v.fx.text(q.x, q.y, 'CHOMP!', { color: '#9be05a', size: 76 }); } break;
         case 'spin': { const q = above(d.raft); v.fx.text(q.x, q.y, 'Paddle out!', { color: '#ffffff', size: 60 }); break; }
         case 'spat': case 'swell': kit.fx.splash({ x: s.rafts[d.raft]!.x, y: s.rafts[d.raft]!.y, z: s.rafts[d.raft]!.z }, { size: 1.4 }); rafts[d.raft]!.bobV += 5; break;
         case 'land': {
           const r = s.rafts[d.raft]!, k = d.big ? 3 : 1.5;
           rafts[d.raft]!.bobV -= d.big ? 7 : 4.5;
           kit.fx.splash({ x: r.x, y: r.y, z: r.z }, { size: k }); kit.fx.ring({ x: r.x, y: r.y + 0.15, z: r.z }, { color: '#fbfff4', to: 4 * k, width: 0.6, life: 0.8 });
-          kit.cam.shake(d.big ? 1 : 0.4); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.45);
+          kit.cam.shake(d.big ? 0.9 : 0.3, d.big ? 0.7 : 0.25); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.45);
           if (d.big && d.raft === over) v.fx.text(960, 250, by < 1 ? 'By a whisker!' : `First by ${by} m!`, { color: d.raft ? '#c9b2ff' : '#ffd34d', size: 96, life: 2.4 });
           if (d.big && d.raft === over) for (const q of [-1, 1]) kit.fx.burst({ x: r.x + q * 3.4, y: r.y + 0.5, z: r.z - 1 }, { n: 46, kind: 'confetti', color: d.raft ? ['#7c52f0', '#c9b2ff', '#ffffff', '#ffd34d'] : ['#ffa41f', '#ffd34d', '#ffffff', '#ff5f8f'], speed: 12, up: 1.7, size: 0.3 });
           break;

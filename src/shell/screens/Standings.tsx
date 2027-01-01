@@ -47,6 +47,8 @@ export function Standings({ s }: { s: ShellState }) {
 
   // One sentence, once the rows have found their place: the closest race, or who leads when it gets serious.
   const race = last || over ? lead(s.players) : rivals(s.players);
+  // Neither a name nor a number is broken over two lines.
+  const tidy = race.who.reduce((t, id) => { const n = nameOf(byId(s, id)); return t.replace(n, n.replace(/ /g, '\u00a0')); }, race.text).replace(/(\d) /, '$1\u00a0');
   const n = s.players.length, rowH = Math.min(164, 848 / n);
   return (
     <section class={`st${over ? ' is-over' : ''}`} aria-label="Standings">
@@ -77,7 +79,7 @@ export function Standings({ s }: { s: ShellState }) {
         <div class={`st-next card in-pop${last ? ' is-last' : ''}`} style={{ '--wait': '0ms' }} role="status">
           {race.who.length > 0 && race.who.length < 4 && <span class="st-who">{race.who.map((id) => { const p = byId(s, id)!; return <i key={id} style={{ '--me': p.color }}><Bust char={p.char} color={p.color} mood="happy" /></i>; })}</span>}
           {last && s.finaleFactor > 1 && <b class="display">The last game counts {factorWord(s.finaleFactor)}</b>}
-          <p class={race.text.length > 34 || last ? 'is-long' : ''}>{race.text.replace(/(\d) /, '$1\u00a0')}</p>
+          <p class={race.text.length > 34 || last ? 'is-long' : ''}>{tidy}</p>
           {over ? <small>Each award brings {AWARD_POINTS} points</small> : breathers(s.rounds).includes(s.round) && <small>Next: a short break</small>}
         </div>
       )}

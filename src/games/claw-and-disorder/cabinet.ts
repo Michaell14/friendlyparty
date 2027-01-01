@@ -108,7 +108,7 @@ export function buildCabinet(kit: Kit3D, scene: THREE.Scene, need: number) {
     buttons, puff,
     update(clock: number, dt: number, s: { piles: number[]; btn: { left: number[]; done: number } }, busy: boolean[], wild: number, calm: boolean) {
       arrow.position.y = 1.95 + Math.sin(clock * 5) * 0.16; arrow.rotation.y = Math.sin(clock * 1.7) * 0.5;
-      neon.forEach((m, i) => { m.visible = calm || !wild || Math.sin(clock * 13 + i * 2.1) > -0.4; });
+      neon.forEach((m, i) => { m.visible = calm || !wild || Math.sin(clock * 6 + i * 2.1) > -0.6; });
       s.piles.forEach((n, i) => {
         level[i] = level[i]! + (n / 3 - level[i]!) * Math.min(1, dt * 9); puff[i] = Math.max(0, puff[i]! - dt * 2.6);
         const p = PILES[i]!, shake = busy[i] ? 0.05 + 0.05 * Math.max(0, Math.sin(clock * 2.6 + i)) : 0;

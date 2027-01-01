@@ -148,7 +148,7 @@ export class KingBody {
       const p = this.faces[1]!.mesh.getWorldPosition(this.tip).clone(), a = k.ang;
       let far = REACH; if (k.on) for (const q of s.sets) if (q.at <= v.time && Math.abs(angleOf(q.x, q.z) - a) * rangeOf(q.x, q.z) < SET_R) far = Math.min(far, rangeOf(q.x, q.z) - 0.5);
       this.tip.set(Math.sin(a) * far, k.on ? 1.0 : 1.2, KING_Z + Math.cos(a) * far);
-      const w = k.on ? 0.62 + 0.09 * Math.sin(clock * 60) : 0.05 + 0.05 * clamp01(t / 1.6); this.beam.position.copy(p); this.beam.lookAt(this.tip); this.beam.scale.set(w, w, p.distanceTo(this.tip));
+      const w = k.on ? 0.62 + 0.07 * Math.sin(clock * 14) : 0.05 + 0.05 * clamp01(t / 1.6); this.beam.position.copy(p); this.beam.lookAt(this.tip); this.beam.scale.set(w, w, p.distanceTo(this.tip));
       const u = (this.beam.material as THREE.ShaderMaterial).uniforms; u.uTime!.value = clock; u.uP!.value = k.on ? 1 : 0.55 + 0.25 * Math.sin(clock * 14);
     }
   }
@@ -159,7 +159,7 @@ export class KingBody {
     if (!this.wreck.length) this.collapse();
     const all = [...this.body, ...this.limbs.flatMap((l) => [...l.links, l.palm])];
     this.wreck.forEach((w, i) => {
-      if (t > w.at) { w.vy -= 26 * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt; const floor = 0.58 * w.s; if (w.y < floor) { w.y = floor; if (w.vy < -4) { v.kit.fx.dust({ x: w.x, y: 0.2, z: w.z }, { n: 4, color: '#5a7a96', size: 0.7 }); v.kit.cam.shake(0.25); } w.vy *= -0.24; w.vx *= 0.5; w.vz *= 0.5; w.w *= 0.4; } w.rz += w.w * dt; w.rx += w.w * 0.5 * dt; }
+      if (t > w.at) { w.vy -= 26 * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt; const floor = 0.58 * w.s; if (w.y < floor) { w.y = floor; if (w.vy < -4) { v.kit.fx.dust({ x: w.x, y: 0.2, z: w.z }, { n: 4, color: '#5a7a96', size: 0.7 }); } w.vy *= -0.24; w.vx *= 0.5; w.vz *= 0.5; w.w *= 0.4; } w.rz += w.w * dt; w.rx += w.w * 0.5 * dt; }
       this.sets.put(all[i]!, w.x, w.y, Math.min(w.z, -6.5), w.rx, 0, w.rz, w.s); this.sets.show(all[i]!, t < w.at * 1.2 ? SNOW : t > 2.7 ? BARS : OFF, t < w.at ? 0.6 + 0.4 * Math.sin(t * 14 + i) : 1);
     });
     for (const l of this.limbs) l.face.mesh.visible = false;
@@ -198,7 +198,7 @@ class Cable {
     point(0, prev);
     for (let i = 0; i < N; i++) {
       const u = i / (N - 1); point(u, at); point(Math.min(1, u + 0.02), tan); if (u > 0.98) { tan.copy(at).sub(prev); } else tan.sub(at); tan.normalize(); prev.copy(at);
-      side.set(tan.z, 0, -tan.x).normalize(); up.crossVectors(tan, side); const w = lerp(0.42, 0.2, u), hot = ((u * 9 - t * 3.2) % 1 + 1) % 1 < 0.42 || live && u > 0.96;
+      side.set(tan.z, 0, -tan.x).normalize(); up.crossVectors(tan, side); const w = lerp(0.42, 0.2, u), hot = ((u * 9 - t * 2) % 1 + 1) % 1 < 0.42 || live && u > 0.96;
       for (let j = 0; j < R; j++) { const q = (j / R) * Math.PI * 2, cx = Math.cos(q) * w, cy = Math.sin(q) * w, n = (i * R + j) * 3; P[n] = at.x + side.x * cx + up.x * cy; P[n + 1] = Math.max(0.03, at.y + up.y * cy); P[n + 2] = at.z + side.z * cx + up.z * cy; const lit = 0.75 + 0.35 * Math.sin(q); if (hot) { C[n] = 1.0 * lit; C[n + 1] = 0.62 * lit; C[n + 2] = 0.12 * lit; } else { C[n] = 0.16 * lit; C[n + 1] = 0.08 * lit; C[n + 2] = 0.24 * lit; } }
       if (i === N - 1) { this.end.copy(at); this.plug.position.copy(at).addScaledVector(tan, 0.2); this.plug.lookAt(at.x + tan.x * 5, at.y, at.z + tan.z * 5); }
     }

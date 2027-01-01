@@ -15,7 +15,7 @@ export default defineMeta({
   music: 'sneaky',
   duration: 60,
   does: 'Steal the picnic',
-  howTo: ['Carry food to an anthill. Dodge the foot.', 'Flattened three times and you are out.'],
+  howTo: ['Carry food to an anthill. Dodge the foot.', 'Flat three times? Throw crumbs to return.'],
   controls: [{ icon: 'stick', label: 'Move' }, { icon: 'a', label: 'Dive / Stomp' }],
   roles: {
     solo: { name: 'The Foot', howTo: 'Stomp the thieves flat, three times each.', tip: 'A quake makes everyone drop their food.', controls: [{ icon: 'stick', label: 'Shadow' }, { icon: 'a', label: 'Stomp' }, { icon: 'b', label: 'Quake' }] },

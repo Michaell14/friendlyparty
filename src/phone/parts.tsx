@@ -33,13 +33,16 @@ export function IconKey({ icon, label, onPress, class: cls, ...rest }: { icon: I
   return <button type="button" class={`rm-key ${cls ?? ''}`} aria-label={label} onClick={press(onPress)} {...rest}><Icon name={icon} /></button>;
 }
 
+/** Something the device around the remote adds to its menu: the volumes, on a computer. */
+export const MenuExtra = createContext<ComponentChildren>(null);
+
 /** The remote follows the picture; it never gets ahead of it. In seconds. */
 export const AFTER_TV = 0.3;
 /** When Split or Steal is decided on the TV, in seconds since the phase began; never, as long as somebody is still thinking. */
 export const duelToldAt = (s: ShellState) => (s.duel?.outcome ? (duelOutcomeAt(s) - s.startedAt) / 1000 + DUEL_CUES.money + AFTER_TV : Infinity);
 
 /** Your score and place as far as the TV has told them: the server has already added what is still being revealed. */
-function useStanding(m: RoomPlayer | null, s: ShellState | null): { score: number; rank: number | null } {
+export function useStanding(m: RoomPlayer | null, s: ShellState | null): { score: number; rank: number | null } {
   const told = useMoments([s?.phase === 'results' ? resultCues(s).titles + AFTER_TV : s?.phase === 'duel' ? duelToldAt(s) : 0]) > 0;
   if (!m || !s) return { score: 0, rank: null };
   const won = s.phase === 'results' ? (p: RoomPlayer) => p.gained : s.phase === 'duel' ? (p: RoomPlayer) => s.duel?.outcome?.points[p.id] ?? 0 : null;

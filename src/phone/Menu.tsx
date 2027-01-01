@@ -1,6 +1,6 @@
 /** Sheets that can cover any screen: menu, leave, end the party, a player's card, party settings. */
 import { Suspense } from 'preact/compat';
-import { useState } from 'preact/hooks';
+import { useContext, useState } from 'preact/hooks';
 import { easy, leftHanded, setEasy, setLeftHanded } from '@/controller/comfort';
 import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
 import { navigate, route, showPicture } from '@/route';
@@ -10,8 +10,8 @@ import { Button } from '@/ui/Button';
 import { AlbumSheet } from './AlbumKey';
 import { buzzOn, canBuzz, canFull, isFull, setBuzz, setFull, setPicture, setSound, soundOn } from './device';
 import { Icon, type IconName } from './icons';
-import { closeSheet, openSheet, press, Sheet, sheet, Who } from './parts';
-import { plural } from './words';
+import { closeSheet, MenuExtra, openSheet, press, Sheet, sheet, Who } from './parts';
+import { PICKS } from './words';
 
 const Row = ({ icon, label, sub, onPress, danger }: { icon: IconName; label: string; sub?: string; onPress: () => void; danger?: boolean }) => (
   <button type="button" class={`rm-row${danger ? ' is-danger' : ''}`} onClick={press(onPress)}><Icon name={icon} /><span><b>{label}</b>{sub && <small>{sub}</small>}</span></button>
@@ -63,7 +63,7 @@ function ComfortSheet() {
         {touch && <Switch label="Stick on the right" sub="Your keys move to the left." on={leftHanded.value} set={setLeftHanded} />}
         <Switch label="Easy controls" sub="Press once. No holding, hammering, swiping or shaking." on={easy.value} set={setEasy} />
       </div>
-      {isVip.value && shell.value && <div class="rm-rows"><PartyComfort /></div>}
+      {(isVip.value || isHostScreen()) && shell.value && <div class="rm-rows"><PartyComfort /></div>}
       <Button wide color="green" sound="ui_confirm" onPress={closeSheet}>Done</Button>
     </Sheet>
   );
@@ -79,7 +79,8 @@ export function leave() {
 }
 
 function MenuSheet() {
-  const s = shell.value, vip = isVip.value;
+  // The computer that hosts may do what the first player may, whoever sits at it.
+  const s = shell.value, vip = isVip.value || isHostScreen(), extra = useContext(MenuExtra);
   const code = s?.code ?? '';
   const [shared, setShared] = useState(false), [comfort, setComfort] = useState(false);
   const invite = async () => {
@@ -106,6 +107,7 @@ function MenuSheet() {
       <div class="rm-rows">
         <Row icon="comfort" label="Comfort" sub={vip && s ? 'Easy controls, more time, calmer picture.' : matchMedia('(pointer: coarse)').matches ? 'Easy controls, stick on the right.' : 'Easy controls.'} onPress={() => setComfort(true)} />
         <Switch icon={soundOn.value ? 'sound' : 'mute'} label="Sound" on={soundOn.value} set={setSound} />
+        {extra}
         {canBuzz && <Switch icon="buzz" label="Vibration" on={buzzOn.value} set={setBuzz} />}
         {!isHostScreen() && <Switch icon="tv" label="TV picture here" sub="For playing without the big screen." on={showPicture.value} set={(on) => { closeSheet(); setPicture(on); }} />}
         {canFull && <Switch icon="full" label="Full screen" on={isFull.value} set={setFull} />}
@@ -148,9 +150,6 @@ function PlayerSheet({ pid }: { pid: string }) {
 }
 
 const SURPRISES = { off: 'none at all', some: 'about every third game', lots: 'more often than not' } as const;
-/** The same words as on the TV, see SettingsBar.tsx. */
-const PICKS: { v: PartySettings['pick']; name: string; line: string }[] = [{ v: 'vote', name: 'Everyone votes', line: 'everyone votes' }, { v: 'shuffle', name: 'Shuffle', line: 'shuffled' }, { v: 'vip', name: 'Fewest points', line: 'fewest points picks' }];
-export const settingsLine = (s: PartySettings) => `${s.rounds} games, ${PICKS.find((p) => p.v === s.pick)!.line}`;
 
 function SettingsSheet() {
   const set = shell.value!.settings;
@@ -187,4 +186,3 @@ export function Sheets() {
   if (which === 'end') return <EndSheet key="end" />;
   return <MenuSheet key="menu" />;
 }
-export const playersLine = (humans: number, bots: number) => `${plural(humans, 'player')}${bots ? ` and ${bots} CPU` : ''}`;

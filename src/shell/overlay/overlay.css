@@ -15,7 +15,7 @@
 .plate-face { position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * -5); width: calc(var(--u) * 78); height: calc(var(--u) * 78); }
 .plate.no-score .plate-face { left: 50%; margin-left: calc(var(--u) * -39); }
 .plate-score { position: absolute; left: calc(var(--u) * 78); right: calc(var(--u) * 8); top: calc(var(--u) * -1); height: calc(var(--u) * 44); display: flex; justify-content: center; align-items: center; font: 400 calc(var(--u) * 44) / 1 var(--display); white-space: nowrap; }
-.plate-score > span > span { display: flex; gap: calc(var(--u) * 3); }
+.plate-score > span > span { display: flex; gap: calc(var(--u) * 3); transform-origin: 50% 88%; }
 .plate-score svg { width: calc(var(--u) * 29); height: calc(var(--u) * 29); margin-top: calc(var(--u) * 5); }
 .plate-score .off { opacity: 0.28; }
 .plate-name { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 35); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); padding: 0 calc(var(--u) * 9) calc(var(--u) * 2); border-radius: 0 0 calc(var(--u) * 20) calc(var(--u) * 20); background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 30); font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; }

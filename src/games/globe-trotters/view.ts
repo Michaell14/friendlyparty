@@ -338,8 +338,8 @@ export default defineView3D<State>((v) => {
         const at = { x: d.x, y: 1.1, z: d.z };
         kit.fx.burst(at, { n: 6 + Math.round(d.p * 16), kind: 'spark', color: ['#ffffff', '#ffd98a'], speed: 4 + d.p * 9, size: 0.16 + d.p * 0.16 });
         if (d.p > 0.35) kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#ffffff', to: 1.6 + d.p * 2.6, width: 0.3 });
-        kit.cam.shake(d.p * 0.5);
-        if (d.p > 0.6) { kit.cam.punch(0.4); v.fx.hitstop(0.05); }
+        // Globes touch all the time: sparks, sound and squash do. Only a full-speed hit moves the picture.
+        if (d.p > 0.75) { kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.05); }
         for (const id of [d.a, d.b]) { const a = byId.get(id); if (a && d.p > 0.3) { a.hurt = 0.25 + d.p * 0.3; a.rig.squash(1 - d.p * 0.35); if (d.p > 0.55) a.rig.flash(0.12); } }
       } else if (name === 'dash') {
         const a = byId.get(d.id)!; a.dash = 0.35;
@@ -350,11 +350,12 @@ export default defineView3D<State>((v) => {
       } else if (name === 'snow') {
         kit.fx.burst({ x: d.x, y: 0.4, z: d.z }, { n: 16, kind: 'chunk', color: ['#ffffff', '#dff4ff'], speed: 6, size: 0.3, up: 1 });
         kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#ffffff', to: 2.9, width: 0.25 });
-        if (d.hit) kit.cam.shake(0.25);
+        // The way back in, counted where everybody looks.
+        if (d.n && d.n < d.of) { const q = v.project({ x: d.x, y: 2.6, z: d.z }); v.fx.text(clamp(q.x, 160, 1760), clamp(q.y, 230, 960), `${d.n}/${d.of}`, { color: v.player(d.id).color, size: 60, life: 0.9 }); }
       } else if (name === 'land') {
         const a = byId.get(d.id)!;
         kit.fx.ring({ x: a.px, y: 0.05, z: a.pz }, { color: '#ffffff', to: 2.6 }); powder({ x: a.px, y: 0.1, z: a.pz }, 12);
-        kit.cam.shake(0.2); a.rig.squash(0.6);
+        a.rig.squash(0.6);
       } else if (name === 'smash') {
         const p = { x: d.x, y: FLOOR + 0.4, z: d.z };
         kit.fx.burst(p, { n: 40, kind: 'chunk', color: ['#dff4ff', '#ffffff', v.player(d.id).color], speed: 13, size: 0.6, up: 1.2 });
@@ -368,16 +369,15 @@ export default defineView3D<State>((v) => {
       } else if (name === 'break') {
         const r = (RINGS[d.ring]! + RINGS[d.ring + 1]!) / 2;
         for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; kit.fx.burst({ x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r }, { n: v.quality === 'high' ? 7 : 3, kind: 'chunk', color: ['#dff4ff', '#a9dffb', '#ffffff'], speed: 5, size: 0.32 }); }
-        kit.cam.shake(0.6, 0.5);
+        kit.cam.shake(0.5, 0.4);
       } else if (name === 'gust') gustAt = v.clock;
       else if (name === 'blow') {
         kit.fx.ring({ x: 0, y: 0.1, z: 0 }, { color: '#8fe9ff', to: GUST_R + 2.4, width: 0.6, life: 0.45 }); kit.fx.ring({ x: 0, y: 0.8, z: 0 }, { color: '#ffffff', to: GUST_R + 0.8, width: 0.4, life: 0.35 });
         kit.fx.burst({ x: 0, y: 0.3, z: 0 }, { n: 44, kind: 'snow', color: ['#ffffff', '#c9f3ff'], speed: 11, size: 0.42, life: 1.1, gravity: 9, up: 1.5 });
         const q = v.project({ x: 0, y: 3.4, z: 0 });
         v.fx.text(q.x, q.y, 'WHOOSH!', { color: '#8fe9ff', size: 84, life: 0.9 });
-        kit.cam.shake(0.4); kit.cam.punch(0.4);
+        kit.cam.shake(0.3, 0.25);
       } else if (name === 'blown') { const a = byId.get(d.id)!; a.hurt = 0.55; a.rig.squash(1.4); }
-      else if (name === 'crack') kit.cam.shake(0.2, 0.3);
       else if (name === 'star') starAt = v.clock;
       else if (name === 'starland') {
         const p = { x: s.star.x, y: 0.1, z: s.star.z };
@@ -389,7 +389,7 @@ export default defineView3D<State>((v) => {
         v.fx.text(clamp(q.x, 200, 1720), Math.max(190, q.y), 'HUGE!', { color: v.player(d.id).color, size: 96, life: 1.1 }); kit.cam.punch(0.5);
       } else if (name === 'shrink') {
         const a = byId.get(d.id)!; a.rig.squash(0.5); powder({ x: a.px, y: 0.3, z: a.pz }, 8);
-      } else if (name === 'tip') { const c = shot(RINGS[4]! + 1.2); kit.cam.shake(0.6, 0.6); kit.cam.to(c.pos, c.look, 2); }
+      } else if (name === 'tip') { const c = shot(RINGS[4]! + 1.2); kit.cam.shake(0.7, 0.5); kit.cam.to(c.pos, c.look, 2); }
       else if (name === 'finish') {
         over = true; overAt = v.clock; star.visible = false;
         champ = byId.get(d.winners[0]) ?? null;

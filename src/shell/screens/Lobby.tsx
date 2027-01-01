@@ -1,13 +1,14 @@
 /** Waiting room and front desk: how to get in, who is here, who starts. Everything else is one step away, under Settings. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { sit, ui, you } from '@/engine/net';
+import { isVip, sit, ui, you } from '@/engine/net';
 import { charById } from '@/characters/roster';
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer, type ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
+import { useBeside } from '../beside';
 import { canFull, isFull, joinHost, joinUrl, needsTap, toggleFull } from '../device';
-import { boss, byId, listNames, minutes, nameOf } from '../lib';
+import { boss, byId, listNames, minutes, nameOf, tapWord } from '../lib';
 import { line, type Line } from '../lines';
 import { useReadCode } from '../readCode';
 import { Fit } from '../parts/Fit';
@@ -47,6 +48,8 @@ export function Lobby({ s }: { s: ShellState }) {
   const n = s.players.length, choosing = s.players.filter((p) => !p.bot && !p.entered && p.connected).length;
   const missing = Math.max(0, MIN_PLAYERS - n);
   // The computer that shows the picture may play as well; its button takes the last empty set.
+  // A tablet's remote brings settings and start along; a computer's keys have sound and full screen in their menu.
+  const beside = useBeside(), runs = boss.value && !(beside === 'panel' && isVip.value);
   const canSit = boss.value && !you.value && n < MAX_PLAYERS;
   const row = lineUp(s.players.map((p) => p.slot), canSit ? 2 : 1);
   const free = row.spots.filter((x) => !s.players.some((p) => p.slot === x.slot)), sitAt = canSit ? free.at(-1)?.slot : undefined;
@@ -95,18 +98,18 @@ export function Lobby({ s }: { s: ShellState }) {
       </ul>
 
       <div class="lb-desk" ref={desk}>
-        {boss.value ? (
+        {runs ? (
           <div class="lb-keys" role="toolbar" aria-label="Host controls">
             <button type="button" class="lb-key" aria-expanded={!!page && page !== 'sound'} onClick={() => toggle('home')}><Icon name="gear" /><span><b>Settings</b><i>{length}</i></span></button>
-            <button type="button" class="lb-key lb-icon" aria-label="Sound" title="Sound" aria-expanded={page === 'sound'} onClick={() => toggle('sound')}><Icon name={muted.value ? 'mute' : 'sound'} />{needsTap.value && <b>Tap for sound</b>}</button>
-            {canFull && <button type="button" class="lb-key lb-icon" aria-label={isFull.value ? 'Exit full screen' : 'Full screen'} title="Full screen (F)" onClick={() => { audio.sfx('ui_tap'); toggleFull(); }}><Icon name={isFull.value ? 'exitfull' : 'full'} /></button>}
+            {!beside && <button type="button" class="lb-key lb-icon" aria-label="Sound" title="Sound" aria-expanded={page === 'sound'} onClick={() => toggle('sound')}><Icon name={muted.value ? 'mute' : 'sound'} />{needsTap.value && <b>{tapWord()} for sound</b>}</button>}
+            {!beside && canFull && <button type="button" class="lb-key lb-icon" aria-label={isFull.value ? 'Exit full screen' : 'Full screen'} title="Full screen (F)" onClick={() => { audio.sfx('ui_tap'); toggleFull(); }}><Icon name={isFull.value ? 'exitfull' : 'full'} /></button>}
           </div>
         ) : <p class="lb-length"><Icon name="clock" />{length}</p>}
         <div class="lb-who">
           <Fit as="p" text={who} class="display" min={40} />
           <p>{note}</p>
         </div>
-        {boss.value && n > 0 && <div class="lb-start in-pop"><Button size="l" color="yellow" wide sound="ui_confirm" onPress={() => ui({ a: 'start' })}>Start the show</Button></div>}
+        {runs && n > 0 && <div class="lb-start in-pop"><Button size="l" color="yellow" wide sound="ui_confirm" onPress={() => ui({ a: 'start' })}>Start the show</Button></div>}
       </div>
       <p class="sr" aria-live="polite">{n ? `In the party: ${listNames(s.players.map(nameOf))}. ` : ''}{who}. {note}.</p>
 

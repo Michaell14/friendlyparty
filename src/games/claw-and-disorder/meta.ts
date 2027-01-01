@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#ff3fa4',
   color2: '#26e0ff',
   music: 'chiptune_b',
-  duration: 54,
+  duration: 58,
   does: 'Escape the claw',
   howTo: ['Toys: break five buttons before time runs out.', 'Hang on to a caught friend to help.'],
   tips: ['Every broken button frees a prize.', 'Two toys fit down the chute. Not three.'],

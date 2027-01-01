@@ -13,6 +13,8 @@ const V0 = 10.4, GRAVITY = 36.5, CLEAR = 0.5, DROP = -20;
 const GRACE = 0.11, LATE = 0.07, REWIND = 0.1;
 /** Whoever jumps in the last moment kicks the red rope on: for a short while both race around faster, which is bad news for the next in line. */
 const KICK = 0.105, BOOST = 0.42, BOOST_FADE = 1.5;
+/** A full meter brings back whoever has been out longest, up to this time. However hard they hammer, it takes FILL seconds, and longer every time. */
+const LAST_CALL = 46, FILL = 7, FILL_MORE = 1.5;
 const FLAT = 0.95, SAFE = 1.1, SLOW = 0.5, PULL = 0.34, PULL_ANGLE = 0.1;
 
 export interface Dancer {
@@ -58,7 +60,7 @@ export const ringAngle = (i: number, n: number) => -Math.PI / 2 + ((i + 0.5) / n
 
 const RED = '#f2705c', BLUE = '#3fb6c6';
 const PAD: ControllerSpec = { kind: 'pad', buttons: [{ id: 'a', label: 'JUMP', color: RED }, { id: 'b', label: 'DUCK', color: BLUE }] };
-const HYPE: ControllerSpec = { kind: 'tap', label: 'HYPE', title: 'You are the crowd now', note: 'Fill the meter and the DJ goes wild.' };
+const HYPE = (open: boolean): ControllerSpec => ({ kind: 'tap', label: 'HYPE', press: 'mash', title: 'You are the crowd now', note: open ? 'Full meter: one comes back' : 'Drive the DJ wild' });
 
 export default defineLogic<State>({
   create(ctx) {
@@ -95,6 +97,7 @@ export default defineLogic<State>({
       });
     });
     ctx.after(HIGH_AT, () => { ctx.banner('DUCK THE BLUE ONE', { color: BLUE }); ctx.sfx('sting_suspense'); ctx.emit('unfold'); });
+    ctx.after(LAST_CALL, () => { for (const d of state.dancers) if (d.st === 'out') ctx.control(d.id, HYPE(false)); });
     ctx.after(ENCORE, () => { ctx.banner('ENCORE', { color: '#ffe08a' }); ctx.sfx('siren', { vol: 0.5 }); });
 
     /** Would a rope that starts braking now come to rest between two pedestals? */
@@ -145,7 +148,7 @@ export default defineLogic<State>({
       if (d.lives > 0) { d.st = 'flat'; b.back = FLAT; } else {
         d.st = 'out'; b.diedAt = ctx.time;
         ctx.sfx('fall_scream', { rate: ctx.rng.range(0.9, 1.3), vol: 0.8 }); ctx.sfx('ooh', { vol: 0.7 });
-        ctx.control(d.id, HYPE);
+        ctx.control(d.id, HYPE(ctx.time < LAST_CALL));
       }
       hud();
     }
@@ -226,15 +229,30 @@ export default defineLogic<State>({
       if (heartLeft <= 0) { heart.on = false; ctx.emit('heartgone'); }
     }
 
+    /** Carried back onto the pedestal by the crowd, with one heart and a moment to look around. */
+    function comeback(d: Dancer) {
+      const b = bodies.get(d.id)!;
+      Object.assign(d, { st: 'up', lives: 1, y: 0, duck: false, safe: true });
+      Object.assign(b, { vy: 0, buffer: 0, pend: null, safe: 2.6 }); b.low.lead = b.high.lead = -1;
+      returns++;
+      ctx.control(d.id, PAD); ctx.buzz(d.id, 'win'); ctx.sfx('fanfare_small', { vol: 0.8 });
+      ctx.emit('back', { id: d.id });
+      hud();
+    }
+
+    let push = 0, returns = 0;
     function crowd(dt: number) {
       const outs = state.dancers.filter((d) => d.st === 'out');
       if (!outs.length) return;
       let taps = 0;
       for (const d of outs) { const t = ctx.pad(d.id).taps; if (t) { taps += Math.min(2, t); ctx.emit('bop', { id: d.id }); } }
-      const v = clamp(state.hype + taps / (26 + outs.length * 12) - dt * 0.03, 0, 1);
+      push = Math.min(0.12, push + taps / (18 + outs.length * 9));
+      const more = Math.min(push, dt / (FILL + returns * FILL_MORE)); push -= more;
+      const v = clamp(state.hype + more - (more ? 0 : dt * 0.03), 0, 1);
       if (v >= 1 && !wanted && phase === 'spin') {
         state.hype = 0; wanted = 'reverse'; scratches = 1;
-        ctx.banner('SCRATCH!', { color: '#ff9ad0' }); ctx.sfx('cheer'); ctx.emit('hype');
+        ctx.sfx('cheer'); ctx.emit('hype');
+        if (ctx.time < LAST_CALL) comeback(outs.sort((p, q) => bodies.get(p.id)!.diedAt - bodies.get(q.id)!.diedAt)[0]!); else ctx.banner('SCRATCH!', { color: '#ff9ad0' });
       } else state.hype = Math.min(1, v);
     }
 

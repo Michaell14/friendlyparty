@@ -245,7 +245,7 @@ export default defineView3D<State>((v) => {
           const hot = d.p >= 5 ? '#ff5b9a' : d.p >= 3 ? '#ffd94a' : '#ffffff';
           kit.fx.ring({ x, y: y - STOREY, z }, { color: hot, to: 1.7 + Math.min(5, d.p) * 0.24, width: 0.3, life: 0.4 });
           for (const k of [-1, 1]) kit.fx.burst({ x: x + (k * d.w) / 2, y: y - STOREY / 2, z: z + 0.9 }, { n: 4 + Math.min(5, d.p) * 2, kind: d.p >= 3 ? 'star' : 'spark', color: [hot, '#ffffff'], speed: 5, size: 0.24, life: 0.5 });
-          v.fx.text(q.x, q.y, d.g ? '+2' : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : (n > 6 ? 28 : 34) + Math.min(5, d.p) * 3, life: 0.6 });
+          v.fx.text(q.x, q.y, d.g ? '+2' : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : (n > 6 ? 32 : 36) + Math.min(5, d.p) * 3, life: 0.6 });
           if (d.grow) kit.fx.burst(face, { n: 8, kind: 'smoke', color: '#fff6d8', speed: 3, size: 0.35 });
         } else {
           const from = Math.sign(d.cx - d.x);
@@ -262,20 +262,20 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: a.x, y: a.y + 1, z: 0.4 }, { n: 22, kind: 'star', color: [a.color, '#ffffff'], speed: 9, size: 0.34 });
       } else if (name === 'incoming') {
         const q = byId.get(d.to)!.a, p = v.project({ x: q.lane, y: q.roof - 3.5, z: 1 });
-        v.fx.text(clamp(p.x, 230, 1690), Math.min(p.y, 990), d.n ? 'It’s coming back!' : 'Perfect sends it back', { color: '#ffffff', size: 40, life: 1.3 });
+        v.fx.text(clamp(p.x, 230, 1690), Math.min(p.y, 990), d.n ? 'It’s coming back!' : 'A perfect sends it back', { color: '#ffffff', size: 40, life: 1.3 });
       } else if (name === 'safe' && a) { kit.fx.ring({ x: a.lane, y: a.roof + STOREY, z: a.z }, { color: '#bff4ff', to: 2.8, width: 0.6, life: 0.45 }); a.happy = 0.8; } else if (name === 'block' && a) {
         const p = v.project({ x: a.lane, y: a.roof - 2.7, z: 1 });
         v.fx.text(clamp(p.x, d.again && d.n < 2 ? 350 : 260, d.again && d.n < 2 ? 1570 : 1660), clamp(p.y, 200, 960), !d.again ? 'BLOCKED!' : d.n > 1 ? `RALLY x${d.n + 1}!` : 'RETURN TO SENDER', { color: a.color, size: 58 + d.n * 8, life: 1.1 });
         kit.fx.burst({ x: a.lane, y: a.roof + 0.4, z: 0.6 }, { n: 26, kind: 'star', color: ['#ffffff', a.color, '#ffd94a'], speed: 10, size: 0.36 });
         kit.fx.ring({ x: a.lane, y: a.roof, z: a.z }, { color: '#ffffff', to: 3.4, width: 0.5, life: 0.4 });
-        kit.cam.shake(0.4, 0.3); v.fx.hitstop(0.06); a.happy = 1;
+        kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.06); a.happy = 1;
       } else if (name === 'crash') {
         const q = byId.get(d.to)!.a, y = q.roof, x = q.lane;
         let up = y + d.n * STOREY;
         for (let k = 0; k < d.gone.length; k += 3) { const tall = storeys(d.gone[k + 2]) * STOREY; up -= tall; for (const e of [-1, 1]) toss(x + d.gone[k] + (e * d.gone[k + 1]) / 4, up + tall / 2, d.gone[k + 1] / 2, tall * 0.9, SKINS[Math.min(5, Math.floor(s.towers.find((t) => t.id === d.to)!.n / 10))]!.wall[0], -d.side * 4 + e * 2, 4 + v.rng.range(0, 3), -7); }
         kit.fx.explode({ x, y: y + 0.3, z: 0.4 }, { size: 0.85, color: '#ffb070' });
         kit.fx.burst({ x, y: y + 0.4, z: 0.5 }, { n: 22, kind: 'chunk', color: ['#ffffff', '#c9d2f4', q.color], speed: 9, size: 0.3 });
-        kit.cam.shake(0.8, 0.5); kit.cam.punch(0.5); v.fx.hitstop(0.06);
+        kit.cam.shake(0.7, 0.5); v.fx.hitstop(0.06);
         q.rig.squash(1.4); q.rig.flash(0.15);
         const p = v.project({ x, y: y + 1.6, z: 0 });
         v.fx.text(p.x, p.y, `-${d.n}`, { color: '#ff4438', size: 90 });

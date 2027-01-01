@@ -1,22 +1,9 @@
-import { lazy, Suspense } from 'preact/compat';
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { Suspense } from 'preact/compat';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
+import { useFullAudio, usePhoneAudio } from '@/engine/audio';
 import { createParty, joinParty, shell, status, stop, watchParty, you } from '@/engine/net';
-import { reachable, reloadOnce, settled } from '@/engine/reload';
-import { route, showPicture } from './route';
-
-type Page = { default: () => preact.ComponentChild };
-/**
- * A screen that is downloaded when it is needed. If that fails, the page is most likely from before an update or the Wi-Fi blinked, and
- * loading everything again helps. That happens by itself once for every screen; after that, somebody has to press a button.
- */
-function load(name: string, get: () => Promise<Page>) {
-  let coming: Promise<Page> | null = null;
-  const fetch = () => coming ??= get().then((page) => { settled(name); return page; }, async (err: unknown): Promise<Page> => {
-    console.error(err);
-    return (await reloadOnce(name)) ? new Promise<Page>(() => { /* the page is on its way out */ }) : { default: Broken };
-  });
-  return { Screen: lazy(fetch), fetch };
-}
+import { isLaptop, route, showPicture } from './route';
+import { load } from './screen';
 
 // Three separate downloads: a phone never fetches the TV's code and the other way round.
 const { Screen: Home } = load('home', () => import('@/shell/Home'));
@@ -31,20 +18,6 @@ function Loading() {
   return null;
 }
 
-function Broken() {
-  const [state, set] = useState<'idle' | 'busy' | 'offline'>('idle');
-  const again = async () => { set('busy'); if (await reachable()) location.reload(); else set('offline'); };
-  useEffect(() => { addEventListener('online', again); return () => removeEventListener('online', again); }, []);
-  return (
-    <div class="broken" role="alert">
-      <img src="/favicon.svg" alt="" width="120" height="120" />
-      <h1 class="display">This page did not load.</h1>
-      <p>{state === 'offline' ? 'Still no connection. Check your Wi-Fi.' : 'That happens. Another try mostly helps.'}</p>
-      <button type="button" class="display" aria-disabled={state === 'busy'} onClick={() => { if (state !== 'busy') void again(); }}>{state === 'busy' ? 'Trying…' : 'Try again'}</button>
-    </div>
-  );
-}
-
 export function App() {
   const r = route.value;
   const key = r.page === 'home' ? '' : `${r.page}/${r.code ?? ''}`;
@@ -57,10 +30,13 @@ export function App() {
 
   // Without a party there is no picture. Whatever is wrong is said once, not on both halves of the window.
   const party = shell.value !== null && status.value !== 'failed';
-  let screen;
-  if (r.page === 'home') screen = <Home />;
+  let screen, remote = false;
+  if (r.page === 'home') { screen = <Home />; remote = !isLaptop(); }
   // A TV that took a seat, or a player on a computer: picture and controls together.
   else if (r.page === 'tv' ? you.value !== null : showPicture.value && party) screen = <LaptopApp />;
-  else screen = r.page === 'tv' ? <TvApp /> : <PhoneApp />;
+  else if (r.page === 'tv') screen = <TvApp />;
+  else { screen = <PhoneApp />; remote = true; }
+  // Whatever is only a remote gets by with 80 KB of small sounds. The full set, more than a megabyte, belongs to the picture.
+  useLayoutEffect(() => { (remote ? usePhoneAudio : useFullAudio)(); }, [remote]);
   return <Suspense fallback={<Loading />}>{screen}</Suspense>;
 }

@@ -98,6 +98,7 @@
 .ct-needle { position: absolute; left: 0; top: 0; opacity: 0; }
 .ct-needle i { position: absolute; left: calc(var(--r) * 1.32); top: calc(var(--r) * -0.3); border: calc(var(--r) * 0.3) solid transparent; border-left: calc(var(--r) * 0.42) solid var(--ink); border-right: 0; }
 .ct-stick-cap { position: absolute; top: calc(var(--r) * 1.45); left: 0; transform: translateX(-50%); display: flex; gap: 0.2rem; }
+.ct-stick-say { position: absolute; transform: translateX(-50%); font-size: 1.05rem; font-weight: 700; line-height: 1.3; white-space: nowrap; pointer-events: none; }
 
 /* tilt */
 .ct-gauge { position: absolute; width: 0; height: 0; pointer-events: none; }
@@ -238,7 +239,8 @@
 .ct-bubble { position: absolute; bottom: calc(100% + 0.7rem); }
 .ct-thumb .ct-bubble { left: 32px; background: var(--ink); color: var(--phosphor); font-size: 2.1rem; padding: 0.45rem 0.9rem 0.5rem; border-radius: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ct-ends { display: flex; align-items: center; gap: 0.6rem; font-size: 1.15rem; font-weight: 750; line-height: 1.1; }
-.ct-end { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ct-end.r { text-align: right; }
+/* The longer label gets the wider half, and a long word steps down rather than break. */
+.ct-end { flex: 1 1 auto; min-width: min-content; overflow-wrap: break-word; } .ct-end.r { text-align: right; } .ct-ends.has-long { gap: 0.4rem; font-size: 1rem; }
 .ct-nudge { flex: none; width: 3.2rem; height: 3.2rem; display: grid; place-items: center; background: var(--phosphor); color: var(--ink); border: 0.22rem solid var(--ink); border-bottom-width: 0.4rem; border-radius: 1rem; touch-action: none; }
 .ct-nudge:active { transform: translateY(0.12rem); }
 .ct-slider.locked .ct-slide-main { opacity: 0.75; }
@@ -327,8 +329,11 @@
 .ct-paper { position: relative; flex: none; touch-action: none; }
 .ct-paper canvas { width: 100%; height: 100%; background: #fff; border: 0.25rem solid var(--ink); border-radius: 1.2rem; cursor: crosshair; touch-action: none; }
 .ct-paper.board canvas { background: #26303a; }
-.ct-paper-hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; color: #6d6791; pointer-events: none; }
+.ct-paper-hint { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.6rem; font-size: 1.5rem; font-weight: 700; color: #6d6791; pointer-events: none; }
 .ct-paper.board .ct-paper-hint { color: #c5cad6; }
+.ct-paper-hint small { font-size: 1rem; }
+/* The pen of somebody who draws with the arrow keys. */
+.ct-tip { position: absolute; width: 1.5rem; height: 1.5rem; margin: -0.75rem; border-radius: 50%; border: 0.2rem solid var(--c); outline: 0.13rem solid var(--phosphor); box-shadow: 0 0 0 0.26rem var(--ink); pointer-events: none; }
 .ct-stamp { position: absolute; right: 8%; bottom: 9%; font-size: 2.4rem; color: #c21f16; border: 0.35rem solid; border-radius: 0.8rem; padding: 0.3rem 0.9rem 0.4rem; transform: rotate(-12deg); animation: ct-stamp 260ms var(--out); pointer-events: none; }
 .ct-paper.board .ct-stamp { color: #ff8f86; }
 @keyframes ct-stamp { from { transform: rotate(-20deg) scale(2.4); opacity: 0; } }

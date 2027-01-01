@@ -41,6 +41,8 @@ const RETRIGGER = 0.03;
 const VOICES_MAX = 12;
 /** A sound asked for before we are ready still plays if it is not older than this (ms): usually the very tap that unlocked us. */
 const LATE = 700;
+/** A phone is silent most of the evening, and even silence keeps its sound hardware awake. After this long without a sound it is switched off (ms). */
+const NAP = 2000;
 /** An announcer line that arrives later than this has missed its moment (ms). */
 const STALE = 1800;
 /** How far the music steps back behind the sounds that carry the show. */
@@ -116,7 +118,9 @@ class Engine implements AudioEngine {
   private bus!: { master: GainNode; music: GainNode; duck: GainNode; sfx: GainNode; voice: GainNode; meter: AnalyserNode };
   private sprite: Sprite | null = null;
   private spriteOf: 'phone' | 'sprite' | null = null;
-  private pending: { name: SfxName; o?: { vol?: number; rate?: number; pan?: number }; at: number } | null = null;
+  /** Asked for while we were not ready: the latest effect, and the latest syllable. */
+  private pending: Partial<Record<'sfx' | 'babble', { play: () => void; at: number }>> = {};
+  private nap = 0;
   private live: { name: string; src: AudioBufferSourceNode; gain: GainNode }[] = [];
   private lastAt = new Map<string, number>();
   private lastTake = new Map<string, number>();
@@ -152,14 +156,16 @@ class Engine implements AudioEngine {
     void this.loadSprite();
   }
 
+  /** iOS: the shared screen should be heard with the ringer switch off; a phone should not stop somebody's own music. */
+  private manners() { try { (navigator as any).audioSession.type = this.phone ? 'ambient' : 'playback'; } catch { /* only Safari has this */ } }
+
   private create() {
     const Ctx = globalThis.AudioContext ?? (globalThis as any).webkitAudioContext as typeof AudioContext | undefined;
     if (!Ctx) return false;
     let c: AudioContext;
     try { c = new Ctx({ latencyHint: 'interactive' }); } catch { return false; }
     this.ctx = c;
-    // iOS: the shared screen should be heard with the ringer switch off; a phone should not stop somebody's own music.
-    try { (navigator as any).audioSession.type = this.phone ? 'ambient' : 'playback'; } catch { /* only Safari has this */ }
+    this.manners();
 
     const g = (v = 1) => { const n = c.createGain(); n.gain.value = v; return n; };
     const limiter = c.createDynamicsCompressor();
@@ -180,6 +186,7 @@ class Engine implements AudioEngine {
       if (c.state !== 'running') return;
       if (!this.unlocked) { this.unlocked = true; this.startWanted(); }
       this.flush();
+      this.rest();
     });
     // Phone calls, Siri and tab switches leave the context suspended or 'interrupted'; the next sign of life brings it back.
     const nudge = () => { if (c.state !== 'running' && !document.hidden) this.wake(); };
@@ -187,6 +194,20 @@ class Engine implements AudioEngine {
     for (const e of ['focus', 'pageshow']) addEventListener(e, nudge);
     document.addEventListener('visibilitychange', () => { if (document.hidden) void c.suspend().catch(() => {}); else this.wake(); });
     return true;
+  }
+
+  /** Puts a phone's sound to sleep once it has been quiet for a while. A finger on the glass wakes it, and so does the next sound (see hold). */
+  private rest() {
+    clearTimeout(this.nap);
+    if (!this.phone) return;
+    this.nap = window.setTimeout(() => { if (this.live.length) this.rest(); else if (this.phone && this.on) void this.ctx!.suspend().catch(() => {}); }, NAP);
+  }
+
+  /** Remembers a sound until we are awake. If we only took a nap, that is a few hundredths of a second away. */
+  private hold(kind: 'sfx' | 'babble', play: () => void) {
+    if (!this.ctx || document.hidden) return;
+    this.pending[kind] = { play, at: performance.now() };
+    if (this.unlocked && !this.on) void this.ctx.resume().catch(() => {});
   }
 
   private wake() {
@@ -270,18 +291,18 @@ class Engine implements AudioEngine {
     this.flush();
   }
 
-  /** Plays the sound that was asked for just before we were able to. */
+  /** Plays what was asked for just before we were able to. */
   private flush() {
-    const p = this.pending;
-    if (!p || !this.sprite || !this.on) return;
-    this.pending = null;
-    if (performance.now() - p.at < LATE) this.sfx(p.name, p.o);
+    if (!this.sprite || !this.on) return;
+    const all = Object.values(this.pending);
+    this.pending = {};
+    for (const p of all) if (performance.now() - p.at < LATE) p.play();
   }
 
   sfx(name: SfxName, o?: { vol?: number; rate?: number; pan?: number }) {
     const c = this.ctx;
     // Sounds started on a sleeping context would all go off together when it wakes, so only the latest one is kept, briefly.
-    if (!this.sprite || !this.on) { if (c && !document.hidden) this.pending = { name, o, at: performance.now() }; return; }
+    if (!this.sprite || !this.on) { this.hold('sfx', () => this.sfx(name, o)); return; }
     const takes = this.sprite.takes.get(name);
     const vol = o?.vol ?? 1;
     if (!takes || vol <= 0 || !this.levels.sfx || !this.levels.master) return;
@@ -313,6 +334,7 @@ class Engine implements AudioEngine {
     const voice = { name, src, gain };
     this.live.push(voice);
     src.onended = () => { const i = this.live.indexOf(voice); if (i >= 0) this.live.splice(i, 1); gain.disconnect(); };
+    this.rest();
     src.start(0, start, dur);
     const d = DUCK[name];
     if (d && vol > 0.3) this.duck(d, (dur / rate) * 0.85);
@@ -326,7 +348,9 @@ class Engine implements AudioEngine {
   }
 
   babble(hz: number, tone: 'round' | 'buzzy' | 'airy' | 'metal') {
-    if (!this.on || !this.levels.voice) return;
+    if (!this.levels.voice) return;
+    if (!this.on) { this.hold('babble', () => this.babble(hz, tone)); return; }
+    this.rest();
     if (!this.mouth) { this.mouth = this.ctx!.createGain(); this.mouth.gain.value = MOUTH[+this.phone]!; this.mouth.connect(this.bus.voice); }
     syllable(this.ctx!, this.mouth, Math.min(900, Math.max(60, hz)), tone);
   }
@@ -554,7 +578,8 @@ class Engine implements AudioEngine {
     this.phone = on;
     if (this.mouth) this.mouth.gain.value = MOUTH[+on]!;
     if (!this.ctx) return;
-    if (on) { this.stopMusic(0.3); this.hush(); } else { void this.loadSprite(); if (this.unlocked) this.startWanted(); }
+    this.manners();
+    if (on) { this.stopMusic(0.3); this.hush(); this.rest(); } else { clearTimeout(this.nap); if (!document.hidden) this.wake(); void this.loadSprite(); if (this.unlocked) this.startWanted(); }
   }
 
   get debug() {

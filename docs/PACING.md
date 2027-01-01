@@ -25,7 +25,7 @@ simulation; people will differ. **Judgement**: our choice, to change when real e
 | Results | 8.5 s; 8.6 to 13 s with a surprise, as long as it takes to tell | Keep. Nothing new in the last 3 s | Time to gloat | Judgement |
 | Standings | 7 s | Keep. 5 s in long parties if nobody moved | All movement ends at 3 s | Judgement |
 | Breather | None | 90 s after game 7 (of 14), after 7 and 15 (of 22). Host can skip, extend or go to the finale | [Walking beat sitting](https://blogs.bmj.com/bmjopensem/2021/08/02/a-peek-behind-the-study-with-joanne-difrancisco-donoghue/) on one thinking test (21 people) | Judgement |
-| Finale show | 36 s, can be skipped | Keep | Principle 7 | Fair |
+| Finale show | 36 s, can be skipped | The table after about 23 s without prizes, 39 s with three. Can be skipped | Principle 7 | Fair |
 | Last game counts | Double | 5 and 8 games: double. 14: triple. 22: four times | Measured: before the finale the leader is already safe in 7–16 % of 8-game, 24–42 % of 14 and 41–61 % of 22. Then 8–23 % and 12–31 % | Fair |
 | Whole party | 5 / 8 / 14 / 22 games, 13 / 20 / 33 / 51 min | Keep, 8 as default | [52 of 58 Jackbox games](https://www.jackboxgames.com/games/packs/the-jackbox-party-pack-1) say 15–20 min | Fair |
 | Out of a game | Measured, 8 players: Hot Spud 54 s, Globe Trotters 39 s, Claw & Disorder 37 s | 10 s with nothing to do, 30 s in total | Principle 5 | Fair; seconds are judgement |

@@ -11,11 +11,11 @@ export interface State { phase: Phase; round: number; kind: Kind; sign: Sign; p:
 export const ROUNDS = 6;
 const RULES: Record<Kind, { top: string; text: string; hint: string }> = {
   word: { top: 'WAIT FOR THE WORD', text: 'DRAW', hint: 'Shoot on DRAW' },
-  spell: { top: 'WAIT FOR “DRAW”', text: 'MIND THE SPELLING', hint: 'Shoot on DRAW. Mind the spelling.' },
+  spell: { top: 'WAIT FOR “DRAW”', text: 'MIND THE SPELLING', hint: 'Mind the spelling' },
   bell: { top: 'SHOOT ON THE', text: 'SECOND BELL', hint: 'Shoot on the second bell' },
-  red: { top: 'NEVER MIND THE WORD', text: 'SHOOT ON RED', hint: 'Shoot when the board turns red' },
+  red: { top: 'NEVER MIND THE WORD', text: 'SHOOT ON RED', hint: 'Shoot when it turns red' },
   double: { top: 'WHEN IT SAYS DRAW', text: 'SHOOT TWICE', hint: 'Two shots on DRAW' },
-  duck: { top: 'WORDS MEAN NOTHING', text: 'SHOOT ON THE DUCK', hint: 'Shoot when the duck shows up' },
+  duck: { top: 'WORDS MEAN NOTHING', text: 'SHOOT ON THE DUCK', hint: 'Shoot when the duck appears' },
   noon: { top: 'DOUBLE POINTS', text: 'HIGH NOON', hint: 'Shoot on DRAW. Double points.' },
 };
 const TYPOS = ['DROW!', 'DRAM!', 'WARD!', 'DRAG!', 'DRAWL', 'BRAW!', 'DRAWER', 'DAWN!', 'DRAT!'], NAMES = ['RED!', 'BLUE!', 'GREEN!', 'GOLD!'], TONES = ['blue', 'green', 'gold'] as const;
@@ -99,10 +99,10 @@ export default defineLogic<State>({
     function shoot(i: number, at: number) {
       const p = state.p[i]!, h = hands[i]!;
       if (signalAt < 0 || at < signalAt) {
-        p.st = 'foul'; h.fouls++; p.why = ctx.time - bait.at < 1.3 ? bait.text : signalAt < 0 ? 'Nothing there' : 'A hair too soon';
+        p.st = 'foul'; h.fouls++; p.why = ctx.time - bait.at < 1.3 ? bait.text : signalAt < 0 ? 'Nothing there' : 'Too soon';
         // A shot is the best bait there is. The first to shoot gets a point for everybody who flinches.
         const gap = ctx.time - bluff.at, by = bluff.i >= 0 && gap > FLINCH && gap < BLUFF && signalAt < 0 ? bluff.i : -1;
-        if (by >= 0) { p.why = `${ctx.player(ctx.ids[by]!).name} fooled you`; state.p[by]!.pts++; total[by]!++; ctx.buzz(ctx.ids[by]!, 'win'); hud(); }
+        if (by >= 0) { p.why = 'Fooled!'; state.p[by]!.pts++; total[by]!++; ctx.buzz(ctx.ids[by]!, 'win'); hud(); }
         else { bluff = { i, at: ctx.time }; cue = { n: cue.n + 1, at: ctx.time, real: false, lure: 0.4 }; for (const q of hands) if (q.fire) q.cue = cue.n; }
         ctx.emit('foul', { i, by }); ctx.sfx('shoot'); ctx.sfx('boing', { vol: 0.7 }); ctx.sfx(rng.chance(0.5) ? 'laugh' : 'gasp', { vol: 0.5 }); ctx.buzz(p.id, 'lose'); button(i, 'YOUR HAT', true); return;
       }

@@ -72,7 +72,7 @@ export default defineLogic<State>({
 
     const pad = (t: Tower): ControllerSpec => ({
       kind: 'tap', label: t.st === 'miss' ? 'REPAIRS' : 'DROP', disabled: t.st === 'miss',
-      note: t.st === 'miss' ? 'New floor on its way' : state.ball?.to === t.id ? (state.ball.safe ? 'Return to sender' : 'A perfect floor sends it back') : t.streak >= BALL_STREAK - 2 && t.streak < BALL_STREAK ? `${BALL_STREAK - t.streak} more perfect for the wrecking ball` : undefined,
+      note: t.st === 'miss' ? 'New floor on its way' : state.ball?.to === t.id ? (state.ball.safe ? 'Return to sender' : 'A perfect sends it back') : t.streak >= BALL_STREAK - 2 && t.streak < BALL_STREAK ? `${BALL_STREAK - t.streak} more perfect: wrecking ball` : undefined,
     });
     for (const t of state.towers) ctx.control(t.id, pad(t));
 

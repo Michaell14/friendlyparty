@@ -189,9 +189,10 @@ export default defineView3D<State>((v) => {
       if (v.quality !== 'low' && !over && (bits -= dt) < 0) { bits = 0.35; kit.fx.burst({ x: v.rng.range(-20, 20), y: 9, z: v.rng.range(-12, 8) }, { n: 1, kind: 'snow', color: '#ffe2ae', speed: 0.5, size: 0.11, life: 6, gravity: 0.7 }); }
 
       if (!over) for (const k of s.karts) {
-        const a = byId.get(k.id)!, top = { x: k.x, y: k.y + 0.3 + a.rig.height * 1.5 * BIG * (1 - a.flat * 0.7), z: k.z }, many = v.players.length > 5;
-        v.tag3(k.id, top, { size: many ? 25 : 28, compact: many });
-        if (k.it) { const q = v.project(top), w = 50 + Math.sin(t * 5 + k.pl) * 2; const aside = many || q.y < 200; v.g.drawImage(cards[k.it], q.x + (many ? 22 : aside ? 92 : -w / 2), q.y - (aside ? 46 : 92), w, w); }
+        const a = byId.get(k.id)!, top = { x: k.x, y: k.y + 0.3 + a.rig.height * 1.5 * BIG * (1 - a.flat * 0.7), z: k.z };
+        v.tag3(k.id, top, { size: 30 });
+        // Beside the kart, so it stays with its driver however long the name is.
+        if (k.it) { const q = v.project({ x: k.x, y: k.y + 0.9, z: k.z }), w = 50 + Math.sin(t * 5 + k.pl) * 2; v.g.drawImage(cards[k.it], q.x + 40, q.y - w / 2, w, w); }
       }
     },
 
@@ -200,14 +201,13 @@ export default defineView3D<State>((v) => {
       if (name === 'boost') {
         a!.happy = 0.8; a!.rig.squash(d.kind === 2 ? 0.5 : 0.25);
         kit.fx.burst({ x: a!.x, y: 0.5, z: a!.z }, { n: d.kind === 2 ? 16 : 7, kind: 'smoke', color: ['#fff6e6', '#ffe0b0'], speed: 4, size: 0.42 });
-        if (d.kind === 2) { say(d.id, 'whoooosh', '#8ff2ff', 60); kit.cam.punch(0.25); }
+        if (d.kind === 2) { say(d.id, 'whoooosh', '#8ff2ff', 60); }
       } else if (name === 'jump') { a!.rig.squash(0.5); kit.fx.dust({ x: a!.x, y: 1, z: a!.z }, { n: 5, color: '#fff0d4', size: 0.4 }); }
       else if (name === 'trick') a!.trick = 0;
       else if (name === 'land') { a!.land = 0.22; a!.rig.squash(-0.45); kit.fx.dust({ x: a!.x, y: 0.1, z: a!.z }, { n: 9, color: '#fff0d4', size: 0.5 }); kit.fx.ring({ x: a!.x, y: 0.04, z: a!.z }, { color: '#ffffff', to: 1.9, width: 0.2 }); }
       else if (name === 'bump') {
         kit.fx.burst({ x: d.x, y: 0.7, z: d.z }, { n: 3 + Math.round(d.p * 8), kind: 'chunk', color: ['#dba765', '#fff0d4'], speed: 3 + d.p * 4, size: 0.18 });
         if (d.a && d.p > 0.4) for (const id of [d.a, d.b]) { const x = byId.get(id)!; x.knock = 0.3; x.rig.squash(0.35); }
-        if (d.p > 0.55) kit.cam.shake(0.12, 0.2);
       } else if (name === 'box') { const b = T!.boxes[d.i]!; kit.fx.burst({ x: b.x, y: 1, z: b.z }, { n: 12, kind: 'confetti', color: [TAPE[d.i % 3]!, '#ffffff'], speed: 6, size: 0.22, life: 1 }); }
       else if (name === 'take') a!.happy = 0.6;
       else if (name === 'launch') a!.rig.squash(0.3);
@@ -216,11 +216,11 @@ export default defineView3D<State>((v) => {
       else if (name === 'fizzle') kit.fx.burst({ x: d.x, y: 1.4, z: d.z }, { n: 8, kind: 'confetti', color: '#ffffff', speed: 4, size: 0.2, life: 0.9 });
       else if (name === 'hit') {
         a!.rig.flash(0.14);
-        if (d.how === 'spin') { kit.fx.burst({ x: a!.x, y: 1.2, z: a!.z }, { n: 18, kind: 'confetti', color: ['#ffffff', '#d8e6ff'], speed: 8, size: 0.24, life: 1.2 }); kit.fx.burst({ x: a!.x, y: 1.6, z: a!.z }, { n: 6, kind: 'star', color: '#ffd23f', speed: 6, size: 0.42 }); say(d.id, 'bullseye!', '#ffffff', 60); kit.cam.shake(0.25); }
+        if (d.how === 'spin') { kit.fx.burst({ x: a!.x, y: 1.2, z: a!.z }, { n: 18, kind: 'confetti', color: ['#ffffff', '#d8e6ff'], speed: 8, size: 0.24, life: 1.2 }); kit.fx.burst({ x: a!.x, y: 1.6, z: a!.z }, { n: 6, kind: 'star', color: '#ffd23f', speed: 6, size: 0.42 }); say(d.id, 'bullseye!', '#ffffff', 60); kit.cam.shake(0.3, 0.25); }
         else if (d.how === 'glue') { kit.fx.splash({ x: a!.x, y: 0.1, z: a!.z }, { size: 0.8, color: '#f4fbff' }); say(d.id, 'stuck!', '#e8f6ff'); }
         else say(d.id, 'flat pack!', '#ffb36b', 72);
       } else if (name === 'paw') {
-        kit.cam.shake(0.75, 0.5); kit.cam.punch(0.5); kit.cheer(1, 1.4);
+        kit.cam.shake(0.7, 0.5); kit.cheer(1, 1.4);
         kit.fx.ring({ x: d.x, y: 0.05, z: d.z }, { color: '#fff0d4', to: 4.6, width: 0.5 }); kit.fx.dust({ x: d.x, y: 0.2, z: d.z }, { n: 18, color: '#f3dcb4', size: 0.8 });
         kit.fx.burst({ x: d.x, y: 0.4, z: d.z }, { n: 16, kind: 'chunk', color: ['#dba765', '#b57f45'], speed: 9, size: 0.26 });
       } else if (name === 'last') {

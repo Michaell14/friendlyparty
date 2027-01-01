@@ -11,7 +11,7 @@ import { INK, shapePath } from '@/engine/tag';
 import { PLAYER_COLORS, type RoomPlayer } from '@/shared/protocol';
 import { clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { calm, mix, useLoop } from '../lib';
+import { calm, mix, useLoop, useSpill } from '../lib';
 import { setHeight, STAGE, type LineUp } from './lineup';
 
 export interface LobbyStageProps { players: RoomPlayer[]; line: LineUp; class?: string }
@@ -26,9 +26,14 @@ export function LobbyStage({ players, line, class: cls = '' }: LobbyStageProps) 
   // Whoever sends a reaction jumps: waiting people find out that their phone does something.
   useEffect(() => onStream((m) => { if (m.t === 'react') clapped.current.push(m.pid); }), []);
 
-  const ref = useLoop((g, t) => {
-    const list = actors.current, row = sets.current, still = calm.value, was = first.current;
-    g.translate(0, -STAGE.top);
+  // A browser window is often wider than a television, and the floor goes on to its edges.
+  const { ref: room, x: side } = useSpill<HTMLCanvasElement>();
+  // The loop's own time starts again with every new size; people who climbed out of their sets stay out.
+  const opened = useRef(performance.now());
+
+  const ref = useLoop((g) => {
+    const t = (performance.now() - opened.current) / 1000, list = actors.current, row = sets.current, still = calm.value, was = first.current;
+    g.translate(side, -STAGE.top);
     for (const p of players) {
       const a = list.get(p.id);
       // People who are already here when the lobby opens (coming back from a party) are simply standing there.
@@ -95,9 +100,9 @@ export function LobbyStage({ players, line, class: cls = '' }: LobbyStageProps) 
       g.globalAlpha = 1;
       if (sw < 1) poof(g, s.x, STAGE.feet - tall * 0.45, sw, a.p.color, still);
     }
-  }, { w: 1920, h: STAGE.h });
+  }, { w: 1920 + 2 * side, h: STAGE.h });
 
-  return <canvas ref={ref} class={cls} aria-hidden="true" />;
+  return <canvas ref={(el) => { ref.current = room.current = el; }} class={cls} style={{ '--sx': side }} aria-hidden="true" />;
 }
 
 const disc = (g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };

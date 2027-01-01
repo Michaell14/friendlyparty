@@ -14,7 +14,7 @@ Nothing is created or downloaded before `audio.unlock()`, which every tap may ca
 | `audio.say(id)` | Announcer. Unknown id, muted or phone: resolves at once. A new line cuts off the old one. |
 | `onSpeech(fn)`, `voiceLevel()`, `hush()` | Captions, mouth movement, silence. |
 | `preloadAudio({ music, lines })` | Fetch the next game's track and title during its intro card. |
-| `usePhoneAudio()` / `useFullAudio()` | A phone that is only a remote loads `phone.mp3` (53 KB) and nothing else. Call before the first unlock. |
+| `usePhoneAudio()` / `useFullAudio()` | A phone that is only a remote loads `phone.mp3` (77 KB) and nothing else, and its sound hardware sleeps after 2 s without a sound. `src/app.tsx` decides. A sound a phone screen uses has to be in `PHONE` in `sfx/build.py`; a test compares. |
 
 Buses: master, music, sfx, voice, with a limiter at the end. The music steps back under the announcer and under big stings.
 Slider positions are kept in `localStorage`; mute (`master: 0`) is not, so a TV never comes back silent.

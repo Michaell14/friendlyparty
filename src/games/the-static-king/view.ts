@@ -116,7 +116,7 @@ export default defineView3D<State>((v) => {
       rig.setAlpha(alpha);
       rings[n]!.position.set(p.x, 0.04, p.z); rings[n]!.visible = p.st === 'ok' && staged < 0; (rings[n]!.material as THREE.MeshBasicMaterial).opacity = p.y > 0.2 ? 0.4 : 0.9;
       if (staged >= 0 && p.id === best) tmp.set(0.42, HEAD_H - 0.55, STAGE_Z + 2.1); else tmp.set(p.x, p.y + rig.height * SIZE + (carry ? 0.95 : 0.28), p.z);
-      if (staged < 0 || p.id === best || staged > 1.6) v.tag3(p.id, tmp, { size: 25, compact: v.players.length > 6 && staged < 0, alpha: p.st === 'out' ? 0.75 : 1 });
+      if (staged < 0 || p.id === best || staged > 1.6) v.tag3(p.id, tmp, { size: 30, alpha: p.st === 'out' ? 0.75 : 1 });
     });
   }
 
@@ -211,30 +211,30 @@ export default defineView3D<State>((v) => {
           king.eyeAt(d.eye, tmp2); tmp2.z += 0.5; const big = d.can ? 0.25 : d.gold ? 1.7 : 1, c = v.player(d.id).color; king.hit(d.eye, big); shake = Math.max(shake, big * 0.7);
           tmp2.x += v.rng.range(-0.8, 0.8); tmp2.y += v.rng.range(-0.6, 0.6);
           if (d.can) { kit.fx.burst(tmp2, { n: 5, kind: 'spark', color: '#e6f4ff', speed: 5, size: 0.24 }); break; }
-          kit.fx.explode(tmp2, { size: d.gold ? 1.7 : 0.95, color: d.gold ? GOLD : TUBE }); kit.fx.burst(tmp2, { n: d.gold ? 26 : 12, kind: 'chunk', color: ['#7ff6ff', '#ffffff', c], speed: 10, size: 0.26, up: 0.6 }); kit.cam.shake(d.gold ? 0.7 : 0.3);
+          kit.fx.explode(tmp2, { size: d.gold ? 1.7 : 0.95, color: d.gold ? GOLD : TUBE }); kit.fx.burst(tmp2, { n: d.gold ? 26 : 12, kind: 'chunk', color: ['#7ff6ff', '#ffffff', c], speed: 10, size: 0.26, up: 0.6 }); if (d.gold) kit.cam.shake(0.5, 0.4);
           const q = v.project(tmp2); v.fx.text(q.x + v.rng.range(-50, 50), q.y - 30, `${d.dmg}`, { color: d.gold ? GOLD : c, size: d.gold ? 104 : 66, life: 0.8 }); if (d.gold) v.fx.hitstop(0.07);
           break;
         }
         case 'clank': king.eyeAt(d.eye, tmp2); king.clank(d.eye); kit.fx.burst(tmp2, { n: 8, kind: 'spark', color: '#ffffff', speed: 6, size: 0.25 }); { const q = v.project(tmp2); v.fx.text(q.x, q.y - 40, 'Shut!', { color: '#bfeef5', size: 50, life: 0.7 }); } break;
-        case 'land': kit.fx.dust({ x: d.x, y: 0.1, z: d.z }, { n: 7, color: '#6f94ad', size: 0.9 }); kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.9, color: '#bfeef5' }); kit.cam.shake(0.3); break;
+        case 'land': kit.fx.dust({ x: d.x, y: 0.1, z: d.z }, { n: 7, color: '#6f94ad', size: 0.9 }); kit.fx.splash({ x: d.x, y: 0.05, z: d.z }, { size: 0.9, color: '#bfeef5' }); kit.cam.shake(0.3, 0.25); break;
         case 'pop': kit.fx.explode({ x: d.x, y: 0.9, z: d.z }, { size: 0.8, color: TUBE }); kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 12, kind: 'chunk', color: ['#c98a4a', '#4c4a5c', '#bfeef5'], speed: 7, size: 0.28 }); break;
         case 'zapped': {
           const a = who(d.id), p = s.people.find((q) => q.id === d.id)!; a.hurt = 0.7; a.rig.flash(0.2); if (d.why === 'set') a.rig.squash(0.9);
-          kit.fx.burst({ x: p.x, y: p.y + 1.1, z: p.z }, { n: 16, kind: 'spark', color: ['#ffffff', d.why === 'laser' ? '#ff5a3c' : '#ffd23c'], speed: 8, size: 0.34 }); kit.cam.shake(0.45); v.fx.hitstop(0.04);
+          kit.fx.burst({ x: p.x, y: p.y + 1.1, z: p.z }, { n: 16, kind: 'spark', color: ['#ffffff', d.why === 'laser' ? '#ff5a3c' : '#ffd23c'], speed: 8, size: 0.34 }); if (d.last) { kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.05); }
           const q = mid(p.x, p.y + 3.1, p.z); v.fx.text(q.x, q.y, d.last ? 'Off the air!' : { cable: 'Jump it!', laser: 'Take cover!', set: 'Bonk!', floor: 'Bzzt!' }[d.why as 'cable'], { color: '#ffb39c', size: 46, life: 1 });
           break;
         }
         case 'back': { const p = s.people.find((q) => q.id === d.id)!; kit.fx.ring({ x: p.x, y: 0.1, z: p.z }, { color: '#ff6f8f', to: 2.4, width: 0.35 }); kit.fx.burst({ x: p.x, y: 1, z: p.z }, { n: 8, kind: 'star', color: '#ff9ab2', speed: 4, size: 0.3 }); break; }
-        case 'open': king.eyeAt(d.eye, tmp2); kit.fx.burst(tmp2, { n: 16, kind: 'spark', color: ['#ff5a3c', '#ffd23c'], speed: 7, size: 0.32 }); kit.cam.punch(0.25); break;
-        case 'dazed': kit.cam.shake(0.6); kit.cam.punch(0.8); king.eyeAt(s.king.eye < 0 ? 1 : s.king.eye, tmp2); kit.fx.burst(tmp2, { n: 26, kind: 'star', color: ['#ffd23c', '#ffffff'], speed: 9, size: 0.42 }); break;
-        case 'bite': kit.cam.shake(0.55); for (const i of s.king.lanes) for (let q = 0; q < 6; q++) kit.fx.burst({ x: laneX(i) + v.rng.range(-1.6, 1.6), y: 0.2, z: lerp(-5, 7, (q + 0.5) / 6) }, { n: v.quality === 'high' ? 5 : 2, kind: 'spark', color: ['#ffffff', '#ff8fcb'], speed: 6, up: 2.2, size: 0.34, life: 0.5 }); break;
-        case 'phase': kit.cam.shake(1, 0.8); v.fx.flash('#d8fff9', 0.3, 0.45); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 1.6, color: '#ff5a3c' }); for (const a of cast) a.rig.squash(0.5); { const q = mid(0, 1.6, 3); v.fx.text(q.x, q.y + 60, d.back ? 'Everyone is back!' : v.players.length > 5 ? '+2 revives' : '+1 revive', { color: '#ff9ab2', size: 60, life: 1.4 }); } break;
+        case 'open': king.eyeAt(d.eye, tmp2); kit.fx.burst(tmp2, { n: 16, kind: 'spark', color: ['#ff5a3c', '#ffd23c'], speed: 7, size: 0.32 }); break;
+        case 'dazed': kit.cam.shake(0.6, 0.5); king.eyeAt(s.king.eye < 0 ? 1 : s.king.eye, tmp2); kit.fx.burst(tmp2, { n: 26, kind: 'star', color: ['#ffd23c', '#ffffff'], speed: 9, size: 0.42 }); break;
+        case 'bite': kit.cam.shake(0.3, 0.25); for (const i of s.king.lanes) for (let q = 0; q < 6; q++) kit.fx.burst({ x: laneX(i) + v.rng.range(-1.6, 1.6), y: 0.2, z: lerp(-5, 7, (q + 0.5) / 6) }, { n: v.quality === 'high' ? 5 : 2, kind: 'spark', color: ['#ffffff', '#ff8fcb'], speed: 6, up: 2.2, size: 0.34, life: 0.5 }); break;
+        case 'phase': kit.cam.shake(0.8, 0.6); v.fx.flash('#d8fff9', 0.3, 0.45); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 1.6, color: '#ff5a3c' }); for (const a of cast) a.rig.squash(0.5); { const q = mid(0, 1.6, 3); v.fx.text(q.x, q.y + 60, d.back ? 'Everyone is back!' : v.players.length > 5 ? '+2 revives' : '+1 revive', { color: '#ff9ab2', size: 60, life: 1.4 }); } break;
         case 'stage':
-          staged = 0; best = d.best; for (const a of cast) a.rig.squash(0.6); kit.cam.shake(0.4);
+          staged = 0; best = d.best; for (const a of cast) a.rig.squash(0.6);
           for (const q of [-1, 1]) for (let i = 0; i < 2; i++) kit.fx.burst({ x: q * (4 + i * 2.4), y: 0.6, z: 1 }, { n: 34, kind: 'confetti', color: ['#ff5a3c', '#2fd9cc', '#ffc63d', '#ffffff', '#ff74dc'], speed: 13, up: 2, size: 0.32 });
           { const c = king.crown; c.visible = true; c.position.set(0, 0, 0); c.rotation.set(0, 0, 0.12); c.scale.setScalar(0.42); who(d.best).rig.wear(c); } { const p = kit.sign('The end', { size: 0.92, color: '#ffffff', outline: '#17122b', billboard: false, x: -0.42, y: 0.28, z: 1.95, parent: king.head }); p.renderOrder = 3; }
           break;
-        case 'finish': if (d.success) { kit.cam.shake(1, 0.8); v.fx.flash('#ffffff', 0.4, 0.55); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 3, color: '#ff5a3c' }); ended = 1; v.fx.hitstop(0.16); } else { lose = true; ended = 0.01; kit.cam.shake(0.8); } break;
+        case 'finish': if (d.success) { kit.cam.shake(1, 0.8); v.fx.flash('#ffffff', 0.4, 0.55); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 3, color: '#ff5a3c' }); ended = 1; v.fx.hitstop(0.16); } else { lose = true; ended = 0.01; kit.cam.shake(0.7, 0.5); } break;
       }
     },
   };

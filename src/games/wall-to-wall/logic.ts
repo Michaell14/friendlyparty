@@ -21,7 +21,7 @@ interface Cell { id: Pid; pose: Pose; /** late turn to another shape */ flip: Po
 export interface Wall { id: number; n: number; kind: Kind; /** second half of a double */ second: boolean; go: number; show: number; hit: number; flipAt: number; cells: Cell[] }
 export interface Player { id: Pid; pose: Pose; st: 'ok' | 'splat' | 'out'; lives: number; at: number }
 export interface State { walls: Wall[]; ps: Player[]; twice: boolean }
-interface Mind { set: number; /** did anything at all for this wall */ fidget: boolean; pts: number; passed: number; dunks: number; fast: number; wall: number; plan: number; want: Pose; saw: boolean; charge: number; aim: Pid | null; queue: Pose | null; pad: string; outAt: number }
+interface Mind { set: number; /** did anything at all for this wall */ fidget: boolean; pts: number; passed: number; dunks: number; fast: number; wall: number; plan: number; want: Pose; saw: boolean; charge: number; aim: Pid | null; queue: Pose | null; pad: string; outAt: number; /** holes turned from the pool. Two of them, or one that catches somebody, and it is back to the ledge for the next wall. */ flips: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const KEYS = { labels: { up: 'STAR', down: 'CROUCH', left: 'LEAN', right: 'LEAN' }, rest: 'STAND' } as const;
@@ -30,7 +30,7 @@ const PAD: ControllerSpec = { kind: 'swipe', label: 'Be the shape of your hole',
 export default defineLogic<State>({
   create(ctx) {
     const state: State = { walls: [], ps: ctx.ids.map((id) => ({ id, pose: 'stand', st: 'ok', lives: LIVES, at: 0 })), twice: false };
-    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { set: -9, fidget: false, pts: 0, passed: 0, dunks: 0, fast: 9, wall: 0, plan: 0, want: 'stand', saw: false, charge: 0, aim: null, queue: null, pad: '', outAt: 0 }]));
+    const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { set: -9, fidget: false, pts: 0, passed: 0, dunks: 0, fast: 9, wall: 0, plan: 0, want: 'stand', saw: false, charge: 0, aim: null, queue: null, pad: '', outAt: 0, flips: 0 }]));
     const alive = () => state.ps.filter((p) => p.lives > 0);
     const get = (id: Pid) => state.ps.find((p) => p.id === id)!;
     let count = 0, ids = 0, begun = false, next = Infinity, kinds: Kind[] = [], judged = new Set<number>(), popped = new Set<number>(), turned = new Set<number>(), lastPose = new Map<Pid, Pose>(), golds = 0, last = false;
@@ -49,6 +49,7 @@ export default defineLogic<State>({
     const other = (not: Pose | undefined) => ctx.rng.pick(POSES.filter((p) => p !== not));
 
     function launch(go = ctx.time) {
+      for (const p of state.ps) if (p.st === 'out' && minds.get(p.id)!.flips >= 2) climb(p);
       const n = ++count, kind = kindOf(n), p = clamp(ctx.time / LEN, 0, 1), row = alive();
       const travel = lerp(2.75, 1.7, p), look = lerp(1.4, 0.8, p) * (kind === 'same' && n <= 2 ? 1.1 : 1), hit = go + travel;
       const shared = n === 1 ? 'star' : n === 2 ? 'crouch' : n === 3 ? ctx.rng.pick(['left', 'right'] as Pose[]) : other(lastPose.get(row[0]!.id));
@@ -88,6 +89,8 @@ export default defineLogic<State>({
           if (c.gold && p.lives < LIVES) { p.lives++; ctx.sfx('heal'); ctx.buzz(c.id, 'win'); }
         } else {
           p.st = 'splat'; p.at = r2(ctx.time); p.lives--; m.dunks++; m.outAt = ctx.time; down.push(c.id);
+          // A turned hole that catches somebody is the way out of the pool.
+          if (c.by && w.kind !== 'last' && get(c.by).st === 'out') minds.get(c.by)!.flips = 2;
           ctx.emit('splat', { id: c.id, wall: w.id, left: p.lives, by: c.by, want }); ctx.buzz(c.id, 'hit');
           ctx.after(0.62, () => { ctx.sfx('splash', { rate: ctx.rng.range(0.85, 1.15) }); ctx.emit('dunk', { id: c.id }); });
         }
@@ -103,6 +106,11 @@ export default defineLogic<State>({
     }
 
     /* ------------------------------------------------------------ pool team */
+    function climb(p: Player) {
+      const m = minds.get(p.id)!;
+      m.flips = 0; m.fidget = false; m.aim = m.queue = null; m.pad = ''; p.lives = 1; p.st = 'ok'; p.pose = 'stand'; p.at = r2(ctx.time);
+      ctx.control(p.id, PAD); ctx.buzz(p.id, 'win'); ctx.sfx('powerup', { vol: 0.7 }); ctx.sfx('cheer', { vol: 0.5 }); ctx.emit('rescue', { id: p.id });
+    }
     function arm(id: Pid) {
       const m = minds.get(id)!, taken = new Set([...minds.values()].filter((q) => q !== m).map((q) => q.aim));
       const best = alive().sort((a, b) => minds.get(b.id)!.pts - minds.get(a.id)!.pts);
@@ -114,14 +122,14 @@ export default defineLogic<State>({
       const m = minds.get(id)!, to = m.aim ? ctx.player(m.aim).name : '', key = m.charge && m.aim ? m.aim : 'wait';
       if (key === m.pad) return;
       m.pad = key;
-      ctx.control(id, key === 'wait' ? { kind: 'info', title: 'Pool team', note: 'Next wall soon.' } : { kind: 'swipe', label: `Flip the hole of ${to}`, ...KEYS });
+      ctx.control(id, key === 'wait' ? { kind: 'info', title: 'Pool team', note: m.flips ? 'You are back soon' : 'Two flips bring you back' } : { kind: 'swipe', label: `Flip the hole of ${to}`, ...KEYS });
     }
     function meddle(id: Pid, pose: Pose) {
       const m = minds.get(id)!, w = state.walls.find((q) => !q.second && !judged.has(q.id));
       if (!m.charge || !m.aim) return;
       const c = w?.cells.find((q) => q.id === m.aim);
       if (!w || !c || c.by || ctx.time > w.flipAt - 0.05 || c.pose === pose) { m.queue = pose; return; }
-      m.charge = 0; c.flip = pose; c.by = id; state.walls = state.walls.map((q) => (q === w ? { ...w } : q));
+      m.charge = 0; m.flips++; c.flip = pose; c.by = id; state.walls = state.walls.map((q) => (q === w ? { ...w } : q));
       lastPose.set(c.id, pose); ctx.sfx('stamp', { vol: 0.7 }); ctx.buzz(id, 'tick'); ctx.emit('meddle', { id, on: c.id }); poolPad(id);
     }
 
@@ -173,7 +181,7 @@ export default defineLogic<State>({
           const m = minds.get(p.id)!;
           if (p.st === 'splat' && now - p.at >= DUNK) {
             p.pose = 'stand'; m.fidget = false;
-            if (p.lives > 0) { p.st = 'ok'; ctx.emit('back', { id: p.id }); ctx.sfx('land', { vol: 0.5 }); } else { p.st = 'out'; ctx.emit('out', { id: p.id }); ctx.sfx('duck'); arm(p.id); hud(); }
+            if (p.lives > 0) { p.st = 'ok'; ctx.emit('back', { id: p.id }); ctx.sfx('land', { vol: 0.5 }); } else { p.st = 'out'; m.flips = 0; ctx.emit('out', { id: p.id }); ctx.sfx('duck'); arm(p.id); hud(); }
           } else if (p.st === 'ok' && p.pose !== 'stand') {
             const passed = state.walls.some((w) => judged.has(w.id) && m.set < w.hit + GRACE && now > w.hit + GRACE + 0.15);
             if (passed || (now - m.set > HOLD && !state.walls.some((w) => !judged.has(w.id) && now >= w.show))) { p.pose = 'stand'; if (passed) m.fidget = false; }

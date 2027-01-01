@@ -23,8 +23,13 @@ export const BUDGET = {
    * At typical cloud prices ($0.02–0.10 per GB) that keeps an hour of play well under one cent.
    */
   partyHourMb: 80,
-  /** Everything a phone downloads before it can play (JS + CSS + fonts, compressed). */
-  phoneFirstLoadKb: 130,
+  /**
+   * Everything a phone downloads before somebody can type their name (JS + CSS + fonts, compressed). Characters, games and controllers come
+   * right after it. The build stops when this or one of the next two is exceeded, and tests/firstload.test.ts names whoever let a game in.
+   */
+  phoneFirstLoadKb: 85,
   /** Same for the TV up to the lobby, without audio and 3D (those load when needed). */
-  tvFirstLoadKb: 260,
+  tvFirstLoadKb: 200,
+  /** Same for the front page. Many people open it on a phone to type the code. */
+  homeFirstLoadKb: 130,
 } as const;

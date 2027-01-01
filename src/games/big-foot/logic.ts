@@ -12,7 +12,9 @@ const LEN = 60;
 const RUSH = 20;
 export const WIND = 0.5, WIND_BIG = 0.85, FALL = 0.14;
 const DOWN = 0.4, OUCH = 1.9, FLAT = 3, PEEL_AFTER = 0.6, SAFE = 1.4, QUAKE_CD = 13;
-const RUN = 5.7, DIVE_V = 11, DIVE_T = 0.34, DIVE_CD = 1.5, TOSS = 4.6, FLY = 0.5, TOSS_CD = 3.5;
+const RUN = 5.7, DIVE_V = 11, DIVE_T = 0.34, DIVE_CD = 1.5, TOSS = 4.6, FLY = 0.5, TOSS_CD = 3.2;
+/** Crumbs somebody on the bread throws to the others before climbing back down with one heart. */
+export const THROWS = 4;
 
 /** Points the crew has to bring home, by crew size. Tuned with bots for an even fight. */
 const GOAL: Record<number, number> = { 3: 57, 4: 76, 5: 101, 6: 114, 7: 124 };
@@ -42,11 +44,11 @@ export interface State {
   wave: { x: number; z: number; at: number } | null;
 }
 
-interface Body { vx: number; vz: number; fx: number; fz: number; t: number; cd: number; safe: number; waved: boolean; points: number; peels: number; flats: number; toss: number; pad: string; think: number; tx: number; tz: number; want: number; flee: number; dodge: number }
+interface Body { vx: number; vz: number; fx: number; fz: number; t: number; cd: number; safe: number; waved: boolean; points: number; peels: number; flats: number; toss: number; thrown: number; pad: string; think: number; tx: number; tz: number; want: number; flee: number; dodge: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const crewPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'DIVE', disabled: !ready }] });
-const outPad = (ready: boolean): ControllerSpec => ({ kind: 'pad', title: 'Flat out', note: 'Throw crumbs to your friends.', stick: 'x', buttons: [{ id: 'a', label: 'THROW', disabled: !ready }] });
+const outPad = (ready: boolean, left: number): ControllerSpec => ({ kind: 'pad', title: 'Flat out', note: left > 1 ? `${left} throws bring you back` : 'One more throw', stick: 'x', buttons: [{ id: 'a', label: 'THROW', disabled: !ready }] });
 const footPad = (stomp: boolean, quake: number): ControllerSpec => ({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'STOMP', disabled: !stomp }, { id: 'b', label: 'QUAKE', disabled: quake > 0, cooldown: quake }] });
 
 /** Distance from a point to the capsule's spine. */
@@ -65,7 +67,7 @@ export default defineLogic<State>({
       wave: null,
     };
     const { hills } = state.arena, half = SOLE.half * state.arena.foot, sole = SOLE.r * state.arena.foot;
-    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, fx: 0, fz: 1, t: 0, cd: 0, safe: 0, waved: false, points: 0, peels: 0, flats: 0, toss: 0, pad: '', think: 0, tx: 0, tz: 0, want: -1, flee: 0, dodge: 0 }]));
+    const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, fx: 0, fz: 1, t: 0, cd: 0, safe: 0, waved: false, points: 0, peels: 0, flats: 0, toss: 0, thrown: 0, pad: '', think: 0, tx: 0, tz: 0, want: -1, flee: 0, dodge: 0 }]));
     const foot = state.foot;
     let fvx = 0, fvz = 0, quake = 4, squished = 0, buffered = 0, ids = 0, nextCake = Infinity, padStep = '', closing = false;
     /** Loads on their way into a hill: the one that is in the air when the time is up still counts. */
@@ -166,7 +168,7 @@ export default defineLogic<State>({
     function popUp(b: Bug, by: Pid | null) {
       const o = bodies.get(b.id)!;
       if (!b.lives) {
-        b.st = 'out'; o.toss = 1; ctx.emit('out', { id: b.id }); ctx.sfx('aww', { vol: 0.7 });
+        b.st = 'out'; o.toss = 1; o.thrown = 0; ctx.emit('out', { id: b.id }); ctx.sfx('aww', { vol: 0.7 });
         hud();
         if (!alive().length) end(0);
         return;
@@ -174,6 +176,16 @@ export default defineLogic<State>({
       b.st = 'run'; o.safe = SAFE; b.safe = true; o.cd = 0;
       if (by) { bodies.get(by)!.peels++; ctx.sfx('peel'); ctx.buzz(b.id, 'tick'); } else ctx.sfx('pop', { rate: 0.8 });
       ctx.emit('peel', { id: b.id, by });
+    }
+
+    /** Off the bread and back to work, with a single heart. */
+    function comeBack(b: Bug) {
+      if (ctx.finished || closing) return;
+      const o = bodies.get(b.id)!;
+      b.lives = 1; b.st = 'run'; b.load = -1; b.safe = true; o.safe = SAFE + 0.6; o.cd = 0; o.vx = o.vz = 0;
+      b.x = clamp(b.x, -5, 5); b.z = -d + 1.2;
+      ctx.sfx('powerup', { vol: 0.8 }); ctx.sfx('cheer', { vol: 0.6 }); ctx.buzz(b.id, 'win'); ctx.emit('back', { id: b.id });
+      hud();
     }
 
     /* ------------------------------------------------------------ house keeping */
@@ -198,8 +210,8 @@ export default defineLogic<State>({
       const q = Math.ceil(clamp(quake / QUAKE_CD, 0, 1) * 4) / 4, can = foot.st === 'hover' || foot.st === 'lift', key = `${can}${q}`;
       if (key !== padStep) { padStep = key; ctx.control(solo, footPad(can, q)); }
       for (const b of state.bugs) {
-        const o = bodies.get(b.id)!, k = b.st === 'out' ? `out${o.toss <= 0}` : `run${o.cd <= 0}`;
-        if (k !== o.pad) { o.pad = k; ctx.control(b.id, b.st === 'out' ? outPad(o.toss <= 0) : crewPad(o.cd <= 0)); }
+        const o = bodies.get(b.id)!, k = b.st === 'out' ? `out${o.toss <= 0}${o.thrown}` : `run${o.cd <= 0}`;
+        if (k !== o.pad) { o.pad = k; ctx.control(b.id, b.st === 'out' ? outPad(o.toss <= 0, THROWS - o.thrown) : crewPad(o.cd <= 0)); }
       }
     }
     hud(); pads();
@@ -228,10 +240,11 @@ export default defineLogic<State>({
     function moveBug(b: Bug, dt: number) {
       const o = bodies.get(b.id)!, pad = ctx.pad(b.id);
       if (b.st === 'out') {
-        if ((o.toss -= dt) <= 0 && pad.aDown) {
+        if ((o.toss -= dt) <= 0 && pad.aDown && o.thrown < THROWS) {
           o.toss = TOSS_CD; ctx.sfx('throw');
           add(0, clamp(stick(pad).x * w * 0.7 + ctx.rng.range(-1.6, 1.6), -w + 3.4, w - 3.4), ctx.rng.range(-d + 1, 0.5), 0, 0, 'seat', ctx.time + 0.9);
-          ctx.emit('seat', { id: b.id, f: ids });
+          ctx.emit('seat', { id: b.id, f: ids, n: ++o.thrown });
+          if (o.thrown >= THROWS) ctx.after(0.5, () => comeBack(b));
         }
         return;
       }

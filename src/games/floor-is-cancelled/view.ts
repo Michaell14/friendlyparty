@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, damp, dampAngle, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { DECK_Y, DELAY, grid, isSolid, LANE, NET_Y, TILE } from './level';
-import type { State } from './logic';
+import { DECK_Y, deckRadius, DELAY, grid, isSolid, LANE, NET_Y, TILE } from './level';
+import { WARN, type State } from './logic';
 import { buildLift, buildStudio, FLOOR, hexTile } from './set';
 
 /** Three shades per deck, so neighbouring tiles never merge. */
@@ -47,7 +47,7 @@ export default defineView3D<State>((v) => {
 
   const code = new Array<string>(total).fill('1'), age = new Float32Array(total).fill(9), fall = new Float32Array(total), ghost = new Float32Array(total), spin = new Float32Array(total);
   const shade = [0, 3, 5];          // how far each deck sits in the dark, smoothed
-  let stepIn = 0, dropIn = 0;
+  let stepIn = 0, dropIn = 0, alarm = 0;
 
   // ---- Players -------------------------------------------------------------------------------------------------------
   const actors: Actor[] = v.players.map((p) => {
@@ -121,6 +121,10 @@ export default defineView3D<State>((v) => {
       stepIn -= dt; dropIn -= dt;
       let starAt = 0;
       const lane = s.lane, warned = lane && !s.ball?.swing;
+      // Warnings fill up and stay, nothing blinks: the lane from the side the ball hangs on (it is pulled back 1.6 further while it waits), a cancelled deck from the rim, in the order it will drop.
+      const reach = deckRadius(rings) + 9, along = lane && s.ball ? s.ball.x * Math.cos(lane.dir) + s.ball.z * Math.sin(lane.dir) : 0, filled = -reach + 7 + clamp((-along - reach) / 1.6, 0, 1) * (reach * 2 - 12);
+      alarm = s.act.warn ? alarm + dt : 0;
+      const alight = rings - (alarm / (WARN * 0.85)) * (rings + 1);
       for (let d = 0; d < 3; d++) {
         const row = decks[d]!, y0 = DECK_Y[d]! - THICK, sh = clamp(Math.round(shade[d]!), 0, STEPS - 1), sirens = s.act.warn && s.act.deck === d;
         for (let i = 0; i < count; i++) {
@@ -154,8 +158,8 @@ export default defineView3D<State>((v) => {
             color = cancelledAt[d] ? lightsOut[d]![tone[i]!]! : heat[Math.min(HEAT - 1, Math.floor(k * HEAT))]!; y -= 0.1 + k * 0.16; plate = 0;
             if (!v.calm) size = 1 + Math.sin(a * 60 + i) * 0.03 * k;
           } else if (now === '5') { color = CUT; plate = 0; size = 1 - a * 0.12; }
-          else if (warned && inLane) { const on = Math.sin(t * 15 - (c.x * Math.cos(lane.dir) + c.z * Math.sin(lane.dir)) * 0.9) > 0; color = on ? HAZARD : DARK; plate = 0; }
-          else if (sirens) { if (Math.sin(t * 11 + c.ring * 1.3) > 0.1) color = HAZARD; y += v.calm ? 0 : Math.sin(t * 40 + i * 2.7) * 0.05; }
+          else if (warned && inLane) { color = c.x * Math.cos(lane.dir) + c.z * Math.sin(lane.dir) < filled ? HAZARD : DARK; plate = 0; }
+          else if (sirens && c.ring > alight) { color = HAZARD; plate = 0; y += v.calm ? 0 : Math.sin(t * 40 + i * 2.7) * 0.05; }
           if (g > 0.02) hoops.set(k, c.x, y + 0.34, c.z, { color }); else hoops.hide(k);
           const solid = 1 - g;
           if (solid > 0.03) { slabs.set(k, c.x, y, c.z, { s: [size * solid, 1, size * solid], color }); if (plate && now !== '3') plates.set(k, c.x, y + THICK - 0.012, c.z, { s: [size * solid, 1, size * solid], color: (tone[i]! === 1 ? paint : pale)[d]![tone[i]!]![sh]! }); else plates.hide(k); } else { slabs.hide(k); plates.hide(k); }
@@ -242,7 +246,7 @@ export default defineView3D<State>((v) => {
         const ground = deckBelow(s, r.x, r.y, r.z);
         a.blob.visible = ground !== null;
         if (ground !== null) { a.blob.position.set(r.x, ground + 0.05, r.z); a.blob.scale.setScalar(0.95 * Math.max(0.45, 1 - (r.y - ground) * 0.09)); }
-        if (!over) v.tag3(r.id, { x: r.x, y: r.y + rig.height * a.size + 0.35, z: r.z }, { size: n > 6 ? 25 : 28, compact: r.deck > focus && n > 6 });
+        if (!over) v.tag3(r.id, { x: r.x, y: r.y + rig.height * a.size + 0.35, z: r.z }, { size: 30 });
         const q = points[p]!; p++;
         q.x = r.x; q.z = r.z; q.y = Math.max(r.y + 1.4, DECK_Y[Math.min(2, r.deck)]! + 3.3); // room for the head and the name, steady while hopping
       }
@@ -276,7 +280,7 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined;
       if (name === 'jump' && a) { a.rig.squash(1.22); kit.fx.dust({ x: a.px, y: a.py + 0.05, z: a.pz }, { n: 4, color: '#ffffff', size: 0.3 }); }
-      else if (name === 'land' && a) { a.rig.squash(d.v > 12 ? 0.55 : 0.78); if (d.v > 12) { kit.fx.ring({ x: a.px, y: a.py + 0.06, z: a.pz }, { color: '#ffffff', to: 2.4 }); kit.cam.shake(0.14, 0.2); } kit.fx.dust({ x: a.px, y: a.py + 0.05, z: a.pz }, { n: d.v > 12 ? 9 : 4, color: '#ffffff', size: 0.36 }); }
+      else if (name === 'land' && a) { a.rig.squash(d.v > 12 ? 0.55 : 0.78); if (d.v > 12) { kit.fx.ring({ x: a.px, y: a.py + 0.06, z: a.pz }, { color: '#ffffff', to: 2.4 }); } kit.fx.dust({ x: a.px, y: a.py + 0.05, z: a.pz }, { n: d.v > 12 ? 9 : 4, color: '#ffffff', size: 0.36 }); }
       else if (name === 'super' && a) {
         a.super = 1; a.rig.squash(1.5);
         kit.fx.burst({ x: d.x, y: d.y + 0.3, z: d.z }, { n: 16, kind: 'star', color: ['#ffd60a', '#ffffff'], speed: 8, up: 0.9, size: 0.38 });
@@ -291,16 +295,15 @@ export default defineView3D<State>((v) => {
         v.fx.text(q.x, q.y - 40, 'BOING', { color: v.player(d.id).color, size: 46 });
       } else if (name === 'bump') { kit.fx.burst(d, { n: 6, kind: 'spark', color: '#ffffff', speed: 6, size: 0.16 }); byId.get(d.a)!.rig.squash(0.85); byId.get(d.b)!.rig.squash(0.85); }
       else if (name === 'star') { kit.fx.burst({ x: d.x, y: DECK_Y[d.deck]! + 0.6, z: d.z }, { n: 10, kind: 'star', color: '#ffd60a', speed: 4, size: 0.26 }); }
-      else if (name === 'smash') { if (v.quality !== 'low' || v.rng.chance(0.4)) kit.fx.burst({ x: d.x, y: DECK_Y[d.deck]!, z: d.z }, { n: 7, kind: 'chunk', color: [TONES[d.deck]![0]!, TONES[d.deck]![1]!, '#ffffff'], speed: 8, size: 0.34, up: 1 }); kit.cam.shake(0.45, 0.3); }
+      else if (name === 'smash') { if (v.quality !== 'low' || v.rng.chance(0.4)) kit.fx.burst({ x: d.x, y: DECK_Y[d.deck]!, z: d.z }, { n: 7, kind: 'chunk', color: [TONES[d.deck]![0]!, TONES[d.deck]![1]!, '#ffffff'], speed: 8, size: 0.34, up: 1 }); kit.cam.shake(0.3, 0.25); }
       else if (name === 'wham' && a) {
-        a.hurt = 0.75; a.rig.flash(0.15); v.fx.hitstop(0.07); kit.cam.shake(0.8, 0.45); kit.cam.punch(0.5);
+        a.hurt = 0.75; a.rig.flash(0.15); v.fx.hitstop(0.07); kit.cam.shake(0.6, 0.45);
         kit.fx.burst({ x: d.x, y: d.y + 1.2, z: d.z }, { n: 22, kind: 'spark', color: ['#ffffff', '#ffd23c'], speed: 14, size: 0.26 });
         const q = v.project({ x: d.x, y: d.y + 3, z: d.z });
         v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 960), 'STRUCK!', { color: '#ffb21e', size: 84 });
       } else if (name === 'net') { studio.net.scale.y = 3; kit.fx.ring({ x: d.x, y: NET_Y + 0.2, z: d.z }, { color: '#ffffff', to: 4 }); }
-      else if (name === 'warn') kit.cam.shake(0.25, 0.6);
-      else if (name === 'cancel') { cancelledAt[d.deck] = true; kit.cam.shake(0.7, 0.8); for (let i = 0; i < 6; i++) { const an = (i / 6) * TAU; kit.fx.dust({ x: Math.cos(an) * rings * 1.9, y: DECK_Y[d.deck]!, z: Math.sin(an) * rings * 1.7 }, { n: 6, color: '#d8cff2', size: 0.9 }); } }
-      else if (name === 'off') { kit.fx.burst({ x: clamp(d.x, -9, 9), y: NET_Y, z: d.z }, { n: 16, kind: 'smoke', color: '#cfc6ee', speed: 5, size: 0.9 }); kit.cam.shake(0.3); }
+      else if (name === 'cancel') { cancelledAt[d.deck] = true; kit.cam.shake(0.7, 0.5); for (let i = 0; i < 6; i++) { const an = (i / 6) * TAU; kit.fx.dust({ x: Math.cos(an) * rings * 1.9, y: DECK_Y[d.deck]!, z: Math.sin(an) * rings * 1.7 }, { n: 6, color: '#d8cff2', size: 0.9 }); } }
+      else if (name === 'off') { kit.fx.burst({ x: clamp(d.x, -9, 9), y: NET_Y, z: d.z }, { n: 16, kind: 'smoke', color: '#cfc6ee', speed: 5, size: 0.9 }); kit.cam.shake(0.3, 0.25); }
       else if (name === 'cut' && a) { a.cutAt = v.clock; kit.fx.ring({ x: d.x, y: DECK_Y[d.deck]! + 0.1, z: d.z }, { color: v.player(d.id).color, to: 2.2 }); }
       else if (name === 'finish') {
         over = true;

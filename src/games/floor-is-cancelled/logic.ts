@@ -5,13 +5,14 @@ import { BALL_SWING, BALL_WARN, DECK_Y, DELAY, deckRadius, grid, isSolid, LANE, 
 const SPEED = 5.7, ACCEL = 46, AIR_ACCEL = 21, GRAVITY = 27, JUMP = 9.4, SUPER = 21.5, BODY = 0.66;
 const COYOTE = 0.1, BUFFER = 0.13, FOOT = 0.3;
 /** One act per deck: how long it lasts and when the wrecking ball drops by, in seconds from its start. */
-const ACTS = [{ len: 23, balls: [10] }, { len: 23, balls: [6, 13] }, { len: 29, balls: [7, 14, 20] }] as const;
+const ACTS = [{ len: 23, balls: [10] }, { len: 23, balls: [6, 13] }, { len: 27, balls: [7, 14, 20] }] as const;
 /** Sirens before a deck goes. A deck nearly everybody has left is cancelled early. */
-const WARN = 2.8, LONELY = 1.4;
+export const WARN = 2.8;
+const LONELY = 1.4;
 /** In the last act: tiles stop coming back, then the deck closes ring by ring. */
-const LAST_RERUN = 5, CLOSING = 13;
+const LAST_RERUN = 5, CLOSING = 11;
 /** Until then the stunt net throws everybody back up. */
-const netUntil = (players: number) => (players <= 5 ? 28 : 22);
+const netUntil = (players: number) => (players <= 5 ? 28 : 30); // late enough that nobody is out for more than half a minute
 /** Seconds of running about before the tiles start to give way. */
 const LIVE_AT = 2;
 
@@ -47,7 +48,7 @@ interface Body {
 }
 
 const PAD: ControllerSpec = { kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'JUMP', icon: 'jump' }] };
-const crewPad = (rdy: boolean): ControllerSpec => ({ kind: 'pad', stick: true, title: 'You are crew now', note: 'Aim your spotlight and cut a tile.', buttons: [{ id: 'a', label: 'CUT', disabled: !rdy }] });
+const crewPad = (rdy: boolean): ControllerSpec => ({ kind: 'pad', stick: true, title: 'You are crew now', note: 'Cut tiles with your spotlight', buttons: [{ id: 'a', label: 'CUT', disabled: !rdy }] });
 const CREW = crewPad(true), CREW_WAIT = crewPad(false);
 const DECK_KEYS = ['d0', 'd1', 'd2'] as const;
 

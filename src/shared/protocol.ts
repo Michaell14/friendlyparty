@@ -112,7 +112,16 @@ export interface ShellState {
   twist?: Twist;
   /** Split or Steal, in the 'duel' phase. */
   duel?: Duel;
-  finale?: { order: Pid[]; awards: FinaleAward[]; /** Captions of the photos the shared screen took tonight; null while one is still on its way. Get one with { a: 'photo' }. */ album: (string | null)[] };
+  finale?: { order: Pid[];
+    /** The place of everybody in `order`. Same points and same number of won games: same place (1, 1, 3). */
+    places: number[];
+    awards: FinaleAward[];
+    /** Something good and true about everybody's evening, one sentence each. */
+    praise: Record<Pid, string>;
+    /** Captions of the photos the shared screen took tonight; null while one is still on its way. Get one with { a: 'photo' }. */
+    album: (string | null)[];
+    /** "That's it for tonight": at which second of the finale the goodbye began. */
+    bye: number | null };
   board?: unknown;
   /** Ids of games already played this party. */
   played: string[];
@@ -136,7 +145,8 @@ export type UiAction =
   /** Send me photo i of the album. */
   | { a: 'photo'; i: number }
   | { a: 'duel'; v: DuelChoice }
-  | { a: 'skip' }
+  /** On to what comes next. In the finale: one moment further, or with `all` straight to the final table. */
+  | { a: 'skip'; all?: boolean }
   /** One more minute of break. */
   | { a: 'more' }
   | { a: 'pause' }
@@ -144,6 +154,8 @@ export type UiAction =
   | { a: 'quitGame' }
   | { a: 'endParty' }
   | { a: 'again' }
+  /** The finale ends with a goodbye instead of another party. */
+  | { a: 'goodnight' }
   | { a: 'playGame'; id: string }
   | { a: 'react'; emoji: string }
   | { a: 'leave' }

@@ -4,7 +4,7 @@ import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { bake, displayText, glow, mix, rand, shade, Spring, sunburst, withAlpha } from '@/engine/draw2d';
 import { bakeCourt, bakeRose, candles, COURT, crackPath, INKS, panePath, WICKS } from './window';
 import { CX, CY, FACE, halfPad, oval, R, R_BIG, sides, spot, THICK, WALL } from './rose';
-import type { Light, State } from './logic';
+import { BITES, type Light, type State } from './logic';
 
 interface Actor { /** what its pane looks like on the painted wall */ look: number; lit: boolean; u: number; vu: number; push: Spring; brace: number; parry: number; hurt: number; joy: number; gone: number; back: number; sq: Spring; glow: number }
 interface Comet { pts: { x: number; y: number }[]; n: number; seen: number }
@@ -152,7 +152,10 @@ export default defineView2D<State>((v) => {
       const motes = v.quality === 'high' ? 54 : 24; g.fillStyle = INKS.cream;
       for (let i = 0; i < motes; i++) { const x = (rand(i, 1) * 1920 + t * (6 + rand(i, 2) * 12)) % 1920, y = 1080 - ((rand(i, 3) * 1000 + t * (5 + rand(i, 4) * 14)) % 1000); g.globalAlpha = 0.12 + 0.3 * Math.max(0, Math.sin(t * 0.8 + i * 1.7)); g.beginPath(); g.arc(x + Math.sin(t * 0.5 + i) * 16, y, 1.6 + rand(i, 5) * 2.4, 0, TAU); g.fill(); } g.globalAlpha = 1;
 
-      if (!over) s.panes.forEach((p, i) => { const sp = spots[i]!, w = walls[i]!, a = actors[i]!, flat = Math.abs(w.ny) > 0.95, low = w.ny < -0.8 ? 4 : flat ? 24 : 34; v.tag(v.players[i]!.id, sp.x + w.tx * p.u * 0.34, sp.y + (flat ? 0 : w.ty * p.u * 0.24) + sp.h / 2 + low, { size: 21, alpha: p.stone && a.gone > 0.7 ? 0.7 : 1 }); });
+      if (!over) s.panes.forEach((p, i) => { const sp = spots[i]!, w = walls[i]!, a = actors[i]!, flat = Math.abs(w.ny) > 0.95, low = w.ny < -0.8 ? 4 : flat ? 24 : 34; v.tag(v.players[i]!.id, sp.x + w.tx * p.u * 0.34, sp.y + (flat ? 0 : w.ty * p.u * 0.24) + sp.h / 2 + low, { size: 30, alpha: p.stone && a.gone > 0.7 ? 0.7 : 1 });
+        // How many bites it still takes to get out of the wall.
+        if (p.stone && p.bites >= 0 && a.gone > 0.9) displayText(g, `${p.bites}/${BITES}`, sp.x + w.tx * p.u * 0.34, sp.y + (flat ? 0 : w.ty * p.u * 0.24) - sp.h * 0.5 - 14, { size: 44, fill: INKS.cream, outline: INKS.lead, depth: 0 });
+      });
       else if (winner >= 0) {
         // The last figure steps into the heart of the window.
         const k = ease.outBack(clamp(end / 0.75, 0, 1)), sp = spots[winner]!, c = colors[winner]!, r = 296 * ease.outCubic(clamp(end / 0.5, 0, 1)), h = lerp(sp.h, 430, k), pl = v.players[winner]!;
@@ -190,15 +193,15 @@ export default defineView2D<State>((v) => {
         const w = walls[d.i]!, sp = spots[d.i]!, by = d.by >= 0 ? actors[d.by]! : null;
         a!.hurt = 0; a!.sq.kick(-4); a!.glow = 1; if (by) { by.joy = 0.9; if (name === 'crack') fx.text(spots[d.by]!.x, spots[d.by]!.y - 60, d.n > 1 ? '+2' : 'CRACK!', { color: colors[d.by], size: 46, life: 0.9 }); }
         fx.burst({ x: d.x, y: d.y, n: 16, kind: 'shard', color: [color, INKS.cream, mix(color, '#ffffff', 0.5)], speed: 460, size: 26, life: 0.8, gravity: 900, dir: w.a + Math.PI, spread: 1.2 });
-        fx.shake(name === 'crack' ? 0.28 : 0.7, 0.3);
+        if (name === 'shatter') fx.shake(0.5, 0.35);
         if (name === 'shatter') {
-          a!.gone = 0; fx.hitstop(0.12); fx.flash(mix(color, '#ffffff', 0.6), 0.25, 0.45);
+          a!.gone = 0; fx.hitstop(0.12);
           for (let k = 0; k < 7; k++) { const along = (k / 6 - 0.5) * w.len * 0.9, dep = 30 + rand(k, d.i) * (oval(w.a) - WALL - 50); fx.burst({ x: CX + w.nx * (WALL + dep) + w.tx * along, y: CY + w.ny * (WALL + dep) + w.ty * along, n: 7, kind: 'shard', color: [color, shade(color, -0.3), INKS.cream, INKS.gold], speed: 520, size: 40, life: 1.3, gravity: 1300 }); }
           fx.burst({ x: sp.x, y: sp.y, n: 8, kind: 'smoke', color: [INKS.stoneHi, INKS.stone], speed: 160, size: 90, life: 0.9, area: sp.h * 0.5 });
         }
       } else if (name === 'mend') { a!.glow = 0.8; a!.joy = 1; const sp = spots[d.i]!; fx.text(sp.x, sp.y - 90, 'Mended', { color: INKS.cream, size: 38 }); fx.burst({ x: sp.x, y: sp.y, n: 12, kind: 'star', color: [INKS.gold, INKS.cream], speed: 260, size: 20, life: 0.8, area: 60 }); }
       else if (name === 'back') { a!.back = 0; a!.glow = 1; a!.joy = 1.4; const sp = spots[d.i]!; fx.text(sp.x, sp.y - sp.h * 0.3, `${v.players[d.i]!.name} is back!`, { color, size: 58, life: 1.6 }); fx.ring(sp.x, sp.y, { color, to: 260, width: 20, life: 0.6 }); fx.burst({ x: sp.x, y: sp.y, n: 26, kind: 'star', color: [color, INKS.gold, INKS.cream], speed: 480, size: 26, life: 1 }); }
-      else if (name === 'bells') { toll = 0; fx.shake(0.4, 0.5); s.panes.forEach((p, i) => { if (!p.stone) { actors[i]!.hurt = 0; actors[i]!.glow = 1; } }); }
+      else if (name === 'bells') { toll = 0; fx.shake(0.4, 0.4); s.panes.forEach((p, i) => { if (!p.stone) { actors[i]!.hurt = 0; actors[i]!.glow = 1; } }); }
       else if (name === 'finish') { over = true; end = 0; winner = d.winners.length === 1 ? v.players.findIndex((p) => p.id === d.winners[0]) : -1; for (const l of s.lights) fx.burst({ x: l.x, y: l.y, n: 14, kind: 'star', color: [INKS.gold, INKS.cream], speed: 380, size: 20, life: 0.8 }); }
     },
   };

@@ -13,7 +13,7 @@ export type Kind = (typeof KINDS)[number];
 
 const CELL = 5, COLS = Math.ceil(1920 / CELL), ROWS = Math.ceil(1080 / CELL);
 const TURN = 3, SAMPLE = 5, KEY_SEC = 3;
-const READY = 1.8, LAP = 2.4, ROUND_MAX = 25, SQUEEZE_AT = 10, SQUEEZE_SEC = 14;
+const READY = 1.8, LAP = 2.4, ROUND_MAX = 25, SQUEEZE_SEC = 14;
 /** Chopsticks keep this much room between each other. */
 const ELBOW = 92;
 const ITEM_R = 40, LASTS = { thin: 6, fast: 3.4, wrap: 6, mirror: 2.8, spicy: 1.7 };
@@ -75,7 +75,8 @@ const CHILI: ControllerSpec = { kind: 'pad', stick: 'x', buttons: [{ id: 'a', la
 
 export default defineLogic<State>({
   create(ctx) {
-    const n = ctx.players.length, R = radiusFor(n), SPEED = n <= 4 ? 205 : n <= 6 ? 192 : 180;
+    // With a full table the frame comes in earlier, so whoever bites first is not out for long.
+    const n = ctx.players.length, SQUEEZE_AT = n > 6 ? 6 : n > 4 ? 8.5 : 10, R = radiusFor(n), SPEED = n <= 4 ? 205 : n <= 6 ? 192 : 180;
     const owner = new Uint8Array(COLS * ROWS), stamp = new Uint32Array(COLS * ROWS);
     const slotOf = new Map(ctx.ids.map((id, i) => [id, i]));
     const state: State = { round: 1, phase: 'ready', heads: ctx.players.map((p) => ({ id: p.id, x: 0, y: 0, rot: 0, st: 'on', thin: false, fast: false, mirror: false, gap: false, tp: 0 })), inset: { prog: 0 }, wrap: false, items: [], sticks: [], chilis: [], trail: { v: 0, p: {} } };

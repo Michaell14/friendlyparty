@@ -4,8 +4,12 @@
 .rs-tags { display: flex; align-items: center; gap: calc(var(--u) * 16); font-size: calc(var(--u) * 34); }
 .rs-tags b { padding: 0.24em 0.8em 0.3em; border-radius: 9em; background: var(--phosphor); color: var(--ink); }
 .rs-double { background: var(--red) !important; color: var(--ink) !important; border: calc(var(--u) * 4) solid var(--ink); }
-.rs-title { --wait: var(--named); width: 100%; max-height: calc(var(--u) * 270); font-size: calc(var(--u) * 156); font-weight: 400; line-height: 0.92; transform-origin: 0 50%; }
-.rs-middle .rs-title { justify-content: center; max-height: calc(var(--u) * 190); transform-origin: 50% 50%; }
+/* On a plate of ink: a channel's colour can be anything, and the name on it has to be read by everybody. */
+.rs-title { --wait: var(--named); width: 100%; padding-right: calc(var(--u) * 80); font-size: calc(var(--u) * 148); font-weight: 400; line-height: 1; color: var(--phosphor); transform-origin: 0 50%; }
+.rs-title > span { position: relative; isolation: isolate; padding: 0.04em 0.24em 0.14em; }
+.rs-title > span::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ink); border-radius: 0.2em; }
+.rs-title.is-won { color: var(--yellow); }
+.rs-middle .rs-title { padding-left: calc(var(--u) * 80); transform-origin: 50% 50%; }
 /* As high as the tallest thing in it, so the headline does not move when a surprise is told. */
 .rs-slot { margin-top: calc(var(--u) * 16); display: flex; align-items: flex-start; min-height: calc(var(--u) * 122); }
 .rs-middle .rs-slot { justify-content: center; }

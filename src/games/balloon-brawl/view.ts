@@ -161,18 +161,18 @@ export default defineView2D<State>((v) => {
         const c = v.player(d.id).color, a = at(d.id); a.hurt = 0.42; a.bunch.kick(-6); a.puff.kick(-4);
         fx.burst({ x: d.x, y: d.y, n: 18, kind: 'shard', color: [c, c, '#ffffff'], speed: 620, size: 30 });
         fx.ring(d.x, d.y, { color: '#ffffff', to: 150, width: 11 });
-        if (d.by) { const b = at(d.by); b.joy = 0.9; b.puff.kick(5); fx.shake(0.22, 0.25); fx.hitstop(0.045); }
+        if (d.by) { const b = at(d.by); b.joy = 0.9; b.puff.kick(5); fx.hitstop(0.045); }
       } else if (name === 'pts') fx.text(d.x, clamp(d.y, 240, 900), `+${d.n}`, { color: v.player(d.id).color, size: (many ? 46 : 60) + d.n * 5, rise: 90, life: 1.1 });
       else if (name === 'bonk') { fx.burst({ x: d.x, y: d.y, n: 6, kind: 'star', color: '#ffd23f', speed: 330, size: 28, life: 0.45 }); for (const id of [d.a, d.b]) at(id).puff.kick(-3.5); }
       else if (name === 'boing') { const c = clouds(d.c); c.squash.kick(-5); c.ouch = 0.34; at(d.id).puff.kick(4); }
       else if (name === 'cut') { rags.push({ id: d.id, x: d.x, y: d.y, t: 0 }); at(d.id).hurt = 0.3; fx.burst({ x: d.x, y: d.y - 40, n: 8, kind: 'confetti', color: ['#ffffff', v.player(d.id).color], speed: 380 }); }
-      else if (name === 'chomp') { splash(d.x); fx.shake(0.4, 0.35); if (v.clock - chomped > 0.7) fx.text(d.x, seaY - 170, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); chomped = v.clock; }
+      else if (name === 'chomp') { splash(d.x); fx.shake(0.3, 0.25); if (v.clock - chomped > 0.7) fx.text(d.x, seaY - 170, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); chomped = v.clock; }
       else if (name === 'crown') { const f = s.flyers.find((q) => q.id === d.id)!; hatIn = 0; fx.ring(f.x, f.y - UP, { color: '#ffd23f', to: 170, width: 16 }); }
       else if (name === 'spit') { splash(d.x); at(d.id).bunch.kick(9); at(d.id).puff.kick(6); fx.burst({ x: d.x, y: seaY - 40, n: 14, kind: 'bubble', color: '#dff6ff', speed: 420, dir: -Math.PI / 2, spread: 0.8 }); }
       else if (name === 'dunk' || name === 'plunge' || name === 'leap') splash(d.x);
       else if (name === 'pumped') { const a = at(d.id), f = s.flyers.find((q) => q.id === d.id)!; a.bunch.kick(8); a.joy = 1; fx.ring(f.x, f.y - UP, { color: '#ffffff', to: 130 }); fx.burst({ x: f.x, y: f.y - UP, n: 8, kind: 'heart', color: '#ff6f91' }); }
       else if (name === 'gift') { at(d.id).bunch.kick(8); at(d.id).joy = 1; fx.burst({ x: d.x, y: d.y, n: 16, kind: 'confetti', color: ['#ff6f91', '#ffd23f', '#ffffff'], speed: 520 }); fx.text(d.x, clamp(d.y - 60, 170, 900), 'Spare balloon', { color: '#ffffff', size: 46 }); }
-      else if (name === 'zap') { strikes.push({ x: d.x, t: 0 }); fx.flash('#fff6c8', 0.18, 0.5); fx.shake(0.45, 0.35); splash(d.x); fx.burst({ x: d.x, y: seaY - 20, n: 14, kind: 'bolt', color: '#ffd23f', speed: 560, dir: -Math.PI / 2, spread: 1.1 }); }
+      else if (name === 'zap') { strikes.push({ x: d.x, t: 0 }); fx.flash('#fff6c8', 0.3, 0.3); fx.shake(0.4, 0.3); splash(d.x); fx.burst({ x: d.x, y: seaY - 20, n: 14, kind: 'bolt', color: '#ffd23f', speed: 560, dir: -Math.PI / 2, spread: 1.1 }); }
       else if (name === 'page') turning = true;
       else if (name === 'finish') { champ = d.winners[0] ?? null; for (let i = 0; i < 3; i++) fx.burst({ x: 400 + i * 560, y: 120, n: 34, kind: 'confetti', color: ['#ff6f91', '#ffd23f', '#8fe0c0', '#ffffff'], speed: 700, size: 34, life: 2.8, area: 260 }); }
       function splash(x: number) { splashes.push({ x, t: 0 }); fx.burst({ x, y: seaY, n: 12, kind: 'drop', color: ['#7fd3ec', '#3fb1dc'], speed: 620, dir: -Math.PI / 2, spread: 0.75, size: 26 }); }

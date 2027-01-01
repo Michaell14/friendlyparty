@@ -184,24 +184,24 @@ export default defineView3D<State>((v) => {
         a.swing = 0.36; a.rig.squash(1.15);
         const p = { x: d.x, y: 0.8 + d.alt, z: d.z };
         kit.fx.burst(p, { n: 5 + Math.round(d.pow * 10), kind: 'star', color: ['#ffffff', LIGHT[a.team]!], speed: 5 + d.pow * 6, size: 0.24 + d.pow * 0.14 });
-        if (d.pow > 0.5) { kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 2 + d.pow * 1.6, width: 0.35 }); kit.cam.shake(d.pow * 0.4); }
+        if (d.pow > 0.5) { kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 2 + d.pow * 1.6, width: 0.35 }); }
         for (const b of balls) if (b.id >= 0 && Math.hypot(b.x - d.x, b.z - d.z) < 2.9) b.flat = 0.12 + d.pow * 0.22;
         if (d.alt > 1.4 && d.pow > 0.5) shout(d.x, 3.4, d.z, 'VOLLEY!', LIGHT[a.team]!, 76);
       } else if (name === 'launch' && a) {
-        a.rig.squash(0.6); kit.cam.shake(0.45); v.fx.hitstop(0.05);
+        a.rig.squash(0.6); v.fx.hitstop(0.05);
         kit.fx.burst({ x: d.x, y: 1 + d.alt, z: d.z }, { n: 14, kind: 'spark', color: ['#ffd23f', '#ff8a2a', '#ffffff'], speed: 10, size: 0.26 });
         kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffb45a', to: 3.4, width: 0.5 });
         for (const b of balls) if (b.id >= 0 && Math.hypot(b.x - d.x, b.z - d.z) < 2.9) b.flat = 0.34;
       } else if (name === 'dash' && a) { a.rig.squash(1.3); kit.fx.dust({ x: a.px, y: 0.2, z: a.pz }, { n: 9, color: '#ffffff', size: 0.6 }); }
       else if (name === 'head' && a) { a.rig.squash(0.6); a.swing = 0; for (const b of balls) if (Math.hypot(b.x - a.px, b.z - a.pz) < 3) b.flat = 0.2; }
       else if (name === 'bump' && a) {
-        a.rig.squash(0.6); a.rig.flash(0.12); kit.cam.shake(0.35);
+        a.rig.squash(0.6); a.rig.flash(0.12);
         kit.fx.burst({ x: d.x, y: 1.6, z: d.z }, { n: 10, kind: 'star', color: ['#ffffff', '#ffd23f'], speed: 7, size: 0.32 });
       } else if (name === 'save' && a) { a.rig.squash(1.25); shout(a.px, 4, a.pz, 'SAVED!', LIGHT[a.team]!, 88); set.crowds[a.team]!.forEach((c) => c.cheer(0.7, 1)); }
       else if (name === 'land') { kit.fx.dust({ x: d.x, y: 0.1, z: d.z }, { n: 4 + Math.round(d.v * 0.4), color: '#cdeec2', size: 0.5 }); for (const b of balls) if (Math.hypot(b.x - d.x, b.z - d.z) < 1) b.flat = Math.min(0.4, d.v * 0.022); }
       else if (name === 'wall') {
         if (d.v > 9) kit.fx.burst({ x: d.x, y: 1 + d.alt, z: d.z }, { n: 6, kind: 'spark', color: '#ffffff', speed: 6, size: 0.18 });
-        if (d.post) { kit.cam.shake(0.4); shout(d.x * 0.92, 5, d.z, 'POST!', '#ffffff', 84); kit.cheer(0.4, 0.6); }
+        if (d.post) { kit.cam.shake(0.3, 0.25); shout(d.x * 0.92, 5, d.z, 'POST!', '#ffffff', 84); kit.cheer(0.4, 0.6); }
       } else if (name === 'net') set.goals[d.x > 0 ? 1 : 0]!.hit(d.alt + BALL, d.z, clamp(d.v * 0.07, 0.4, 1.3));
       else if (name === 'goal') {
         goalText(d);
@@ -210,7 +210,7 @@ export default defineView3D<State>((v) => {
         set.crowds[d.team]!.forEach((q) => { q.cheer(1, 3); q.wave(); });
         for (const z of [-5, 0, 5]) kit.fx.burst({ x: side * (hx + 1), y: 3.6, z }, { n: 16, kind: 'confetti', color: c, speed: 11, up: 1.6, size: 0.3 });
         kit.fx.burst({ x: d.x, y: 2, z: d.z }, { n: 24, kind: 'star', color: c, speed: 11, size: 0.4 });
-        kit.cam.shake(0.7);
+        kit.cam.shake(0.7, 0.5);
         if (!d.quick) zoom = { z: d.z, side, t: 0 };
       } else if (name === 'reset') { guide = 2.6; for (const q of actors) q.rig.squash(1.3); }
       else if (name === 'golden') { kit.dim(0.82, 0.8); kit.cheer(1, 2.5); }

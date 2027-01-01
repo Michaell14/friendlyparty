@@ -3,10 +3,11 @@ import type { CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Stroke } from '@/shared/types';
 import { Button } from '@/ui/Button';
-import { capture, feel, isLight, send, textOn, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { capture, feel, hasKeys, isLight, onScreen, send, textOn, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done } from './forms';
 import { Icon } from './icons';
 import { paintStrokes, thin } from './ink';
+import { Caps } from './look';
 
 const COLORS = ['#17122b', '#ff4438', '#ff8b2b', '#ffd60a', '#35d07f', '#3d5bff', '#f53d9b', '#8a5a33'];
 /** Pen widths on the 0..1000 paper. */
@@ -14,6 +15,8 @@ const SIZES = [9, 20, 46];
 const COLOR_NAMES: Record<string, string> = { '#17122b': 'Ink', '#ff4438': 'Red', '#ff8b2b': 'Orange', '#ffd60a': 'Yellow', '#35d07f': 'Green', '#3d5bff': 'Blue', '#f53d9b': 'Pink', '#8a5a33': 'Brown' };
 /** How often a live drawing sends the piece drawn since the last time. */
 const CHUNK_MS = 260;
+/** Without a mouse: how fast the arrow keys move the tip, in paper units a second, and the pen's id while Space holds it down. */
+const TIP_SPEED = 430, BY_KEY = 1e6;
 /** Points per stroke the server accepts, minus some air; longer lines continue as a new stroke. */
 const MAX_POINTS = 560;
 
@@ -79,9 +82,13 @@ export function Draw(p: WidgetProps<'draw'>) {
     if (used() >= max) { feel('ui_error', 0.5, 1, 30); return; }
     const b = canvas.current!.getBoundingClientRect();
     capture(e);
+    tip.current!.hidden = true;
+    begin(e.pointerId, e.clientX, e.clientY, { left: b.left, top: b.top, k: 1000 / b.width });
+  };
+  const begin = (id: number, x: number, y: number, from: { left: number; top: number; k: number }) => {
     feel('pencil', 0.25, 1, 0);
-    Object.assign(pen, { id: e.pointerId, raw: [], sentTo: 0, parts: 0, at: performance.now(), left: b.left, top: b.top, k: 1000 / b.width, c: color, w: width });
-    add(e.clientX, e.clientY);
+    Object.assign(pen, { id, raw: [], sentTo: 0, parts: 0, at: performance.now(), ...from, c: color, w: width });
+    add(x, y);
     setAsk(false);
   };
   /** Appends a point and inks the newest bit of curve right away. */
@@ -106,8 +113,13 @@ export function Draw(p: WidgetProps<'draw'>) {
     // Browsers bundle touch samples per frame; unpacking them keeps fast curves round.
     const all = e.getCoalescedEvents?.() ?? [];
     if (all.length) for (const q of all) add(q.clientX, q.clientY); else add(e.clientX, e.clientY);
-    if (pen.raw.length > MAX_POINTS * 2) { const { clientX: x, clientY: y, pointerId } = e; finish(); Object.assign(pen, { id: pointerId, raw: [], sentTo: 0, parts: 0, at: performance.now() }); add(x, y); return; }
-    if (spec.live && performance.now() - pen.at > CHUNK_MS) flush(false);
+    along(e.clientX, e.clientY);
+  };
+  /** The line has got longer: hand over a piece, or go on with a new stroke before this one is too long. */
+  const along = (x: number, y: number) => {
+    const id = pen.id;
+    if (pen.raw.length > MAX_POINTS * 2) { finish(); Object.assign(pen, { id, raw: [], sentTo: 0, parts: 0, at: performance.now() }); add(x, y); }
+    else if (spec.live && performance.now() - pen.at > CHUNK_MS) flush(false);
   };
   const finish = () => {
     if (pen.id < 0) return;
@@ -120,7 +132,28 @@ export function Draw(p: WidgetProps<'draw'>) {
     setCount(done.length);
   };
   const up = (e: PointerEvent) => { if (e.pointerId === pen.id) finish(); }; // a resting palm lifting off must not end the line
-  useEffect(() => { const f = () => finish(); addEventListener('blur', f); return () => removeEventListener('blur', f); }, []);
+  useEffect(() => { const f = () => { held.clear(); finish(); }; addEventListener('blur', f); return () => { held.clear(); removeEventListener('blur', f); }; }, []);
+
+  // The arrow keys carry the tip around, Space puts it down.
+  const tip = useRef<HTMLElement>(null), held = useRef(new Set<string>()).current, at = useRef({ x: 500, y: 500, t: 0 }).current;
+  const place = () => { const el = tip.current; if (el) { el.hidden = false; el.style.left = `${at.x / 10}%`; el.style.top = `${at.y / 10}%`; } };
+  const steer = (now: number) => {
+    const dx = Number(held.has('ArrowRight')) - Number(held.has('ArrowLeft')), dy = Number(held.has('ArrowDown')) - Number(held.has('ArrowUp')), l = Math.hypot(dx, dy) || 1, d = (Math.min(50, now - at.t) / 1000) * TIP_SPEED;
+    at.t = now;
+    if (!held.size || !canvas.current) return;
+    at.x = Math.min(1000, Math.max(0, at.x + (dx / l) * d)); at.y = Math.min(1000, Math.max(0, at.y + (dy / l) * d));
+    place();
+    if (pen.id === BY_KEY) { add(at.x, at.y); along(at.x, at.y); }
+    requestAnimationFrame(steer);
+  };
+  const tipKey = (c: string, e: KeyboardEvent): boolean => {
+    if (sent || (c !== 'Space' && !c.startsWith('Arrow'))) return false;
+    if (e.repeat) return true;
+    if (c === 'Space') { place(); if (pen.id === -1) { if (used() >= max) feel('ui_error', 0.5, 1, 30); else begin(BY_KEY, at.x, at.y, { left: 0, top: 0, k: 1 }); } return true; }
+    if (!held.size) { at.t = performance.now(); requestAnimationFrame(steer); }
+    held.add(c);
+    return true;
+  };
 
   const takeBack = (n: number) => {
     let parts = 0;
@@ -149,7 +182,7 @@ export function Draw(p: WidgetProps<'draw'>) {
     mark();
   };
   useLastCall(p, () => { finish(); submit(); });
-  useKeys((c, e) => { if (c === 'KeyZ' || c === 'Backspace') { if (!e.repeat) undo(); return true; } if (c === 'Enter' && !e.repeat) { submit(); return true; } const n = /^Digit([1-9])$/.exec(c), k = n && colors[Number(n[1]) - 1]; if (k) { setColor(k); return true; } return false; });
+  useKeys((c, e) => { if (tipKey(c, e)) return true; if (c === 'KeyZ' || c === 'Backspace') { if (!e.repeat) undo(); return true; } if (c === 'Enter' && !e.repeat) { submit(); return true; } const n = /^Digit([1-9])$/.exec(c), k = n && colors[Number(n[1]) - 1]; if (k) { setColor(k); return true; } return false; }, (c) => { held.delete(c); if (c === 'Space' && pen.id === BY_KEY) finish(); });
 
   const left = max - used();
   return (
@@ -157,10 +190,11 @@ export function Draw(p: WidgetProps<'draw'>) {
       <p class={`ct-prompt ct-draw-prompt ${spec.prompt.length < 26 ? 'm' : 's'}`}>{spec.prompt}</p>
       <div class={`ct-paper${dark ? ' board' : ''}`} ref={paper} style={{ width: `${size}px`, height: `${size}px` }}>
         <canvas ref={canvas} role="img" aria-label="Your drawing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-        {!count && !sent && !spec.under?.length && <span class="ct-paper-hint" aria-hidden="true">Draw here</span>}
+        {!count && !sent && !spec.under?.length && <span class="ct-paper-hint" aria-hidden="true">Draw here{hasKeys() && <small>or <Caps keys={['Arrows', 'Space']} /></small>}</span>}
+        <i class="ct-tip" ref={tip} hidden style={{ '--c': color } as CSSProperties} />
         {sent && <span class="ct-stamp display">Sent</span>}
       </div>
-      {sent ? <div class="ct-draw-tools"><Done>Hung up. Eyes on the TV.</Done></div> : (
+      {sent ? <div class="ct-draw-tools"><Done>Hung up.</Done></div> : (
         <div class="ct-draw-tools">
           <div class={`ct-inks${roomy || wide ? '' : ' tight'}`} role="group" aria-label="Colour" style={{ '--n': perRow, '--m': colors.length <= 5 ? colors.length : 4 } as CSSProperties}>
             {colors.map((c, i) => <button type="button" key={c} class={`ct-ink${c === color ? ' on' : ''}`} aria-pressed={c === color} aria-label={COLOR_NAMES[c] ?? `Colour ${i + 1}`} style={{ '--c': c, '--t': textOn(c) } as CSSProperties} onClick={() => { feel('ui_tap', 0.4); setColor(c); }}>{c === color && <Icon name="check" />}</button>)}
@@ -171,7 +205,7 @@ export function Draw(p: WidgetProps<'draw'>) {
             <button type="button" class={`ct-tool${ask ? ' sure' : ''}`} aria-label={ask ? 'Really clear everything' : 'Clear everything'} disabled={!count} onClick={clear}>{ask ? <b>Sure?</b> : <Icon name="trash" />}</button>
           </div>
           {!spec.live && <Button class="ct-draw-send" color="yellow" wide disabled={!count} sound={null} onPress={submit}>Done</Button>}
-          {spec.live && <p class="ct-hint">Live on the TV{left < 12 ? `, ${Math.max(0, left)} strokes left` : ''}</p>}
+          {spec.live && <p class="ct-hint">Live {onScreen()}{left < 12 ? `, ${Math.max(0, left)} strokes left` : ''}</p>}
           {!spec.live && left < 12 && <p class="ct-hint">{left > 0 ? `${left} strokes left` : 'Out of ink. Undo to go on.'}</p>}
         </div>
       )}

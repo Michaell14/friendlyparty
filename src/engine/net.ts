@@ -223,21 +223,23 @@ export const sit = () => { netError.value = null; raw({ t: 'sit' }); };
 export const claim = (pid: Pid) => { netError.value = null; raw({ t: 'claim', pid }); };
 export function setView(on: boolean) { role.view = on; raw({ t: 'view', on }); }
 
-let padX = 0, padY = 0, padB = 0, sentX = 0, sentY = 0, sentB = 0, padQueued = false;
+let padX = 0, padY = 0, padB = 0, sentX = 0, sentY = 0, sentB = 0, padQueued = false, padAt = 0;
 /**
- * Report the gamepad. Button changes go out at once; stick motion is limited to ~40 messages a second
- * and to changes you could notice.
+ * Report the gamepad. Button changes go out at once, and so does a stick that was at rest; after that its motion is limited to ~40 messages
+ * a second and to changes you could notice.
  */
 export function pad(x: number, y: number, buttons: number) {
   padX = Math.round(x * 50) / 50; padY = Math.round(y * 50) / 50; padB = buttons;
   if (padB !== sentB) { flushPad(); return; }
   if (padQueued || (padX === sentX && padY === sentY)) return;
+  const wait = padAt + 24 - performance.now();
+  if (wait <= 0) { flushPad(); return; }
   padQueued = true;
-  setTimeout(() => { padQueued = false; flushPad(); }, 24);
+  setTimeout(() => { padQueued = false; flushPad(); }, wait);
 }
 function flushPad() {
   if (padX === sentX && padY === sentY && padB === sentB) return;
-  sentX = padX; sentY = padY; sentB = padB;
+  sentX = padX; sentY = padY; sentB = padB; padAt = performance.now();
   raw({ t: 'p', x: padX, y: padY, b: padB, at: serverNow() });
 }
 

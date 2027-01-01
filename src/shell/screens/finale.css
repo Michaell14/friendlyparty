@@ -9,30 +9,55 @@
 .fn-goes b { font-size: calc(var(--u) * 64); font-weight: 400; padding: 0 0.34em 0.06em; border-radius: 9em; background: var(--ink); color: var(--yellow); }
 .fn-host.host { left: calc(var(--u) * 176); top: calc(var(--u) * 632); width: calc(var(--u) * 290); }
 
-.fn-head { position: absolute; left: calc(var(--u) * 140); right: calc(var(--u) * 140); top: calc(var(--u) * 116); display: grid; justify-items: center; transition: transform 800ms cubic-bezier(0.65, 0, 0.35, 1); }
-.fn .fn-winner { width: 100%; text-align: center; font-size: calc(var(--u) * 128); font-weight: 400; color: var(--yellow); --wait: 420ms; }
-.fn-why { margin-top: calc(var(--u) * 26); --wait: 600ms; }
-.is-table .fn-head { left: calc(var(--u) * 210); right: calc(var(--u) * 590); top: calc(var(--u) * 122); }
-.fn-say { display: flex; align-items: center; gap: 0.5em; padding: calc(var(--u) * 8) calc(var(--u) * 36) calc(var(--u) * 10) calc(var(--u) * 14); border-radius: 9em; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); font-size: calc(var(--u) * 48); font-weight: 700; --wait: 300ms; }
+.fn-head { position: absolute; left: calc(var(--u) * 140); right: calc(var(--u) * 140); top: calc(var(--u) * 100); display: grid; justify-items: center; }
+.fn .fn-winner { width: 100%; max-height: calc(var(--u) * 132); justify-content: center; text-align: center; font-size: calc(var(--u) * 110); font-weight: 400; line-height: 0.96; color: var(--yellow); text-wrap: balance; }
+.fn-why { margin-top: calc(var(--u) * 20); font-size: calc(var(--u) * 34); --wait: 600ms; }
+.is-table .fn-head { left: calc(var(--u) * 150); right: calc(var(--u) * 590); top: calc(var(--u) * 116); }
+.is-table:not(.is-album) .fn-winner { max-height: calc(var(--u) * 224); }
+.fn-say { display: flex; align-items: center; gap: 0.5em; margin-top: calc(var(--u) * 12); padding: calc(var(--u) * 8) calc(var(--u) * 36) calc(var(--u) * 10) calc(var(--u) * 14); border-radius: 9em; background: var(--phosphor); border: calc(var(--u) * 5) solid var(--ink); font-size: calc(var(--u) * 50); font-weight: 700; }
 .fn-say .rs-mark { width: calc(var(--u) * 80); height: calc(var(--u) * 80); }
 
-.fn-side { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 116); width: calc(var(--u) * 500); display: grid; gap: calc(var(--u) * 26); }
+/* Close up: who it is, across the lower third, like every big moment on television. The winner stands on its edge. */
+.fn-champ { position: absolute; left: calc(var(--u) * -1 * var(--sx)); right: calc(var(--u) * -1 * var(--sx)); top: calc(var(--u) * 796); bottom: calc(var(--u) * -1 * var(--sy)); display: grid; align-content: start; justify-items: center; padding: calc(var(--u) * 28) calc(var(--u) * (var(--sx) + 120)) 0; background: var(--ink); color: var(--phosphor); font-weight: 400; animation: fn-champ 420ms 420ms var(--out) both; }
+.fn-champ .bars { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--u) * 16); }
+.fn-champ-name { width: 100%; justify-content: center; text-align: center; font-size: calc(var(--u) * 142); line-height: 1.12; color: var(--yellow); }
+.fn-champ > span:last-child { font-size: calc(var(--u) * 56); font-weight: 700; line-height: 1; }
+@keyframes fn-champ { from { transform: translateY(100%); } }
+
+.fn-side { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 116); width: calc(var(--u) * 500); display: grid; gap: calc(var(--u) * 24); }
 .tv .fn-table { border-radius: calc(var(--u) * 32); overflow: hidden; }
-.fn-table li { display: grid; grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 34) minmax(0, 1fr) auto calc(var(--u) * 92); align-items: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 16); height: calc(var(--u) * min(84, 620 / var(--rows))); font-size: calc(var(--u) * 36); font-weight: 700; border-bottom: calc(var(--u) * 4) solid var(--phosphor-2); }
+.fn-table li { display: grid; grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 34) minmax(0, 1fr) auto calc(var(--u) * 92); align-items: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 22) 0 calc(var(--u) * 16); height: calc(var(--u) * min(84, 600 / var(--rows))); font-size: calc(var(--u) * 36); font-weight: 700; border-bottom: calc(var(--u) * 4) solid var(--phosphor-2); }
 .fn-table li:last-child { border: 0; }
 .fn-table .is-first { background: var(--yellow); border-color: var(--ink); }
-.fn-table li > b { text-align: center; font-weight: 800; }
+.fn-table li > b { text-align: center; font-weight: 800; font-size: calc(var(--u) * 40); }
 .fn-table .shape { width: calc(var(--u) * 32); height: calc(var(--u) * 32); overflow: visible; stroke: var(--ink); stroke-width: 12; paint-order: stroke; }
 .fn-table strong { text-align: right; font-size: calc(var(--u) * 46); font-weight: 400; }
-.fn-wins { display: flex; align-items: center; gap: 0.15em; font-size: calc(var(--u) * 29); }
-.fn-keys { display: grid; gap: calc(var(--u) * 24); }
-.fn-note { justify-self: center; padding: calc(var(--u) * 10) calc(var(--u) * 28) calc(var(--u) * 14); border-radius: calc(var(--u) * 26); background: var(--ink); color: var(--phosphor); text-wrap: balance; font-size: calc(var(--u) * 34); font-weight: 600; line-height: 1.2; text-align: center; }
-.fn-skip { position: absolute; right: calc(var(--u) * 150); bottom: calc(var(--u) * 30); display: flex; align-items: center; gap: 0.5em; padding: 0.5em 1em 0.55em; border-radius: 9em; background: rgb(23 18 43 / 0.8); color: var(--phosphor); font-size: calc(var(--u) * 28); font-weight: 700; }
-.fn-skip:hover { background: var(--ink); }
+.fn-wins { display: flex; align-items: center; gap: 0.15em; font-size: calc(var(--u) * 32); }
+.fn-keys { display: grid; gap: calc(var(--u) * 18); --wait: 800ms; }
+.fn-keys .btn { font-size: calc(var(--u) * 38); }
+.fn-note { justify-self: center; padding: calc(var(--u) * 8) calc(var(--u) * 28) calc(var(--u) * 12); border-radius: calc(var(--u) * 26); background: var(--ink); color: var(--phosphor); text-wrap: balance; font-size: calc(var(--u) * 34); font-weight: 600; line-height: 1.2; text-align: center; }
+/* Up in the valance, where nobody stands. The bar fills while the key is held. */
+.fn-skip { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 36); overflow: hidden; display: flex; align-items: center; gap: calc(var(--u) * 22); padding: calc(var(--u) * 8) calc(var(--u) * 26) calc(var(--u) * 11); border-radius: 9em; background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 34); line-height: 1.15; touch-action: manipulation; animation: veil 300ms both; }
+.fn-skip b { position: relative; display: flex; align-items: center; gap: 0.35em; font-weight: 800; }
+.fn-skip small { position: relative; font-size: calc(var(--u) * 30); font-weight: 600; color: #c9c4e6; }
+.fn-skip::before { content: ''; position: absolute; inset: 0; background: #5b3fd6; transform: scaleX(0); transform-origin: 0 50%; }
+.fn-skip.is-held::before { transform: scaleX(1); transition: transform 1000ms linear; }
+.fn-skip.is-held small { color: var(--phosphor); }
+.fn-skip:focus-visible { outline: calc(var(--u) * 5) solid var(--yellow); outline-offset: calc(var(--u) * 3); }
+
+/* That's it for tonight. Title on top, Cathy and the photos in the middle, everybody in front of the curtain (FinaleStage). */
+.fn .fn-bye { position: absolute; left: 0; right: 0; top: calc(var(--u) * 104); text-align: center; font-size: calc(var(--u) * 126); font-weight: 400; line-height: 1; color: var(--yellow); --wait: 500ms; }
+.fn-bye-host.host { left: calc(var(--u) * 640); top: calc(var(--u) * 252); width: calc(var(--u) * 250); }
+.fn-bye-host.host.has-photos { left: calc(var(--u) * 222); top: calc(var(--u) * 336); width: calc(var(--u) * 220); }
+.fn-bye-host .host-bubble { max-width: calc(var(--u) * 520); font-size: calc(var(--u) * 44); }
+.fn-bye-host.has-photos .host-bubble { max-width: calc(var(--u) * 390); font-size: calc(var(--u) * 36); }
+.fn-bye-note.pill { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 20); width: fit-content; margin: auto; font-size: calc(var(--u) * 34); }
+.fn-bye-keys { position: absolute; right: calc(var(--u) * 60); top: calc(var(--u) * 30); --wait: 1500ms; }
+.fn-bye-keys .btn { font-size: calc(var(--u) * 32); }
 
 /* The album: prints dropped on a pile in front of the closed curtain, then hung up together. */
 .is-album .fn-head { left: calc(var(--u) * 60); right: calc(var(--u) * 610); }
-.fn.is-album .fn-winner { font-size: calc(var(--u) * 108); }
+.fn.is-album .fn-winner { font-size: calc(var(--u) * 104); }
 .fn-album { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 28); font-size: calc(var(--u) * 100); color: var(--yellow); white-space: nowrap; }
 .fn-album .pill { font-size: calc(var(--u) * 36); }
 .fn-prints { position: absolute; left: calc(var(--u) * 690); top: calc(var(--u) * 634); width: 0; height: 0; }

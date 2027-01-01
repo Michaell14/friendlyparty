@@ -9,8 +9,6 @@ const THINK = [11, 11, 10.5, 10.5, 10, 10, 9.5, 11];
 const INTRO = 1.1, SPIN_MAX = 2.3, LANDED = 0.65, HOLD = 1.3, FLIP = 0.95, SHOW = 2.8, BET = 9, STAKES = 2.1;
 /** How hard the questions are, from first to last. */
 const LEVEL: readonly (readonly number[])[] = [[1], [1], [1, 2], [2], [2], [2, 3], [2, 3], [2]];
-/** Questions about facts, not about other people's brands. */
-const BRANDS = /nintendo|disney|mickey|lego|coca|mario|pixar|marvel|star wars|potter|minecraft|pac-man|barbie|james bond|netflix|google|pok[eé]|zelda|animal crossing|the sims|half-life|space invaders|simpson|doctor who|lord of the rings|one ring|black panther|yoda|chewbacca|darth|delorean|hunger games|toy story|finding nemo|is nemo|shrek|lion king|hakuna|fedex|pringles|play-doh|potato head|ikea|kitkat|ebay|samsung|nutella|marmite|michelin|lamborghini/i;
 
 export interface Stand {
   id: Pid;
@@ -55,7 +53,7 @@ export default defineLogic<State>({
     const secret = new Map<Pid, { pick: number; at: number; stake: number }>();
     const tally = new Map<Pid, Tally>(ids.map((id) => [id, { correct: 0, time: 0, doubts: 0, best: 0, spins: 0 }]));
     const used = new Set<TriviaQuestion>(), minds = new Map<Pid, Mind>();
-    const pool = TRIVIA.filter((t) => t.q.length <= 74 && t.a.every((a) => a.length <= 24) && !BRANDS.test(t.q + t.a.join() + (t.fact ?? '')));
+    const pool = TRIVIA.filter((t) => t.q.length <= 74 && t.a.every((a) => a.length <= 24));
     let right = 0, fact = '', wait: Timer | null = null, tick = 99;
 
     const factor = () => (state.n >= PRIME ? 2 : 1);

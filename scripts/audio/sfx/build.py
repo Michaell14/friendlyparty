@@ -38,9 +38,10 @@ LEVEL = {
     'ui': -24.5, 'ui_loud': -20, 'flow': -16.5, 'big': -14, 'answer': -17.5, 'move': -21.5, 'step': -28, 'impact': -18,
     'weapon': -17.5, 'boom': -13.5, 'item': -20.5, 'crowd': -17, 'creature': -18, 'retro': -21, 'drum': -16,
 }
-# What the menus and controllers on a phone use. Everything else plays on the shared screen.
+# What the screens and controllers on a phone use (tests/firstload.test.ts compares). Everything else plays on the shared screen.
 PHONE = ['ui_tap', 'ui_move', 'ui_confirm', 'ui_back', 'ui_error', 'ui_open', 'ui_close', 'ui_toggle', 'ui_type', 'ui_lock',
-         'join', 'ready', 'vote', 'answer_lock', 'correct', 'wrong', 'count_tick', 'pop', 'place', 'crank', 'peel', 'slice', 'throw', 'eraser']
+         'join', 'ready', 'vote', 'answer_lock', 'correct', 'wrong', 'count_tick', 'pop', 'place', 'crank', 'peel', 'slice', 'throw', 'eraser',
+         'pencil', 'card', 'catch', 'ding', 'whoosh', 'sparkle', 'coin_many', 'sting_reveal']
 GAP = 0.05
 # A tick at a known place at the head of each sprite. The engine looks for it after decoding, which tells it exactly how many
 # samples of encoder delay the browser left in, so slices are cut in the right place everywhere.

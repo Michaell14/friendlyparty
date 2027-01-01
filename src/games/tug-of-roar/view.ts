@@ -137,7 +137,6 @@ export default defineView3D<State>((v) => {
       if (mash && Math.floor(v.time / BEAT) !== lastTap) {
         lastTap = Math.floor(v.time / BEAT); thump = 1;
         const q = v.project(knot.g.position); v.fx.text(q.x, q.y + 200, 'TAP!', { color: lastTap % 2 ? '#ffd45c' : '#fff6df', size: 120, life: 0.42 });
-        kit.cam.shake(0.25, 0.3);
       }
 
       // ---- The monster ----
@@ -162,7 +161,7 @@ export default defineView3D<State>((v) => {
         if (a.fly) {
           if (!flight(a, dt)) { rig.play('skydive'); rig.mood('shock'); continue; }
           const end = a.fly.end; a.fly = null; g.rotation.z = 0;
-          if (end === 'eaten') { a.at = 'eaten'; g.visible = false; monster.jolt(0.5); kit.cam.shake(0.18, 0.2); } else if (end === 'back') { a.at = 'rope'; rig.squash(0.8); a.miss = 0.9; } else { a.at = end; rig.squash(0.7); monster.jolt(0.35); }
+          if (end === 'eaten') { a.at = 'eaten'; g.visible = false; monster.jolt(0.5); } else if (end === 'back') { a.at = 'rope'; rig.squash(0.8); a.miss = 0.9; } else { a.at = end; rig.squash(0.7); monster.jolt(0.35); }
         }
         if (a.at === 'eaten') continue;
         if (a.at === 'perch') { rig.play(a.place % 2 ? 'cheer' : 'armsup'); rig.mood('happy'); g.rotation.y = 0; g.position.y = slope(g.position.x) + monster.head.parent!.position.y; continue; }
@@ -203,7 +202,7 @@ export default defineView3D<State>((v) => {
         case 'sync': {
           const q = v.project({ x: (d.team ? 1 : -1) * (FIRST + GAP * (v.teams[d.team]!.length - 1) / 2) + x * TRAVEL, y: TALL + 1.75, z: ROPE_Z });
           v.fx.text(q.x, Math.max(190, q.y), 'HEAVE!', { color: d.gold ? '#ffd45c' : colors[d.team as 0 | 1], size: d.gold ? 110 : 84, life: 0.7 });
-          kit.cam.punch(d.gold ? 0.5 : 0.25); kit.cam.shake(d.gold ? 0.35 : 0.15, 0.25);
+          if (d.gold) kit.cam.shake(0.3, 0.25);
           break;
         }
         case 'miss': for (const id of d.ids) byId.get(id)!.miss = 0.5; break;
@@ -214,13 +213,13 @@ export default defineView3D<State>((v) => {
           const q = v.project({ x: 0, y: 4.9, z: -1 }); v.fx.text(q.x, Math.max(230, q.y), 'TCHOOO!', { color: '#d8ff8a', size: 120, life: 0.9 });
           kit.fx.burst({ x: 0, y: 1.8, z: 0.8 }, { n: v.quality === 'high' ? 40 : 18, kind: 'drop', color: ['#c9f08a', '#e8ffd0'], speed: 11, size: 0.24 });
           kit.fx.burst({ x: 0, y: 1.8, z: 0.8 }, { n: 24, kind: 'confetti', color: ['#c9f08a', '#fff6df', '#8fd46a'], speed: 12, size: 0.3 });
-          kit.cam.shake(0.8, 0.5); v.fx.hitstop(0.06);
+          kit.cam.shake(0.7, 0.5); v.fx.hitstop(0.06);
           for (const q2 of actors) { q2.kick = 0.9; q2.rig.squash(0.35); }
           break;
         }
         case 'hungry': {
           const q = v.project({ x: 0, y: 4.9, z: -1 }); v.fx.text(q.x, Math.max(230, q.y), "I'M HUNGRY!", { color: '#ffb27a', size: 100, life: 0.9 });
-          monster.jolt(0.7); kit.cam.shake(0.6, 0.5);
+          monster.jolt(0.7); kit.cam.shake(0.4, 0.4);
           break;
         }
         case 'eat': {

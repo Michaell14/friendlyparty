@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#d9553f',
   color2: '#ffd98a',
   music: 'cartoon',
-  duration: 56,
+  duration: 54,
   does: 'Pass the hot potato',
   howTo: ['Do not hold the potato when it blows.', 'Touch someone to pass it. LUNGE to reach.'],
-  tips: ['Faster ticking means less time. Last one standing wins.', 'From the sofa: hit someone right before their bang and take their place.'],
+  tips: ['Faster ticking means less time. Last one standing wins.', 'On the sofa: hit whoever blows up next and take their place.'],
   controls: [{ icon: 'stick', label: 'Run' }, { icon: 'a', label: 'Lunge' }],
 });

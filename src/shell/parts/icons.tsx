@@ -35,7 +35,7 @@ export const Icon = ({ name, class: cls = '' }: { name: IconName; class?: string
 
 /*
  * Controls, 64×64. Classes: k = body, m = the part you move or press, l = ink line, s = solid ink.
- * The moving part does the gesture in a loop (icons.css), because one look beats a sentence.
+ * The moving part does the gesture twice when it is its turn (.is-live, icons.css), because one look beats a sentence. Otherwise it rests.
  */
 const finger = 'M30 44V27a5 5 0 0 1 10 0v9l9 2a6 6 0 0 1 5 7l-2 13H33l-9-11c-3-5 2-8 6-3z';
 const HINTS: Record<ControlHint['icon'], preact.JSX.Element> = {
@@ -52,7 +52,7 @@ const HINTS: Record<ControlHint['icon'], preact.JSX.Element> = {
   shake: <><path class="l" d="M9 18l-4 7 4 7-4 7 4 7M55 18l4 7-4 7 4 7-4 7" /><g class="go-shake"><rect class="m" x="19" y="7" width="26" height="50" rx="7" /><path class="l" d="M29 50h6" /></g></>,
   draw: <><rect class="k" x="4" y="8" width="56" height="48" rx="8" /><path class="l" d="M13 45c5-22 12 6 17-9s7-5 9 1" /><g class="go-x"><path class="m" d="M30 36l17-23 9 7-17 22-11 4z" /></g></>,
   type: <><rect class="k" x="3" y="14" width="58" height="38" rx="8" /><path class="s" d="M10 21h8v8h-8zM22 21h8v8h-8zM46 21h8v8h-8zM16 40h32v6H16z" /><g class="go-press"><rect class="m" x="33" y="19" width="11" height="11" rx="3" /></g></>,
-  choose: <><rect class="k" x="5" y="5" width="54" height="16" rx="7" /><rect class="k" x="5" y="43" width="54" height="16" rx="7" /><g class="go-press"><rect class="m" x="5" y="24" width="54" height="16" rx="7" /></g><path class="l" d="M25 32l5 5 9-10" /></>,
+  choose: <><rect class="k" x="5" y="5" width="54" height="16" rx="7" /><rect class="k" x="5" y="43" width="54" height="16" rx="7" /><g class="go-press"><rect class="m" x="5" y="24" width="54" height="16" rx="7" /><path class="l" d="M25 32l5 5 9-10" /></g></>,
   slide: <><rect class="k" x="3" y="25" width="58" height="14" rx="7" /><path class="l" d="M12 50v5M32 50v5M52 50v5" /><g class="go-x"><circle class="m" cx="32" cy="32" r="13" /></g></>,
   sling: <><path class="l" d="M32 6v20M25 12l7-8 7 8" stroke-dasharray="none" /><path class="l" d="M12 30l20 20 20-20" /><circle class="s" cx="12" cy="29" r="5" /><circle class="s" cx="52" cy="29" r="5" /><g class="go-pull"><circle class="m" cx="32" cy="46" r="11" /></g></>,
   cut: <><path class="k" d="M10 16l42-6 5 38-40 8z" /><path class="l go-cut" d="M6 56L58 8" pathLength="100" /><path class="m" d="M41 14L55 3l6 8-13 9z" /></>,

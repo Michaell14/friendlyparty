@@ -7,7 +7,7 @@ import { route } from '@/route';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
 import { needsTap, useTvDevice } from './device';
-import { boss, byId, metaOf, tone } from './lib';
+import { boss, byId, metaOf, tapWord, tone } from './lib';
 import { Back } from './parts/Back';
 import { CodePlate, showsCode } from './parts/CodePlate';
 import { CoverBack } from './parts/Cover';
@@ -17,7 +17,6 @@ import { Motif, type MotifKind } from './parts/Motif';
 import { Paused } from './parts/Paused';
 import { Signal } from './parts/Signal';
 import { Icon } from './parts/icons';
-import { Finale } from './screens/Finale';
 import { Guide } from './screens/Guide';
 import { Intro } from './screens/Intro';
 import { Lobby } from './screens/Lobby';
@@ -31,6 +30,9 @@ const GameScreen = lazy(() => import('@/ui/GameScreen').then((m) => ({ default: 
 const pirate = () => import('./screens/Pirate'), duel = () => import('./screens/Duel');
 const Pirate = lazy(() => pirate().then((m) => ({ default: m.Pirate })));
 const Duel = lazy(() => duel().then((m) => ({ default: m.Duel })));
+// Once per evening, at the very end.
+const finale = () => import('./screens/Finale');
+const Finale = lazy(() => finale().then((m) => ({ default: m.Finale })));
 // Only long parties have a break.
 const Break = lazy(() => import('./screens/Break').then((m) => ({ default: m.Break })));
 const Reactions = lazy(() => import('@/shell/overlay').then((m) => ({ default: m.Reactions })));
@@ -92,7 +94,7 @@ export default function TvApp() {
   useEffect(() => { if (s?.code && route.value.page === 'tv') history.replaceState(null, '', `/tv/${s.code}`); }, [s?.code]);
 
   // Fetch what the first game will need while everyone is still choosing a character.
-  useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); }, 2500); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); void finale(); }, 2500); return () => clearTimeout(id); }, []);
 
   const f = s ? field(s) : { color: '#17122b' as string };
   return (
@@ -105,7 +107,7 @@ export default function TvApp() {
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>
         {s?.paused && <Paused s={s} />}
         {s && boss.value && s.phase !== 'lobby' && <HostMenu s={s} />}
-        {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />Tap anywhere for sound</p>}
+        {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />{tapWord()} anywhere for sound</p>}
         {s && <Back s={s} />}
         <Signal s={s} status={status.value} />
       </div>

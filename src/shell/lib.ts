@@ -2,7 +2,7 @@
 import { computed } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { calm } from '@/engine/calm';
-import { isVip, partyNow } from '@/engine/net';
+import { isVip, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -18,8 +18,12 @@ export const BAR_COLORS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438'
 /** The shared screen, and a laptop whose player runs the party, may drive the menus (the server checks too). */
 export const boss = computed(() => route.value.page === 'tv' || isVip.value);
 
-/** What people hold in front of this picture. Whoever reads it on a laptop plays on that laptop: there the keys are next to the picture. */
-export const remoteWord = () => (route.peek().page === 'tv' ? 'phone' : 'remote');
+/** What people hold in front of this picture. Whoever plays on this very computer has the keys next to the picture, so "phone" would be wrong. */
+export const remoteWord = () => (route.peek().page === 'tv' && !you.value ? 'phone' : 'remote');
+/** The same for a line that comes with a game. */
+export const forRemote = (text: string) => text.replace(/\bphone(?=s?\b)/g, remoteWord());
+/** What a finger does to this picture, a mouse calls something else. */
+export const tapWord = () => (matchMedia('(any-pointer: fine) and (any-hover: hover)').matches ? 'Click' : 'Tap');
 
 
 /* ------------------------------------------------------------------ colour */

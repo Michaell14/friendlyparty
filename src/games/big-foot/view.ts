@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { defineView3D } from '@/engine/view';
-import { blink, clamp, damp, dampAngle, ease, TAU } from '@/shared/math';
+import { blink, clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { FALL, SOLE, WAVE_SPEED, WIND, WIND_BIG, type Bug, type State } from './logic';
+import { FALL, SOLE, THROWS, WAVE_SPEED, WIND, WIND_BIG, type Bug, type State } from './logic';
 import * as M from './models';
 
 const HOVER = 12;
@@ -10,7 +10,7 @@ interface Actor {
   id: Pid; root: THREE.Group; rig: ReturnType<import('@/engine/view').View3D['char']>;
   size: number; food: THREE.Mesh[];
   px: number; pz: number; speed: number; face: number;
-  flat: number; hop: number; hopV: number; dive: number; seat: number; throwT: number; run: { x: number; z: number } | null;
+  flat: number; hop: number; hopV: number; dive: number; seat: number; throwT: number; /** climbing back down from the bread, 1 to 0, and from where */ down: number; downX: number; run: { x: number; z: number } | null;
 }
 interface Snack { mesh: THREE.Mesh; id: number; land: boolean; spin: number }
 interface Ripple { x: number; z: number; t: number; amp: number; speed: number; far: number }
@@ -59,7 +59,7 @@ export default defineView3D<State>((v) => {
     const root = new THREE.Group(), rig = v.char(p.id), size = Math.min(1.6, 2.95 / rig.height);
     rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
     const food = kinds.map((g) => { const m = kit.mesh(g, '#ffffff', { ...clay, parent: rig.group, y: rig.height + 0.02 }); m.scale.setScalar(0.95); m.visible = false; return m; });
-    return [p.id, { id: p.id, root, rig, size, food, px: 0, pz: 0, speed: 0, face: 0, flat: 0, hop: 0, hopV: 0, dive: 0, seat: -1, throwT: 0, run: null }];
+    return [p.id, { id: p.id, root, rig, size, food, px: 0, pz: 0, speed: 0, face: 0, flat: 0, hop: 0, hopV: 0, dive: 0, seat: -1, throwT: 0, down: 0, downX: 0, run: null }];
   }));
   const snacks: Snack[][] = kinds.map((g, k) => Array.from({ length: k === 0 ? 18 : 10 }, () => { const mesh = kit.mesh(g, '#ffffff', clay); mesh.visible = false; return { mesh, id: -1, land: true, spin: 0 }; }));
 
@@ -155,7 +155,7 @@ export default defineView3D<State>((v) => {
     const rig = a.rig, t = v.clock;
     if (a.run) return celebrate(a, dt, i);
     if (b.st === 'out') {
-      if (a.seat < 0) seat(a, [...actors.values()].filter((q) => q.seat >= 0).length);
+      if (a.seat < 0) { let free = 0; while ([...actors.values()].some((q) => q.seat === free)) free++; seat(a, free); }
       a.root.position.set(seatX(a.seat), 1.52, -D - 2.75); a.root.rotation.set(0, 0, 0); rig.group.scale.setScalar(a.size * 0.95); rig.group.position.set(0, 0, 0); rig.group.rotation.set(0, 0, 0);
       a.throwT -= dt;
       if (over) { rig.play('sad'); rig.mood('sad'); } else if (a.throwT > 0) rig.play('throw'); else { rig.play('sit'); rig.mood('normal'); }
@@ -170,6 +170,7 @@ export default defineView3D<State>((v) => {
     a.dive = Math.max(0, a.dive - dt);
     const air = b.st === 'dive' ? Math.sin(clamp(1 - a.dive / 0.34, 0, 1) * Math.PI) * 0.75 : 0;
     a.root.position.set(b.x, lift(b.x, b.z) + a.hop + air, b.z);
+    if (a.down > 0) { a.down = Math.max(0, a.down - dt / 0.55); const q = a.down; a.root.position.set(lerp(b.x, a.downX, q), lerp(lift(b.x, b.z), 1.52, q) + Math.sin(q * Math.PI) * 2.2, lerp(b.z, -D - 2.75, q)); }
     a.flat = damp(a.flat, b.st === 'flat' ? 1 : 0, b.st === 'flat' ? 60 : 13, dt);
     // Flat means flat: on the back, face up, thin as paper.
     const k = a.flat, g = rig.group;
@@ -185,7 +186,7 @@ export default defineView3D<State>((v) => {
     }
     for (let f = 0; f < 3; f++) { const m = a.food[f]!; m.visible = b.load === f; if (m.visible) { m.rotation.set(Math.sin(t * 11) * 0.05 * Math.min(1, a.speed), Math.sin(t * 3 + i) * 0.1, Math.cos(t * 9 + i) * 0.06); } }
     rig.setAlpha(b.safe && !blink(t) ? 0.45 : 1);
-    if (!over) v.tag3(b.id, { x: b.x, y: a.root.position.y + (k > 0.5 ? 1 : rig.height * a.size + (b.load >= 0 ? 1.15 : 0.2)), z: b.z - k * 0.8 }, { size: 28, compact: v.players.length > 5 && v.time > 5 });
+    if (!over) v.tag3(b.id, { x: b.x, y: a.root.position.y + (k > 0.5 ? 1 : rig.height * a.size + (b.load >= 0 ? 1.15 : 0.2)), z: b.z - k * 0.8 }, { size: 30 });
   }
 
   /** Everyone runs to the hill where the last crumb went in and dances round it. */
@@ -287,7 +288,8 @@ export default defineView3D<State>((v) => {
       if (name === 'stomp') {
         squash = 0; squashV = 16; footY = 0;
         ripples.push({ x: d.x, z: d.z, t: 0.12, amp: d.p >= 1 ? 1.25 : 0.62, speed: WAVE_SPEED, far: d.p >= 1 ? 30 : 9 });
-        kit.cam.shake(d.p >= 1 ? 0.75 : 0.45, d.p >= 1 ? 0.6 : 0.3); kit.cam.punch(d.hits ? 1.1 : 0.5); if (d.hits) v.fx.hitstop(0.07);
+        // A stomp that misses is a thump and a ripple in the cloth. The picture only shakes when it matters.
+        if (d.hits) { kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.07); } else if (d.p >= 1) kit.cam.shake(0.3, 0.25);
         kit.fx.ring({ x: d.x, y: 0.08, z: d.z }, { color: '#ffffff', to: 5.4, width: 0.5 });
         // Dust shoots out sideways and behind, so the toes stay in the picture.
         for (let i = 0; i < 8; i++) { const q = Math.PI * (0.92 + (i / 7) * 1.16); kit.fx.dust({ x: d.x + Math.cos(q) * 2.3, y: 0.1, z: d.z + 0.6 + Math.sin(q) * 3 }, { n: v.quality === 'high' ? 3 : 1, color: '#f4ecdc', size: 0.55 }); }
@@ -302,7 +304,10 @@ export default defineView3D<State>((v) => {
       } else if (name === 'peel' && a) {
         a.hopV = 9; a.rig.squash(-0.8); kit.fx.ring({ x: a.px, y: 0.1, z: a.pz }, { color: v.player(a.id).color, to: 2 });
         if (d.by) { const q = v.project({ x: a.px, y: 2.8, z: a.pz }); v.fx.text(q.x, q.y, 'PEELED!', { color: v.player(d.by).color, size: 44 }); }
-      } else if (name === 'dive' && a) { a.dive = 0.34; a.rig.squash(-0.5); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 6, color: '#ffffff', size: 0.45 }); } else if (name === 'land' && a) { a.rig.squash(0.7); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 5, color: '#ffffff', size: 0.4 }); } else if (name === 'stun' && a) { a.hopV = 9; a.rig.squash(0.5); } else if (name === 'hop' && a) { const q = v.project({ x: a.px, y: 2.8, z: a.pz }); v.fx.text(q.x, q.y, 'OVER IT!', { color: '#ffffff', size: 40 }); } else if (name === 'grab' && a) { a.rig.squash(0.35); } else if (name === 'seat' && a) { a.throwT = 0.5; } else if (name === 'bank' && a) {
+      } else if (name === 'dive' && a) { a.dive = 0.34; a.rig.squash(-0.5); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 6, color: '#ffffff', size: 0.45 }); } else if (name === 'land' && a) { a.rig.squash(0.7); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 5, color: '#ffffff', size: 0.4 }); } else if (name === 'stun' && a) { a.hopV = 9; a.rig.squash(0.5); } else if (name === 'hop' && a) { const q = v.project({ x: a.px, y: 2.8, z: a.pz }); v.fx.text(q.x, q.y, 'OVER IT!', { color: '#ffffff', size: 40 }); } else if (name === 'grab' && a) { a.rig.squash(0.35); } else if (name === 'seat' && a) { a.throwT = 0.5; if (d.n) { const q = v.project({ x: seatX(Math.max(0, a.seat)), y: 4.4, z: -D - 2.75 }); v.fx.text(q.x, Math.max(200, q.y), `${d.n}/${THROWS}`, { color: v.player(a.id).color, size: 56 }); } } else if (name === 'back' && a) {
+        a.downX = seatX(Math.max(0, a.seat)); a.down = 1; a.seat = -1; a.flat = 0; a.rig.squash(-0.6);
+        const q = v.project({ x: a.downX, y: 4.4, z: -D - 2.75 }); v.fx.text(q.x, Math.max(200, q.y), 'BACK!', { color: v.player(a.id).color, size: 72 });
+      } else if (name === 'bank' && a) {
         const h = hills[d.h]!; lastHill = d.h; h.pop = 1;
         kit.fx.burst({ x: h.x, y: 2, z: h.z }, { n: 8 + d.k * 8, kind: 'chunk', color: ['#f6d79c', '#c67c3a', d.k === 2 ? '#ff9ec4' : d.k ? '#e0203f' : '#fff0cc'], speed: 6, size: 0.24 });
         const q = v.project({ x: h.x, y: 3.6 + d.k * 0.3, z: h.z }); v.fx.text(clamp(q.x, 150, 1770), q.y, `${d.thrown ? 'IN! ' : ''}+${[1, 2, 4][d.k]}`, { color: v.player(d.id).color, size: 50 + d.k * 14 });
@@ -326,7 +331,7 @@ export default defineView3D<State>((v) => {
         }
       } else if (name === 'buzzer') {
         const h = hills[d.h]!, q = v.project({ x: h.x, y: 5.2, z: h.z }); v.fx.text(clamp(q.x, 330, 1590), Math.max(190, q.y), 'IS IT IN?', { color: '#ffd24a', size: 92, life: 1.2 });
-      } else if (name === 'rush') kit.cam.shake(0.8, 0.8);
+      } else if (name === 'rush') kit.cam.shake(0.7, 0.5);
     },
     dispose() { for (const t of texts) t.dispose(); },
   };

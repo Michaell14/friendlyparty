@@ -251,6 +251,9 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
           {caps && <span class="ct-stick-cap">{caps.stick.map((k) => <kbd class="ct-cap" key={k}>{k}</kbd>)}</span>}
         </div>
       )}
+      {showStick && spec.kind === 'tilt' && spec.label && !caps && (
+        <span class="ct-stick-say" style={{ left: `${L.home.x}px`, top: `${L.home.y + L.r * 1.5 + 30 > h ? L.home.y - L.r * 1.5 - 24 : L.home.y + L.r * 1.5}px` }}>{spec.label}</span>
+      )}
       {w > 0 && buttons.map((b, i) => (
         <Key key={b.id} b={b} spot={L.keys[i] ?? { x: 0, y: 0, d: 0 }} color={colors[i]!} cap={caps?.buttons[i]}
           refs={(el) => { if (el) refs.current.set(b.id, el); else refs.current.delete(b.id); }} />

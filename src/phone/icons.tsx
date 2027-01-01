@@ -1,5 +1,4 @@
-/** Line icons for the remote, and the glyphs that explain a control ("wiggle the stick", "mash this"). */
-import type { ControlHint } from '@/shared/types';
+/** Line icons for the remote. */
 
 const ICONS = {
   menu: 'M4 6h16M4 12h16M4 18h16',
@@ -37,28 +36,3 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export const Icon = ({ name }: { name: IconName }) => <svg class="rm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
-
-/* 48×48. Class k = key (phosphor), m = moving part in the player colour, l = ink line. */
-const HINTS: Record<ControlHint['icon'], preact.JSX.Element> = {
-  stick: <><circle class="k" cx="24" cy="24" r="19" /><path class="l" d="M24 9v3M24 36v3M9 24h3M36 24h3" /><circle class="m" cx="28" cy="21" r="9" /></>,
-  'stick-x': <><rect class="k" x="4" y="14" width="40" height="20" rx="10" /><path class="l" d="M12 21l-3 3 3 3M36 21l3 3-3 3" /><circle class="m" cx="25" cy="24" r="7" /></>,
-  'stick-y': <><rect class="k" x="14" y="4" width="20" height="40" rx="10" /><path class="l" d="M21 12l3-3 3 3M21 36l3 3 3-3" /><circle class="m" cx="24" cy="23" r="7" /></>,
-  // The silhouettes of the first two keys: KEY_SHAPES in controller/look.tsx.
-  a: <><circle class="k" cx="24" cy="26" r="18" /><circle class="m" cx="24" cy="22" r="15" /></>,
-  b: <><rect class="k" x="6" y="8" width="36" height="36" rx="11" /><rect class="m2" x="9" y="7" width="30" height="30" rx="9" /></>,
-  tap: <><rect class="k" x="6" y="22" width="36" height="20" rx="8" /><rect class="m" x="9" y="18" width="30" height="16" rx="7" /><path class="l" d="M24 4v7M14 6l3 5M34 6l-3 5" /></>,
-  mash: <><rect class="k" x="6" y="26" width="36" height="17" rx="8" /><rect class="m" x="9" y="22" width="30" height="14" rx="7" /><path class="l" d="M10 5v11M19 3v13M29 3v13M38 5v11" /></>,
-  hold: <><circle class="k" cx="24" cy="24" r="19" /><circle class="m" cx="24" cy="24" r="10" /><path class="l" d="M24 5a19 19 0 0 1 19 19" /></>,
-  swipe: <><rect class="k" x="4" y="13" width="40" height="22" rx="11" /><path class="l" d="M12 24h22M28 18l7 6-7 6" /></>,
-  tilt: <><rect class="m" x="13" y="6" width="22" height="36" rx="5" transform="rotate(24 24 24)" /><path class="l" d="M5 30a20 20 0 0 0 8 11M43 18a20 20 0 0 0-8-11" /></>,
-  shake: <><rect class="m" x="14" y="6" width="20" height="36" rx="5" /><path class="l" d="M8 14v20M3 18v12M40 14v20M45 18v12" /></>,
-  draw: <><rect class="k" x="5" y="7" width="38" height="34" rx="6" /><path class="l" d="M12 32c4-14 8 4 12-8" /><path class="m" d="M24 26l12-15 5 4-12 15-6 2z" /></>,
-  type: <><rect class="k" x="3" y="11" width="42" height="26" rx="6" /><path class="l" d="M11 19h2M19 19h2M27 19h2M35 19h2M14 29h20" /></>,
-  choose: <><rect class="k" x="5" y="6" width="38" height="15" rx="6" /><rect class="m" x="5" y="27" width="38" height="15" rx="6" /><path class="l" d="M18 34l4 4 8-8" /></>,
-  slide: <><rect class="k" x="3" y="19" width="42" height="10" rx="5" /><circle class="m" cx="30" cy="24" r="10" /></>,
-  sling: <><path class="l" d="M10 6v12M38 6v12M10 14l14 20 14-20" /><circle class="m" cx="24" cy="35" r="9" /></>,
-  cut: <><path class="k" d="M8 12l30-4 4 26-28 8z" /><path class="l" d="M6 40L42 8" stroke-dasharray="6 5" /></>,
-  pin: <><rect class="k" x="4" y="22" width="40" height="22" rx="6" /><path class="m" d="M24 35c-9-10-11-14-11-18a11 11 0 0 1 22 0c0 4-2 8-11 18z" /></>,
-  look: <><rect class="k" x="4" y="13" width="40" height="28" rx="7" /><path class="l" d="M16 4l8 9 8-9" /><circle class="m" cx="24" cy="27" r="7" /></>,
-};
-export const HintGlyph = ({ icon }: { icon: ControlHint['icon'] }) => <svg class="rm-hint-g" viewBox="0 0 48 48" aria-hidden="true">{HINTS[icon]}</svg>;

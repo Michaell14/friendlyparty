@@ -15,7 +15,7 @@ for (const { id, text } of script as Line[]) {
 
 export type Occasion =
   | 'welcome' | 'waiting' | 'join' | 'full' | 'leave' | 'ready' | 'vote' | 'picked' | 'win' | 'close' | 'blowout' | 'teamwin' | 'solowin' | 'crewwin' | 'coopwin' | 'cooplose'
-  | 'tie' | 'allbad' | 'leader' | 'hold' | 'comeback' | 'scores' | 'halfway' | 'lastround' | 'awards' | 'award' | 'third' | 'second' | 'first' | 'champion' | 'goodbye' | 'again' | 'pause' | 'resume' | 'idle'
+  | 'tie' | 'allbad' | 'leader' | 'hold' | 'comeback' | 'scores' | 'halfway' | 'lastround' | 'awards' | 'award' | 'third' | 'second' | 'first' | 'champion' | 'champions' | 'goodbye' | 'again' | 'pause' | 'resume' | 'idle'
   // surprises
   | 'pirate' | 'pirateoff' | 'envelope' | 'timesone' | 'timestwo' | 'timesthree' | 'mission' | 'missiondone' | 'missionfail' | 'allin' | 'allinwon' | 'allinlost' | 'antenna'
   | 'duel' | 'duelsplit' | 'duelsteal' | 'duelboth'

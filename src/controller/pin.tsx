@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
-import { calm, capture, clamp, feel, send, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, clamp, feel, send, Tap, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done } from './forms';
 import { Icon } from './icons';
 
@@ -196,8 +196,8 @@ export function Pin(p: WidgetProps<'pin'>) {
           <button type="button" aria-label="Zoom out" disabled={!zoomed} onClick={() => { feel('ui_tap', 0.3); if (v.z < 2.2) fly(1, 0.5, 0.5); else zoomAt(v.z / 1.7, w / 2, h / 2); }}><Icon name="minus" /></button>
         </div>}
       </div>
-      {sent ? <Done>Locked in. Eyes on the TV.</Done> : <>
-        <p class="ct-hint" role="status">{placed ? 'Tap again or drag the pin to fine-tune.' : 'Tap the map to drop your pin.'}</p>
+      {sent ? <Done>Locked in.</Done> : <>
+        <p class="ct-hint" role="status">{placed ? `${Tap()} again or drag the pin to fine-tune.` : `${Tap()} the map to drop your pin.`}</p>
         <Button color="yellow" wide disabled={!placed} sound={null} onPress={submit}>Lock in</Button>
       </>}
     </div>

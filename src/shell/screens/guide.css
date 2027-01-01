@@ -16,6 +16,10 @@
 .gd-card > :not(.gd-art) { margin-inline: calc(var(--u) * 28); }
 .gd-art { flex: none; height: calc(var(--u) * 318); border-bottom: calc(var(--u) * 5) solid var(--ink); }
 .gd-art .cover-emb { right: auto; left: 50%; margin-left: -42cqh; }
+/* Which key chooses it, for somebody who plays on this very computer. Never under 14 px, however small the window. */
+.gd-card { position: relative; }
+.gd-cap { position: absolute; left: 0; top: calc(var(--u) * 20); font-size: max(calc(var(--u) * 40), 14px); }
+.is-mine .gd-cap { background: var(--yellow); }
 .gd-name { flex: none; margin-top: calc(var(--u) * 20); font-size: calc(var(--u) * 62); font-weight: 400; line-height: 1.12; height: 1.12em; }
 .gd-does { margin-top: calc(var(--u) * 4); font-size: calc(var(--u) * 50); font-weight: 600; line-height: 1.06; text-wrap: balance; }
 .gd-mode { display: flex; align-items: center; gap: 0.45em; margin-top: auto; margin-bottom: calc(var(--u) * 78); font-size: calc(var(--u) * 40); font-weight: 600; line-height: 1; color: var(--ink-3); }

@@ -31,7 +31,7 @@
 @keyframes rm-slide { from { transform: translateX(calc(var(--dir) * 5rem)) rotate(calc(var(--dir) * 5deg)); opacity: 0; } }
 .rm-stage-l, .rm-stage-r { position: absolute; top: 38%; }
 .rm-stage-r { right: 0; }
-.rm-bubble { position: absolute; left: 0; top: 0.3rem; max-width: 58%; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 1.1rem 1.1rem 1.1rem 0.2rem; padding: 0.35rem 0.7rem; font-weight: 700; animation: rm-pop 260ms 140ms var(--out-back) both; transform-origin: 80% 100%; }
+.rm-bubble { position: absolute; left: 0; top: 0.3rem; max-width: 58%; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 1.1rem 1.1rem 1.1rem 0.2rem; padding: 0.35rem 0.7rem; font-weight: 700; animation: rm-pop 260ms 140ms var(--out-back) backwards; transform-origin: 80% 100%; }
 @keyframes rm-pop { from { transform: scale(0.4); opacity: 0; } }
 .rm-bio { margin-top: 0.35rem; font-weight: 650; text-wrap: pretty; }
 .rm-cast { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.4rem; flex: none; }
@@ -126,7 +126,7 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-desk > .rm-sleepy { display: none; flex: none; color: var(--ink); font-weight: 600; text-align: center; }
 @container rm (min-height: 46rem) and (max-aspect-ratio: 5/4) { .rm-desk > .rm-sleepy { display: block; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 22rem) { .rm-desk-head { display: none; } }
-@container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .rm-desk .rm-react, .rm-finale .rm-react { display: none; } .rm-start { grid-row: 4; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .rm-desk .rm-react { display: none; } .rm-start { grid-row: 4; } }
 
 /* ------------------------------------------------------------------ TV guide */
 .rm-listings { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 0.75rem; padding-bottom: var(--drop); }
@@ -137,14 +137,14 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-ch .emb { position: absolute; inset: 9%; width: 82%; height: 82%; }
 .rm-ch kbd { display: none; }
 .rm-listing-text { min-width: 0; padding: 0.5rem 0.8rem; display: flex; flex-direction: column; justify-content: center; gap: 0.25rem; }
-.rm-listing-text > b { font-size: 1.5rem; }
+.rm-listing-text > b { font-size: 1.5rem; text-wrap: balance; }
 .rm-listing-text > span:not(.rm-faces) { font-size: 1.15rem; font-weight: 650; line-height: 1.2; text-wrap: pretty; }
 .rm-listing-text > small { display: flex; align-items: center; gap: 0.6rem; min-height: 1.7rem; font-size: 0.95rem; font-weight: 750; color: var(--ink-3); }
 .rm-listing .rm-face { width: 1.7rem; height: 1.7rem; }
 .rm-listing.is-on { background: var(--yellow); }
 .rm-stamp { position: absolute; right: 0.55rem; bottom: 0.5rem; display: flex; align-items: center; gap: 0.3rem; background: var(--ink); color: var(--phosphor); font-weight: 750; padding: 0.25rem 0.6rem 0.3rem; border-radius: 0.6rem; transform: rotate(-4deg); animation: rm-stamp 240ms var(--out-back); }
 /* On the picture, where it covers neither a word nor a face. */
-@container rm (max-aspect-ratio: 5/4) and (min-height: 30rem) { .rm-listing .rm-stamp { right: auto; left: 0.3rem; padding-inline: 0.45rem; font-size: 0.95rem; white-space: nowrap; } }
+@container rm (max-aspect-ratio: 5/4) and (min-height: 30rem) { .rm-listing .rm-stamp { right: auto; left: 0.15rem; padding-inline: 0.35rem 0.4rem; gap: 0.2rem; font-size: 0.86rem; white-space: nowrap; } .rm-listing .rm-stamp .rm-ic { width: 0.9rem; height: 0.9rem; } }
 .rm-stamp .rm-ic { width: 1.1rem; height: 1.1rem; stroke-width: 4; }
 @keyframes rm-stamp { from { transform: rotate(-14deg) scale(2); opacity: 0; } }
 .rm-listing.is-out { opacity: 0.28; transform: scale(0.95); }
@@ -178,53 +178,68 @@ button.rm-chair:active { transform: scale(0.95); }
 @container rm (max-width: 22.39rem) { .rm-listing { grid-template-columns: 4.4rem minmax(0, 1fr); } .rm-listing-text { padding-inline: 0.65rem 0.4rem; } .rm-listing-text > b { font-size: 1.3rem; } .rm-listing-text > span:not(.rm-faces) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } }
 
 /* ------------------------------------------------------------------ how to play */
-.rm-chip-ch { flex: none; display: grid; place-items: center; height: 3.4rem; padding: 0 0.5rem; border-radius: 1rem; background: var(--c); border: var(--line) solid var(--ink); color: var(--phosphor); font-size: 2.3rem; letter-spacing: -0.04em; -webkit-text-stroke: 0.3rem var(--ink); paint-order: stroke fill; }
-.rm-intro .rm-head h1 { font-size: 1.75rem; text-wrap: balance; }
-.rm-brief { display: grid; gap: 0.45rem; align-content: safe center; flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; font-size: 1.05rem; font-weight: 550; line-height: 1.22; }
-.rm-goal { font-size: 1.3rem; font-weight: 750; line-height: 1.15; text-wrap: pretty; }
-.rm-role { justify-self: start; background: var(--ink); color: var(--phosphor); font-size: 1.35rem; padding: 0.3rem 0.65rem 0.38rem; border-radius: 0.7rem; }
-.rm-hints { flex: 1 1 5.6rem; min-height: 4.6rem; max-height: 8.5rem; display: flex; gap: 0.55rem; }
-.rm-hints li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; background: var(--ink); color: var(--phosphor); border-radius: var(--r); padding: 0.4rem 0.3rem; text-align: center; font-size: 1rem; line-height: 1.1; }
-.rm-hints b { font-weight: 700; overflow-wrap: anywhere; }
-.rm-hint-g { flex: 0 1 4.6rem; min-height: 1.6rem; aspect-ratio: 1; max-width: 100%; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
-.rm-hint-g .k { fill: var(--phosphor); stroke: none; } .rm-hint-g .m { fill: var(--me); stroke: var(--ink); } .rm-hint-g .m2 { fill: var(--yellow); stroke: var(--ink); } .rm-hint-g .l { fill: none; stroke: var(--ink); }
-/* Lines drawn outside the key sit on the dark tile and need the light colour. */
-.rm-hint-g > .l:last-child:not(:nth-child(2)), .rm-hint-g > .l:first-child { stroke: var(--phosphor); }
+.rm-intro .rm-head { min-height: 2.9rem; }
+.rm-intro .rm-head h1 { font-size: 1.9rem; line-height: 1; text-wrap: balance; }
+.rm-intro .rm-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; margin-top: 0.2rem; line-height: 1.15; }
+.rm-factor { padding: 0.12rem 0.6rem 0.18rem; border-radius: 9em; background: var(--ink); color: var(--yellow); font-size: 0.98rem; font-weight: 750; white-space: nowrap; }
+.rm-intro .rm-brief { flex: none; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.rm-intro .rm-brief.is-open { flex: 0 1 auto; }
+.rm-brief-text { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; display: grid; gap: 0.5rem; padding: 0.8rem 1rem 0.75rem; }
+.rm-goal { font-size: 1.55rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
+.rm-brief > .rm-goal { padding: 0.9rem 1rem 1rem; }
+.rm-role { justify-self: start; background: var(--ink); color: var(--phosphor); font-size: 1.3rem; padding: 0.3rem 0.65rem 0.38rem; border-radius: 0.7rem; }
+.rm-more { flex: none; min-height: 3rem; display: flex; align-items: center; justify-content: center; gap: 0.45rem; background: var(--phosphor-2); border-top: 0.16rem solid var(--ink); font-size: 1.08rem; font-weight: 750; }
+.rm-more .rm-ic { width: 0.95rem; height: 0.95rem; stroke-width: 4; rotate: 180deg; } .is-open .rm-more .rm-ic { rotate: none; }
+.rm .rm-more:focus-visible { outline-offset: -0.35rem; box-shadow: none; }
+.rm-rest { display: grid; gap: 0.5rem; font-size: 1.08rem; font-weight: 600; line-height: 1.2; animation: rm-rise 200ms var(--out-back); }
+.rm-rest > p { text-wrap: pretty; }
+.rm-team { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0.55rem; } .rm-team > b { min-width: 4rem; } .rm-team > span:last-child { overflow-wrap: anywhere; line-height: 1.1; }
+/* The keys stand on the field, as they will in a moment. The room for them is kept while they are still on their way. */
+.rm-ctl { flex: none; height: 9.1rem; display: grid; align-items: center; font-size: 1.05rem; --art: 5.4rem; }
+.rm-ctl .te { gap: 0.4rem; } .rm-ctl .te-word { line-height: 1.05; }
+/* Faces and names by side, on the pirates' screen. */
 .rm-sides { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 1.08rem; font-weight: 600; min-height: 2.1rem; }
 .rm-sides b { font-weight: 800; } .rm-sides > p { min-width: 0; overflow-wrap: anywhere; }
 .rm-sides .rm-face:nth-child(n + 5) { display: none; }
-.rm-ready { flex: none; margin-top: auto; }
+.rm-ready { flex: none; margin-top: auto; display: grid; gap: 0.5rem; }
 .rm-ready .btn-l { font-size: 2.1rem; }
-.rm-ready-ok { min-height: 4.6rem; display: flex; align-items: center; gap: 0.8rem; background: var(--ink); color: var(--phosphor); border-radius: 1.4rem; padding: 0.6rem 1.1rem; font-size: 1.05rem; }
-.rm-ready-ok > .rm-ic { width: 2.2rem; height: 2.2rem; color: var(--green); }
-.rm-ready-ok b { display: block; font-size: 1.6rem; }
+.rm-ready .is-slow { animation: rm-slow 420ms ease-in-out 2; }
+@keyframes rm-slow { 0%, 100% { rotate: 0deg; } 25% { rotate: -1.6deg; } 75% { rotate: 1.6deg; } }
+.rm-slow { justify-self: center; padding: 0.25rem 0.9rem 0.32rem; border-radius: 9em; background: var(--ink); color: var(--phosphor); font-size: 1.1rem; font-weight: 750; animation: rm-rise 260ms var(--out-back); }
+.rm-ready-ok { min-height: 4rem; display: flex; align-items: center; gap: 0.8rem; background: var(--ink); color: var(--phosphor); border-radius: 1.4rem; padding: 0.5rem 1.1rem; font-size: 1.05rem; line-height: 1.15; }
+.rm-ready-ok > span:not(.rm-faces) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rm-ready-ok > .rm-ic { flex: none; width: 2.2rem; height: 2.2rem; color: var(--green); }
+.rm-ready-ok b { display: block; font-size: 1.5rem; }
+.rm-ready-ok .rm-face { border-color: var(--phosphor); } .rm-ready-ok .rm-face:nth-child(n + 5) { display: none; }
+.rm-still { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-weight: 700; } .rm-still .rm-face:nth-child(n + 6) { display: none; }
+/* Whatever room is left above the button belongs to the character, waiting on top of it. */
+.rm-wait { flex: 1.4 1 0; min-height: 0; margin-bottom: -0.85rem; container-type: size; display: flex; align-items: flex-end; }
+.rm-wait canvas { width: 100%; height: min(100%, 78cqw); }
+@container (max-height: 3.6rem) { .rm-wait canvas { visibility: hidden; } }
+@container rm (max-width: 22.39rem) { .rm-intro .rm-head h1 { font-size: 1.75rem; } .rm-goal { font-size: 1.4rem; } .rm-ctl { --art: 4.9rem; height: 8.6rem; font-size: 1rem; } }
+@container rm (max-width: 22.99rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } }
+/* Somebody who wants to read more does not look at the keys, and a small phone has no room for both. */
+@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .is-open ~ :is(.rm-ctl, .rm-wait) { display: none; } }
+/* Ready is two lines taller than its button: on a short phone the keys leave that room from the start, so nothing jumps. */
+@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-intro { gap: 0.6rem; } .rm-ctl { --art: 4.4rem; height: 7.6rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; line-height: 1.05; } }
 @container rm (max-height: 31rem) and (max-aspect-ratio: 5/4) {
-  .rm-goal { font-size: 1.12rem; } .rm-brief { font-size: 0.98rem; padding: 0.5rem 0.75rem; gap: 0.3rem; } .rm-role { font-size: 1.15rem; }
-  .rm-intro .rm-head h1 { font-size: 1.45rem; } .rm-chip-ch { height: 2.8rem; font-size: 1.8rem; }
-  .rm-hints { min-height: 4rem; } .rm-sides { font-size: 1rem; line-height: 1.15; } .rm-ready .btn-l { font-size: 1.6rem; } .rm-ready-ok { min-height: 3.6rem; padding-block: 0.3rem; }
-  .rm-intro { gap: 0.5rem; }
+  .rm-intro { gap: 0.5rem; } .rm-intro .rm-head h1 { font-size: 1.5rem; } .rm-intro .rm-head { min-height: 0; }
+  .rm-goal { font-size: 1.25rem; } .rm-brief-text { padding: 0.5rem 0.8rem; gap: 0.3rem; } .rm-role { font-size: 1.1rem; } .rm-more { min-height: 2.75rem; }
+  .rm-ctl { --art: 3.4rem; height: 6rem; font-size: 0.98rem; } .rm-ready .btn-l { font-size: 1.6rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; }
 }
 @container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
-  .rm-intro { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.2fr) minmax(0, 1fr); gap: 0.6rem 1rem; }
-  .rm-hints { max-height: none; grid-area: 2 / 2; }
-  .rm-sides { grid-area: 1 / 2; }
-  .rm-ready { grid-area: 3 / 2; }
+  .rm-intro { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.1fr) minmax(0, 1fr); gap: 0.6rem 1rem; }
+  .rm-intro .rm-head { grid-area: 1 / 1; } .rm-intro .rm-brief { grid-area: 2 / 1 / 4 / 2; align-self: start; max-height: 100%; }
+  .rm-ctl { grid-area: 1 / 2 / 3 / 3; height: auto; align-self: center; } .rm-ready { grid-area: 3 / 2; }
   .rm-wait { display: none; }
-  .rm-brief { grid-area: 2 / 1 / 4 / 2; align-self: stretch; align-content: safe center; }
 }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) {
-  .rm-sides { line-height: 1.15; } .rm-ready .btn-l { font-size: 1.7rem; } .rm-ready-ok { min-height: 3.6rem; }
+  .rm-ready .btn-l { font-size: 1.7rem; } .rm-ready-ok { min-height: 3.2rem; padding-block: 0.3rem; } .rm-ctl { --art: 4.6rem; font-size: 1rem; } .rm-goal { font-size: 1.4rem; }
 }
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-goal { font-size: 1.18rem; } .rm-brief { font-size: 1rem; gap: 0.35rem; } }
-
 @container rm (max-height: 24rem) and (max-aspect-ratio: 5/4) {
-  .rm-intro .rm-head p, .rm-sides, .rm-hint-g { display: none; }
-  .rm-hints { flex: none; min-height: 2.7rem; } .rm-goal { font-size: 0.95rem; } .rm-role { font-size: 0.95rem; } .rm-brief { padding: 0.4rem 0.7rem; gap: 0.2rem; font-size: 0.92rem; }
+  .rm-intro .rm-head p { display: none; } .rm-goal { font-size: 1rem; } .rm-brief-text { padding: 0.35rem 0.7rem; } .rm-role { font-size: 0.95rem; }
+  .rm-ctl { --art: 2.6rem; height: 4.6rem; font-size: 0.95rem; } .rm-ready .rm-react { display: none; }
 }
-/* Whatever room is left above the button belongs to the character, waiting on top of it. */
-.rm-wait { flex: 1.4 1 0; min-height: 0; margin-bottom: -0.85rem; container-type: size; }
-.rm-wait canvas { width: 100%; height: 100%; }
-@container (max-height: 4.4rem) { .rm-wait canvas { visibility: hidden; } }
 
 /* ------------------------------------------------------------------ playing */
 .rm-is-play .rm-in { gap: 0.4rem; }
@@ -235,10 +250,10 @@ button.rm-chair:active { transform: scale(0.95); }
 
 /* ------------------------------------------------------------------ results */
 /* Next to the place, clear of the face. */
-.rm-gain { position: absolute; right: 0.2rem; bottom: -2.2rem; z-index: 1; min-width: 5.6rem; background: var(--yellow); border: var(--line) solid var(--ink); border-radius: 1.3rem; box-shadow: 0 var(--drop) 0 var(--ink); padding: 0.55rem 0.8rem 0.5rem; text-align: center; transform: rotate(6deg); animation: rm-gain 420ms 320ms var(--out-back) both; }
+.rm-gain { position: absolute; right: 0.2rem; bottom: -2.2rem; z-index: 1; min-width: 5.6rem; background: var(--yellow); border: var(--line) solid var(--ink); border-radius: 1.3rem; box-shadow: 0 var(--drop) 0 var(--ink); padding: 0.55rem 0.8rem 0.5rem; text-align: center; transform: rotate(6deg); animation: rm-gain 420ms 320ms var(--out-back) backwards; }
 @keyframes rm-gain { from { transform: rotate(24deg) scale(0); } }
 .rm-gain b { display: block; font-size: 2.9rem; line-height: 0.9; }
-.rm-gain span { font-weight: 750; font-size: 1rem; }
+.rm-gain span { display: block; max-width: 6.2rem; margin: auto; font-weight: 750; font-size: 1rem; line-height: 1.1; text-wrap: balance; }
 .rm-verdict { flex: none; }
 /* The TV names the winner first, and gets to the rest in its own time; the place for it is kept. */
 .rm-result.is-held :is(.rm-verdict, .rm-gain) { visibility: hidden; animation: none; }
@@ -251,13 +266,22 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-extra > .rm-ic { width: 1.9rem; height: 1.9rem; }
 .rm-extra span { flex: 1; min-width: 0; } .rm-extra b { display: block; font-size: 1.2rem; } .rm-extra small { display: block; font-size: 0.98rem; font-weight: 600; line-height: 1.15; }
 .rm-extra i { font-size: 1.6rem; font-style: normal; }
+/* A short phone: one row of reactions, a smaller place, and with a title no score of your own, so the star keeps its room. */
+@container rm (max-width: 23.39rem) and (max-height: 41rem) and (max-aspect-ratio: 5/4) { .rm-result .rm-react button:nth-child(n + 5) { display: none; } }
+@container rm (max-height: 31rem) { .rm-verdict > .display:not(.is-words) { font-size: 3.5rem; } .rm-verdict:has(> .rm-title) > .rm-own { display: none; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-result .rm-react button:nth-child(n + 5) { display: none; } }
+.rm-turn { flex: none; display: grid; gap: 0.7rem; }
 /* One line more on a short phone: the reactions make room for it, not the star. */
-@container rm (max-height: 38rem) { .rm-result.has-extra .rm-react { display: none; } }
+@container rm (max-height: 38rem) { .has-extra > .rm-turn > * { grid-area: 1 / 1; } .rm-turn > .rm-react { align-self: end; } .rm-turn > .rm-extra:not(.is-later) + .rm-react { visibility: hidden; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) { .rm-title b { font-size: 1.3rem; } .rm-result.has-extra .rm-verdict > .display:not(.is-words) { font-size: 3.9rem; } .rm-extra b { font-size: 1.1rem; } .rm-extra small { font-size: 0.95rem; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-result.has-extra .rm-verdict > .display:not(.is-words) { font-size: 3rem; margin-bottom: 0.3rem; } .rm-title b { font-size: 1.15rem; } .rm-extra { gap: 0.5rem; padding: 0.35rem 0.6rem 0.4rem 0.5rem; } .rm-extra > .rm-ic { width: 1.6rem; height: 1.6rem; } }
 .rm-stage:has(+ .rm-verdict > .is-words) .rm-gain { bottom: 1.1rem; }
-.rm-verdict > .display { font-size: 5.6rem; line-height: 0.82; letter-spacing: -0.03em; color: var(--phosphor); -webkit-text-stroke: 0.5rem var(--ink); paint-order: stroke fill; margin: -2.6rem 0 0.5rem; padding-left: 0.2rem; }
-.rm-verdict > .display.is-words { font-size: 2.5rem; line-height: 0.95; -webkit-text-stroke-width: 0.42rem; margin-top: -1.2rem; }
+/* Which place it was, on every screen that says so: on a plate of ink, because player colours can be anything. */
+.rm-verdict > .display, .rm-rank > .display, .rm-place { width: fit-content; padding: 0.03em 0.24em 0.13em; background: var(--ink); color: var(--phosphor); border-radius: 0.28em; font-size: 4.6rem; line-height: 0.95; letter-spacing: -0.03em; }
+.is-good > .rm-verdict > .display, .rm-place.is-first { color: var(--yellow); }
+.rm-place { position: absolute; left: 0; top: 0.4rem; animation: rm-pop 420ms 200ms var(--out-back) backwards; transform-origin: 0 50%; }
+.rm-verdict > .display { margin: -2.6rem 0 0.5rem; }
+.rm-verdict > .display.is-words { max-width: 100%; font-size: 2.1rem; line-height: 1; padding: 0.14em 0.36em 0.24em; border-radius: 0.4em; letter-spacing: 0; margin-top: -1.2rem; }
 .rm-verdict > p:not(.display) { font-size: 1.2rem; font-weight: 700; text-wrap: balance; }
 .rm-verdict > .rm-own { font-size: 1rem !important; font-weight: 600 !important; }
 .rm-own b { font-weight: 800; }
@@ -275,7 +299,6 @@ button.rm-chair:active { transform: scale(0.95); }
 
 /* ------------------------------------------------------------------ standings */
 .rm-rank { flex: none; display: flex; align-items: center; gap: 0.9rem; }
-.rm-rank > .display { font-size: 5.6rem; line-height: 0.85; letter-spacing: -0.03em; color: var(--phosphor); -webkit-text-stroke: 0.5rem var(--ink); paint-order: stroke fill; padding-left: 0.2rem; }
 .rm-rank > div { display: grid; gap: 0.3rem; justify-items: start; font-size: 1.2rem; font-weight: 600; }
 .rm-rank b { font-weight: 800; }
 .rm-climb { display: inline-flex; align-items: center; gap: 0.25rem; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 0.7rem; padding: 0.1rem 0.5rem; font-weight: 750; font-size: 1.05rem; }
@@ -292,24 +315,9 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-left { flex: none; text-align: center; font-weight: 700; }
 /* Five rungs need all of this; a shorter phone shows the neighbours only. */
 @container rm (max-height: 47rem) { .rm-ladder .is-far { display: none; } }
-@container rm (max-height: 31rem) { .rm-ladder { gap: 0.4rem; } .rm-ladder li, .rm-ladder li.is-me { height: 3.1rem; } .rm-rung-face { width: 2.4rem; height: 2.4rem; } .rm-rank > .display { font-size: 4.2rem; } .rm-stand { gap: 0.5rem; } }
+@container rm (max-height: 31rem) { .rm-ladder { gap: 0.4rem; } .rm-ladder li, .rm-ladder li.is-me { height: 3.1rem; } .rm-rung-face { width: 2.4rem; height: 2.4rem; } .rm-rank > .display { font-size: 3.6rem; } .rm-stand { gap: 0.5rem; } }
 @container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
   .rm-stand { grid-template-rows: minmax(0, 1fr) auto auto; align-content: stretch; }
   .rm-ladder { grid-column: 2; grid-row: 1 / 3; } .rm-rank { grid-column: 1; grid-row: 1; align-self: center; }
   .rm-left { grid-column: 1; grid-row: 2; } .rm-stand .rm-react { grid-column: 1; grid-row: 3; } .rm-stand .rm-next { grid-column: 2; grid-row: 3; align-self: center; }
 }
-
-/* ------------------------------------------------------------------ finale */
-.rm-place { position: absolute; left: 0.2rem; top: 0.4rem; font-size: 6.6rem; line-height: 0.85; letter-spacing: -0.04em; color: var(--phosphor); -webkit-text-stroke: 0.55rem var(--ink); paint-order: stroke fill; animation: rm-pop 420ms 200ms var(--out-back) both; transform-origin: 0 50%; }
-.rm-awards { flex: none; display: grid; gap: 0.5rem; } .rm-awards li { animation: rm-rise 320ms var(--out-back) both; }
-.rm-finale-end > .rm-next { justify-self: center; }
-.rm-awards li { display: flex; align-items: center; gap: 0.7rem; background: var(--yellow); padding: 0.5rem 0.8rem; margin: 0; }
-.rm-awards li span { flex: 1; } .rm-awards b { font-size: 1.25rem; } .rm-awards small { display: block; font-size: 0.98rem; font-weight: 600; }
-.rm-awards i { font: 400 1.5rem/1 var(--display); }
-.rm-finale-end { flex: none; display: grid; gap: 0.35rem; }
-@container rm (max-height: 32rem) and (max-aspect-ratio: 5/4) { .rm-finale .rm-react { display: none; } .rm-place { font-size: 5rem; } }
-@container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
-  .rm-finale { grid-template-rows: minmax(0, 1fr) auto auto; align-content: stretch; }
-  .rm-finale .rm-stage { grid-row: 1 / 4; } .rm-finale > *:not(.rm-stage):not(.rm-motif) { grid-column: 2; } .rm-awards { align-self: center; } .rm-finale .rm-react { grid-row: 2; } .rm-finale-end { grid-row: 3; }
-}
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) { .rm-place { font-size: 4.4rem; } .rm-finale .rm-stage-fig { left: 24%; } .rm-finale .rm-strap > .display { font-size: 1.35rem; } }

@@ -146,7 +146,7 @@ export default defineView3D<State>((v) => {
         const p = pictures[k]!;
         if (!p.update(dt, w)) continue;
         const pay = s.pics[k]!.pct;
-        kit.cam.shake(0.2); kit.fx.dust({ x: p.group.position.x, y: 2.2, z: back + 0.6 }, { n: 6, color: '#ffffff', size: 0.45 });
+        kit.fx.dust({ x: p.group.position.x, y: 2.2, z: back + 0.6 }, { n: 6, color: '#ffffff', size: 0.45 });
         for (const i of [0, 1] as const) v.fx.text(i ? 1200 : 720, 420, `+${Math.round(pay[i])}`, { color: LIGHT[i], size: pay[i] >= pay[1 - i]! ? 150 : 100, life: 1.2, rise: 40, tilt: 0 });
       }
 
@@ -198,7 +198,7 @@ export default defineView3D<State>((v) => {
         for (const a of actors) if (a.team !== won) { const m = buckets[i++]!, head = a.rig.height * a.size; m.visible = dunk > 0; m.position.set(a.px, lerp(10, head + 0.2, k * k), a.pz); m.scale.set(1 - k * 0.12, 1 + k * 0.3, 1 - k * 0.12); }
         if (dunk <= 0) {
           const c = [TEAM[won]!, LIGHT[won]!];
-          v.sfx('splat', { rate: 0.7 }); v.sfx('laugh', { vol: 0.6 }); kit.cam.shake(0.4);
+          v.sfx('splat', { rate: 0.7 }); v.sfx('laugh', { vol: 0.6 }); kit.cam.shake(0.4, 0.3);
           for (const a of actors) if (a.team !== won) { a.hurt = 0.9; a.rig.squash(0.4); kit.fx.burst({ x: a.px, y: a.rig.height * a.size, z: a.pz }, { n: 34, kind: 'drop', color: c, speed: 6, size: 0.44, life: 0.9 }); }
         }
       }
@@ -264,7 +264,7 @@ export default defineView3D<State>((v) => {
         const c = [TEAM[e.team as 0 | 1], LIGHT[e.team as 0 | 1]], n = v.quality === 'high' ? 1 : 0.5;
         kit.fx.burst({ x: e.x, y: 0.3, z: e.z }, { n: Math.round((e.big ? 70 : 24) * n), kind: 'drop', color: c, speed: e.big ? 15 : 9, size: e.big ? 0.5 : 0.32, up: 1.1, life: 0.9 });
         kit.fx.ring({ x: e.x, y: 0.06, z: e.z }, { color: LIGHT[e.team as 0 | 1], to: e.r * 1.25, width: 0.4 });
-        kit.cam.shake(e.big ? 0.6 : 0.2);
+        if (e.big) kit.cam.shake(0.5, 0.4);
         for (const b of benches) if (Math.hypot(b.x - e.x, b.z - e.z) < e.r + 0.8) b.top.material = kit.mat(TEAM[e.team as 0 | 1]);
         const gap = e.z + hd;
         if (gap < e.r + 1.4) splatWall(e.x, 0.5 + v.rng.range(0, 1.4), e.r * 0.62, e.team);
@@ -279,12 +279,11 @@ export default defineView3D<State>((v) => {
         a.hurt = 0.32; a.vy = 7; a.rig.flash(0.12); a.rig.squash(0.5);
         kit.fx.burst({ x: a.px, y: 1.6, z: a.pz }, { n: 14, kind: 'drop', color: [TEAM[by.team]!, LIGHT[by.team]!], speed: 7, size: 0.32 });
         kit.fx.burst({ x: a.px, y: 2.4, z: a.pz }, { n: 4, kind: 'star', color: '#ffffff', speed: 4, size: 0.36 });
-        kit.cam.shake(0.3);
       } else if (name === 'slide') {
         const a = byId.get(e.id)!; a.rig.squash(1.3);
         kit.fx.burst({ x: a.px, y: 0.2, z: a.pz }, { n: 12, kind: 'drop', color: TEAM[a.team], speed: 6, size: 0.28 });
       } else if (name === 'bonk') {
-        const a = byId.get(e.id)!; a.rig.squash(0.55); kit.cam.shake(0.15);
+        const a = byId.get(e.id)!; a.rig.squash(0.55);
         if (a.pz < -hd + 1.4) splatWall(a.px, 1.2, 0.8, a.team);
       } else if (name === 'statue') {
         const st = level.statues[e.i]!, top = statues[e.i]!.height, c = [TEAM[e.team as 0 | 1], LIGHT[e.team as 0 | 1]];
@@ -293,7 +292,7 @@ export default defineView3D<State>((v) => {
         v.fx.text(q.x, Math.max(190, q.y), '+3%', { color: LIGHT[e.team as 0 | 1], size: 66 });
         kit.cheer(0.4, 0.8);
       } else if (name === 'cover') { kit.cheer(0.5, 1); } else if (name === 'aim') { aim = 3; } else if (name === 'photo') {
-        aim = 0; v.fx.flash('#ffffff', 0.35, 0.9); kit.cheer(0.8, 1.6);
+        aim = 0; v.fx.flash('#ffffff', 0.45, 0.5); kit.cheer(0.8, 1.6);
         for (const a of actors) { a.vy = 6; a.rig.squash(1.2); a.rig.group.rotation.x = 0; }
         for (const b of benches) b.top.material = kit.mat(PLASTER);
         for (const b of shells) { b.t = -1; b.mesh.visible = false; b.mark.hide(); }
@@ -307,7 +306,7 @@ export default defineView3D<State>((v) => {
         const most = Math.max(...v.teams.map((l) => l.length)), far = most > 3 ? 18.2 : most > 2 ? 16.4 : 15;
         kit.cam.set([0, 7.2, back + far + 3], [0, 3.2, back], 38);
         kit.cam.to([0, 3.9, back + far], [0, 3.15, back], 2.4, 38);
-        v.fx.flash('#ffffff', 0.35, 0.9);
+        v.fx.flash('#ffffff', 0.45, 0.5);
       } else if (name === 'finish') {
         over = true; won = e.winner ?? -1;
         if (won < 0) return;

@@ -13,7 +13,7 @@ export default defineMeta({
   color: '#8f7bff',
   color2: '#ffd98f',
   music: 'spooky',
-  duration: 65,
+  duration: 55,
   does: 'Carry off the heirlooms',
   howTo: ['Ghosts: carry the five heirlooms outside.', 'Watchman: burn the ghosts with your torch.'],
   tips: ['Lost your ghost? Float a little: it glimmers in your colour.', 'Candles burn blue when a ghost is near.', 'A door slams shut behind every theft.'],

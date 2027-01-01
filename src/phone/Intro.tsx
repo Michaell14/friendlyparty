@@ -1,19 +1,23 @@
-/** How to play, from where you are standing: your side, your job, your buttons. */
-import { Suspense } from 'preact/compat';
-import { useContext } from 'preact/hooks';
-import { useKeys } from '@/controller/core';
+/** How to play, from where you are standing: what you are after, your keys, and Ready. Everything else waits behind "More". */
+import { lazy, Suspense } from 'preact/compat';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { factorLabel } from '@/shared/between';
+import { nudges, unready } from '@/shared/intro';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
 import { Button } from '@/ui/Button';
 import { Figure } from '@/ui/Portrait';
-import { HintGlyph, Icon } from './icons';
+import { Icon } from './icons';
 import { Bets, MissionCard, Pirate } from './late';
-import { Clock, Faces, HasPicture, Motif } from './parts';
-import { channel, listNames, MODE_NAME, plural } from './words';
+import { Clock, Faces, Motif, press, Reactions, useMoments, useReacting } from './parts';
+import { listNames, MODE_NAME, plural } from './words';
+
+const loadLesson = () => import('./Lesson');
+const Lesson = lazy(() => loadLesson().then((m) => ({ default: m.Lesson })));
+export const preloadLesson = () => void loadLesson().catch(() => { /* asked for again with the first instructions */ });
 
 export function Intro() {
   const s = shell.value!, game = s.game, meta = game && gameMeta(game.id);
@@ -40,42 +44,86 @@ function Sides({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
     : <><p>With <b>{mates.length > 3 ? plural(mates.length, 'other') : listNames(mates.map((p) => p.name))}</b><br />against {rivals.length > 2 ? plural(rivals.length, 'player') : listNames(rivals.map((p) => p.name))}</p><Faces list={mates} /></>;
 }
 
-function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: GameMeta }) {
-  const s = shell.value!, m = me.value!, picture = useContext(HasPicture);
-  const secret = !!meta.secretRoles;
-  const { side } = useSides(game), mission = s.twist?.k === 'mission' ? note.value.mission : null, bets = s.twist?.k === 'allin';
-  const role = !secret && meta.roles ? (game.solo === m.id ? meta.roles.solo : meta.roles.crew) : null;
-  const how = role ? [role.howTo, ...(meta.howTo.length && !role.howTo ? meta.howTo : [])] : meta.howTo;
-  const controls = role?.controls ?? meta.controls;
-  const waiting = s.players.filter((p) => !p.bot && p.connected && !p.ready);
+/** Who you are up against, in one line under the title. */
+function company(meta: GameMeta, side: number, mates: RoomPlayer[], rivals: RoomPlayer[]): string {
+  if (side < 0) return MODE_NAME[meta.mode];
+  if (meta.secretRoles) return 'One of you is not like the others.';
+  if (meta.mode === 'ffa' || meta.mode === 'coop') return MODE_NAME[meta.mode];
+  if (!mates.length) return `You against ${rivals.length > 1 ? rivals.length : rivals[0]?.name ?? 'nobody'}`;
+  if (meta.mode === '1vAll') return `All against ${rivals[0]?.name ?? 'one'}`;
+  return `With ${mates.length > 3 ? plural(mates.length, 'other') : listNames(mates.map((p) => p.name))}`;
+}
 
-  const ready = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
-  useKeys((code) => { if (code !== 'Enter' || m.ready || side < 0 || !picture || bets) return false; ready(); return true; });
+/** True for a moment after this turned true, not if it already was. */
+function useJust(on: boolean, ms: number): boolean {
+  const was = useRef(on), [just, setJust] = useState(false);
+  useEffect(() => {
+    if (on === was.current) return;
+    was.current = on; setJust(on);
+    if (!on) return;
+    const id = setTimeout(() => setJust(false), ms);
+    return () => clearTimeout(id);
+  }, [on]);
+  return just;
+}
 
+/** What you are after. The rest of the rules folds out of the same card. */
+function Goal({ meta, role, goal, more, teams }: { meta: GameMeta; role: string | null; goal: string; more: string[]; teams: [string, RoomPlayer[]][] }) {
+  const [open, setOpen] = useState(false), any = more.length + teams.length > 0;
   return (
-    <div class={`rm-intro${mission || bets ? ' has-more' : ''}`} style={{ '--c': meta.color }}>
+    <section class={`rm-card rm-brief${open ? ' is-open' : ''}`} aria-label={`How to play ${meta.title}`}>
+      <div class="rm-brief-text">
+        {role && <p class="rm-role display">{role}</p>}
+        <p class="rm-goal">{goal}</p>
+        {open && <div class="rm-rest">
+          {more.map((t) => <p key={t}>{t}</p>)}
+          {teams.map(([word, list]) => <div key={word} class="rm-team"><b>{word}</b><Faces list={list} /><span class={list.length > 4 ? 'sr' : ''}>{listNames(list.map((p) => p.name))}</span></div>)}
+        </div>}
+      </div>
+      {any && <button type="button" class="rm-more" aria-expanded={open} onClick={press(() => setOpen(!open), open ? 'ui_close' : 'ui_open')}>{open ? 'Less' : 'More'}<Icon name="up" /></button>}
+    </section>
+  );
+}
+
+function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: GameMeta }) {
+  const s = shell.value!, m = me.value!, { side, mates, rivals } = useSides(game), cast = side >= 0;
+  const mission = s.twist?.k === 'mission' ? note.value.mission : null, bets = s.twist?.k === 'allin';
+  const solo = game.solo === m.id, role = !meta.secretRoles && meta.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
+  const [goal = '', ...rest] = role?.howTo ? [role.howTo] : meta.howTo,
+    // Tips of a game with roles are mostly about one of them, so whoever has a tip of their own gets that one.
+    more = [...rest, ...(role?.tip ? [role.tip] : meta.tips ?? [])];
+  const teams = cast && !meta.secretRoles && (meta.mode === 'teams' || meta.mode === '1vAll') ? ([['With', mates], ['Against', rivals]] as [string, RoomPlayer[]][]).filter(([, l]) => l.length) : [];
+  const factor = s.finaleRound && s.finaleFactor > 1 ? factorLabel(s.finaleFactor) : s.twist?.k === 'envelope' ? 'Points × ?' : null;
+
+  const missing = unready(s), others = s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.ready);
+  // Everybody else is waiting: this phone tells its owner before the TV tells the room.
+  const slow = useMoments([nudges(s).phone]) > 0 && cast && !m.ready && others, called = useRef(slow);
+  useEffect(() => { if (slow && !called.current) { called.current = true; vibrate([60, 80, 60]); audio.sfx('ding'); } }, [slow]);
+
+  const react = useReacting(), cheer = useJust(m.ready, 1300), fidget = useMoments([2.2]) < 1;
+  const ready = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
+  return (
+    <div class={`rm-intro${mission || bets ? ' has-more' : ''}`}>
       <Motif kind="quarters" />
       <div class="rm-head">
-        <span class="rm-chip-ch display" aria-hidden="true">{channel(meta)}</span>
-        <div><h1 class="display">{meta.title}</h1><p>{MODE_NAME[meta.mode]}{s.finaleRound && s.finaleFactor > 1 ? `, ${factorLabel(s.finaleFactor).toLowerCase()}` : s.twist?.k === 'envelope' ? ', points × ?' : ''}</p></div>
-        {waiting.length < 1 ? null : <Clock endsAt={s.endsAt} />}
+        <div><h1 class="display">{meta.title}</h1><p>{company(meta, side, mates, rivals)}{factor && <b class="rm-factor">{factor}</b>}</p></div>
+        {slow && <Clock endsAt={s.endsAt} />}
       </div>
-      {side < 0
-        ? <section class="rm-card rm-brief"><p class="rm-goal">This one was cast without you. You are in from the next game.</p></section>
-        : <>
-          <section class="rm-card rm-brief" aria-label="How to play">
-            {role && <p class="rm-role display">{game.solo === m.id ? 'You are' : 'You’re with'} {role.name}</p>}
-            {how.map((h, i) => <p key={i} class={i ? '' : 'rm-goal'}>{h}</p>)}
-          </section>
-          <ul class="rm-hints" aria-label="Your controls">{controls.map((c, i) => <li key={i}><HintGlyph icon={c.icon} /><b>{c.label}</b></li>)}</ul>
-          <div class={`rm-sides${meta.mode === 'ffa' ? ' is-known' : ''}`}><Sides game={game} meta={meta} /></div>
-          {mission && <Suspense fallback={<div class="rm-mission" />}><MissionCard m={mission} /></Suspense>}
-        </>}
-      <div class="rm-wait"><Figure char={m.char} color={m.color} pose={m.ready ? 'cheer' : 'idle'} mood={m.ready ? 'happy' : 'focus'} /></div>
+      {cast
+        ? <Goal key={game.run} meta={meta} role={role && `${solo ? 'You are' : 'You’re with'} ${role.name}`} goal={goal} more={more} teams={teams} />
+        : <section class="rm-card rm-brief"><p class="rm-goal">This one was cast without you. You are in from the next game.</p></section>}
+      {cast && <div class="rm-ctl"><Suspense fallback={null}><Lesson controls={role?.controls ?? meta.controls} solo={solo} /></Suspense></div>}
+      {cast && mission && <Suspense fallback={<div class="rm-mission" />}><MissionCard m={mission} /></Suspense>}
+      <div class="rm-wait"><Figure char={m.char} color={m.color} pose={react || cheer ? 'cheer' : 'idle'} mood={react ? 'love' : m.ready ? 'happy' : 'normal'} live={fidget || react || cheer} /></div>
       <div class="rm-ready">
-        {side < 0 ? null : bets ? <Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense> : m.ready
-          ? <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{waiting.length ? `Waiting for ${waiting.length > 3 ? plural(waiting.length, 'player') : listNames(waiting.map((p) => p.name))}` : 'Here we go.'}</span></p>
-          : <Button wide size="l" color="yellow" sound={null} onPress={ready}>Ready</Button>}
+        {slow && <p class="rm-slow" role="status">{missing.length > 1 ? 'Some are ready. You too?' : 'Everybody else is ready.'}</p>}
+        {!cast ? <Reactions /> : bets
+          ? <><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense>{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</>
+          : !m.ready ? <Button wide size="l" color="yellow" sound={null} class={slow ? 'is-slow' : ''} onPress={ready}>Ready</Button>
+          : <>
+            <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{!missing.length ? 'Here we go.' : missing.length > 2 ? `Waiting for ${missing.length}` : `Waiting for ${listNames(missing.map((p) => p.name))}`}</span>{missing.length > 0 && <Faces list={missing} />}</p>
+            <Reactions row />
+          </>}
       </div>
     </div>
   );

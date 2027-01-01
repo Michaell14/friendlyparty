@@ -86,7 +86,7 @@ export default defineView3D<State>((v) => {
     // Up onto the column in one golden hop.
     const p = Math.min(1, (overAt - 1.5) / 0.55), g = w.rig.group, topY = y + 2.1;
     g.position.set(leap.x * (1 - p), leap.y + (topY - leap.y) * p + Math.sin(p * Math.PI) * 2.6, leap.z + (z + 0.4 - leap.z) * p); g.rotation.y = p * TAU;
-    if (p >= 1) { landed = true; g.rotation.y = 0; w.rig.play('cheer', { restart: true }); w.rig.squash(0.6); w.rig.wear(kit.prop('crown', { scale: 0.8 })); kit.cam.shake(0.25, 0.25); kit.fx.burst({ x: 0, y: topY + 1, z: z + 1 }, { n: 16, kind: 'star', color: '#ffe9a0', speed: 8, size: 0.4 }); }
+    if (p >= 1) { landed = true; g.rotation.y = 0; w.rig.play('cheer', { restart: true }); w.rig.squash(0.6); w.rig.wear(kit.prop('crown', { scale: 0.8 })); kit.fx.burst({ x: 0, y: topY + 1, z: z + 1 }, { n: 16, kind: 'star', color: '#ffe9a0', speed: 8, size: 0.4 }); }
   }
 
   return {
@@ -151,7 +151,7 @@ export default defineView3D<State>((v) => {
           if (a.last > 0) { const d = 1.15 + (1.1 + a.last * 8) * 0.92; marks.set(i, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, color }); } else marks.hide(i);
         } else marks.hide(i);
         if (g.visible && q.st !== 'fall' && drop < 1) pads.set(i, q.x, 0.04, q.z, { rx: Math.PI / 2, s: q.set ? 1.08 + Math.sin(t * 8) * 0.05 : 1, color }); else pads.hide(i);
-        if (g.visible && q.y > -2) v.tag3(q.id, { x: q.x, y: q.y + drop + rig.height * SIZE + 0.25, z: q.z }, { size: many ? 25 : 29, compact: many });
+        if (g.visible && q.y > -2) v.tag3(q.id, { x: q.x, y: q.y + drop + rig.height * SIZE + 0.25, z: q.z }, { size: 30 });
       }
       while (k < 8 * STEPS) arrows.hide(k++);
       arrows.commit(); pads.commit(); marks.commit();
@@ -207,7 +207,7 @@ export default defineView3D<State>((v) => {
       } else if (name === 'clank') {
         const p = d.p as number;
         kit.fx.burst({ x: d.x, y: 0.7, z: d.z }, { n: 5 + Math.round(p * 16), kind: 'spark', color: ['#ffe28a', '#ffffff'], speed: 6 + p * 9, size: 0.24, life: 0.45 });
-        if (p > 0.22) { for (const id of [d.a, d.b]) { const q = byId.get(id); if (q) { q.hit = 0.32; q.rig.flash(0.08); q.rig.squash(0.2 + p * 0.3); } } kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 3, kind: 'star', color: '#fff3b0', speed: 5, size: 0.4 }); kit.cam.shake(0.1 + p * 0.4, 0.25); }
+        if (p > 0.22) { for (const id of [d.a, d.b]) { const q = byId.get(id); if (q) { q.hit = 0.32; q.rig.flash(0.08); q.rig.squash(0.2 + p * 0.3); } } kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 3, kind: 'star', color: '#fff3b0', speed: 5, size: 0.4 }); if (p > 0.5) kit.cam.shake(0.3, 0.25); }
         if (p > 0.6 && v.clock > clonk) { clonk = v.clock + 0.8; const q = v.project({ x: d.x, y: 2.2, z: d.z }); v.fx.text(q.x, q.y, 'CLONK', { color: '#ffe28a', size: 74, life: 0.7 }); v.fx.hitstop(0.05); }
       } else if (name === 'topple') {
         broken = 0.001; puddle.visible = true; puddle.position.set(d.x + 0.6, 0.02, d.z); puddle.scale.set(0.01, 1, 0.01);

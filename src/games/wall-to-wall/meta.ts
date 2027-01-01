@@ -13,9 +13,9 @@ export default defineMeta({
   color: '#ff3d86',
   color2: '#ffd021',
   music: 'cartoon',
-  duration: 70,
+  duration: 65,
   does: 'Fit through the hole',
   howTo: ['Copy the shape of your hole.', 'Swipe to pose. Tall and narrow? Press STAND.'],
-  tips: ['Hands off also means standing.', 'Three splats and you join the pool team, who flip walls.'],
+  tips: ['Hands off also means standing.', 'Three splats? Flip two holes from the pool and you are back.'],
   controls: [{ icon: 'swipe', label: 'Up star, down crouch, sides lean' }],
 });

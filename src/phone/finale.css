@@ -1,0 +1,43 @@
+/* Awards night. Loaded with Finale.tsx, not with the first screen. */
+.rm-awards { flex: none; display: grid; gap: 0.5rem; }
+.rm-awards li { display: flex; align-items: center; gap: 0.7rem; background: var(--yellow); padding: 0.5rem 0.8rem; margin: 0; animation: rm-rise 320ms var(--out-back) backwards; }
+.rm-awards li span { flex: 1; min-width: 0; } .rm-awards b { font-size: 1.25rem; } .rm-awards small { display: block; font-size: 0.98rem; font-weight: 600; }
+.rm-awards i { font: 400 1.5rem/1 var(--display); }
+.rm-awards .is-praise { background: var(--phosphor); } .is-praise b { font-size: 1.15rem; font-weight: 750; line-height: 1.15; text-wrap: balance; }
+.is-praise .shape { width: 1.7rem; height: 1.7rem; overflow: visible; stroke: var(--ink); stroke-width: 12; paint-order: stroke; }
+
+.rm-finale-end { flex: none; display: grid; gap: 0.6rem; }
+.rm-finale-end > .rm-next { justify-self: center; }
+/* The bar fills while it is held, as on the TV. */
+.rm-skip { position: relative; overflow: hidden; flex-direction: column; gap: 0; padding: 0.35rem 1.4rem 0.45rem; min-height: 3.2rem; }
+.rm-skip span, .rm-skip small { position: relative; display: flex; align-items: center; gap: 0.5rem; } .rm-skip small { font-size: 0.95rem; font-weight: 600; color: #c9c4e6; }
+.rm-skip::before { content: ''; position: absolute; inset: 0; background: #5b3fd6; transform: scaleX(0); transform-origin: 0 50%; }
+.rm-skip.is-held::before { transform: scaleX(1); transition: transform 1000ms linear; } .rm-skip.is-held small { color: var(--phosphor); }
+
+/* What there is to keep from tonight, side by side; the ways out below, in the thumb zone. */
+.rm-keep { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.7rem; }
+.rm-keep:empty { display: none; }
+.rm-keep .rm-album-key { margin: 0; animation: none; } .rm-keep .rm-album-key span { font: 400 1.2rem/1 var(--display); }
+.rm-keep:has(.rm-album-key) { grid: auto / minmax(0, 0.9fr) minmax(0, 1.1fr); }
+@container rm (max-width: 23.39rem) { .rm-share, .rm-keep .rm-album-key { gap: 0.4rem; padding-inline: 0.5rem; font-size: 1rem; } }
+.rm-share { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 3rem; padding: 0.35rem 0.8rem 0.4rem; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 1rem; box-shadow: 0 var(--drop) 0 var(--ink); font-size: 1.05rem; line-height: 1.1; text-align: left; }
+.rm-share b { font-weight: 800; }
+.rm-share:active { translate: 0 var(--drop); box-shadow: none; }
+.rm-share[aria-disabled='true'] { opacity: 0.6; }
+.rm-ways { display: grid; gap: 0.6rem; }
+.rm-ways .btn-face { min-height: 3rem; }
+
+/* Upright, the star steps aside for the number. */
+@container rm (max-aspect-ratio: 5/4) { .rm-stage:has(> .rm-place) > .rm-stage-fig { left: 26%; } }
+
+/* A short phone: the place shrinks, and once everything is told the reactions make room for the keys. */
+@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .rm-finale.is-over .rm-react { display: none; } .rm-place { font-size: 3.8rem; } .rm-awards:has(.is-praise) li:not(.is-praise) small { display: none; } }
+@container rm (max-height: 41rem) and (max-aspect-ratio: 5/4) { .rm-finale.is-over:has(.rm-ways) .rm-awards li:not(.is-praise) { display: none; } }
+@container rm (max-height: 32rem) and (max-aspect-ratio: 5/4) { .rm-finale.is-over .rm-place { font-size: 2.5rem; top: 0; } .rm-finale.is-over .is-praise small { display: none; } .rm-finale .rm-react { display: none; } .rm-place { font-size: 3.2rem; } .rm-finale { gap: 0.5rem; } .rm-finale-end { gap: 0.45rem; } .rm-ways { gap: 0.45rem; } .rm-ways .btn-face { min-height: 2.75rem; } .rm-finale .rm-strap > .display { font-size: 1.6rem; } }
+@container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
+  .rm-finale { grid-template-rows: minmax(0, 1fr) auto auto; align-content: stretch; }
+  .rm-finale .rm-stage { grid-row: 1 / 4; } .rm-finale > *:not(.rm-stage):not(.rm-motif) { grid-column: 2; } .rm-awards { align-self: center; } .rm-finale .rm-react { grid-row: 2; } .rm-finale-end { grid-row: 3; }
+}
+@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) { .rm-place { font-size: 3.4rem; } .rm-finale .rm-stage-fig { left: 24%; } .rm-finale .rm-strap > .display { font-size: 1.35rem; } .rm-finale.is-over .rm-react, .rm-finale.is-over:has(.rm-ways) .rm-awards li:not(.is-praise) { display: none; } .rm-ways { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .rm-ways .btn { font-size: 1.05rem; } .rm-ways .btn-face { min-height: 2.75rem; padding-inline: 0.4rem; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .rm-finale .rm-react { display: none; } }
+@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-ways .btn-face { min-height: 3rem; white-space: normal; line-height: 1.02; text-wrap: balance; } }

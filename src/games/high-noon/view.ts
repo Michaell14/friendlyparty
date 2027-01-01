@@ -128,7 +128,7 @@ export default defineView2D<State>((v) => {
       // What the hands were worth.
       if (s.phase === 'tally') s.p.forEach((p, i) => {
         const a = actors[i]!, k = ease.outBack(clamp((tallied - 0.1 - (p.rank || n) * 0.05) / 0.28, 0, 1)), y = 1038; if (k <= 0) return;
-        if (p.st !== 'shot') { displayText(g, p.pts ? `+${p.pts} Good bluff` : p.st === 'late' ? 'Too slow' : p.why, a.x, y, { size: 34, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, maxW: gap - 12 }); return; }
+        if (p.st !== 'shot') { displayText(g, p.pts ? `+${p.pts} Bluff` : p.st === 'late' ? 'Too slow' : p.why, a.x, y, { size: 34, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0, scale: k, maxW: gap - 12 }); return; }
         const best = p.rank === 1, one = { size: best ? 58 : 46, family: 'Rye', fill: v.players[i]!.color, outline: INKS.ink, depth: 0 } as const, two = { size: 36, family: 'Rye', fill: INKS.cream, outline: INKS.ink, depth: 0 } as const, pts = `+${p.pts}`, ms = `${p.ms} ms`, w1 = displaySprite(pts, one).w - 8, w2 = displaySprite(ms, two).w - 8, fit = k * Math.min(1, (gap - 14) / (w1 + w2));
         displayText(g, pts, a.x - (w2 / 2) * fit, y, { ...one, scale: fit }); displayText(g, ms, a.x + (w1 / 2) * fit, y, { ...two, scale: fit });
         if (best) star(g, a.x, Math.max(578, heads[i]!.y - h * 0.38) - Math.abs(Math.sin(t * 5)) * 8, 34 * k, INKS.gold, Math.sin(t * 3) * 0.2);
@@ -138,7 +138,7 @@ export default defineView2D<State>((v) => {
       // Letterbox.
       const bar = cam.bar * 26; g.fillStyle = INKS.ink; g.fillRect(0, 0, 1920, 96 + bar); g.fillRect(0, 1052 - bar, 1920, 40 + bar);
       if (s.phase === 'eyes') { eyes(look, s); g.fillStyle = INKS.ink; }
-      else if (!over) s.p.forEach((_, i) => v.tag(v.players[i]!.id, actors[i]!.x, 1010, { size: n > 6 ? 22 : 26 }));
+      else if (!over) s.p.forEach((_, i) => v.tag(v.players[i]!.id, actors[i]!.x, 1010, { size: 30 }));
       else if (winner >= 0) {
         const k = ease.outBack(clamp((ending - 1.1) / 0.4, 0, 1)), pl = v.players[winner]!; if (k > 0) { displayText(g, pl.name.toUpperCase(), 380, 470, { size: 92, maxW: 620, family: 'Rye', fill: pl.color, outline: INKS.ink, outlineW: 9, depth: 6, scale: k }); displayText(g, 'THE NEW SHERIFF', 1540, 440, { size: 70, maxW: 600, family: 'Rye', fill: INKS.cream, outline: INKS.ink, outlineW: 8, depth: 6, scale: k }); displayText(g, records[winner]! < 9999 ? `Best draw: ${records[winner]} ms` : 'Never even drew', 1540, 516, { size: 42, family: 'Rye', fill: INKS.gold, outline: INKS.ink, outlineW: 6, depth: 4, scale: k }); star(g, 380, 340, 58 * k, INKS.gold, Math.sin(t * 2) * 0.2); }
       }
@@ -150,7 +150,7 @@ export default defineView2D<State>((v) => {
       const a = d?.i !== undefined ? actors[d.i]! : null;
       if (name === 'shot') {
         a!.shot = 0; a!.sq.kick(3.4); if (d.n === 2 && holes.length < 12) holes.push({ x: (rand(d.i, s.round) - 0.5) * 760, y: (rand(d.i, s.round + 9) > 0.5 ? 1 : -1) * 88 });
-        const x = a!.x + h * 0.42, y = FLOOR - h * 0.85; fx.burst({ x, y, n: 5, kind: 'smoke', color: INKS.cream, speed: 90, size: 38, life: 0.7, gravity: -120 }); fx.shake(0.22, 0.2);
+        const x = a!.x + h * 0.42, y = FLOOR - h * 0.85; fx.burst({ x, y, n: 5, kind: 'smoke', color: INKS.cream, speed: 90, size: 38, life: 0.7, gravity: -120 });
       } else if (name === 'foul') {
         const spot = a!.spots.get('land')!; a!.foul = 0; a!.sq.kick(-5); a!.gone = { x: a!.x + spot.x * h, y: FLOOR + spot.y * h, vx: v.rng.range(-160, 160), vy: -900, a: 0 };
         if (d.by >= 0) { const b = actors[d.by]!; b.sq.kick(4); fx.text(b.x - h * 0.46, FLOOR - h * 0.8, '+1', { color: v.players[d.by]!.color, size: 80, outline: INKS.ink }); }

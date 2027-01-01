@@ -3,7 +3,7 @@
  * sofa; after that it lies down at the top left and the row of televisions takes the whole width. sets/lineup.ts has the
  * numbers for the row.
  */
-.lb-stage { position: absolute; left: 0; top: calc(var(--u) * 430); width: 100%; aspect-ratio: 1920 / 530; }
+.lb-stage { position: absolute; left: calc(var(--u) * -1 * var(--sx)); top: calc(var(--u) * 430); width: calc(var(--u) * (1920 + 2 * var(--sx))); height: calc(var(--u) * 530); }
 
 /* How to get in. --q makes the dark part of the code as large as said here, whatever its quiet zone needs. */
 .lb-join { position: absolute; left: calc(var(--u) * 60); display: grid; overflow: hidden; z-index: 1; }

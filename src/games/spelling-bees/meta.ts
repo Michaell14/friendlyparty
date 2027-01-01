@@ -1,0 +1,25 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'spelling-bees',
+  channel: 73,
+  title: 'Spelling Bees',
+  tagline: 'Every bee has a letter. Nobody has the word.',
+  mode: 'teams',
+  category: 'words',
+  view: '2d',
+  look: 'Beehive, cut open',
+  charStyle: 'flat',
+  color: '#f0532d',
+  color2: '#2f7de1',
+  music: 'cozy',
+  duration: 80,
+  maxTime: 158,
+  countdown: false,
+  noise: 2,
+  words: 3,
+  does: 'Spell it together',
+  howTo: ['Read the clue, then spell the answer.', 'Tap your letter when it is next.'],
+  tips: ['You hold only some of the letters. Shout who is next.', 'Backwards means the last letter goes first.', 'The last word counts double, or more if one side is far ahead.'],
+  controls: [{ icon: 'tap', label: 'Tap your letters in order' }],
+});

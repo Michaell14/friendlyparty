@@ -7,11 +7,11 @@ import type { ChoiceOption } from '@/shared/types';
 import { Button } from '@/ui/Button';
 import { Bust, Figure } from '@/ui/Portrait';
 import { Shape } from '@/ui/bits';
-import { accents, capture, clamp, dropQueue, feel, hasKeys, send, textOn, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
+import { accents, capture, clamp, dropQueue, eyes, feel, hasKeys, send, Tap, textOn, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
 import { Icon } from './icons';
 
 /** The line under a finished answer. */
-export const Done = ({ children = 'Eyes on the TV.' }: { children?: string }) => <p class="ct-done" role="status"><Icon name="check" />{children}</p>;
+export const Done = ({ children = '' }: { children?: string }) => <p class="ct-done" role="status"><Icon name="check" />{children} {eyes()}</p>;
 
 /** Font size for prompts of very different lengths. */
 export const promptSize = (text: string) => (text.length < 36 ? 'l' : text.length < 90 ? 'm' : 's');
@@ -109,7 +109,7 @@ function ChoiceBody(p: WidgetProps<'choice'>) {
         })}
       </div>
       {multi && !locked && <Button color="yellow" wide disabled={!mine?.length} sound={null} onPress={submit}>{mine?.length ? `Send ${mine.length} of ${max}` : `Pick up to ${max}`}</Button>}
-      {locked ? <Done>{multi ? 'Sent. Eyes on the TV.' : 'Locked in. Eyes on the TV.'}</Done> : spec.changeable && picked.length > 0 && <p class="ct-hint" role="status">Tap another one to change your mind.</p>}
+      {locked ? <Done>{multi ? 'Sent.' : 'Locked in.'}</Done> : spec.changeable && picked.length > 0 && <p class="ct-hint" role="status">{Tap()} another one to change your mind.</p>}
     </div>
   );
 }
@@ -152,7 +152,7 @@ export function Text(p: WidgetProps<'text'>) {
       <div class="ct-text sent">
         <p class={`ct-prompt ${promptSize(spec.prompt)}`}>{spec.prompt}</p>
         {v.trim() && <blockquote class="ct-quote display">{v.trim()}</blockquote>}
-        <Done>Sent. Eyes on the TV.</Done>
+        <Done>Sent.</Done>
         <Figure char={player.char} color={player.color} pose="cheer" mood="happy" live={false} class="ct-text-fig" />
       </div>
     );
@@ -265,14 +265,14 @@ export function Slider(p: WidgetProps<'slider'>) {
             <span class="ct-thumb-face"><Shape shape={player.shape} color={player.color} /></span>
           </div>
         </div>
-        <div class="ct-ends">
+        <div class={`ct-ends${/\S{12}/.test(`${spec.left} ${spec.right}`) ? ' has-long' : ''}`}>
           <button type="button" class="ct-nudge" aria-label="A little less" disabled={sent} onPointerDown={() => nudge(-1)} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onClick={(e) => { if (e.detail === 0) set(now.current - step); }}><Icon name="minus" /></button>
           <span class="ct-end">{spec.left ?? (spec.right ? '' : min)}</span>
           <span class="ct-end r">{spec.right ?? (spec.left ? '' : max)}</span>
           <button type="button" class="ct-nudge" aria-label="A little more" disabled={sent} onPointerDown={() => nudge(1)} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onClick={(e) => { if (e.detail === 0) set(now.current + step); }}><Icon name="plus" /></button>
         </div>
       </div>
-      {sent ? <Done>Locked in. Eyes on the TV.</Done> : <Button color="yellow" size="m" wide sound={null} onPress={submit}>Lock in</Button>}
+      {sent ? <Done>Locked in.</Done> : <Button color="yellow" size="m" wide sound={null} onPress={submit}>Lock in</Button>}
     </div>
   );
 }

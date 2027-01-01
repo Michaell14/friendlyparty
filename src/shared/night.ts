@@ -1,15 +1,58 @@
 import type { ShellState } from './protocol';
 import type { RoundBonus } from './surprises';
+import type { Pid } from './types';
+
+type Night = NonNullable<ShellState['finale']>;
 
 /** The awards night, second by second. The TV plays it; phones follow it, so nobody's pocket gives the winner away. */
-export interface Cues { awards: number; each: number; reveal: number; podium: number; third: number; second: number; roll: number; first: number; table: number;
+export interface Cues { awards: number; each: number; reveal: number; podium: number;
+  /** Null when nobody stands there: two people on the first step leave no second. */
+  third: number | null; second: number | null; roll: number;
+  /** The winner lands, close up. `wide`: the picture opens again and everybody is in it. */
+  first: number; wide: number; table: number;
   /** If the TV has photos: when the first one drops, and how long each is looked at. */
   album: number; photo: number }
 
 /** When everything happens, in seconds since the finale began. */
-export function cues(prizes: number): Cues {
-  const awards = 3.4, each = 5.4, podium = awards + prizes * each;
-  return { awards, each, reveal: 2.5, podium, third: podium + 2.6, second: podium + 6, roll: podium + 7.6, first: podium + 10.8, table: podium + 16.5, album: podium + 23.5, photo: 4.8 };
+export function cues(f: Pick<Night, 'awards' | 'places'>): Cues {
+  const awards = 3.4, each = 5.4, podium = awards + f.awards.length * each, third = f.places.includes(3) ? podium + 2.6 : null;
+  const second = f.places.includes(2) ? (third ?? podium - 0.8) + 3.4 : null, roll = (second ?? third ?? podium + 0.4) + 2.2, first = roll + 3.2;
+  return { awards, each, reveal: 2.5, podium, third, second, roll, first, wide: first + 4.4, table: first + 8, album: first + 15, photo: 4.8 };
+}
+
+export type Beat = { k: 'open' | 'podium' | 'third' | 'second' | 'roll' | 'first' | 'wide' | 'table' | 'wall' } | { k: 'prize' | 'given' | 'photo'; i: number };
+/** The same as a list, in order. The winner gets a moment alone; then the photos, one at a time, and in the end all of them on the wall. */
+export function beats(f: Pick<Night, 'awards' | 'places'>, photos: number): { at: number; beat: Beat }[] {
+  const q = cues(f), list: { at: number; beat: Beat }[] = [{ at: 0, beat: { k: 'open' } }];
+  f.awards.forEach((_, i) => list.push({ at: q.awards + i * q.each, beat: { k: 'prize', i } }, { at: q.awards + i * q.each + q.reveal, beat: { k: 'given', i } }));
+  for (const k of ['podium', 'third', 'second', 'roll', 'first', 'wide', 'table'] as const) if (q[k] !== null) list.push({ at: q[k], beat: { k } });
+  for (let i = 0; i < photos; i++) list.push({ at: q.album + i * q.photo, beat: { k: 'photo', i } });
+  if (photos) list.push({ at: q.album + photos * q.photo, beat: { k: 'wall' } });
+  return list;
+}
+
+/** For how long a press does nothing: at the start, because thumbs are still busy; while the winner is up; and right after any other moment began. */
+export interface Deaf { start: number; winner: number; moment: number }
+export const DEAF: Deaf = { start: 4, winner: 4, moment: 0.6 };
+/**
+ * Where one press leads from `t`: one moment further. Holding (`all`) leads to the final table, or from there to all the photos.
+ * Null when the press does not count.
+ */
+export function skipTo(f: Night, t: number, all: boolean, deaf: Deaf): number | null {
+  if (f.bye !== null || t < deaf.start) return null;
+  const list = beats(f, f.album.length).filter((b) => b.beat.k !== 'wide'), i = list.findLastIndex((b) => b.at <= t), { at, beat } = list[i]!, table = cues(f).table;
+  if (all) return t < table ? table : i < list.length - 1 ? list.at(-1)!.at : null;
+  return t - at < (beat.k === 'first' ? deaf.winner : deaf.moment) ? null : list[i + 1]?.at ?? null;
+}
+
+/** 0 for somebody who came in too late to be ranked. */
+export const placeOf = (f: Night, id: Pid): number => f.places[f.order.indexOf(id)] ?? 0;
+/** Everybody on the top step, in the order of the table. Usually one. */
+export const winnersOf = (f: Night): Pid[] => f.order.filter((_, i) => f.places[i] === 1);
+/** What put them there, if not the points: "wins" when somebody below has as many points, "level" when they share the step. */
+export function decidedBy(f: Night, players: ShellState['players']): 'points' | 'wins' | 'level' {
+  const at = (id: Pid | undefined) => players.find((p) => p.id === id), top = winnersOf(f);
+  return at(f.order[top.length])?.score === at(top[0])?.score && f.order[top.length] ? 'wins' : top.length > 1 ? 'level' : 'points';
 }
 
 /** The results, second by second: the winner, the envelope, the points, the surprise's extra points one by one, tonight's titles. */

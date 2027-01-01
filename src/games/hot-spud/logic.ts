@@ -9,16 +9,19 @@ export const TOSS = 0.85, CUSHION = 1.7;
 /** Seconds a fresh potato takes to drop into someone's paws. */
 export const DROP = 1.15;
 
-const SPEED = 5.8, HOT_SPEED = 6.6, ACCEL = 42, DASH = 14.5, DASH_SEC = 0.2, DASH_CD = 1.9, SAFE = 0.75, FUMBLE = 0.42, TOSS_CD = 4.5, BREAK = 1.7;
-/** A cushion that hits somebody this shortly before they go bang earns the thrower a way back onto the rug. */
-const SWAP = 3.6;
+const SPEED = 5.8, HOT_SPEED = 6.6, ACCEL = 42, DASH = 14.5, DASH_SEC = 0.2, DASH_CD = 1.9, SAFE = 0.75, FUMBLE = 0.42, TOSS_CD = 4.5, BREAK = 1.5;
 /** Seconds from the bang until the thrower lands on the rug. */
 export const SWAP_FLY = 1.25;
 /** Half width and depth of the pillow fort by the number of players still in it. */
 const FORT: Record<number, [number, number]> = { 8: [12.3, 6.3], 7: [11.9, 6.1], 6: [11.4, 5.8], 5: [10.8, 5.5], 4: [10.1, 5.2], 3: [9, 4.8], 2: [8, 4.4] };
-/** Fuse by players left, stretched for small parties so everybody gets a proper show. */
-const FUSE: Record<number, number> = { 8: 9, 7: 9, 6: 9, 5: 9.2, 4: 9.5, 3: 9, 2: 8.4 };
-const STRETCH: Record<number, number> = { 4: 1.5, 5: 1.25, 6: 1.15 };
+/**
+ * How many are left on the rug after each round, by the number of players. The first round costs nobody anything, it shows
+ * how things go. Every round drops as many potatoes as it takes, so a cushion that brings somebody back never makes the
+ * others on the sofa wait longer.
+ */
+const LADDER: Record<number, number[]> = { 2: [2, 2, 1], 3: [3, 2, 1], 4: [4, 3, 2, 1], 5: [5, 3, 2, 1], 6: [6, 4, 3, 2, 1], 7: [7, 5, 3, 2, 1], 8: [8, 5, 3, 2, 1] };
+/** Length of a fuse in seconds, shorter once people are waiting, stretched for small parties so everybody gets a proper show. */
+const FUSE = 7.4, QUICK = 6.8, STRETCH: Record<number, number> = { 2: 1.3, 3: 1.4, 4: 1.35, 5: 1.3, 6: 1.05 };
 
 export interface Toy { id: Pid; x: number; z: number; st: 'in' | 'out'; rdy: boolean; /** stunned */ hurt: boolean }
 export interface Spud {
@@ -38,15 +41,13 @@ export interface State {
   vac: { x: number; z: number; dir: number } | null;
   /** The coffee table is still standing over the arena. */
   table: boolean;
-  /** Ways back from the sofa still to be had. */
-  swaps: number;
   /** Where the players on the sofa aim their cushions. */
   aims: { id: Pid; x: number; z: number; rdy: boolean }[];
 }
 
 interface Body {
   vx: number; vz: number; dash: number; cd: number; stun: number; safe: number; /** on the way back from the sofa: nobody can hand over a potato */ air: number; from: Pid | null; outAt: number; passes: number; held: number;
-  /** last cushion that hit: who threw it and when */
+  /** last cushion that hit: who threw it and in which round. Whoever goes bang in the same round makes room for the thrower. */
   hitBy: Pid | null; hitAt: number; back: boolean;
   think: number; target: Pid | null; tx: number; tz: number; taste: number; wx: number; wz: number; shook: number; nerve: number;
   /** Whom this bot believes to be holding a potato. News travels at the speed of its reactions. */
@@ -58,8 +59,10 @@ const pad = (rdy: boolean, hot: boolean): ControllerSpec => ({
   ...(hot ? { title: 'You have the spud', note: 'Touch someone. Quickly.', color: '#ff4438' } : {}),
 });
 const PADS = [pad(false, false), pad(true, false), pad(false, true), pad(true, true)];
-const sofaPad = (rdy: boolean, swap: boolean): ControllerSpec => ({ kind: 'pad', stick: true, title: swap ? 'Hit whoever blows up, take their place' : 'Best seat in the house', note: swap ? 'Right before the bang.' : 'Aim and throw cushions.', buttons: [{ id: 'a', label: 'THROW', icon: 'throw', disabled: !rdy }] });
+const sofaPad = (rdy: boolean, swap: boolean): ControllerSpec => ({ kind: 'pad', stick: true, title: swap ? 'Take their place' : 'Best seat in the house', note: swap ? 'Hit whoever blows up next' : 'Aim and throw cushions', buttons: [{ id: 'a', label: 'THROW', icon: 'throw', disabled: !rdy }] });
 const SOFA = [sofaPad(false, false), sofaPad(true, false), sofaPad(false, true), sofaPad(true, true)];
+/** After the first round everybody comes back. */
+const SINGED: ControllerSpec = { kind: 'info', title: 'That one was free', note: 'Back in a moment' };
 
 export default defineLogic<State>({
   create(ctx) {
@@ -69,9 +72,9 @@ export default defineLogic<State>({
       spuds: [],
       fort: { x2: w0, z2: d0 },
       blocks: [['S', -0.78, -0.72, 0.3], ['P', 0.8, -0.7, -0.4], ['U', -0.8, 0.74, -0.2], ['D', 0.77, 0.72, 0.5]].map(([id, x, z, rot]) => ({ id: id as string, x: (x as number) * w0, z: (z as number) * d0, rot: rot as number })),
-      vac: null, table: true, swaps: n > 5 ? 2 : 1, aims: [],
+      vac: null, table: true, aims: [],
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, dash: 0, cd: 0, stun: 0, safe: 0, air: 0, from: null, outAt: 0, passes: 0, held: 0, hitBy: null, hitAt: -9, back: false, news: [], known: [], think: rng.range(0, 0.4), target: null, tx: 0, tz: 0, taste: rng.range(0, 1), wx: 0, wz: 0, shook: 0, nerve: rng.range(0.8, 1.25) }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, dash: 0, cd: 0, stun: 0, safe: 0, air: 0, from: null, outAt: 0, passes: 0, held: 0, hitBy: null, hitAt: 0, back: false, news: [], known: [], think: rng.range(0, 0.4), target: null, tx: 0, tz: 0, taste: rng.range(0, 1), wx: 0, wz: 0, shook: 0, nerve: rng.range(0.8, 1.25) }]));
     const blockV = state.blocks.map(() => ({ x: 0, z: 0, spin: 0 }));
     const body = (pid: Pid) => bodies.get(pid)!, toy = (pid: Pid) => state.toys.find((t) => t.id === pid)!;
     const inside = () => state.toys.filter((t) => t.st === 'in');
@@ -83,8 +86,10 @@ export default defineLogic<State>({
     const wire = (pid: Pid) => { const t = toy(pid); if (t.st === 'in') ctx.control(pid, PADS[(t.rdy ? 1 : 0) + (holds(pid) ? 2 : 0)]!); };
     // No numbers on the plates: the only thing that counts is who is still on the rug.
     const hud = () => ctx.hud({ out: state.toys.filter((t) => t.st === 'out').map((t) => t.id), label: `${inside().length} left` });
-    /** A seat on the sofa still leads somewhere while there are swaps left and more than two on the rug. */
-    const open = (pid: Pid) => state.swaps > 0 && !body(pid).back && inside().length > 2;
+    /** Who should be left when this round is over. */
+    const target = () => LADDER[n]![Math.min(round, LADDER[n]!.length) - 1] ?? 1;
+    /** A seat on the sofa still leads somewhere, once each, until the last two are found. */
+    const open = (pid: Pid) => round > 1 && target() > 2 && !body(pid).back;
     const sofa = (pid: Pid) => ctx.control(pid, SOFA[(body(pid).cd <= 0 ? 1 : 0) + (open(pid) ? 2 : 0)]!);
     ctx.control('all', PADS[1]!);
     hud();
@@ -92,14 +97,14 @@ export default defineLogic<State>({
     // ---- Potatoes --------------------------------------------------------------------------------------------------
     function serve() {
       next = null;
-      const live = inside(), many = live.length >= 7 ? 3 : live.length >= 5 && n > 5 ? 2 : 1;
       round++;
+      const live = inside(), many = clamp(round === 1 ? n - LADDER[n]![1]! : live.length - target(), 1, Math.min(3, live.length - 1));
       // Whoever has suffered least so far is more likely to be served.
       const order = rng.shuffle(live).sort((a, b) => body(a.id).held - body(b.id).held + rng.range(-6, 6));
       for (let i = 0; i < many; i++) {
         const to = order[i]!, id = ++serial;
         state.spuds.push({ id, by: to.id, st: 'drop', heat: 0 });
-        fuses.set(id, { len: (FUSE[live.length]! + rng.range(-1.4, 1.4)) * (STRETCH[n] ?? 1) + i * rng.range(1.6, 2.6), t: 0 });
+        fuses.set(id, { len: ((round > 2 ? QUICK : FUSE) + rng.range(-1.2, 1.2)) * (STRETCH[n] ?? 1) + i * rng.range(0.8, 1.3), t: 0 });
         ctx.after(DROP, () => {
           const s = state.spuds.find((x) => x.id === id);
           if (!s) return;
@@ -110,7 +115,8 @@ export default defineLogic<State>({
       }
       ctx.sfx('bomb_drop', { vol: 0.6 });
       ctx.emit('serve', { n: many });
-      if (live.length === 2) ctx.banner('Last two', { sub: 'One potato', color: '#ffd98a' });
+      if (round === 1) ctx.banner('First bang is free', { sub: 'After that it counts', color: '#ffd98a', sec: 1.8 });
+      else if (live.length === 2) ctx.banner('Last two', { sub: 'One potato', color: '#ffd98a' });
       if (round === 2) startVac();
     }
     ctx.after(0.5, serve);
@@ -140,14 +146,21 @@ export default defineLogic<State>({
         if (m < 5) { const k = (1 - m / 5) * 13; q.vx += (dx / m) * k; q.vz += (dz / m) * k; q.stun = Math.max(q.stun, 0.35); ctx.buzz(o.id, 'hit'); }
       }
       state.blocks.forEach((k, i) => { const dx = k.x - t.x, dz = k.z - t.z, m = Math.hypot(dx, dz) || 1; if (m < 6) { blockV[i]!.x += (dx / m) * (6 - m) * 2; blockV[i]!.z += (dz / m) * (6 - m) * 2; blockV[i]!.spin += (6 - m) * 0.8 * (i % 2 ? 1 : -1); } });
-      state.aims.push({ id: t.id, x: 0, z: 0, rdy: false }); b.cd = 2.2;
+      const free = round === 1;
+      if (free) ctx.control(t.id, SINGED); else { state.aims.push({ id: t.id, x: 0, z: 0, rdy: false }); b.cd = 1.6; }
       const k = b.hitBy ? toy(b.hitBy) : null;
-      if (k && k.st === 'out' && k !== t && ctx.time - b.hitAt < SWAP && state.swaps > 0 && !body(k.id).back && inside().length > 1) swap(k, t);
-      hud();
+      if (k && k.st === 'out' && k !== t && b.hitAt === round && open(k.id)) swap(k, t);
+      if (!free) hud();
       for (const a of state.aims) sofa(a.id);
       const left = inside();
-      if (left.length <= 1) { end(); return; }
+      if (left.length <= 1 && !free) { end(); return; }
       if (!state.spuds.length && !next) {
+        if (free) {
+          // Everybody who went off dusts themselves down and hops back in.
+          ctx.after(1.1, () => { const back = state.toys.filter((q) => q.st === 'out'); back.forEach((q, i) => home(q, (i - (back.length - 1) / 2) * 4)); ctx.sfx('cheer', { vol: 0.6 }); ctx.banner('Now it counts', { color: '#ffd98a', sec: 1.2 }); });
+          next = ctx.after(BREAK + 0.7, serve);
+          return;
+        }
         ctx.after(0.6, () => {
           want = FORT[left.length] ?? FORT[2]!; ctx.sfx('slide'); ctx.emit('shrink');
           // Room for the last act.
@@ -160,11 +173,18 @@ export default defineLogic<State>({
     /** Off the sofa, back on the rug: the reward for a cushion at the right moment. */
     function swap(k: Toy, t: Toy) {
       const b = body(k.id);
-      state.swaps--; state.aims = state.aims.filter((a) => a.id !== k.id);
-      k.st = 'in'; k.hurt = false; k.x = state.fort.x2 * (t.x > 0 ? -0.5 : 0.5); k.z = -state.fort.z2 + 2.4;
-      b.back = true; b.vx = b.vz = b.dash = b.cd = 0; b.stun = b.air = SWAP_FLY; b.safe = 0; b.from = null; b.outAt = 0; b.target = null;
+      b.back = true;
+      home(k, state.fort.x2 * (t.x > 0 ? -0.5 : 0.5));
       ctx.after(SWAP_FLY - 0.3, () => { ctx.sfx('powerup'); ctx.sfx('cheer_big', { vol: 0.8 }); ctx.banner(`${ctx.player(k.id).name} is back`, { sub: 'Cushion, right on time', color: '#ffd98a', sec: 1.4 }); });
-      ctx.buzz(k.id, 'win'); ctx.emit('swap', { id: k.id, for: t.id, x: k.x, z: k.z });
+      ctx.buzz(k.id, 'win');
+    }
+    /** One big leap from the sofa onto the rug. */
+    function home(k: Toy, x: number) {
+      const b = body(k.id);
+      state.aims = state.aims.filter((a) => a.id !== k.id);
+      k.st = 'in'; k.hurt = false; k.x = clamp(x, -state.fort.x2 + 1.5, state.fort.x2 - 1.5); k.z = -state.fort.z2 + 2.4;
+      b.vx = b.vz = b.dash = b.cd = 0; b.stun = b.air = SWAP_FLY; b.safe = 0; b.from = null; b.outAt = 0; b.target = null; b.hitBy = null;
+      ctx.emit('swap', { id: k.id, x: k.x, z: k.z });
       wire(k.id);
     }
 
@@ -215,7 +235,7 @@ export default defineLogic<State>({
           if (m > CUSHION + BODY * 0.5) continue;
           const b = body(t.id);
           b.vx = (dx / (m || 1)) * 7; b.vz = (dz / (m || 1)) * 7; b.stun = Math.max(b.stun, 0.42);
-          b.hitBy = a.id; b.hitAt = ctx.time;
+          b.hitBy = a.id; b.hitAt = round;
           ctx.sfx('laugh', { vol: 0.5 }); ctx.buzz(t.id, 'hit'); ctx.emit('bonk', { id: t.id, x: t.x, z: t.z });
         }
       });
@@ -366,12 +386,13 @@ export default defineLogic<State>({
         b.think -= dt;
         listen(pid, b, skill);
         if (t.st === 'out') {
-          const a = state.aims.find((x) => x.id === pid)!;
+          const a = state.aims.find((x) => x.id === pid);
+          if (!a) return;
           if (b.think <= 0) { b.think = rng.range(0.5, 1.2); const prey = state.spuds.length && rng.chance(0.35 + skill * 0.55) ? state.spuds.reduce((a, c) => (c.heat > a.heat ? c : a)).by : rng.pick(live).id, v = toy(prey), q = body(prey); b.tx = v.x + q.vx * 0.6 + rng.gauss() * 1.2; b.tz = v.z + q.vz * 0.6 + rng.gauss() * 1.2; }
           const dx = b.tx - a.x, dz = b.tz - a.z, m = Math.hypot(dx, dz);
           if (m > 0.6) { out.x = dx / m; out.y = dz / m; } else {
-            // The clever ones keep their cushion until it is nearly time.
-            const late = state.spuds.some((s) => s.heat > 0.55);
+            // The clever ones keep their cushion until it is clear who is in trouble.
+            const late = state.spuds.some((s) => s.heat > 0.4);
             out.x = out.y = 0; if (a.rdy && rng.chance(late || !open(pid) ? 0.05 : 0.02 * (1 - skill))) out.tapA();
           }
           return;

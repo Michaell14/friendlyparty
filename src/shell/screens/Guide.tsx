@@ -7,6 +7,7 @@ import type { ShellState } from '@/shared/protocol';
 import type { GameMeta } from '@/shared/types';
 import { useCountdown } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
+import { useBeside } from '../beside';
 import { byId, calm, metaOf, MODE_NAMES, nameOf, remoteWord, useClock, useCues } from '../lib';
 import { lastRound, line as say } from '../lines';
 import { showsCode } from '../parts/CodePlate';
@@ -63,6 +64,7 @@ export function Guide({ s }: { s: ShellState }) {
   // Nobody left to wait for: no clock runs for nobody.
   const done = !!g.picked || (!g.chooser && !waiting && voters.length > 0), left = useCountdown(done || shuffle || s.paused ? null : s.endsAt);
   const canVote = !!you.value && !g.picked && !shuffle && (!g.chooser || g.chooser === you.value);
+  const keys = useBeside() === 'strip' && canVote && !s.paused;
 
   const cast = Object.keys(g.votes).length, before = useRef(cast);
   useEffect(() => { if (cast > before.current) audio.sfx('vote'); before.current = cast; }, [cast]);
@@ -88,7 +90,7 @@ export function Guide({ s }: { s: ShellState }) {
 
       {metas.map((m, i) => (
         <Programme key={m.id} meta={m} x={at(m.id)} i={i} state={over ? (hot === i ? 'won' : 'lost') : stage === 'draw' && !top.includes(m.id) ? 'lost' : hot === i ? 'hot' : ''}
-          mine={!!you.value && g.votes[you.value] === m.id} onPick={canVote ? () => { audio.sfx('ui_confirm'); ui({ a: 'vote', id: m.id }); } : undefined} />
+          mine={!!you.value && g.votes[you.value] === m.id} cap={keys ? i + 1 : undefined} onPick={canVote ? () => { audio.sfx('ui_confirm'); ui({ a: 'vote', id: m.id }); } : undefined} />
       ))}
 
       {!shuffle && !chooser && voters.map((p) => {
@@ -115,12 +117,13 @@ export function Guide({ s }: { s: ShellState }) {
   );
 }
 
-function Programme({ meta, x, i, state, mine, onPick }: { meta: GameMeta; x: number; i: number; state: string; mine: boolean; onPick?: () => void }) {
+function Programme({ meta, x, i, state, mine, cap, onPick }: { meta: GameMeta; x: number; i: number; state: string; mine: boolean; /** the key that chooses it, for somebody who plays on this computer */ cap?: number; onPick?: () => void }) {
   const Tag = onPick ? 'button' : 'div';
   return (
     <div class={`gd-slot in${state ? ` is-${state}` : ''}`} style={{ left: `calc(var(--u) * ${x})`, '--to': (1920 - CARD_W) / 2 - x, '--i': i * 1.6 + 2 }}>
       <Tag class={`gd-card card${mine ? ' is-mine' : ''}`} {...(onPick ? { type: 'button' as const, onClick: onPick, 'aria-pressed': mine } : {})}>
         <Cover meta={meta} number={false} class="gd-art" />
+        {cap && <kbd class="ct-cap gd-cap" aria-hidden="true">{cap}</kbd>}
         <Fit as="h2" text={meta.title} class="display gd-name" />
         <p class="gd-does">{meta.does}</p>
         <p class="gd-mode"><ModeIcon mode={meta.mode} />{MODE_NAMES[meta.mode]}</p>

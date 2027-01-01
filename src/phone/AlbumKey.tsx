@@ -13,15 +13,16 @@ const load = () => import('./Album');
 /** Most of an evening nobody needs this, so it is not in the first load. */
 export const AlbumSheet = lazy(() => load().then((m) => ({ default: m.Album as ComponentType }))) as unknown as ComponentType;
 
-export function AlbumKey({ now }: { now: boolean }) {
+/** `now`: without waiting for the TV. `short`: next to another key. */
+export function AlbumKey({ now, short }: { now: boolean; short?: boolean }) {
   const f = shell.value?.finale, count = f?.album.filter((c) => c !== null).length ?? 0, [failed, setFailed] = useState(false);
-  const due = useMoments([cues(f?.awards.length ?? 0).album + AFTER_TV]) > 0 || now, there = due && count > 0;
+  const due = useMoments([f ? cues(f).album + AFTER_TV : Infinity]) > 0 || now, there = due && count > 0;
   useEffect(() => { if (there) void load().catch(() => {}); }, [there]);
   if (!there) return null;
   const open = () => { setFailed(false); load().then(() => openSheet('album'), () => setFailed(true)); };
   return (
-    <button type="button" class="rm-album-key" aria-haspopup="dialog" onClick={press(open)}>
-      <Icon name="photos" /><b>Tonight’s album</b><span>{failed ? 'Try again' : plural(count, 'photo')}</span>
+    <button type="button" class="rm-album-key" aria-haspopup="dialog" aria-label={`Tonight’s album, ${plural(count, 'photo')}`} onClick={press(open)}>
+      <Icon name="photos" /><b>{short ? 'Album' : 'Tonight’s album'}</b><span>{failed ? 'Try again' : short ? count : plural(count, 'photo')}</span>
     </button>
   );
 }
