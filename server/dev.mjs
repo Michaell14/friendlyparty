@@ -26,7 +26,7 @@ const freshGlobs = {
 const vite = await createServer({
   cacheDir: `node_modules/.vite/port-${port}`,
   plugins: [freshGlobs],
-  server: { middlewareMode: true, ...(quiet ? { hmr: false, ws: false } : { ws: { server } }), watch: { ignored: ['**/dist/**', '**/.shots/**', '**/public/**', '**/docs/**'] } },
+  server: { middlewareMode: true, ...(quiet ? { hmr: false } : { ws: { server } }), watch: { ignored: ['**/dist/**', '**/.shots/**', '**/public/**', '**/docs/**'] } },
   appType: 'spa',
 });
 const { attachParty } = await vite.ssrLoadModule('/server/app.ts');
