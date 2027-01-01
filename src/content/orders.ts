@@ -269,7 +269,7 @@ export const ORDERS: OrderSet[] = [
   { cat: 'sport', d: 2, ask: 'Heaviest first: things grown-ups throw for medals', from: 'Heaviest', to: 'Lightest', items: [
     { label: 'Shot', value: 7260, show: '7.26 kg' }, { label: 'Discus', value: 2000, show: '2 kg' }, { label: 'Javelin', value: 800, show: '800 g' }, { label: 'Baseball', value: 145, show: '145 g' }, { label: 'Dart', value: 24, show: '24 g' }] },
   { cat: 'sport', d: 3, ask: 'Fastest first: sporting speed records, please duck', from: 'Fastest', to: 'Slowest', items: [
-    { label: 'Shuttlecock', value: 565, show: '565 km/h' }, { label: 'Golf ball', value: 389, show: '389 km/h' }, { label: 'Tennis ball', value: 263, show: '263 km/h' }, { label: 'Ping-pong ball', value: 149, show: '149 km/h' }, { label: 'Top sprinter', value: 44, show: '44 km/h' }] },
+    { label: 'Shuttlecock', value: 565, show: '565 km/h' }, { label: 'Golf ball', value: 389, show: '389 km/h' }, { label: 'Tennis ball', value: 263, show: '263 km/h' }, { label: 'Ping-pong ball', value: 116, show: '116 km/h' }, { label: 'Top sprinter', value: 44, show: '44 km/h' }] },
   { cat: 'sport', d: 2, ask: 'Quickest first: 100 metres, everybody ready?', from: 'Quickest', to: 'Slowest', items: [
     { label: 'Cheetah', value: 6, show: '6 seconds' }, { label: 'Top sprinter', value: 9.6, show: '9.6 seconds' }, { label: 'Egg-and-spooner', value: 15, show: '15 seconds' }, { label: 'Top swimmer', value: 46, show: '46 seconds' }, { label: 'Racing snail', value: 36_000, show: '10 hours' }] },
   { cat: 'sport', d: 1, ask: 'Longest first: who mows the lawn?', from: 'Longest', to: 'Shortest', items: [

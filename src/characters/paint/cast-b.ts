@@ -56,11 +56,11 @@ const honk: Cast = {
     const { p, r } = x, { side, back } = x, neck = '#22222c', leg0 = x.e;
     const web = () => { p.f(p.blob([-2.4, -1, -4, 1.4, K - 5, 4.6, K + 13, 4.6, K + 10.4, 2.6, K + 11, 0.8, 5, -0.4, 2, -1.6]), leg0); if (p.fine) p.kl(p.arc([2, 0.4, 8, 3.4]), 1.2, '#c96a10'); };
     const L = (f: boolean) => leg(x, f ? r.F : r.G, honk.hip, { hx: side ? (f ? 3 : 0) : f ? -8 : 8, hy: -15, fx: side ? (f ? 2 : 0) : f ? -9 : 9, ah: 4.6, w0: 2.7, w1: 2.4, c: leg0, shoe: web });
-    /* Wings: an arm-shaped leaf with three finger feathers, so every arm pose still reads. */
+    /* Wings: an arm-shaped leaf with three finger feathers, so every arm pose still reads. One long feather points ahead, never up: raised it reads as a rude sign. */
     const wing = (first: boolean) => {
       const a = first ? r.A : r.B, sx = side ? (first ? 4 : -2) : first ? -13 : 13, sy = side ? -36 : -41;
       arm(x, first, { A: [sx, sy], B: [sx, sy], S: [side ? -2 : sx, sy], len: 25, w0: 6.4, w1: 5, bulge: 1.6, c: x.m, hc: x.m, q: 0.01, after: (l) => p.at(l.x, l.y, l.r, (first ? 1 : -1) * (Math.abs(a.a) > 100 ? -1 : 1), 1, () => {
-        const pt = a.h === 2, F = pt ? [-5, -2, -5.6, 4, K - 2.6, 7, K - 2.4, 5.4, -1.6, 13, 1.6, 14, 2.6, 6, K + 4.4, 6, 5, -2] : [-5, -2, -6.2, 5, -4.6, 9.4, K - 2.2, 6.6, -1.4, 12, 1.6, 12.4, K + 2, 7, 4.6, 9, 6.4, 5, 5, -2];
+        const pt = a.h === 2 && Math.abs(a.a) < 100, F = pt ? [-5, -2, -5.6, 4, K - 2.6, 7, K - 2.4, 5.4, -1.6, 13, 1.6, 14, 2.6, 6, K + 4.4, 6, 5, -2] : [-5, -2, -6.2, 5, -4.6, 9.4, K - 2.2, 6.6, -1.4, 12, 1.6, 12.4, K + 2, 7, 4.6, 9, 6.4, 5, 5, -2];
         p.f(p.blob(F), x.m, { o: p.arc(F), s: x.d }); p.k(p.blob([-9, 5, 0, 7, 9, 4, 9, 18, -9, 18]), x.d);
       }) });
     };
