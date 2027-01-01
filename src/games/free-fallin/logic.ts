@@ -231,7 +231,7 @@ export default defineLogic<State>({
     function touch(d: Diver, b: Body) {
       const dx = d.x - state.raft.x, dz = d.z - state.raft.z, far = Math.hypot(dx, dz);
       // Somebody is standing there already: boing.
-      const under = far < RAFT_R + 0.4 && b.bounces < 3 ? state.divers.find((o) => o.st === 'land' && Math.hypot(o.x - d.x, o.z - d.z) < 1.25) : undefined;
+      const under = far < RAFT_R + 0.4 && b.bounces < 2 ? state.divers.find((o) => o.st === 'land' && Math.hypot(o.x - d.x, o.z - d.z) < 1.25) : undefined;
       if (under) {
         let nx = d.x - under.x, nz = d.z - under.z; const m = Math.hypot(nx, nz);
         if (m < 0.05) { const a = rng.range(0, TAU); nx = Math.cos(a); nz = Math.sin(a); } else { nx /= m; nz /= m; }

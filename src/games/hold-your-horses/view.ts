@@ -6,7 +6,7 @@ import { countAt, HOME, LEGS, spanFor, TURN } from './course';
 import { ABOVE, BAR, board, brush, fences, finishLine, gate, LOOKS, notice, number, pool, scenery, TAPE, tapeMeasure, TILE, turningPost, type Layer } from './field';
 import { costume, RIDER } from './horse';
 import type { Horse, State } from './logic';
-import { feltText, patch, put, SEAM, sprite } from './sewing';
+import { feltText, forgetWords, patch, put, SEAM, sprite } from './sewing';
 
 /** Ground line of each lane and the slice of the picture it owns. */
 const GROUND = [494, 1010] as const, TOP = [0, 599] as const, LOW = [547, 1080] as const;
@@ -129,6 +129,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetWords,
     frame(s, dt) {
       // The finish: the winner's half of the picture grows.
       const since = winner < 0 ? 0 : v.clock - wonAt;

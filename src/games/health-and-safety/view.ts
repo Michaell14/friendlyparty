@@ -1,7 +1,7 @@
 import { paintBust, warmChar, type Mood, type Pose } from '@/characters/paint';
 import { displayText, font, INK, Spring, stamp, sunburst, textWidth, withAlpha, speech } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
-import { clamp01, damp, ease, lerp, TAU } from '@/shared/math';
+import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { EXIT, KINDS, MAT, shots, type Block, type Prop } from './course';
 import { drawInspector } from './inspector';
@@ -13,17 +13,17 @@ const TALL = 150, RIDER = 124, GOLD = '#ffd23d', CREAM = '#fff7e0', DUST = ['#ff
 /** How the others take it in the last picture. */
 const TAKES: [Pose, Mood][] = [['cheer', 'happy'], ['shrug', 'normal'], ['sad', 'sad'], ['cheer', 'smug'], ['dizzy', 'dead'], ['shrug', 'shock'], ['cheer', 'happy']];
 const LINES = ['Looks safe to me.', 'Who ordered all this?', 'I will just lie down.'];
-interface Actor { id: Pid; n: number; x: number; y: number; py: number; vy: number; /** 0..1: stands in the second row */ row: number; sq: Spring; back: number; joy: number }
+interface Actor { id: Pid; n: number; x: number; y: number; py: number; vy: number; /** 0..1: stands in the second row */ row: number; sq: Spring; back: number; joy: number; /** seconds since the last hop, and since it last moved on the mat */ hop: number; roll: number }
 interface Hat { x: number; y: number; vx: number; vy: number; rot: number; spin: number; color: string }
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v, N = v.players.length;
   fx.style({ outline: INK, textOutline: INK, font: 'Bagel Fat One' });
-  const actors = new Map<Pid, Actor>(v.players.map((p, n) => [p.id, { id: p.id, n, x: 0, y: 0, py: 0, vy: 0, row: 0, sq: new Spring(0, 4, 0.4), back: 9, joy: 0 }]));
+  const actors = new Map<Pid, Actor>(v.players.map((p, n) => [p.id, { id: p.id, n, x: 0, y: 0, py: 0, vy: 0, row: 0, sq: new Spring(0, 4, 0.4), back: 9, joy: 0, hop: 9, roll: 9 }]));
   const walls: HTMLCanvasElement[] = [], wall = (i: number) => (walls[i] ??= backdrop(i)), pieces = new Map<Block['look'], HTMLCanvasElement>();
   const piece = (b: Block) => { const k = b.look; let c = b.look === 'start' || b.look === 'exit' ? undefined : pieces.get(k); if (!c) { c = furniture(b); pieces.set(k, c); } return c; };
   let setAt = v.clock, readyAt = -9, saidAt = v.clock, verdictAt = 0, endAt = 0, winners: Pid[] = [], accidents = 0, flip = 9, shock = 0, faint = 0, inRound = 0, jolt = 0, lastAt = -9, low = false;
-  let round = -1, stage: { b: Block; img: HTMLCanvasElement }[] = [], before: { b: Block; img: HTMLCanvasElement }[] = [], hats: Hat[] = [], thanks: { id: Pid; prop: number; t: number }[] = [];
+  let round = -1, stage: { b: Block; img: HTMLCanvasElement }[] = [], before: { b: Block; img: HTMLCanvasElement }[] = [], hats: Hat[] = [], thanks: { id: Pid; prop: number; t: number }[] = [], shouts: { x: number; row: number; t: number }[] = [];
   const thrown = new Map<number, number>(), fired = new Map<number, number>();
   wall(0);
 
@@ -79,7 +79,9 @@ export default defineView2D<State>((v) => {
     if (r.st === 'stand') mood = s.ph === 'verdict' ? 'shock' : 'focus';
     if (r.st === 'stun') { mood = 'shock'; spin = -v.clock * 9; }
     if (fly) { spin = v.clock * 11 * (q.n % 2 ? 1 : -1); mood = 'shock'; }
-    if (down) { pose = 'ko'; mood = 'dead'; y += 12; }
+    // Out, but not out of ideas: it rolls along the mat and sits up to shout.
+    if (down) { const moves = q.roll < 0.15, up = Math.sin(clamp01(q.hop / 0.7) * Math.PI); pose = q.hop < 0.7 ? 'point' : 'ko'; mood = q.hop < 0.7 ? 'angry' : 'dead'; y += 12; hop = moves ? Math.abs(Math.sin(t * 9)) * 16 : up * 8; if (moves) lean = Math.sin(t * 9) * 0.12; }
+    if (r.st === 'wait' && q.hop < 0.42) { hop = Math.sin((q.hop / 0.42) * Math.PI) * 58; pose = 'jump'; mood = 'happy'; }
     const cord = r.st === 'in' && s.ph === 'run' && s.shut !== null;
     if (r.st === 'in') {
       hop = Math.abs(Math.sin(t * 6)) * (r.place === 1 ? 26 : 12); pose = r.place === 1 ? 'cheer' : 'dance'; mood = 'happy';
@@ -97,6 +99,12 @@ export default defineView2D<State>((v) => {
     if (r.st === 'run') fx.burst({ x: x - r.face * 18, y, n: 9 * dt, kind: 'smoke', color: DUST, speed: 80, size: 20, life: 0.35, layer: 'back' });
   }
 
+  /** Advice from the mat. Two rows, below everybody who still runs; if both are taken, pointing has to do. */
+  function shout(x: number, wait: boolean) {
+    shouts = shouts.filter((k) => v.clock - k.t < 0.75);
+    const row = [0, 1].find((i) => !shouts.some((k) => k.row === i && Math.abs(k.x - x) < 165)); if (row === undefined) return;
+    shouts.push({ x, row, t: v.clock }); fx.text(clamp(x, 400, 1540), MAT - 142 - row * 44, wait ? 'WAIT!' : 'JUMP!', { color: wait ? '#ffc9a8' : GOLD, size: 44, life: 0.75, rise: 10 });
+  }
   /** The owner shows up over a prop that has just earned a point. */
   function bow(id: Pid, prop: number) { thanks = thanks.filter((k) => k.prop !== prop); thanks.push({ id, prop, t: 0 }); }
   /** Points earned by a prop come in the shape of a saw. */
@@ -151,12 +159,14 @@ export default defineView2D<State>((v) => {
     const losers = v.players.filter((p) => !winners.includes(p.id)), show = clamp01((u - 1.1) / 0.45);
     if (show > 0) losers.forEach((p, i) => { const row = Math.floor(i / 2); char(p.id, i % 2 ? 1236 + row * 118 : 640 - row * 150, 1024 - (row % 2) * 26, i); });
     function char(id: Pid, x: number, y: number, i: number) { v.char(id, { x, y: y + (1 - ease.outBack(show)) * 400, h: 214, pose: TAKES[i % TAKES.length]![0], mood: TAKES[i % TAKES.length]![1], t: t + i * 0.3, face: x < 960 ? 1 : -1 }); if (show > 0.6) v.tag(id, x, y - 226, { compact: true }); }
+    // A level score can make all eight of them winners: closer together then, and clear of the inspector.
+    const many = winners.length > 4, gap = Math.min(330, 1540 / winners.length);
     winners.forEach((id, i) => {
-      const big = winners.length === 1, x = 960 + (i - (winners.length - 1) / 2) * 330, k = ease.outBack(clamp01((u - 1.35) / 0.5)), h = big ? 470 : 350, y = 850 + (1 - k) * 900, hat = ease.outBounce(clamp01((u - 1.9) / 0.6)), lift = Math.abs(Math.sin(t * 5)) * 10;
+      const big = winners.length === 1, x = (many ? 860 : 960) + (i - (winners.length - 1) / 2) * gap, k = ease.outBack(clamp01((u - 1.35) / 0.5)), h = big ? 470 : Math.min(350, gap * 1.25), y = 850 + (1 - k) * 900, hat = ease.outBounce(clamp01((u - 1.9) / 0.6)), lift = Math.abs(Math.sin(t * 5)) * 10;
       v.char(id, { x, y: y - lift, h, pose: 'cheer', mood: 'happy', t });
       if (u > 1.9) helmet(g, '#ffc21a', x + 4, lerp(-160, y - lift - h + 46, hat), h * 0.4, Math.sin(t * 5) * 0.04);
       if (u > 2.08 && u - dt <= 2.08) { v.sfx('bonk'); fx.burst({ x, y: y - h, n: 34, kind: 'star', color: [GOLD, '#fff'], speed: 720, size: 42 }); fx.shake(0.3); }
-      if (k > 0.4) v.tag(id, x, y - lift - h - h * 0.17, { size: 46 });
+      if (k > 0.4) v.tag(id, x, y - lift - h - 60 - (many && i % 2 ? 48 : 0), { size: many ? 34 : 46 });
     });
     drawInspector(g, 1752, u < 1.3 ? 1064 : 1046, 1.12, { faint: u < 1.3 ? 3 : 0.2, cracks: 4, shock: 0, hatch: clamp01((u - 2.7) / 0.7), t });
     if (u >= 2.7 && u - dt < 2.7) { v.sfx('pop'); v.sfx('duck', { rate: 1.7, vol: 0.6 }); fx.burst({ x: 1750, y: 850, n: 22, kind: 'shard', color: ['#fff4df', '#fff'], speed: 620, size: 32 }); }
@@ -173,8 +183,8 @@ export default defineView2D<State>((v) => {
       const target = s.round * 1.05 + 0.1 + 0.8 * clamp01(inRound / Math.max(3, N * 0.9)); faint = damp(faint, target, 2.2, dt);
       for (const r of s.runners) {
         const q = actors.get(r.id)!, b = s.builders.find((k) => k.id === r.id), tx = b?.st === 'aim' ? b.x : r.x, ty = b?.st === 'aim' ? b.y : r.y;
-        if (s.ph === 'build') { q.x = damp(q.x || tx, tx, 14, dt); q.y = damp(q.y || ty, ty, 14, dt); } else { q.x = r.x; q.y = r.y; }
-        if (dt > 0) q.vy = damp(q.vy, (q.y - q.py) / dt, 30, dt); q.py = q.y; q.sq.step(0, dt); q.back += dt; q.joy -= dt;
+        if (s.ph === 'build') { q.x = damp(q.x || tx, tx, 14, dt); q.y = damp(q.y || ty, ty, 14, dt); } else { if (Math.abs(r.x - q.x) > 0.4) q.roll = 0; q.x = r.x; q.y = r.y; }
+        if (dt > 0) q.vy = damp(q.vy, (q.y - q.py) / dt, 30, dt); q.py = q.y; q.sq.step(0, dt); q.back += dt; q.joy -= dt; q.hop += dt; q.roll += dt;
       }
       if (endAt) { finale(s, dt); return; }
       scenery(dt);
@@ -222,6 +232,8 @@ export default defineView2D<State>((v) => {
           break;
         }
         case 'flop': dust(d.x, MAT + 40, 12, 58); fx.shake(0.12); break;
+        case 'hop': if (q) { q.hop = 0; q.sq.kick(3); } break;
+        case 'advice': if (q) { q.hop = 0; q.sq.kick(4); shout(q.x, d.wait); } break;
         case 'again': if (q) { q.back = 0; const r = s.runners.find((k) => k.id === d.id); if (r) dust(r.x, r.y, 7, 34); } break;
         case 'in': if (q) { fx.burst({ x: q.x, y: q.y - 90, n: d.place === 1 ? 36 : 14, kind: 'confetti', color: [GOLD, '#ff6f9c', '#5cc3e8', '#7bdc8f'], speed: 640, size: 24 }); if (d.place === 1) fx.text(1712, q.y - 186, 'First!', { color: GOLD, size: 70, life: 1.1, rise: 30 }); } break;
         case 'ride': bow(d.id, d.prop); v.sfx('coin', { vol: 0.3 }); break;

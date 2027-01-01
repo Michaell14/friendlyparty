@@ -25,6 +25,8 @@ export function dither(g: G, x: number, y: number, w: number, h: number, color: 
   g.fillStyle = g.createPattern(t, 'repeat')!; g.fillRect(x, y, w, h);
 }
 const discs = new Map<string, HTMLCanvasElement>();
+/** Every room has its own colours, so these only grow. */
+export const forgetLight = () => { tiles.clear(); discs.clear(); };
 /** Pool of light whose edge is dithered away. `solid` 0..1 is how much of it is fully lit. */
 export function lightDisc(r: number, color: string, solid = 0.35): HTMLCanvasElement {
   const key = `${r}|${color}|${solid}`; let c = discs.get(key);

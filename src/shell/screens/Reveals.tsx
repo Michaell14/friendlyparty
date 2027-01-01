@@ -10,7 +10,6 @@ import type { Occasion } from '../lines';
 import { Emblem } from '../parts/Cover';
 import { Fit } from '../parts/Fit';
 import { GoldenAntenna } from '../parts/GoldenAntenna';
-import { Skull } from '../parts/Skull';
 import { Agent, Chips, EnvelopeBack, EnvelopeFlap, EnvelopeFront, Seal } from '../parts/Twist';
 import { Confetti } from '../sets/draw';
 import './reveals.css';

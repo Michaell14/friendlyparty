@@ -1,4 +1,4 @@
-/** What every widget needs: game clock, safe sending, keyboard, sizes, colours, touch feedback. */
+/** What every widget needs: game clock, safe sending, keyboard, sizes, touch feedback. Colours are in look.tsx and ui/color.ts. */
 import { computed, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
@@ -22,18 +22,14 @@ export function feel(sound: SfxName | null = 'ui_tap', vol = 0.5, rate = 1, ms =
 }
 
 export { calmNow as calm } from '@/engine/calm';
-/** A real keyboard is likely, so show which keys work. */
-export const hasKeys = () => matchMedia('(any-pointer: fine) and (any-hover: hover)').matches;
 /** The picture is on this very screen, next to the keys: "the TV" would be somewhere else. Set by LaptopApp. */
 export const pictureHere = signal(false);
 export const eyes = () => (pictureHere.value ? 'Watch the show.' : 'Eyes on the TV.');
 export const onScreen = () => (pictureHere.value ? 'on screen' : 'on the TV');
-/** What a finger or a mouse does. */
-export const Tap = () => (hasKeys() ? 'Click' : 'Tap');
 
 /* ------------------------------------------------------------------ clock */
 
-export const paused = computed(() => !!shell.value?.paused);
+const paused = computed(() => !!shell.value?.paused);
 const goAt = computed(() => (shell.value?.phase === 'play' ? shell.value.game?.goAt ?? 0 : 0));
 
 // Game time stands still while the party is paused; remember when, so deadlines stay right afterwards.
@@ -135,6 +131,20 @@ export function useSent(confirmed: boolean | undefined): [boolean, () => void, (
   return [!!confirmed || local, () => setLocal(true), () => setLocal(false)];
 }
 
+/**
+ * What is typed or drawn, so that a reload of the page does not cost it. There is one draft at a time, and it is good for as long as its
+ * widget would have stayed: this player, this game, this `key`. Widgets read it once at the start and keep it until the game has the answer.
+ */
+const DRAFT = 'fp:draft';
+type Owner = Pick<WidgetProps<ControllerKind>, 'spec' | 'player'>;
+const ownerOf = ({ spec, player }: Owner) => [shell.peek()?.code, shell.peek()?.game?.run, player.id, spec.kind, spec.key].join('|');
+export function readDraft<T>(p: Owner): T | null {
+  try { const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null'); return d?.of === ownerOf(p) ? d.v : null; } catch { return null; }
+}
+export function keepDraft(p: Owner, v: unknown) {
+  try { if (v) sessionStorage.setItem(DRAFT, JSON.stringify({ of: ownerOf(p), v })); else sessionStorage.removeItem(DRAFT); } catch { /* full or private mode: then a reload costs it after all */ }
+}
+
 /* ------------------------------------------------------------------ keyboard */
 
 /** Page-wide keys while the component is there. `down` returns true if it used the key (repeats included; check e.repeat). Who else may want the key: keyboard.ts */
@@ -189,29 +199,3 @@ export function useTouchBlock(ref: { current: HTMLElement | null }) {
 
 /** Keeps getting a pointer's events when it leaves the element. Throws for pointers that are already gone. */
 export function capture(e: PointerEvent, el: Element = e.currentTarget as Element) { try { el.setPointerCapture(e.pointerId); } catch { /* released already */ } }
-
-/* ------------------------------------------------------------------ colours */
-
-const rgb = (hex: string): [number, number, number] => {
-  let h = hex.replace('#', '');
-  if (h.length < 6) h = h.replace(/./g, '$&$&');
-  const n = parseInt(h.slice(0, 6), 16) || 0;
-  return [n >> 16, (n >> 8) & 255, n & 255];
-};
-const lum = (hex: string) => { const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.04 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-export const INK = '#17122b', PHOSPHOR = '#f6f7ff';
-/** Ink or phosphor, whichever reads better on a colour. */
-export const textOn = (hex: string) => (lum(hex) > 0.17 ? INK : PHOSPHOR);
-export const isLight = (hex: string) => lum(hex) > 0.45;
-/** The network colours that stand out from the field, best first. */
-export function accents(field: string): string[] {
-  const f = rgb(field);
-  const far = (c: string) => { const [r, g, b] = rgb(c); return Math.abs(r - f[0]) + Math.abs(g - f[1]) + Math.abs(b - f[2]); };
-  return ['#ffd60a', '#12d6df', '#f53d9b', '#35d07f', '#ff8b2b', '#ff4438'].filter((c) => far(c) > 150);
-}
-
-export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-/** Width of a word in Bagel Fat One, in em; a close guess that needs no canvas and works before the font has arrived. */
-export const wide = (w: string) => { let n = 0; for (const c of w) n += /[MWÄ@%]/.test(c) ? 0.98 : /[mw]/.test(c) ? 0.9 : /[IJil1!.,:;'’|]/.test(c) ? 0.4 : /[A-Z0-9?&]/.test(c) ? 0.72 : c === ' ' ? 0.3 : 0.6; return Math.max(0.5, n); };
-/** Font size at which every line fits into `width` px. */
-export const fit = (lines: string[], width: number, max: number, min = 12) => clamp(width / Math.max(...lines.map(wide)), min, max);

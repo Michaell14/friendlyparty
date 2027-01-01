@@ -79,7 +79,7 @@ export function peakGeo(o: { top: number; foot: number; wide: number; tip: numbe
   return t.done();
 }
 
-export const TV = { w: 14, h: 7.875, y: 5.1, z: -10.5 };
+export const TV = { w: 12.8, h: 7.2, y: 4, z: -10.5 };
 /** Frame, legs, ears and bulbs of the screen on the next summit. */
 export function screenGeo() {
   const { w, h: hh } = TV, q: Part[] = [{ g: box(w + 1, hh + 1, 0.9), c: '#3b2c66', top: '#5a3f84', z: -0.6 }], edge = (x: number, y: number, a: number, b: number) => q.push({ g: box(a, b, 0.5), c: '#ef6a3a', top: '#ff9450', x, y, z: 0.1 });

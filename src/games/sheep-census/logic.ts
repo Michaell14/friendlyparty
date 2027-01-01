@@ -5,6 +5,8 @@ import { AFTER, ASK, crossing, LATER, passes, plan, ROUNDS, toFence, verdictAt, 
 /** Time to read the question before the first animal arrives, and to answer it afterwards. */
 const READ = 1.5, ANSWER = 9;
 const SUITS = 2, POINTS = [5, 3, 1], FOOL_MAX = 3;
+/** Whoever cannot sneak in may bleat on the bench, this far apart. It changes nothing. */
+const BLEAT = 0.9;
 
 export interface Seat { id: Pid; /** In a wool suit somewhere in the herd. */ away: boolean; locked: boolean; suits: number }
 export interface Pick { id: Pid; n: number | null; pts: number; /** Rivals who fell for the wool suit. */ fooled: number; /** Furthest off: counting sheep did its job. */ nap: boolean }
@@ -28,16 +30,24 @@ export default defineLogic<State>({
       herd: [], shown: null, seats: ctx.ids.map((id) => ({ id, away: false, locked: false, suits: SUITS })),
     };
     const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { pts: 0, off: 0, exact: 0, fooled: 0, wait: 0, guess: null, sneakAt: -1, lockAt: 0, ran: null }]));
-    let now!: Plan, lastIn = 0, nextId = 100, endAt = 0;
+    let now!: Plan, lastIn = 0, nextId = 100, endAt = 0, noise = -9;
+    const bleated = new Map<Pid, number>();
 
     const setPhase = (st: State['phase']['st']) => { state.phase = { st, at: Math.round(ctx.time * 1000) / 1000 }; };
     const question = () => ASK[now.q];
     const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, minds.get(id)!.pts])) });
 
+    const canSneak = (s: Seat) => state.phase.st === 'run' && !minds.get(s.id)!.ran && s.suits > 0 && ctx.time < lastIn;
+    /** On the bench with no way into the herd: no suit, been there, or too late. */
+    const canBleat = (s: Seat) => !s.away && (state.phase.st === 'run' ? !canSneak(s) : state.phase.st === 'ask' && s.suits <= 0);
+
     function suitPad(s: Seat): ControllerSpec {
-      const m = minds.get(s.id)!, open = state.phase.st === 'run' && !m.ran && s.suits > 0 && ctx.time < lastIn;
+      const m = minds.get(s.id)!;
       const left = s.suits === 1 ? '1 wool suit left' : `${s.suits} wool suits left`;
-      return { kind: 'tap', title: now.later ? LATER : question(), note: m.ran ? 'You are in the herd' : s.suits ? left : 'No suits left. Just count.', label: 'SNEAK IN', icon: 'mask', disabled: !open };
+      const title = now.later ? LATER : question(), late = state.phase.st === 'run' && ctx.time >= lastIn;
+      const note = s.away ? 'You are in the herd' : !s.suits ? 'No suits left. Just count.' : m.ran ? 'One suit a round' : late ? 'Too late to sneak in' : left;
+      if (canBleat(s)) return { kind: 'tap', title, note, label: 'BAA', key: 'baa' };
+      return { kind: 'tap', title, note, label: 'SNEAK IN', icon: 'mask', disabled: !canSneak(s) };
     }
     const suitPads = () => { for (const s of state.seats) ctx.control(s.id, suitPad(s)); };
 
@@ -65,7 +75,7 @@ export default defineLogic<State>({
 
     function sneak(s: Seat) {
       const m = minds.get(s.id)!;
-      if (state.phase.st !== 'run' || m.ran || s.suits <= 0 || ctx.time >= lastIn) return;
+      if (!canSneak(s)) return;
       // While the question is still secret, nothing about the suit may give it away.
       const d = now.later && rng.chance(0.5) ? -1 : 1, speed = now.herd[0]!.v;
       const a: Animal = { id: nextId++, k: 's', who: s.id, t: Math.round((ctx.time + 0.35) * 1000) / 1000, lane: rng.int(0, 3), v: Math.round(speed * rng.range(0.94, 1.04)), d };
@@ -78,7 +88,17 @@ export default defineLogic<State>({
       endAt = Math.max(endAt, a.t + toFence(a) + 0.45);
       ctx.sfx('zip', { vol: 0.7 }); ctx.emit('sneak', { id: s.id }); ctx.buzz(s.id, 'hit');
       ctx.control(s.id, suitPad(state.seats.find((x) => x.id === s.id)!));
-      ctx.after(crossing(a) + 0.6, () => { state.seats = state.seats.map((x) => (x.id === a.who ? { ...x, away: false } : x)); });
+      ctx.after(crossing(a) + 0.6, () => {
+        state.seats = state.seats.map((x) => (x.id === a.who ? { ...x, away: false } : x));
+        if (state.phase.st === 'run') ctx.control(s.id, suitPad(state.seats.find((x) => x.id === s.id)!));
+      });
+    }
+
+    function bleat(s: Seat) {
+      if (!canBleat(s) || ctx.time - (bleated.get(s.id) ?? -9) < BLEAT) return;
+      bleated.set(s.id, ctx.time); ctx.emit('bleat', { id: s.id });
+      // One voice at a time, and softly: the others are counting.
+      if (ctx.time - noise > 0.7) { noise = ctx.time; ctx.sfx('sheep', { vol: 0.16, rate: 0.8 + ctx.ids.indexOf(s.id) * 0.07 }); }
     }
 
     function ask() {
@@ -158,8 +178,8 @@ export default defineLogic<State>({
         if (ctx.finished) return;
         const st = state.phase.st, t = ctx.time;
         if (st === 'ask' && t >= state.round.start) { setPhase('run'); suitPads(); }
+        if (st === 'ask' || st === 'run') for (const s of state.seats) if (ctx.pad(s.id).aDown) { if (canSneak(s)) sneak(s); else bleat(s); }
         if (st === 'run') {
-          for (const s of state.seats) if (ctx.pad(s.id).aDown) sneak(s);
           if (t >= lastIn && t - 1 / 30 < lastIn) suitPads();
           if (t >= endAt) ask();
         }
@@ -173,9 +193,10 @@ export default defineLogic<State>({
         // Whatever the slider last said stands, even if nobody pressed the button.
         if (act.final) lock(s, n); else minds.get(pid)!.guess = n;
       },
-      bot(pid, pad) {
+      bot(pid, pad, dt) {
         const m = minds.get(pid)!, s = state.seats.find((x) => x.id === pid)!, skill = ctx.skill(pid);
         if (state.phase.st === 'run' && m.sneakAt > 0 && ctx.time >= m.sneakAt) { m.sneakAt = -1; pad.tapA(); }
+        else if (canBleat(s) && rng.chance(dt * 0.22)) pad.tapA();
         if (state.phase.st !== 'answer' || s.locked || ctx.time < m.lockAt) return;
         const truth = state.herd.reduce((sum, a) => sum + worth(now.q, a), 0), hard = { day: 0.55, gold: 0.75, fog: 1, night: 1.1, dusk: 1.35 }[now.scene];
         let n = truth + rng.gauss() * 0.72 * (0.35 + (1 - skill) * 1.7) * hard * (now.q === 'legs' ? 3.4 : 1);

@@ -59,10 +59,10 @@ const FLIP: ControllerSpec = { kind: 'pad', buttons: [{ id: 'a', label: 'FLIP' }
 const POP: ControllerSpec = { kind: 'pad', title: 'Spare life', buttons: [{ id: 'a', label: 'POP OUT' }] };
 const BUG: ControllerSpec = { kind: 'pad', title: 'Two bites buy you back in', buttons: [{ id: 'a', label: 'SEND BUG' }] };
 
-/** Coins of a piece, as offsets from its first column, in art pixels. */
+/** Coins of a piece, in art pixels from the start of the course. They hang in a zigzag, so that large ones fit next to each other. */
 export function* coinsOf(p: Piece): Generator<{ key: number; x: number; y: number }> {
   let n = 0;
-  for (const [col, row, count, step = 0] of CHUNKS[p.c]!.coins ?? []) for (let i = 0; i < count; i++) yield { key: p.id * 100 + n++, x: (p.at + col + i) * TILE + 4, y: CEIL + (row + step * i) * TILE + 4 };
+  for (const [col, row, count, step = 0] of CHUNKS[p.c]!.coins ?? []) for (let i = 0; i < count; i++) yield { key: p.id * 100 + n++, x: (p.at + col + i) * TILE + 4, y: CEIL + (row + step * i) * TILE + (i % 2 ? 9 : -1) };
 }
 
 export default defineLogic<State>({
@@ -94,8 +94,8 @@ export default defineLogic<State>({
     const big: State['big'] = [];
     for (const at of BIG_AT) for (let q = Math.floor((scrollAt(at) + 100) / TILE), run = 0; q < cols - 60; q++) if ((run = flat(q) ? run + 1 : 0) === 15) { big.push({ id: big.length, x: (q - 9) * TILE, by: null }); break; }
 
-    // Eight share the space four have to themselves.
-    const gap = count <= 4 ? 32 : count <= 6 ? 25 : 20, slotX = (i: number) => 54 + i * gap;
+    // Eight share the space four have to themselves, and a little more of it on both sides.
+    const gap = count <= 4 ? 34 : count <= 6 ? 28 : 23, slotX = (i: number) => (count <= 4 ? 54 : count <= 6 ? 48 : 44) + i * gap;
     const line = ctx.rng.shuffle([...ctx.ids]);
     const state: State = {
       track, big, bugs: [], taken: [], turbo: false,
@@ -167,7 +167,8 @@ export default defineLogic<State>({
       const slot = slotX(b.slot);
       let vx = clamp((slot - r.x) * 0.9, -16, 13);
       // Elbows: nobody runs exactly inside somebody else for long.
-      for (const q of state.runners) { const d = r.x - q.x; if (q !== r && q.st === 'run' && q.g === r.g && Math.abs(d) < gap * 0.8) vx += d > 0 || (d === 0 && r.id > q.id) ? 9 : -9; }
+      for (const q of state.runners) { const d = r.x - q.x; if (q !== r && q.st === 'run' && q.g === r.g && Math.abs(d) < 22) vx += (d > 0 || (d === 0 && r.id > q.id) ? 1 : -1) * (8 + 22 * (1 - Math.abs(d) / 22)); }
+      vx = clamp(vx, -40, 32);
       if (b.boost > 0) { b.boost -= dt; vx = r.x < 236 ? 58 : 0; }
       if (b.shove > 0) { const d = Math.min(b.shove, 130 * dt); b.shove -= d; r.x -= d; vx = 0; }
       r.x += vx * dt;

@@ -107,6 +107,6 @@ export function resultCues(s: Pick<ShellState, 'results' | 'twist'>): ResultCues
 export const resultSeconds = (s: Pick<ShellState, 'results' | 'twist'>) => resultCues(s).titles + BREATH;
 
 /** Split or Steal, once both have chosen: first card, second card, who gets what. In seconds since the outcome. */
-export const DUEL_CUES = { first: 0.9, second: 2.3, money: 3.3, /** how long the outcome stays: TIMINGS.duelOutcome in server/room.ts */ total: 7 } as const;
+export const DUEL_CUES = { first: 0.9, second: 2.3, money: 3.3, /** how long the outcome stays, the server waits for it */ total: 7 } as const;
 /** Server ms at which the outcome began. The duel has one clock for both halves, and only its end is known for sure. */
 export const duelOutcomeAt = (s: Pick<ShellState, 'endsAt' | 'startedAt'>) => (s.endsAt ?? s.startedAt) - DUEL_CUES.total * 1000;

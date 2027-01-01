@@ -1,4 +1,4 @@
-import { ball, circleO, join, lathe, loopO, pillow, Surface, tube, type P2 } from '../geo';
+import { ball, circleO, join, lathe, loopO, pillow, Surface, tube } from '../geo';
 import type { Sculpt } from '../sculpt';
 
 /** Chef Crabonara: much wider than tall, all claws and hat. */

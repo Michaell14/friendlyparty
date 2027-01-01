@@ -1,6 +1,7 @@
 /** Waiting room and front desk: how to get in, who is here, who starts. Everything else is one step away, under Settings. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { Tap } from '@/engine/device';
 import { isVip, sit, ui, you } from '@/engine/net';
 import { charById } from '@/characters/roster';
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer, type ShellState } from '@/shared/protocol';
@@ -8,7 +9,7 @@ import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { useBeside } from '../beside';
 import { canFull, isFull, joinHost, joinUrl, needsTap, toggleFull } from '../device';
-import { boss, byId, listNames, minutes, nameOf, tapWord } from '../lib';
+import { boss, byId, listNames, minutes, nameOf } from '../lib';
 import { line, type Line } from '../lines';
 import { useReadCode } from '../readCode';
 import { Fit } from '../parts/Fit';
@@ -101,7 +102,7 @@ export function Lobby({ s }: { s: ShellState }) {
         {runs ? (
           <div class="lb-keys" role="toolbar" aria-label="Host controls">
             <button type="button" class="lb-key" aria-expanded={!!page && page !== 'sound'} onClick={() => toggle('home')}><Icon name="gear" /><span><b>Settings</b><i>{length}</i></span></button>
-            {!beside && <button type="button" class="lb-key lb-icon" aria-label="Sound" title="Sound" aria-expanded={page === 'sound'} onClick={() => toggle('sound')}><Icon name={muted.value ? 'mute' : 'sound'} />{needsTap.value && <b>{tapWord()} for sound</b>}</button>}
+            {!beside && <button type="button" class="lb-key lb-icon" aria-label="Sound" title="Sound" aria-expanded={page === 'sound'} onClick={() => toggle('sound')}><Icon name={muted.value ? 'mute' : 'sound'} />{needsTap.value && <b>{Tap()} for sound</b>}</button>}
             {!beside && canFull && <button type="button" class="lb-key lb-icon" aria-label={isFull.value ? 'Exit full screen' : 'Full screen'} title="Full screen (F)" onClick={() => { audio.sfx('ui_tap'); toggleFull(); }}><Icon name={isFull.value ? 'exitfull' : 'full'} /></button>}
           </div>
         ) : <p class="lb-length"><Icon name="clock" />{length}</p>}

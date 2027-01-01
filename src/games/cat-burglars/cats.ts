@@ -95,6 +95,9 @@ const sprites = keyed((key) => {
   return c;
 });
 
+/** Close to 50 MB, and no other game has these cats. */
+export const forgetCats = () => sprites.map.clear();
+
 /** Paws at x, y. `size` 1 is a cat of about 90 units; `speed` hurries the legs. */
 export function drawCat(g: G, id: number, pose: CatPose, x: number, y: number, o: { face?: number; size?: number; t: number; speed?: number; alpha?: number; rot?: number }) {
   const n = FRAMES[pose], i = Math.floor((((o.t * (o.speed ?? 1) + id * 0.37) / SEC[pose]) % 1) * n) % n, s = (o.size ?? 1) * (id === DUCHESS ? 1.35 : 1);

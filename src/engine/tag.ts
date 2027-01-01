@@ -7,11 +7,11 @@
  * The pictures are cached and the arithmetic reuses its records, so eight tags cost eight drawImage calls and next to no memory.
  */
 import type { PlayerInfo } from '@/shared/types';
-import { PLAYER_COLORS } from '@/shared/protocol';
+import { INK } from '@/ui/color';
 
-export const INK = '#17122b';
+export { INK };
 /** Seconds after GO in which nobody is only a shape. */
-export const NAMES_SEC = 3;
+const NAMES_SEC = 3;
 /** Smallest name and smallest lone shape on the TV, in stage units. */
 const NAME = 30, SHAPE = 44;
 
@@ -301,11 +301,3 @@ function stamp(g: CanvasRenderingContext2D, c: HTMLCanvasElement, x: number, y: 
   const w = c.width / K, h = c.height / K;
   g.drawImage(c, x - w / 2, y - h, w, h);
 }
-/** One tag exactly as asked for, for pictures without a running stage. In a game use v.tag: it keeps names apart. */
-export function drawTag(g: CanvasRenderingContext2D, p: PlayerInfo, x: number, y: number, o: TagOpts = {}) {
-  const a = g.globalAlpha;
-  g.globalAlpha = a * (o.alpha ?? 1);
-  stamp(g, pill(p, o.compact ? '' : o.text ?? p.name, o.size ?? NAME, o.compact), x, y);
-  g.globalAlpha = a;
-}
-export const glyphOf = (slot: number) => PLAYER_COLORS[slot]!.glyph;

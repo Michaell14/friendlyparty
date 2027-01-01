@@ -35,11 +35,12 @@ export default defineView3D<State>((v) => {
   const stars = kit.pool(kit.geo.prop('star', '#ffd60a'), '#ffffff', 6, { kind: 'toon', outline: 0.03 });
 
   // Colour tables: deck, tone, distance into the shade.
-  const paint: number[][][] = TONES.map((deck) => deck.map((c) => Array.from({ length: STEPS }, (_, k) => mixHex(c, SHADE, (k / (STEPS - 1)) * 0.62))));
+  const paint: number[][][] = TONES.map((deck) => deck.map((c) => Array.from({ length: STEPS }, (_, k) => mixHex(c, SHADE, (k / (STEPS - 1)) * 0.74))));
   /** The plate set into each tile: halfway to the deck's brightest shade. */
-  const pale: number[][][] = TONES.map((deck) => deck.map((c) => Array.from({ length: STEPS }, (_, k) => mixHex(`#${new THREE.Color(mixHex(c, deck[1], 0.55)).getHexString()}`, SHADE, (k / (STEPS - 1)) * 0.62))));
+  const pale: number[][][] = TONES.map((deck) => deck.map((c) => Array.from({ length: STEPS }, (_, k) => mixHex(`#${new THREE.Color(mixHex(c, deck[1], 0.55)).getHexString()}`, SHADE, (k / (STEPS - 1)) * 0.74))));
   const tone = G.cells.map((c) => { const r = Math.round(c.z / (TILE * 1.5)), q = Math.round(c.x / (TILE * Math.sqrt(3)) - r / 2); return (((q - r) % 3) + 3) % 3; });
-  const HAZARD = 0xffb21e, DARK = 0x2a2148, CUT = 0xf2ecff, HEAT = 8;
+  /** One sign for "leave this tile", on the closing rim and in the lane of the ball: the tile goes dark and a red lamp burns in it. No deck looks like that, and neither does a touched tile. */
+  const LAMP = 0xff3d2e, DARK = 0x2a2148, CUT = 0xf2ecff, HEAT = 8;
   /** A touched tile heats up steadily, orange to red. No blinking: with eight players that would be a strobe. */
   const heat = Array.from({ length: HEAT }, (_, k) => mixHex('#ff9a3c', '#e8283a', k / (HEAT - 1)));
   /** On a cancelled deck the lights simply go out, tile by tile, before it drops. */
@@ -85,7 +86,8 @@ export default defineView3D<State>((v) => {
 
   /** Everybody else comes up on the crew lift behind the winner and takes it their own way. */
   function curtain(a: Actor) {
-    const side = a.seat % 2 ? 1 : -1, x = (side * Math.ceil(a.seat / 2) - (n % 2 ? 0.5 : 0)) * lift.gap, late = since - 1.1 - a.seat * 0.12;
+    // The middle stays free, so that nobody grows out of the winner's head.
+    const side = a.seat % 2 ? 1 : -1, row = side > 0 ? Math.floor((n - 1) / 2) : Math.ceil((n - 1) / 2), x = side * (lift.inner + (lift.outer - lift.inner) * (row > 1 ? Math.floor(a.seat / 2) / (row - 1) : 0.5)), late = since - 1.1 - a.seat * 0.12;
     a.rig.group.position.set(x, lift.group.position.y + 0.3, lift.group.position.z);
     a.rig.play(late < 0 ? 'idle' : a.seat === 0 ? 'shrug' : (['cheer', 'point', 'sad', 'cheer'] as const)[a.seat % 4]!);
     a.rig.mood(late < 0 ? 'normal' : a.seat === 0 ? 'smug' : a.seat % 4 === 2 ? 'sad' : 'happy');
@@ -102,7 +104,7 @@ export default defineView3D<State>((v) => {
       if (!over) focus = Math.max(hi, s.act.deck);
       for (let i = 0; i < count; i++) if (decks[focus]![i] !== '0' || focus < 2) liveRing = Math.max(liveRing, G.cells[i]!.ring);
       live = damp(live, Math.max(2, liveRing), 1.2, dt);
-      for (let d = 0; d < 3; d++) shade[d] = damp(shade[d]!, clamp((d - focus) * 3.3, 0, STEPS - 1), 3, dt);
+      for (let d = 0; d < 3; d++) shade[d] = damp(shade[d]!, clamp((d - focus) * 4, 0, STEPS - 1), 3, dt);
 
       // Tiles between the camera and someone on a lower deck turn into bare frames.
       const cam = v.camera.position;
@@ -149,7 +151,7 @@ export default defineView3D<State>((v) => {
             } else slabs.hide(k);
             continue;
           }
-          let y = y0, color: number = base, size = 1, plate = 1;
+          let y = y0, color: number = base, size = 1, plate = 1, lamp = false;
           const inLane = lane && lane.deck === d && Math.abs(-c.x * Math.sin(lane.dir) + c.z * Math.cos(lane.dir) - lane.off) < LANE;
           if (now === '4') { hoops.hide(k); plates.hide(k); slabs.set(k, c.x, y0 - (1 - a / 0.9) * 0.9, c.z, { s: clamp(a / 0.9, 0.05, 1) * (0.7 + 0.05 * Math.sin(a * 16)), color: base }); continue; }
           if (now === '1' && a < 0.3) size = 1 + Math.sin((a / 0.3) * Math.PI) * 0.1; // a rerun pops into place
@@ -158,11 +160,11 @@ export default defineView3D<State>((v) => {
             color = cancelledAt[d] ? lightsOut[d]![tone[i]!]! : heat[Math.min(HEAT - 1, Math.floor(k * HEAT))]!; y -= 0.1 + k * 0.16; plate = 0;
             if (!v.calm) size = 1 + Math.sin(a * 60 + i) * 0.03 * k;
           } else if (now === '5') { color = CUT; plate = 0; size = 1 - a * 0.12; }
-          else if (warned && inLane) { color = c.x * Math.cos(lane.dir) + c.z * Math.sin(lane.dir) < filled ? HAZARD : DARK; plate = 0; }
-          else if (sirens && c.ring > alight) { color = HAZARD; plate = 0; y += v.calm ? 0 : Math.sin(t * 40 + i * 2.7) * 0.05; }
-          if (g > 0.02) hoops.set(k, c.x, y + 0.34, c.z, { color }); else hoops.hide(k);
+          else if (warned && inLane) { color = DARK; lamp = c.x * Math.cos(lane.dir) + c.z * Math.sin(lane.dir) < filled; plate = lamp ? 1 : 0; }
+          else if (sirens && c.ring > alight) { color = DARK; lamp = true; y += v.calm ? 0 : Math.sin(t * 40 + i * 2.7) * 0.05; }
+          if (g > 0.02) hoops.set(k, c.x, y + 0.34, c.z, { color: lamp ? LAMP : color }); else hoops.hide(k);
           const solid = 1 - g;
-          if (solid > 0.03) { slabs.set(k, c.x, y, c.z, { s: [size * solid, 1, size * solid], color }); if (plate && now !== '3') plates.set(k, c.x, y + THICK - 0.012, c.z, { s: [size * solid, 1, size * solid], color: (tone[i]! === 1 ? paint : pale)[d]![tone[i]!]![sh]! }); else plates.hide(k); } else { slabs.hide(k); plates.hide(k); }
+          if (solid > 0.03) { slabs.set(k, c.x, y, c.z, { s: [size * solid, 1, size * solid], color }); if (plate && now !== '3') plates.set(k, c.x, y + THICK - 0.012, c.z, { s: [size * solid, 1, size * solid], color: lamp ? LAMP : (tone[i]! === 1 ? paint : pale)[d]![tone[i]!]![sh]! }); else plates.hide(k); } else { slabs.hide(k); plates.hide(k); }
           if (now === '3' && starAt < 6 && !over) stars.set(starAt++, c.x, y + THICK + 0.18 + Math.abs(Math.sin(t * 4 + i)) * 0.35, c.z, { ry: Math.sin(t * 2.4 + i) * 0.6, s: 1.5 * (a < 0.35 ? 0.3 + a * 2 : 1) });
         }
       }
@@ -173,7 +175,7 @@ export default defineView3D<State>((v) => {
       for (let i = 0; i < 9; i++) {
         if (!lane || !warned) { arrows.hide(i); continue; }
         const u = ((i / 9 + t * 0.35) % 1) * 2 - 1, L = 12, cx = Math.cos(lane.dir), cz = Math.sin(lane.dir);
-        arrows.set(i, cx * u * L - cz * lane.off, DECK_Y[lane.deck]! + 0.16, cz * u * L + cx * lane.off, { ry: -lane.dir, s: 1.05 * Math.min(1, (1 - Math.abs(u)) * 5), color: 0xff3f3a });
+        arrows.set(i, cx * u * L - cz * lane.off, DECK_Y[lane.deck]! + 0.16, cz * u * L + cx * lane.off, { ry: -lane.dir, s: 1.05 * Math.min(1, (1 - Math.abs(u)) * 5), color: 0xffd23c });
       }
       arrows.commit();
 
@@ -269,6 +271,7 @@ export default defineView3D<State>((v) => {
       if (over) {
         since += dt;
         lift.group.position.y = deckY + 0.15 - 9 * (1 - smoothstep((since - 0.35) / 0.8));
+        if (winner && since > 0.9) { const q = v.project({ x: 0, y: deckY, z: 1.1 }); v.tag(winner.id, q.x, q.y + 92, { size: 44 }); }
         if (winner && (party -= dt) < 0) { party = 0.5; for (const c of [-1, 1]) kit.fx.burst({ x: c * 4.6, y: deckY - 0.5, z: 1.4 }, { n: 9, kind: 'confetti', color: ['#ffd23c', '#f0322c', '#47c0cd', '#ee7bb0', '#ffffff'], speed: 8, up: 2.4, size: 0.24 }); }
         return;
       }
@@ -302,7 +305,8 @@ export default defineView3D<State>((v) => {
         const q = v.project({ x: d.x, y: d.y + 3, z: d.z });
         v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 960), 'STRUCK!', { color: '#ffb21e', size: 84 });
       } else if (name === 'net') { studio.net.scale.y = 3; kit.fx.ring({ x: d.x, y: NET_Y + 0.2, z: d.z }, { color: '#ffffff', to: 4 }); }
-      else if (name === 'cancel') { cancelledAt[d.deck] = true; kit.cam.shake(0.7, 0.5); for (let i = 0; i < 6; i++) { const an = (i / 6) * TAU; kit.fx.dust({ x: Math.cos(an) * rings * 1.9, y: DECK_Y[d.deck]!, z: Math.sin(an) * rings * 1.7 }, { n: 6, color: '#d8cff2', size: 0.9 }); } }
+      else if (name === 'warn') kit.dim(0.84, 0.9, '#ffc2b4'); // the house light dips, so the lamps in the floor are the brightest thing in the room
+      else if (name === 'cancel') { cancelledAt[d.deck] = true; kit.dim(1, 1.2); kit.cam.shake(0.7, 0.5); for (let i = 0; i < 6; i++) { const an = (i / 6) * TAU; kit.fx.dust({ x: Math.cos(an) * rings * 1.9, y: DECK_Y[d.deck]!, z: Math.sin(an) * rings * 1.7 }, { n: 6, color: '#d8cff2', size: 0.9 }); } }
       else if (name === 'off') { kit.fx.burst({ x: clamp(d.x, -9, 9), y: NET_Y, z: d.z }, { n: 16, kind: 'smoke', color: '#cfc6ee', speed: 5, size: 0.9 }); kit.cam.shake(0.3, 0.25); }
       else if (name === 'cut' && a) { a.cutAt = v.clock; kit.fx.ring({ x: d.x, y: DECK_Y[d.deck]! + 0.1, z: d.z }, { color: v.player(d.id).color, to: 2.2 }); }
       else if (name === 'finish') {
@@ -312,7 +316,7 @@ export default defineView3D<State>((v) => {
         winner = byId.get(r.id)!;
         deckY = DECK_Y[clamp(r.deck, 0, 2)]!; from.set(winner.px, Math.max(winner.py, deckY - 1), winner.pz);
         lift.group.visible = true;
-        // Runner-up in the middle, then outwards in the order they went.
+        // Runner-up next to the winner, then outwards in the order they went.
         const crew = actors.filter((x) => x.out).sort((x, y) => y.seat - x.seat);
         crew.forEach((x, i) => { x.seat = i; x.blob.visible = false; x.rig.group.rotation.set(0, 0, 0); });
         kit.cam.to([0, deckY + 4.5, 9.6], [0, deckY + 2.35, 0], 1.2, 38);

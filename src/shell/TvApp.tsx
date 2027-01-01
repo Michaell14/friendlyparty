@@ -2,12 +2,13 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { Tap } from '@/engine/device';
 import { shell, status } from '@/engine/net';
 import { remember, route } from '@/route';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
 import { needsTap, useTvDevice } from './device';
-import { boss, byId, metaOf, tapWord, tone } from './lib';
+import { boss, byId, metaOf, tone } from './lib';
 import { Back } from './parts/Back';
 import { CodePlate, showsCode } from './parts/CodePlate';
 import { CoverBack } from './parts/Cover';
@@ -107,7 +108,7 @@ export default function TvApp() {
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>
         {s?.paused && <Paused s={s} />}
         {s && boss.value && s.phase !== 'lobby' && <HostMenu s={s} />}
-        {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />{tapWord()} anywhere for sound</p>}
+        {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />{Tap()} anywhere for sound</p>}
         {s && <Back s={s} />}
         <Signal s={s} status={status.value} />
       </div>

@@ -148,7 +148,7 @@ export function lathe(profile: Prof[], seg: number, caps: { bottom?: boolean; to
 }
 
 /** Circle segments that look round at the size the thing is likely to appear. */
-export const roundSeg = (r: number) => (r < 0.12 ? 10 : r < 0.3 ? 14 : r < 0.8 ? 20 : r < 2.5 ? 30 : r < 7 ? 44 : 60);
+const roundSeg = (r: number) => (r < 0.12 ? 10 : r < 0.3 ? 14 : r < 0.8 ? 20 : r < 2.5 ? 30 : r < 7 ? 44 : 60);
 
 const arcTo = (out: Prof[], cx: number, cy: number, r: number, a0: number, a1: number, n: number) => {
   for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; out.push({ r: Math.max(0, cx + Math.cos(a) * r), y: cy + Math.sin(a) * r, nr: Math.cos(a), ny: Math.sin(a) }); }

@@ -2,16 +2,20 @@
 import type { ComponentChildren, CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { hasKeys, Tap } from '@/engine/device';
 import { vibrate } from '@/engine/net';
+import { clamp } from '@/shared/math';
 import { readNumber, showNumber } from '@/shared/number';
 import type { ChoiceOption, Stroke } from '@/shared/types';
 import { Button } from '@/ui/Button';
 import { Bust, Figure } from '@/ui/Portrait';
 import { Shape } from '@/ui/bits';
-import { accents, capture, clamp, dropQueue, eyes, feel, hasKeys, send, Tap, textOn, useKeys, useLastCall, useSent, useSize, wide, type WidgetProps } from './core';
+import { textOn } from '@/ui/color';
+import { capture, dropQueue, eyes, feel, keepDraft, readDraft, send, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
 import { canLock } from './hints';
 import { Icon } from './icons';
 import { paintStrokes } from './ink';
+import { accents, wide } from './look';
 
 /** The line under a finished answer. */
 export const Done = ({ children = '' }: { children?: string }) => <p class="ct-done" role="status"><Icon name="check" />{children} {eyes()}</p>;
@@ -154,7 +158,8 @@ function Sheet({ art }: { art: Stroke[] }) {
 
 export function Text(p: WidgetProps<'text'>) {
   const { spec, player } = p;
-  const [v, setV] = useState('');
+  const [v, setV] = useState(() => readDraft<string>(p) ?? '');
+  useEffect(() => keepDraft(p, !spec.submitted && v), [v, spec.submitted]);
   const [sent, mark, reopen] = useSent(spec.submitted);
   const [past, setPast] = useState<{ id: number; text: string }[]>([]);
   const [nudge, setNudge] = useState(0);

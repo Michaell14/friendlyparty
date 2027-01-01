@@ -9,6 +9,7 @@ import type { SfxName } from './sounds';
 import { createRng } from './rng';
 import { clamp } from './math';
 import { readNumber } from './number';
+import { bitOf } from './pads';
 
 export const STEP = 1 / 60;
 export const COUNTDOWN_SEC = 3.6;
@@ -222,7 +223,7 @@ export class GameRunner {
     let allowed = 0;
     if (spec?.kind === 'tap') allowed = spec.disabled ? 0 : 1;
     else if (spec?.kind === 'alternate') allowed = 3;
-    else if (spec?.kind === 'pad' || spec?.kind === 'tilt') for (const b of spec.buttons ?? []) if (!b.disabled) allowed |= 1 << 'abcd'.indexOf(b.id);
+    else if (spec?.kind === 'pad' || spec?.kind === 'tilt') for (const b of spec.buttons ?? []) if (!b.disabled) allowed |= bitOf(b.id);
     mask &= allowed;
     const down = mask & ~pad.mask, up = pad.mask & ~mask;
     pad.mask = mask;

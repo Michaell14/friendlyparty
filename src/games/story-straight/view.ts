@@ -5,9 +5,9 @@ import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { CARDS, LEAD, QUESTIONS, STEP, type Option, type State } from './logic';
 import { BIG, card, COP, cuffs, desk, FRONT, frontPage, horn, LAMP, lamp, LOUD, page, PAPER, RED, tint, TYPE } from './page';
-import { drawPic, INK } from './pics';
+import { drawPic, forgetPics, INK } from './pics';
 
-interface Suspect { id: Pid; seed: number; hop: number; sealed: number; act: { pose: Pose; mood?: Mood; until: number } | null; echo: { o: Option; at: number } | null; blamed: number; cuffed: number }
+interface Suspect { id: Pid; seed: number; hop: number; sealed: number; nod: number; act: { pose: Pose; mood?: Mood; until: number } | null; echo: { o: Option; at: number } | null; blamed: number; cuffed: number }
 interface Fact { rows: { o: Option | null; count: number }[] }
 
 const CARD = { w: 340, h: 250, x: BIG.x + 24, y: BIG.y + 20, gx: 16, gy: 14 }, STRIP = { x: BIG.x + 16, w: BIG.w - 32, y: 372, h: 556, gap: 16 }, RAIL = 992, LIGHT = { x: COP.x + 34, y: 684 };
@@ -21,7 +21,7 @@ export default defineView2D<State>((v) => {
   const LINES = n > 4 ? 100 : 76;
   const slot = (i: number) => { const w = (STRIP.w - STRIP.gap * (n - 1)) / n; return { x: STRIP.x + i * (w + STRIP.gap), w }; };
   const calm = keyed((c) => tint(String(c), false, slot(0).w + 24)), loud = tint(RED, true, slot(0).w + 24);
-  const people = crew.map((p, i): Suspect => ({ id: p.id, seed: i * 1.7 + 0.4, hop: 0, sealed: -9, act: null, echo: null, blamed: -9, cuffed: -9 })), byId = new Map(people.map((a) => [a.id, a]));
+  const people = crew.map((p, i): Suspect => ({ id: p.id, seed: i * 1.7 + 0.4, hop: 0, sealed: -9, nod: -9, act: null, echo: null, blamed: -9, cuffed: -9 })), byId = new Map(people.map((a) => [a.id, a]));
   for (const p of crew) warmChar(p.char, { h: 180, style: 'comic', color: p.color }, ['idle', 'think', 'point', 'shrug']);
   warmChar(v.player(solo).char, { h: 300, style: 'comic', color: v.player(solo).color }, ['think', 'point', 'cheer']);
 
@@ -63,7 +63,9 @@ export default defineView2D<State>((v) => {
       const q = spot(i, big), p = v.player(a.id), on = a.act && t < a.act.until ? a.act : null, holds = s.live.some((l) => l.by === a.id && l.st === 1), hush = s.phase === 'whisper', into = big ? ease.outCubic(clamp01((t - phaseAt - i * 0.09) / 0.6)) : 1;
       const x = q.x + (hush ? (BIG.x + BIG.w / 2 - q.x) * 0.1 : 0), look = { x: x < BIG.x + BIG.w / 2 ? 0.6 : -0.6, y: holds ? -1 : -0.4 };
       g.fillStyle = 'rgba(31,27,45,.4)'; g.beginPath(); g.ellipse(x, q.y, q.h * 0.34, 12, 0, 0, TAU); g.fill();
-      v.char(a.id, { x, y: q.y + (1 - into) * 500 - Math.abs(a.hop) * 40, h: q.h, t: t + a.seed, face: i < n / 2 ? 1 : -1, look: big ? { x: 0, y: 0 } : look, squash: 1 + a.hop * 0.07, pose: on?.pose ?? (holds ? 'think' : 'idle'), mood: on?.mood ?? (hush ? 'focus' : big ? 'normal' : holds ? 'focus' : undefined) });
+      // Two dips of the head: got it. Or so they say.
+      const nod = clamp01((t - a.nod) / 0.7), dip = nod < 1 ? Math.sin(nod * TAU) ** 2 : 0; look.y += dip * 1.5;
+      v.char(a.id, { x, y: q.y + (1 - into) * 500 - Math.abs(a.hop) * 40, h: q.h, t: t + a.seed, face: i < n / 2 ? 1 : -1, look: big ? { x: 0, y: 0 } : look, squash: 1 + a.hop * 0.07 - dip * 0.09, pose: on?.pose ?? (holds ? 'think' : 'idle'), mood: on?.mood ?? (hush ? 'focus' : big ? 'normal' : holds ? 'focus' : undefined) });
       if (big) { g.save(); g.globalAlpha = into; v.tag(a.id, x, q.y - q.h - 30, { size: 40 }); g.restore(); }
       else if (!hush) { g.fillStyle = p.color; g.strokeStyle = INK; g.lineWidth = 6; g.beginPath(); shapePath(g, p.shape, 17, x, q.y + 8); g.stroke(); g.fill(); }
     });
@@ -71,6 +73,12 @@ export default defineView2D<State>((v) => {
     for (const words of [false, true]) people.forEach((a, i) => {
       const q = spot(i, big), x = q.x, top = q.y - q.h + 8, k = a.echo ? t - a.echo.at : 9, who = s.phase === 'whisper' ? s.blame[a.id] : undefined;
       if (words !== !!(a.echo && k < 1.7)) return;
+      const yes = (t - a.nod) / 0.9;
+      if (!words && yes < 1 && !who) {
+        const pop = ease.outBack(clamp01(yes / 0.25)) * (1 - ease.inCubic(clamp01((yes - 0.8) / 0.2)));
+        g.save(); g.translate(clamp(x + q.h * 0.34, BIG.x + 36, BIG.x + BIG.w - 36), top + 20); g.scale(pop, pop); g.fillStyle = '#ffffff'; g.strokeStyle = INK; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 25, 0, TAU); g.fill(); g.stroke();
+        g.strokeStyle = '#2f9e63'; g.lineWidth = 8; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-11, 1); g.lineTo(-3, 10); g.lineTo(12, -9); g.stroke(); g.restore();
+      }
       if (a.echo && k < 1.7) {
         const label = a.echo.o.label, size = 40, tw = textWidth(label, size, TYPE), w = tw + 118, pop = ease.outBack(clamp01(k / 0.22)) * (k > 1.5 ? 1 - (k - 1.5) / 0.2 : 1), bx = clamp(x - w / 2, BIG.x + 12, BIG.x + BIG.w - w - 12);
         g.save(); g.translate(x, top); g.scale(pop, pop); g.translate(-x, -top); bubble(g, bx, top - 118, w, 88, x, top, { kind: s.phase === 'whisper' ? 'whisper' : 'say', lw: 6, shadow: 6 }); drawPic(g, a.echo.o.pic!, bx + 54, top - 74, 66); textBox(g, label, bx + 94, top - 118, tw + 4, 88, { family: TYPE, size, color: INK, align: 'left', maxLines: 1 }); g.restore();
@@ -236,6 +244,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetPics,
     frame(s, dt) {
       const t = v.clock;
       if (s.phase !== phase) { const was = phase; phase = s.phase; phaseAt = t; if (s.phase === 'hush' && was !== 'show') stripAt = t + (s.cleared ? 0.1 : 0.75); if (s.phase === 'ask' && was === 'whisper') stripAt = t; if (s.phase === 'ask') verdict = null; }
@@ -256,6 +265,7 @@ export default defineView2D<State>((v) => {
       if (name === 'deal') mark(d.i);
       else if (name === 'say') { mark(d.i); byId.get(d.id)!.hop = 1; act(d.id, 'point', 1.4, 'happy'); const x = CARD.x + (d.i % 4) * (CARD.w + CARD.gx) + CARD.w / 2, y = CARD.y + (d.i >> 2) * (CARD.h + CARD.gy) + CARD.h / 2; fx.burst({ x, y, n: 10, kind: 'star', color: [v.player(d.id).color, '#ffffff'], speed: 520, size: 30, life: 0.5, area: 120 }); }
       else if (name === 'echo') { const a = byId.get(d.id)!; for (const [j, o] of people.entries()) if (o !== a && o.echo && Math.abs(j - people.indexOf(a)) < 3) o.echo.at = Math.min(o.echo.at, t - 1.5); /* two neighbours never talk over each other */ a.echo = { o: s.deck[d.i]!.opts[d.o]!, at: t }; a.hop = 0.7; act(d.id, 'point', 1.2); }
+      else if (name === 'nod') byId.get(d.id)!.nod = t;
       else if (name === 'mark') { scribble = t; marked = Math.min(4, d.n); }
       else if (name === 'blame') { const a = byId.get(d.id)!; a.blamed = t; a.hop = 0.5; }
       else if (name === 'hush') { fx.shake(0.3); cheer = 0; }

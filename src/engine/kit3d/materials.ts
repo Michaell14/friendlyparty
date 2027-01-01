@@ -30,7 +30,7 @@ export const createShared = (): SharedUniforms => ({
 });
 
 /** Wind for foliage and flags. Shared by the surface and the ink hull so they move together. */
-export const SWAY = /* glsl */ `
+const SWAY = /* glsl */ `
 vec3 kitSway(vec3 p, vec4 fx, vec3 origin, float t) {
   if (fx.z <= 0.0) return p;
   float ph = origin.x * 0.7 + origin.z * 0.9;

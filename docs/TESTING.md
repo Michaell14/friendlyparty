@@ -9,7 +9,7 @@ Six tools, from fast to real. Use the cheapest one that can answer your question
 | Is it fair, how long is it, how big are its messages? | `npm run sim -- <id> --n 30` | seconds |
 | How does it look? | `npm run shot -- <id> --players 8 --at 0,4,12,25` | seconds |
 | How does it feel? | `node scripts/party-bot.mjs KRTX --n 5`, and your own phone in the sixth seat | an evening |
-| Does it survive a real party? | `node scripts/soak.mjs --games <id>` | 45 s a game |
+| Does it survive a real party? | `node scripts/soak.mjs --games <id>` | 90 s a game, 20 s in a full run |
 | What does a party cost to host? | `npm run load -- --rooms 20` | 3 minutes |
 
 ## The soak
@@ -18,15 +18,15 @@ controller is on the phone; bots take the other seats. Both pages stay open from
 
 ```
 node scripts/soak.mjs --games hot-spud,pin-drop              # your game, and one more to see what it leaves behind
-node scripts/soak.mjs --games all --fast 2 --parallel 2      # everything: about 35 minutes on 4 cores
+node scripts/soak.mjs --games all --fast 2 --parallel 2      # everything: about half an hour on 4 cores
 ```
 `--players 8` · `--skip a,b` · `--repeat 2` plays the list again · `--fast 3` runs every clock three times as fast, the rules notice nothing ·
 `--build dir` keeps the build for the next run · `--url http://…` tests a server that is already running
-(a finished build says less about itself: ignore `no picture` and `TV memory` there) · `--out dir`, default `.shots/soak`.
+(a finished build does not say who holds what, so `TV memory` and `slow rules` are left out there) · `--out dir`, default `.shots/soak`.
 
-The exit code is 1 if anything is wrong. The folder then holds `report.txt` (the table), `report.json` (everything measured), a picture from the middle
-and the end of each game and one of the phone, and `sheet-01.jpg` and so on with ten games each. **Look at the sheets.** A wrong word, an empty stage or a
-name over a face raises no alarm.
+The exit code is 1 if anything is wrong. The folder then holds `report.txt` (the table), `report.json` (everything measured), a picture of
+the instructions, the middle and the end of each game and one of the phone, and `sheet-01.jpg` and so on with ten games each (without the instructions, those are
+`<game>-card.jpg`). **Look at the sheets.** A wrong word, an empty stage or a name over a face raises no alarm.
 
 | Alarm | Means | Limit |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ name over a face raises no alarm.
 ## Reading it
 - **Who made it?** `weights[].tv[].why` in `report.json` names the game and the function behind every canvas, shape and timer that stayed.
 - **A cache or a leak?** Run the game with `--repeat 3`. A cache stays level from the second round on, a leak grows with every rematch.
-- **Sprites of one game** belong inside `create()`. Kept beside it in the module, they stay until the TV is switched off.
+- **Sprites of one game** belong inside `create()`. Kept beside it in the module, they stay until the TV is switched off; if it must be, empty it in `dispose()`.
 - **Frames per second mean little here.** Without a graphics card 3D games run at 2 to 20, so the soak lowers the quality after the opening. Words that pile
   up and name tags caught half open come from that. Judge smoothness on a real laptop.
 - **Bots play badly.** Games where people drop out end early. That says nothing about balance; `npm run sim` does.

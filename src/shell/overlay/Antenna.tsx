@@ -8,7 +8,7 @@ import { partyNow } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import { WORTH, type Twist } from '@/shared/surprises';
 import { Shape } from '@/ui/bits';
-import { remoteWord } from '../lib';
+import { nameOf, remoteWord } from '../lib';
 import { line } from '../lines';
 import { GoldenAntenna } from '../parts/GoldenAntenna';
 import { calmNow } from './util';
@@ -53,8 +53,8 @@ export function Antenna({ twist: a, players, paused, n }: { twist: Extract<Twist
         {live && <p class="an-flag"><span>Grab it on your {remoteWord()}</span><b class="display">+{WORTH.antenna}</b></p>}
         <div class="an-gold" ref={gold}><GoldenAntenna /></div>
       </div>
-      {news && by && <p class="an-news"><Shape shape={by.shape} color={by.color} /><b class="display">{by.name || `Player ${by.slot + 1}`}</b><span>got it</span><b class="display">+{WORTH.antenna}</b></p>}
-      <p class="sr" role="status">{live ? 'Golden antenna. The first to grab it on their remote gets 2 points.' : news && by ? `${by.name} got the golden antenna` : ''}</p>
+      {news && by && <p class="an-news"><Shape shape={by.shape} color={by.color} /><b class="display">{nameOf(by)}</b><span>got it</span><b class="display">+{WORTH.antenna}</b></p>}
+      <p class="sr" role="status">{live ? 'Golden antenna. The first to grab it on their remote gets 2 points.' : news && by ? `${nameOf(by)} got the golden antenna` : ''}</p>
     </div>
   );
 }

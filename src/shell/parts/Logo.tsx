@@ -3,6 +3,7 @@
  * Letter outlines come from Bagel Fat One (OFL), stored as paths so the logo never waits for a font
  * and can be reused as icon and share image (scripts/brand.mjs).
  */
+import { BARS, INK, PHOSPHOR } from '@/ui/color';
 import './logo.css';
 
 /** advance width, outline (1000 units per em, y down, baseline at 0) */
@@ -19,8 +20,6 @@ const GLYPHS: Record<string, [number, string]> = {
   a: [551, 'M175 0Q101 0 60 -40Q18 -80 18 -152Q18 -224 66 -256Q114 -289 189 -289Q233 -289 269 -283Q305 -277 334 -266H337V-281Q337 -304 320 -318Q303 -331 277 -330Q252 -330 234 -327Q217 -324 191 -317Q143 -305 108 -319Q73 -333 60 -374Q48 -417 66 -446Q83 -475 119 -491Q150 -506 188 -516Q227 -526 272 -526Q403 -526 464 -462Q526 -399 526 -250V-95Q526 -54 501 -27Q476 0 432 0Q384 0 360 -27Q337 -54 337 -93V-116H317Q317 -90 308 -63Q298 -36 268 -18Q239 0 175 0ZM185 -219Q185 -202 198 -195Q210 -188 252 -188Q290 -188 305 -195Q320 -202 320 -219Q320 -235 305 -242Q290 -248 252 -248Q210 -248 198 -242Q185 -235 185 -219Z'],
   t: [519, 'M317 3Q264 3 222 -21Q179 -45 155 -90Q131 -134 131 -194V-370L94 -365Q64 -361 41 -386Q18 -411 18 -449Q18 -487 41 -512Q64 -536 94 -532L131 -527L130 -595Q129 -635 153 -658Q177 -682 223 -682Q269 -682 294 -658Q319 -635 317 -595L315 -527L368 -534Q422 -542 450 -514Q478 -487 478 -449Q478 -411 450 -384Q423 -356 371 -363L315 -370V-221Q315 -208 324 -198Q333 -187 346 -191Q361 -195 378 -208Q394 -221 420 -221Q459 -221 480 -193Q501 -165 501 -124Q501 -92 478 -62Q456 -33 415 -15Q374 3 317 3Z'],
 };
-const BARS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'];
-const INK = '#17122b', PHOSPHOR = '#f6f7ff';
 const W = 1300;
 
 type Letter = { d: string; k: number; at: string };
@@ -39,7 +38,7 @@ const FRIENDLY = word('Friendly', 0.285, 392, [[14, -7], [4, -3], [0, -3], [-2, 
 const PARTY = word('Party', 0.45, 784, [[0, -4, 1.02], [2, 3], [-2, -3], [-2, 4], [0, -3]], -20);
 
 /** Rounded rectangle whose sides bulge like a picture tube. */
-export function tube(x: number, y: number, w: number, h: number, r: number, b: number) {
+function tube(x: number, y: number, w: number, h: number, r: number, b: number) {
   const X = x + w, Y = y + h, c = Math.round(r * 4) / 100;
   return `M${x + r} ${y}Q${x + w / 2} ${y - b} ${X - r} ${y}Q${X - c} ${y + c} ${X} ${y + r}Q${X + b} ${y + h / 2} ${X} ${Y - r}Q${X - c} ${Y - c} ${X - r} ${Y}Q${x + w / 2} ${Y + b} ${x + r} ${Y}Q${x + c} ${Y - c} ${x} ${Y - r}Q${x - b} ${y + h / 2} ${x} ${y + r}Q${x + c} ${y + c} ${x + r} ${y}Z`;
 }

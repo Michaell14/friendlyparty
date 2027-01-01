@@ -13,10 +13,12 @@
 import type { ComponentType, CSSProperties } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { hasKeys } from '@/engine/device';
 import { controller, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { ControllerKind, ControllerSpec } from '@/shared/types';
-import { dropQueue, feel, hasKeys, pictureHere, textOn, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
+import { textOn } from '@/ui/color';
+import { dropQueue, feel, pictureHere, useKeys, useLeft, useNeutral, useNote, useSize, type WidgetProps } from './core';
 import { Choice, Info, Slider, Text } from './forms';
 import { Lanes, Shake, StripLanes, StripShake, StripSwipe, Swipe } from './moves';
 import { easy, leftHanded } from './comfort';
@@ -28,9 +30,7 @@ import './controller.css';
 
 export { pictureHere } from './core';
 export { keyHints } from './hints';
-export { easy, leftHanded, setEasy, setLeftHanded } from './comfort';
-export { Caps, KeyArt, keyColors, StickArt } from './look';
-export { teach, type Taught, type TaughtKey } from './teach';
+export { easy, leftHanded } from './comfort';
 
 // Rarely used and heavier, so they load on their own; fetched ahead while the phone has nothing to do.
 const loadTools = () => import('./tools');

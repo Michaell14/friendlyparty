@@ -25,7 +25,7 @@ export default defineView2D<State>((v) => {
 
   let shown = -1, prints = 0, backdrop: HTMLCanvasElement | null = null, print: HTMLCanvasElement | null = null, crowd: Suspect[] = [], spots: Spot[] = [], line: number[] = [], stamped = 0, frozen = 0, revealAt = -1, over: string[] | null = null, overAt = 0;
   let nope: { i: number; at: number; text: string } | null = null;
-  const lens = keyed(() => ({ hurt: 0, pop: new Spring(1, 3, 0.4), side: 1, up: -1, size: 1 }));
+  const lens = keyed(() => ({ hurt: 0, pop: new Spring(1, 3, 0.4), side: 1, up: -1, air: 0 }));
 
   function load(s: State) {
     const { round } = s;
@@ -109,37 +109,41 @@ export default defineView2D<State>((v) => {
     g.beginPath(); g.moveTo(-7, 26); g.lineTo(7, 26); g.stroke(); g.restore();
   }
 
-  /** A player's lens: ring to aim with, and next to it a little set with their face on air. */
-  function drawLens(l: Lens, dt: number) {
+  /**
+   * A player's lens. While searching it is only a ring with the player's mark on it: the crowd is the picture, and a portrait would be
+   * one more face in it. Whoever has found somebody goes on air, with their face in a little set.
+   */
+  function drawLens(l: Lens, dt: number, named: boolean) {
     const p = v.player(l.id), a = lens(l.id), stun = l.st === 'stun', done = l.st === 'found';
     a.hurt -= dt; const pop = a.pop.step(1, dt);
-    a.side = damp(a.side, l.x > 1770 ? -1 : 1, 9, dt); a.up = damp(a.up, l.y < 270 ? 1 : -1, 9, dt);
-    a.size = damp(a.size, (done ? 0.72 : 1) * (v.players.length > 6 ? 0.86 : 1), 9, dt);
-    const x = l.x + (stun ? Math.sin(v.clock * 26) * 5 * clamp01(a.hurt) : 0), { y } = l, r = R * pop;
-    if (!done) {
-      g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = 19; g.strokeStyle = INK; g.stroke(); g.lineWidth = 11; g.strokeStyle = stun ? '#8f8ba6' : p.color; g.stroke();
-      g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.beginPath(); g.arc(x, y, r - 8, -2.6, -1.5); g.stroke();
-      g.strokeStyle = INK; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 4; i++) { const q = (i * TAU) / 4; g.moveTo(x + Math.cos(q) * (r - 10), y + Math.sin(q) * (r - 10)); g.lineTo(x + Math.cos(q) * (r - 24), y + Math.sin(q) * (r - 24)); } g.stroke();
-      g.strokeStyle = stun ? '#c9c5da' : p.color; g.lineWidth = 5; g.stroke();
-    }
-    const q = 47, bx = x + a.side * (30 + 44 * a.size), by = y + a.up * (24 + 42 * a.size);
-    g.save(); g.translate(bx, by); g.scale(pop * a.size, pop * a.size);
-    // Aerials, screen, face
-    g.strokeStyle = INK; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-4, -q); g.lineTo(-24, -q - 24); g.moveTo(4, -q); g.lineTo(24, -q - 24); g.stroke();
-    g.beginPath(); g.roundRect(-q - 7, -q - 7, q * 2 + 14, q * 2 + 14, 26); g.fillStyle = INK; g.fill();
-    g.beginPath(); g.roundRect(-q, -q, q * 2, q * 2, 21); g.fillStyle = p.color; g.fill();
-    g.save(); g.beginPath(); g.roundRect(-q + 7, -q + 7, q * 2 - 14, q * 2 - 14, 15); g.fillStyle = '#fbf7ff'; g.fill(); g.clip();
-    paintBust(g, p.char, { x: 0, y: 3, size: q * 2 - 12, color: p.color, mood: stun ? 'shock' : done ? 'happy' : 'focus', t: v.clock + p.slot });
-    if (stun) { g.globalAlpha = 0.62; g.drawImage(noise(), -q, -q, q * 2, q * 2); g.globalAlpha = 1; }
-    g.restore();
-    g.translate(a.side * (q - 2), -a.up * (q - 2)); g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 20, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, 13); g.fill();
-    g.restore();
-    if (l.tip && !done) { g.beginPath(); g.arc(bx - a.side * 42, by + a.up * 42 * a.size, 25, 0, TAU); g.fillStyle = '#ffe066'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); bulb(bx - a.side * 42, by + a.up * 42 * a.size - 5, 0.68); }
+    a.side = damp(a.side, l.x > 1770 ? -1 : 1, 9, dt); a.up = damp(a.up, l.y < 270 ? 1 : -1, 9, dt); a.air = damp(a.air, done ? 1 : 0, 11, dt);
+    const x = l.x + (stun ? Math.sin(v.clock * 26) * 5 * clamp01(a.hurt) : 0), { y } = l, r = R * pop, bx = x + a.side * r * 0.72, by = y + a.up * r * 0.72;
     if (done) {
       // Only a dashed circle is left of the lens, so that nobody hides the wanted one from the rest.
       g.setLineDash([15, 13]); g.lineDashOffset = -v.clock * 30; g.beginPath(); g.arc(x, y, 46, 0, TAU); g.lineWidth = 11; g.strokeStyle = INK; g.stroke(); g.lineWidth = 6; g.strokeStyle = l.rdy ? '#ffffff' : p.color; g.stroke(); g.setLineDash([]);
+      const q = 47, k = 0.72 * a.air * pop;
+      g.save(); g.translate(x + a.side * 62, y + a.up * 54); g.scale(k, k);
+      // Aerials, screen, face
+      g.strokeStyle = INK; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-4, -q); g.lineTo(-24, -q - 24); g.moveTo(4, -q); g.lineTo(24, -q - 24); g.stroke();
+      g.beginPath(); g.roundRect(-q - 7, -q - 7, q * 2 + 14, q * 2 + 14, 26); g.fillStyle = INK; g.fill();
+      g.beginPath(); g.roundRect(-q, -q, q * 2, q * 2, 21); g.fillStyle = p.color; g.fill();
+      g.save(); g.beginPath(); g.roundRect(-q + 7, -q + 7, q * 2 - 14, q * 2 - 14, 15); g.fillStyle = '#fbf7ff'; g.fill(); g.clip();
+      paintBust(g, p.char, { x: 0, y: 3, size: q * 2 - 12, color: p.color, mood: 'happy', t: v.clock + p.slot });
+      g.restore();
+      mark(p, a.side * (q - 2), -a.up * (q - 2), 22); g.restore();
+      return;
     }
-    if (v.time < 4.5) v.tag(l.id, bx, by + a.up * (q + 34) + (a.up > 0 ? 40 : 0), { size: 30 });
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = 17; g.strokeStyle = INK; g.stroke(); g.lineWidth = 9; g.strokeStyle = stun ? pattern(g, noise(), { scale: 1.2 }) : p.color; g.stroke();
+    g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.beginPath(); g.arc(x, y, r - 7, -2.6, -1.5); g.stroke();
+    g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 4; i++) { const q = (i * TAU) / 4; g.moveTo(x + Math.cos(q) * (r - 9), y + Math.sin(q) * (r - 9)); g.lineTo(x + Math.cos(q) * (r - 19), y + Math.sin(q) * (r - 19)); }
+    g.strokeStyle = INK; g.lineWidth = 10; g.stroke(); g.strokeStyle = stun ? '#c9c5da' : p.color; g.lineWidth = 4; g.stroke();
+    mark(p, bx, by, 25 * pop);
+    if (l.tip) { const tx = x - a.side * r * 0.72; g.beginPath(); g.arc(tx, by, 25, 0, TAU); g.fillStyle = '#ffe066'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); bulb(tx, by - 5, 0.68); }
+    if (named) v.tag(l.id, x, y + (a.up > 0 ? r + 64 : -r - 26), { size: 30 });
+  }
+  /** The player's shape on a dark disc with a rim in their colour. */
+  function mark(p: { color: string; shape: Parameters<typeof shapePath>[1] }, x: number, y: number, r: number) {
+    g.save(); g.translate(x, y); g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = p.color; g.beginPath(); shapePath(g, p.shape, r * 0.66); g.fill(); g.restore();
   }
 
   function cloud(x: number, y: number, r: number, color: string, seed: number) {
@@ -218,7 +222,8 @@ export default defineView2D<State>((v) => {
       if (nope) { const q = spots[nope.i]!, m = crowd[nope.i]!; speech(g, nope.text, q.x + 10, q.y - m.h * 0.95, { size: 40, pop: ease.outBack(clamp01((v.clock - nope.at) / 0.22)) }); }
       for (const j of s.jams) { const left = j.end - v.time; cloud(j.x, j.y, JAM_R * ease.outBack(clamp01(left < 0.25 ? left / 0.25 : (JAM_SEC - left) / 0.22)), v.players[j.s]!.color, j.id); }
       if (round.phase === 'reveal') reveal(s); else poster(s);
-      if (round.phase === 'seek') { for (const l of s.lenses) if (l.st === 'found') drawLens(l, dt); for (const l of s.lenses) if (l.st !== 'found') drawLens(l, dt); }
+      // Names only until everybody has found their own ring.
+      if (round.phase === 'seek') { const named = !round.no && t < 2; for (const l of s.lenses) if (l.st === 'found') drawLens(l, dt, false); for (const l of s.lenses) if (l.st !== 'found') drawLens(l, dt, named); }
       // Changing channels: a moment of snow, wiped upwards.
       const flip = v.clock - stamped;
       if (flip < 0.3 && round.no) { const h = 1080 * (1 - ease.inOutQuad(clamp01(flip / 0.3))); g.fillStyle = pattern(g, noise(), { scale: 3 }); g.fillRect(0, 0, 1920, h); g.fillStyle = INK; g.fillRect(0, h - 10, 1920, 10); }
@@ -231,9 +236,9 @@ export default defineView2D<State>((v) => {
         fx.ring(l.x, l.y, { color: p.color, to: 210, width: 16 }); fx.burst({ x: l.x, y: l.y, n: 22, kind: 'star', color: [p.color, '#ffffff', '#ffe066'], speed: 620, size: 26 });
         // The first in capitals, the rest fan out above it so that they do not pile up.
         if (d.place) fx.text(clamp(l.x + (d.place % 2 ? 1 : -1) * (70 + d.place * 22), 90, 1830), clamp(l.y - 120, 170, 950), `+${d.v}`, { color: '#ffffff', size: 62 });
-        else fx.text(clamp(l.x, 360, 1560), clamp(l.y - 150, 190, 930), `FIRST! +${d.v}`, { color: '#ffe066', size: 110 });
+        else fx.text(clamp(l.x, 410, 1510), clamp(l.y - 150, 190, 930), `FIRST! +${d.v}`, { color: '#ffe066', size: 110 });
         if (!d.place) fx.shake(0.3);
-      } else if (name === 'half' && l) { lens(d.id).pop.kick(6); fx.text(l.x, l.y - 120, 'One more!', { color: v.player(d.id).color, size: 64 }); fx.burst({ x: l.x, y: l.y, n: 10, kind: 'star', color: '#ffe066', speed: 420, size: 20 }); }
+      } else if (name === 'half' && l) { lens(d.id).pop.kick(6); fx.text(l.x, l.y - 120, 'One more!', { color: '#ffe066', size: 64 }); fx.burst({ x: l.x, y: l.y, n: 10, kind: 'star', color: '#ffe066', speed: 420, size: 20 }); }
       else if (name === 'wrong' && l) { lens(d.id).hurt = 0.6; lens(d.id).pop.kick(-7); nope = { i: d.i, at: v.clock, text: NOPE[d.say % NOPE.length]! }; fx.burst({ x: l.x, y: l.y, n: 9, kind: 'bolt', color: ['#d9d6e6', '#8f8ba6'], speed: 380, size: 24 }); }
       else if (name === 'miss') lens(d.id).pop.kick(-3);
       else if (name === 'reveal') { revealAt = v.clock; frozen = d.t; }

@@ -8,7 +8,6 @@ export function honk(S: Sculpt) {
   // Egg of a body, chest out, tail up.
   const body = ball(0.355, 0.33, 0.42, { n: 2.2, seg: 24, rings: 13 }).warp((v) => { if (v[2] < 0) { v[1] += v[2] * v[2] * 0.75; v[0] *= 1 - 0.35 * Math.min(1, -v[2] / 0.42) ** 2; } if (v[1] > 0) v[0] *= 0.94; }).move(0, 0.565, 0);
   S.add(body, 'main', spine, { color2: 'light', grad: [0.42, 0.2] });
-  const front = new Surface([body]);
 
   // Neck and head.
   const neck = tube([[0, 0.7, 0.10, 0.2], [0, 0.84, 0.10, 0.14], [0, 1.02, 0.055, 0.112], [0, 1.2, 0.045, 0.115], [0, 1.34, 0.05, 0.13]], { seg: 14, sub: 2, cap: 1 });

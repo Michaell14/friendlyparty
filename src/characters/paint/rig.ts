@@ -122,7 +122,7 @@ const gait = (r: Rig, u: number, run: boolean, k = 1) => {
   step(r.F, u + 0.5, run ? 0.4 : 0.58, S, run ? 8 : 4, run ? 0.75 : 0);
 };
 
-export function newRig(v: 0 | 1 | 2, pose: Pose): Rig {
+function newRig(v: 0 | 1 | 2, pose: Pose): Rig {
   const s = v === 1;
   return {
     v, pose, x: 0, y: 0, r: 0, sx: 1, sy: 1, hr: 0, A: { a: s ? 14 : -20, r: 0.92, b: s ? -0.35 : -0.4, h: 0 }, B: { a: s ? -8 : 20, r: 0.92, b: s ? -0.35 : 0.4, h: 0 },

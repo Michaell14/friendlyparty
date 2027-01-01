@@ -67,13 +67,15 @@ export function buildVillage(kit: Kit3D, scene: THREE.Scene, rng: Rng, team: rea
       return [x, Math.min(1, out / 3) * (0.35 + 0.5 * Math.sin(x * 0.7 + 1) * Math.cos(z * 0.6) + rng.range(0, 0.35)), z];
     }));
   }
-  const pos: number[] = [], col: number[] = [], tone = new THREE.Color(), base = new THREE.Color('#f1fbff'), path = new THREE.Color('#cdd3ea'), stone = new THREE.Color('#b9b9d8'), tint = team.map((t) => new THREE.Color(t));
+  const pos: number[] = [], col: number[] = [], tone = new THREE.Color(), base = new THREE.Color('#a9b3e6'), dune = new THREE.Color('#c3caf0'), path = new THREE.Color('#8189c9'), stone = new THREE.Color('#747bbd'), tint = team.map((t) => new THREE.Color(t));
   const face = (a: V, b: V, c: V) => {
     pos.push(...a, ...b, ...c);
     const x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3, street = Math.abs(x) < STREET + 0.1 && Math.abs(z) < 30;
-    tone.copy(street ? (rng.chance(0.3) ? stone : path) : base).multiplyScalar(1 - rng.range(0, 0.045));
-    // Each half glows faintly in the colour of whoever lives there.
-    if (!street && Math.abs(x) < HX + 1 && Math.abs(z) < HZ + 1) tone.lerp(tint[x < 0 ? 0 : 1]!, 0.02 + 0.05 * Math.max(0, (Math.abs(x) - 5) / 8));
+    // The square lies in the shade of the evening. White is kept for what flies, what covers and what lies on the roofs.
+    const field = Math.abs(x) < HX + 1 && Math.abs(z) < HZ + 1.4;
+    tone.copy(street ? (rng.chance(0.3) ? stone : path) : field ? base : dune).multiplyScalar(1 - rng.range(0, 0.06));
+    // Each half takes on the colour of whoever lives there.
+    if (!street && field) tone.lerp(tint[x < 0 ? 0 : 1]!, 0.07 + 0.08 * Math.max(0, (Math.abs(x) - 4) / 8));
     for (let i = 0; i < 3; i++) col.push(tone.r, tone.g, tone.b);
   };
   for (let r = 0; r < NZ; r++) for (let c = 0; c < NX; c++) { const a = pt[r]![c]!, b = pt[r]![c + 1]!, d = pt[r + 1]![c]!, e = pt[r + 1]![c + 1]!; if ((r + c) % 2) { face(a, d, b); face(b, d, e); } else { face(a, d, e); face(a, e, b); } }
@@ -169,4 +171,33 @@ export function buildSled(kit: Kit3D, scene: THREE.Scene, ball: THREE.BufferGeom
   kit.mesh(ball, '#eaf3ff', { parent: g, y: 1.0, outline: 0.045 });
   kit.bake(g);
   return g;
+}
+
+/**
+ * A knitted scarf that fits whoever wears it: the neck is measured on the figure itself, all the way round, because one of them is a
+ * goose and another one a crab. `bone` is where it belongs, so it goes along with every step.
+ */
+export function fitScarf(kit: Kit3D, body: THREE.Object3D, color: string): THREE.Mesh | null {
+  let skin: THREE.SkinnedMesh | undefined; body.traverse((o) => { if (!skin && (o as THREE.SkinnedMesh).isSkinnedMesh) skin = o as THREE.SkinnedMesh; });
+  const bones = skin?.skeleton.bones ?? [], chest = bones.findIndex((b) => b.name === 'chest'), head = bones.findIndex((b) => b.name === 'head'); if (!skin || chest < 0 || head < 0) return null;
+  const rest = (i: number) => new THREE.Vector3().setFromMatrixPosition(skin!.skeleton.boneInverses[i]!.clone().invert()), low = rest(chest), y0 = rest(head).y - 0.04, N = 16;
+  const at = skin.geometry.getAttribute('position'), who = skin.geometry.getAttribute('skinIndex'), far = new Array<number>(N).fill(0);
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i), name = bones[who.getX(i)]?.name; if (Math.abs(y - y0) > 0.09 || (name !== 'chest' && name !== 'head' && name !== 'hips')) continue;
+    const x = at.getX(i), z = at.getZ(i), k = Math.round((Math.atan2(x, z) / TAU) * N + N) % N; far[k] = Math.max(far[k]!, Math.hypot(x, z));
+  }
+  const known = far.filter(Boolean).sort((a, b) => a - b), mid = known[known.length >> 1] ?? 0.35, wide = far.map((d) => Math.min(d || mid, mid * 1.16)), ring = wide.map((d, k) => (d * 2 + wide[(k + 1) % N]! + wide[(k + N - 1) % N]!) / 4 - 0.01);
+  const H = 0.115, D = 0.1, faces: V[][] = [], rib = (k: number): V[] => {
+    const a = ((k % N) / N) * TAU, d = ring[k % N]!, up = k % 2 ? 0.012 : -0.012, p = (r: number, y: number): V => [Math.sin(a) * r, y0 - low.y + y + up, Math.cos(a) * r];
+    return [p(d - 0.05, -H), p(d + D * 0.75, -H * 0.8), p(d + D, 0), p(d + D * 0.55, H * 0.85), p(d - 0.07, H)];
+  };
+  for (let k = 0; k < N; k++) { const a = rib(k), b = rib(k + 1); for (let i = 0; i < 4; i++) faces.push([a[i]!, b[i]!, b[i + 1]!, a[i + 1]!]); }
+  // Two ends: one down the front, one that flies behind.
+  const end = (k: number, pts: [out: number, y: number][], w: number) => {
+    const a = (k / N) * TAU, sx = Math.cos(a) * w, sz = -Math.sin(a) * w, d = ring[k]!, P = (i: number, e: number, o: number): V => [Math.sin(a) * (d + pts[i]![0] + o) + sx * e, y0 - low.y + pts[i]![1], Math.cos(a) * (d + pts[i]![0] + o) + sz * e];
+    for (let i = 0; i < pts.length - 1; i++) faces.push([P(i, -1, 0.05), P(i + 1, -1, 0.05), P(i + 1, 1, 0.05), P(i, 1, 0.05)], [P(i, 1, -0.02), P(i + 1, 1, -0.02), P(i + 1, -1, -0.02), P(i, -1, -0.02)], [P(i, 1, 0.05), P(i + 1, 1, 0.05), P(i + 1, 1, -0.02), P(i, 1, -0.02)], [P(i, -1, -0.02), P(i + 1, -1, -0.02), P(i + 1, -1, 0.05), P(i, -1, 0.05)]);
+    const z = pts.length - 1; faces.push([P(z, -1, 0.05), P(z, -1, -0.02), P(z, 1, -0.02), P(z, 1, 0.05)]);
+  };
+  end(2, [[0.06, 0.02], [0.12, -0.16], [0.1, -0.34]], 0.1); end(9, [[0.05, 0.03], [0.24, 0], [0.42, -0.1], [0.56, -0.07]], 0.11);
+  return kit.mesh(geoOf(faces), color, { parent: bones[chest]!, outline: 0.03 });
 }

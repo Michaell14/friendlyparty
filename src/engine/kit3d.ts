@@ -165,7 +165,7 @@ export interface Kit3D {
   readonly cam: CamRig;
 }
 
-export interface Kit3DInternal extends Kit3D { update(dt: number): void; dispose(): void; setQuality(q: 'high' | 'medium' | 'low'): void }
+export interface Kit3DInternal extends Kit3D { update(dt: number): void; catchUp(sec: number): void; dispose(): void; setQuality(q: 'high' | 'medium' | 'low'): void }
 
 const INK_LINE = 0.03;
 
@@ -361,6 +361,8 @@ export function createKit3D(env: { scene: THREE.Scene; camera: THREE.Perspective
       for (const c of crowds) c.setQuality(q);
       for (const p of pools) for (const c of p.children) if (c.userData.hull) c.visible = q !== 'low';
     },
+
+    catchUp: (sec) => cam.catchUp(sec),
 
     update(dt) {
       shared.uTime.value += dt;

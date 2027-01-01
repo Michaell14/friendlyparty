@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { displayText, font, textWidth } from '@/engine/draw2d';
+import { displayText, font, shade, textWidth } from '@/engine/draw2d';
 import { blink, clamp, damp, dampAngle, ease } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { AFTER, AWAY, BAND, CARPET, DONT, FINE, FLASH_EVERY, GULP, inPond, LAMPS, POND, rowX, ROW_Z, WORD, type Act } from './garden';
+import { ACTS, AFTER, AWAY, BAND, CARPET, DONT, FINE, FLASH_EVERY, GULP, inPond, LAMPS, POND, rowX, ROW_Z, WORD, type Act } from './garden';
 import { picture } from './icons';
 import type { Guest, State } from './logic';
-import { buildGarden, hat, ROW_FRONT } from './scene';
+import { buildGarden, hat, ROW_FRONT, STAND } from './scene';
 
 const INK = '#3a2748', PAPER = '#fff8ec', GOLD = '#ffc93c';
 const SIZE = 1.34, BEAT = (Math.PI * 2 * 110) / 60 / 2;
@@ -16,8 +16,10 @@ const shot = (x: number, y: number, z: number, dist: number, pitch = PITCH): [[n
 
 interface Actor {
   id: Pid; i: number; rig: ReturnType<View3D['char']>; root: THREE.Group; shoes: THREE.Group; size: number; tall: number;
-  px: number; pz: number; speed: number; face: number; tp: number; hat: number; hats: Map<number, THREE.Group>; joy: number; hurt: number; pose: number; soot: number; fuse: number; gulp: { a: Act; at: number } | null; st: Guest['st']; /** small change not shown yet */ sum: number; sumAt: number;
+  px: number; pz: number; speed: number; face: number; tp: number; hat: number; hats: Map<number, THREE.Group>; joy: number; hurt: number; pose: number; soot: number; fuse: number; gulp: { a: Act; at: number } | null; st: Guest['st'];
+  /** The balloon on a string: middle, how big it is, and what is painted on it. */ bx: number; by: number; br: number; vr: number; free: boolean; signs: Act[]; did: number; /** tried most recently */ last: Act | null;
 }
+interface Flight { pid: Pid; x: number; y: number; at: number; bend: number; size: number }
 interface Coin { from: THREE.Vector3; at: number; seen: boolean }
 interface Bubble { id: Pid; text: string; pic: Act | null; about: Pid | null; at: number; until: number; color: string; big: boolean; n: number; /** a second line */ sub?: string; /** stays where it happened */ spot?: { x: number; z: number } }
 
@@ -31,11 +33,11 @@ export default defineView3D<State>((v) => {
     rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root, shoes); kit.blob(0.62).follow(root, 0.03);
     for (const s of [-1, 1]) { kit.box(0.3, 0.24, 0.52, p.color, { x: s * 0.26, y: 0.12, z: 0.06, ry: s * 0.25, round: 0, parent: shoes }); kit.box(0.3, 0.08, 0.56, '#ffffff', { x: s * 0.26, y: 0.03, z: 0.07, ry: s * 0.25, round: 0, parent: shoes }); }
     kit.bake(shoes); shoes.visible = false;
-    return { id: p.id, i, rig, root, shoes, size, tall: rig.height * size, px: 0, pz: 0, speed: 0, face: 0, tp: -1, hat: 0, hats: new Map(), joy: 0, hurt: 0, pose: 0, soot: 0, fuse: 0, gulp: null, st: 'row', sum: 0, sumAt: 0 };
+    return { id: p.id, i, rig, root, shoes, size, tall: rig.height * size, px: 0, pz: 0, speed: 0, face: 0, tp: -1, hat: 0, hats: new Map(), joy: 0, hurt: 0, pose: 0, soot: 0, fuse: 0, gulp: null, st: 'row', bx: 0, by: 0, br: 0, vr: 0, free: false, signs: [], did: 0, last: null };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const pool = kit.pool(kit.geo.box(0.46, 0.46, 0.13, 0), GOLD, 72), inner = kit.pool(kit.geo.box(0.22, 0.22, 0.17, 0), '#fff0b8', 72);
-  const flying = new Map<number, Coin>(), bubbles: Bubble[] = [];
+  const flying = new Map<number, Coin>(), bubbles: Bubble[] = [], purse: Flight[] = [];
   const swing = LAMPS.map(() => ({ a: 0, v: 0 })), hop = [0, 0, 0];
 
   const far = clamp(20 + n * 2.4, 29, 39), ALL = shot(0, 1.3, -2.25, 48.5), ROW = shot(0, far * 0.1, ROW_Z, far, 0.17);
@@ -47,12 +49,57 @@ export default defineView3D<State>((v) => {
     for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i]!.id === id) bubbles.splice(i, 1);
     bubbles.push({ id, text, pic: null, about: null, at: v.clock, color: PAPER, big: false, n: 1, until: v.clock + (o.sec ?? 1.8), ...o });
   };
-  /** How many others stand right here: in a crowd the numbers stay small, or nobody sees the people. */
-  const crowd = (a: Actor) => { let k = 0; for (const b of actors) if (b !== a && b.st !== 'gone' && Math.hypot(b.px - a.px, b.pz - a.pz) < 2.4) k++; return k; };
   const word = (a: Actor, text: string, color: string, size: number, up = 0.4) => { const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall + up, z: a.root.position.z }); v.fx.text(clamp(q.x, 130, 1790), clamp(q.y, 160, 1000), text, { color, size, life: size > 60 ? 1.1 : 0.7 }); };
 
-  /** Small change is counted together, so nobody disappears behind a column of numbers. */
-  const change = (a: Actor, k: number) => { if (!a.sum) a.sumAt = v.clock + 0.8; a.sum += k; };
+  /** Where somebody's plate hangs in the score strip: half of them left of the clock, half of them right. */
+  const half = Math.ceil(n / 2), plateX = (i: number) => { const left = i < half, m = left ? half : n - half, w = Math.min(224, (770 - 9 * (half - 1)) / half); return left ? 14 + i * (w + 9) + w / 2 : 1906 - (half + m - 1 - i) * (w + 9) - w / 2; };
+  /** Money goes where it is counted instead of standing in the picture as a number. */
+  const pay = (a: Actor, k: number) => { const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall * 0.8, z: a.root.position.z }); for (let i = 0; i < Math.min(k, 6); i++) purse.push({ pid: a.id, x: q.x, y: q.y, at: v.clock + i * 0.07, bend: v.rng.range(-90, 90), size: k > 1 ? 40 : 32 }); };
+  function coins() {
+    for (let i = purse.length - 1; i >= 0; i--) {
+      const c = purse[i]!, u = (v.clock - c.at) / 0.62; if (u < 0) continue; if (u >= 1) { purse.splice(i, 1); continue; }
+      const k = u * u * (3 - 2 * u), x = c.x + (plateX(byId.get(c.pid)!.i) - c.x) * k + Math.sin(u * Math.PI) * c.bend, y = c.y + (56 - c.y) * k * k - Math.sin(u * Math.PI) * 40, h = c.size, w = h * Math.max(0.25, Math.abs(Math.cos(u * 9 + c.bend)));
+      g.fillStyle = INK; g.fillRect(x - w / 2 - 5, y - h / 2 - 5, w + 10, h + 10); g.fillStyle = GOLD; g.fillRect(x - w / 2, y - h / 2, w, h); g.fillStyle = '#fff0b8'; g.fillRect(x - w / 4, y - h / 4, w / 2, h / 2);
+    }
+  }
+
+  /* ---- balloons: one on everybody, a little fuller after each thing that went well, until the one that bursts it ---- */
+  const CELL = 50, COLS = [0, 1, 2, 2, 2, 3, 3], held: Actor[] = [];
+  const inflate = (a: Actor, dt: number) => {
+    const swollen = a.gulp ? 84 : 0, k = a.signs.length, want = a.free ? 0 : a.fuse ? 92 + a.fuse * 60 : Math.max(swollen, 42 + k * 11);
+    a.vr += ((want - a.br) * 190 - a.vr * 13) * dt; a.br = Math.max(0, a.br + a.vr * dt);
+  };
+  function balloons(dt: number) {
+    held.length = 0;
+    for (const a of actors) {
+      if (a.st === 'gone' || a.root.position.y > 4) { a.br = a.vr = 0; continue; }
+      inflate(a, dt); const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall + 0.2, z: a.root.position.z }), up = q.y - 56 - a.br;
+      if (!a.by || Math.hypot(a.bx - q.x, a.by - up) > 400) { a.bx = q.x; a.by = up; }
+      a.bx = damp(a.bx, q.x, 9, dt); a.by = damp(a.by, up, 11, dt); held.push(a);
+    }
+    // They push each other aside, as balloons do.
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < held.length; i++) for (let j = i + 1; j < held.length; j++) {
+      const a = held[i]!, b = held[j]!; if (a.br < 8 || b.br < 8) continue;
+      const dx = b.bx - a.bx || (i - j), dy = (b.by - a.by) * 0.8, d = Math.hypot(dx, dy) || 1, over = (a.br + b.br) * 0.98 + 8 - d;
+      if (over > 0) { const k = (over / d) * 0.3; a.bx -= dx * k; b.bx += dx * k; a.by -= dy * k * 0.5; b.by += dy * k * 0.5; }
+    }
+    held.sort((a, b) => a.root.position.z - b.root.position.z);
+    for (const a of held) if (a.br > 6) balloon(a);
+  }
+  /** Built from blocks like everything else here. */
+  function blob(w: number, h: number, s: number, c: string) { g.fillStyle = c; for (const [x, y] of STEPS) g.fillRect(-w + s * x!, -h + s * y!, (w - s * x!) * 2, (h - s * y!) * 2); }
+  const STEPS = [[0, 3.4], [0.8, 2], [2, 0.8], [3.4, 0]];
+  function balloon(a: Actor) {
+    const t = v.clock, r = a.br, c = v.player(a.id).color, tense = a.gulp || a.fuse ? 1 : a.signs.length > 3 ? 0.3 : 0, shake = v.calm ? 0 : Math.sin(t * 40 + a.i) * 4 * tense, q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall, z: a.root.position.z });
+    const x = clamp(a.bx, r + 14, 1906 - r), y = Math.max(104 + r, a.by) + Math.sin(t * 2.1 + a.i * 1.7) * 4, w = r * 0.96, h = r, s = Math.max(4, Math.round(r * 0.15));
+    g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y + h); g.quadraticCurveTo(x, (y + h + q.y) / 2 + 8, q.x, q.y); g.stroke();
+    g.save(); g.translate(x + shake, y); g.fillStyle = INK; g.fillRect(-9, h + 1, 18, 14); blob(w + 6, h + 6, s, INK); blob(w, h, s, a.gulp && blink(t) ? '#fff8ec' : a.fuse ? '#ff5a46' : shade(c, 0.18)); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(-w + s * 1.6, -h + s * 1.4, s * 1.6, s);
+    if (a.gulp || (a.fuse && a.last)) { const e = r * 0.62; g.drawImage(picture(a.gulp?.a ?? a.last!), -e, -e, e * 2, e * 2); } else if (!a.fuse) {
+      const m = a.signs.length, cols = COLS[m]!, rows = Math.ceil(m / (cols || 1)), e = Math.min(CELL, (w * 1.72) / (cols || 1)) * clamp(r / (42 + m * 11), 0, 1);
+      for (let i = 0; i < m; i++) { const row = Math.floor(i / cols), inRow = Math.min(cols, m - row * cols); g.drawImage(picture(a.signs[i]!), (i % cols - inRow / 2) * e, (row - rows / 2) * e, e, e); }
+    }
+    g.restore();
+  }
 
   function dress(a: Actor, k: number) {
     if (a.hat === k) return;
@@ -66,7 +113,7 @@ export default defineView3D<State>((v) => {
   function person(a: Actor, q: Guest, s: State, dt: number) {
     const t = v.clock, rig = a.rig, here = a.root.position;
     a.joy -= dt; a.hurt -= dt; a.pose -= dt;
-    if (a.sum && t > a.sumAt) { if (crowd(a) < 2) word(a, `+${a.sum}`, '#ffffff', 42, -a.tall - 0.5); a.sum = 0; }
+    a.free = q.free; if (a.did !== q.did) { a.did = q.did; a.signs = ACTS.filter((_, i) => q.did & (1 << i)); }
     if (a.tp !== q.tp) { a.tp = q.tp; a.px = q.x; a.pz = q.z; a.speed = 0; }
     const moved = Math.hypot(q.x - a.px, q.z - a.pz) / Math.max(dt, 1e-3); a.speed = damp(a.speed, moved, 12, dt); a.px = q.x; a.pz = q.z; a.st = q.st;
     const wet = inPond(q.x, q.z) && q.alt < 0.1, deep = wet ? -0.52 : 0;
@@ -111,10 +158,13 @@ export default defineView3D<State>((v) => {
     }
   }
 
-  function plate(text: string, sub: string, y: number, k: number) {
-    const w = Math.max(textWidth(text, 74, 'Bagel Fat One'), textWidth(sub, 42)) + 110;
-    g.save(); g.translate(960, y); g.scale(k, k); g.fillStyle = INK; g.fillRect(-w / 2 - 8, -78, w + 16, 156); g.fillStyle = PAPER; g.fillRect(-w / 2, -70, w, 140); g.fillStyle = '#ffe3ad'; g.fillRect(-w / 2, 52, w, 18);
-    displayText(g, text, 0, -24, { size: 74, fill: INK, outline: null, depth: 0 }); g.fillStyle = INK; g.font = font(42); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sub, 0, 30); g.restore();
+  function plate(text: string, sub: string, y: number, k: number, signs = false) {
+    const w = Math.max(textWidth(text, 74, 'Bagel Fat One'), textWidth(sub, 46), signs ? 760 : 0) + 110, h = signs ? 274 : 150;
+    g.save(); g.translate(960, y + (h - 150) / 2); g.scale(k, k); g.fillStyle = INK; g.fillRect(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16); g.fillStyle = PAPER; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = '#ffe3ad'; g.fillRect(-w / 2, h / 2 - 14, w, 14);
+    displayText(g, text, 0, -h / 2 + 50, { size: 74, fill: INK, outline: null, depth: 0 }); g.fillStyle = INK; g.font = font(46); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sub, 0, h / 2 - 46);
+    // The suspects, one after the other.
+    if (signs) ACTS.forEach((a, i) => { const e = 92 * (1 + 0.14 * Math.max(0, Math.sin(v.clock * 3.2 - i * 0.9)) ** 4); g.drawImage(picture(a), (i - 2.5) * 122 - e / 2, 8 - e / 2, e, e); });
+    g.restore();
   }
 
   return {
@@ -133,7 +183,8 @@ export default defineView3D<State>((v) => {
         l.on.visible = l.glow.visible = on; l.off.visible = !on; l.glow.scale.setScalar(1.2 + Math.sin(t * 3 + i * 2) * 0.1);
       });
       garden.band.forEach((m, i) => { hop[i] = Math.max(0, hop[i]! - dt * 2.4); m.g.position.y = m.y + Math.abs(Math.sin(t * BEAT + i * 0.5)) * 0.1 + Math.sin(hop[i]! * Math.PI) * 0.8; m.g.rotation.z = Math.sin(t * BEAT + i) * 0.06; m.g.rotation.x = -hop[i]! * 0.2; });
-      const load = s.phase === 'party' ? clamp(1 - (s.flash - v.time) / FLASH_EVERY, 0, 1) : 0; garden.bulb.scale.setScalar(0.25 + load * 0.7 + snap * (v.calm ? 1 : 3.4));
+      const load = s.phase === 'party' ? clamp(1 - (s.flash - v.time) / FLASH_EVERY, 0, 1) : 0; garden.boards.scale.y = damp(garden.boards.scale.y, s.phase === 'party' || !met ? 1 : 0.001, 9, dt); garden.boards.visible = garden.boards.scale.y > 0.02;
+      garden.bulb.scale.setScalar(0.25 + load * 0.7 + snap * (v.calm ? 1 : 3.4));
       garden.photographer.position.y = load > 0.85 ? -0.08 : 0;
       garden.ducks.forEach((d, i) => { const w = t * 0.35 + i * 2.1, r = s.cake ? 0.86 : 0.55 + i * 0.1; d.position.set(POND.x + Math.cos(w) * POND.rx * r, -0.16 + Math.sin(t * 2 + i) * 0.04, POND.z + Math.sin(w) * POND.rz * r); d.rotation.y = -w; });
       // The cake comes up out of the water before the last round.
@@ -154,15 +205,13 @@ export default defineView3D<State>((v) => {
       for (const [id, f] of flying) { if (!f.seen) flying.delete(id); f.seen = false; }
 
       if (over >= 0) { ending(); return; }
-      for (const a of actors) if (a.st !== 'gone' && a.root.position.y < 4) { const tell = s.phase !== 'party' && (s.phase === 'after' ? since > 0.8 : met && t > metAt); if (s.phase === 'brief' && !tell) continue; if (!tell) v.tag3(a.id, { x: a.root.position.x, y: Math.max(0, a.root.position.y) + a.tall + 0.25, z: a.root.position.z }, { size: 30 }); else { const q = v.project({ x: a.root.position.x, y: -0.1, z: a.root.position.z }); v.tag(a.id, q.x, q.y + 74 + (n > 5 && a.i % 2 ? 48 : 0), { size: 30, fixed: true }); } }
-      // The held breath: a picture, and nobody knows yet.
-      for (const a of actors) if (a.gulp) {
-        const u = (t - a.gulp.at) / GULP; if (u > 1.1 || (a.st !== 'gulp' && u > 0.3)) { a.gulp = null; continue; }
-        const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall + 0.9, z: a.root.position.z }), r = 46 * ease.outBack(clamp(u * 4, 0, 1)), y = Math.max(200, q.y - 40);
-        g.save(); g.translate(q.x + (v.calm ? 0 : Math.sin(t * 34) * 3), y); g.fillStyle = INK; g.fillRect(-r - 7, -r - 7, r * 2 + 14, r * 2 + 14); g.fillStyle = blink(t) ? '#ffe3ad' : PAPER; g.fillRect(-r, -r, r * 2, r * 2); g.drawImage(picture(a.gulp.a), -r * 0.86, -r * 0.86, r * 1.72, r * 1.72); g.restore();
-      }
+      for (const a of actors) if (a.st !== 'gone' && a.root.position.y < 4) { const tell = s.phase !== 'party' && (s.phase === 'after' ? since > 0.8 : met && t > metAt); if (s.phase === 'brief' && !tell) continue; if (!tell) v.tag3(a.id, { x: a.root.position.x, y: Math.max(0, a.root.position.y) + a.tall + 0.2, z: a.root.position.z }, { size: 30, compact: s.phase === 'party' }); else { const q = v.project({ x: a.root.position.x, y: -0.1, z: a.root.position.z }); v.tag(a.id, q.x, q.y + 74 + (n > 5 && a.i % 2 ? 48 : 0), { size: 30, fixed: true }); } }
+      // The held breath: the picture of it on a trembling balloon, and nobody knows yet.
+      for (const a of actors) if (a.gulp) { const u = (t - a.gulp.at) / GULP; if (u > 1.1 || (a.st !== 'gulp' && u > 0.3)) a.gulp = null; }
+      if (s.phase === 'party' && since > 0.3) balloons(dt); else for (const a of actors) { a.br = a.vr = 0; a.by = 0; }
+      coins();
       speech(s);
-      if (s.phase === 'brief') { if (met) plate(s.round === 2 ? 'Golden cake, and coins double!' : 'Psst! Look at your phone.', s.round === 2 ? 'Read your gossip. Then talk.' : 'It knows something about somebody else. Talk!', 205, ease.outBack(clamp(Math.min(since, t - metAt + 0.7) / 0.3, 0, 1))); }
+      if (s.phase === 'brief') { if (met) plate(s.round === 2 ? 'Golden cake, and coins double!' : s.round ? 'New party, new gossip!' : 'One of these makes you pop!', s.round === 2 ? 'Read your gossip. Then talk.' : 'Somebody else has it on their phone. Talk!', 195, ease.outBack(clamp(Math.min(since, t - metAt + 0.7) / 0.3, 0, 1)), !s.round); }
       else if (s.phase === 'after') plate('So that is what it was!', 'Your one thing, and who knew', 205, ease.outBack(clamp((since - 0.5) / 0.3, 0, 1)));
     },
 
@@ -171,11 +220,11 @@ export default defineView3D<State>((v) => {
       if (name === 'brief') { bubbles.length = 0; for (const b of actors) b.shoes.visible = false; if (d.round) { kit.cam.to(...ROW, 1, FOV); metAt = v.clock; } if (d.round === 2) { kit.fx.splash({ x: POND.x, y: 0, z: POND.z }, { size: 2.4, color: '#d6fbff' }); v.sfx('magic'); } }
       else if (name === 'go') { bubbles.length = 0; kit.cam.to(...ALL, 1, FOV); v.fx.text(960, 420, d.last ? 'Coins double!' : 'Party!', { color: GOLD, size: 150, life: 1 }); }
       else if (name === 'say') say(d.id, (d.ok ? FINE : DONT)[d.act as Act], { about: d.about, pic: d.act, sec: 1.5 });
-      else if (name === 'gulp' && a) a.gulp = { a: d.act, at: v.clock };
+      else if (name === 'gulp' && a) { a.gulp = { a: d.act, at: v.clock }; a.last = d.act; }
       else if (name === 'coin' && a && at) {
-        const big = d.n >= 3; a.joy = big ? 1.4 : 0.5; if (!big) { change(a, d.n); return; } word(a, `+${d.n}`, d.why === 'cake' ? '#fff3c0' : GOLD, crowd(a) > 1 ? 46 : 62, 1.05);
+        const big = d.n >= 3; a.joy = big ? 1.4 : 0.5; pay(a, d.n); if (!big) return;
         a.rig.squash(1.25); kit.fx.burst({ x: at.x, y: at.y + a.tall, z: at.z }, { n: 8, kind: 'star', color: [GOLD, '#ffffff'], speed: 4, size: 0.24, up: 1.2 });
-      } else if (name === 'pick' && a) change(a, 1);
+      } else if (name === 'pick' && a) pay(a, 1);
       else if (name === 'fuse' && a) { a.fuse = 0.001; a.gulp = null; }
       else if (name === 'pop' && a) {
         const p = { x: d.x, y: 1, z: d.z }, c = v.player(a.id).color; a.hat = 0; a.rig.wear(null); a.soot = 0.85;
@@ -186,14 +235,14 @@ export default defineView3D<State>((v) => {
         // Several at once for the same reason share one bubble.
         const same = bubbles.find((b) => b.big && b.pic === d.act && v.clock - b.at < 0.8);
         if (same) { same.n++; same.text = `It was the ${WORD[d.act as Act]}! x${same.n}`; } else say(a.id, `It was the ${WORD[d.act as Act]}!`, { pic: d.act, sec: AWAY + 0.9, color: '#ffb3a6', big: true, spot: { x: d.x, z: d.z } });
-      } else if (name === 'knew' && a) { say(a.id, `${d.pop ? 'I knew' : 'Told you'}, ${v.player(d.about).name}! +${d.n}`, { sec: d.pop ? 1.9 : 1.4, color: '#ffe38a' }); a.joy = 2; a.rig.squash(1.3); }
+      } else if (name === 'knew' && a) { say(a.id, d.pop ? `I knew, ${v.player(d.about).name}!` : 'Told you!', { sec: d.pop ? 1.7 : 1.1, color: '#ffe38a' }); a.joy = 2; a.rig.squash(1.3); pay(a, d.n); }
       else if (name === 'back' && a) a.rig.squash(1.3);
       else if (name === 'land' && a && at) { a.rig.squash(0.5); a.shoes.visible = false; kit.fx.dust({ x: at.x, y: 0.1, z: at.z }, { n: 10, color: '#6b5a78', size: 0.55 }); }
       else if (name === 'jump' && a && at) { a.rig.squash(1.25); kit.fx.dust({ x: at.x, y: 0.05, z: at.z }, { n: 4, color: '#ffffff', size: 0.3 }); }
       else if (name === 'lamp') { const l = LAMPS[d.i]!; swing[d.i]!.v = 7; kit.fx.burst({ x: l.x, y: 2.8, z: l.z }, { n: 12, kind: 'spark', color: [GOLD, '#ffffff'], speed: 5, size: 0.18 }); }
       else if (name === 'honk' && a && at) {
         a.rig.squash(0.75); kit.fx.ring({ x: at.x, y: a.tall * 0.7, z: at.z }, { color: '#ffffff', to: 1.5, life: 0.3 });
-        if (d.band) { const i = at.x < -0.8 ? 0 : at.x > 0.8 ? 2 : 1; hop[i] = 1; const q = v.project({ x: BAND.x + (i - 1) * 2, y: 3.5, z: -5.4 }); v.fx.text(q.x, q.y, ['Toot!', 'Oom-pah!', 'Boom!'][i]!, { color: '#ffffff', size: 46, life: 0.7 }); } else word(a, 'Honk!', '#ffffff', 42);
+        if (d.band) { const i = at.x < -0.8 ? 0 : at.x > 0.8 ? 2 : 1; hop[i] = 1; const q = v.project({ x: BAND.x + (i - 1) * 2, y: 2.5, z: -5.4 }); v.fx.text(q.x, q.y, ['Toot!', 'Oom-pah!', 'Boom!'][i]!, { color: '#ffffff', size: 46, life: 0.7 }); } else word(a, 'Honk!', '#ffffff', 42);
       } else if (name === 'flash') {
         snap = 1; for (const id of d.ids as Pid[]) byId.get(id)!.pose = 0.9;
         kit.fx.ring({ x: CARPET.x, y: 0.12, z: CARPET.z }, { color: '#fff8dc', to: 2.8, width: 0.4, life: 0.4 });
@@ -208,7 +257,7 @@ export default defineView3D<State>((v) => {
       } else if (name === 'finish') {
         over = 0; bubbles.length = 0; champ = byId.get(d.winners[0]) ?? null;
         const c = s.guests.find((q) => q.id === champ?.id); stats = c?.free ? 'popped, and worth it' : 'still in one piece';
-        garden.stand.visible = true; kit.cam.to(...shot(0, 2.3, ROW_Z, clamp(19 + n * 2.5, 28, 38.5), 0.15), 1, FOV);
+        garden.stand.visible = true; kit.dim(0.5, 0.8); purse.length = 0; kit.cam.to(...shot(0, 2.8, ROW_Z, clamp(25 + n * 1.9, 35, 39.5), 0.13), 1, FOV);
       }
     },
   };
@@ -216,17 +265,17 @@ export default defineView3D<State>((v) => {
   /** One last picture: the winner on a present in the middle, everybody else around. */
   function party(a: Actor, dt: number) {
     const me = a === champ, rest = actors.filter((b) => b !== champ), k = rest.indexOf(a), side = k % 2 ? 1 : -1, u = ease.inOutCubic(clamp((over - 0.1) / 0.7, 0, 1));
-    const x = me ? 0 : side * (2.1 + (k >> 1) * 2), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = rowX(a.i, n);
+    const x = me ? 0 : side * (n > 5 ? 2.6 + (k >> 1) * 1.85 : 3 + (k >> 1) * 2.9), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = rowX(a.i, n);
     a.root.visible = true; dress(a, me ? 4 : [1, 2, 3, 5][a.i % 4]!); a.soot = damp(a.soot, 0, 2, dt); a.rig.tint('#2b2230', a.soot);
-    garden.stand.position.y = -0.95 + 0.95 * u;
-    a.root.position.set(fx + (x - fx) * u, me ? Math.sin(u * Math.PI) * 2.2 + 0.9 * u : 0, ROW_Z + (z - ROW_Z) * u);
-    a.face = dampAngle(a.face, me ? 0 : -side * 0.18, 8, dt); a.rig.group.rotation.y = a.face; a.rig.group.scale.setScalar(a.size * (me ? 1 + 0.16 * u : 1));
+    garden.stand.position.y = (u - 1) * (STAND + 0.05);
+    a.root.position.set(fx + (x - fx) * u, me ? Math.sin(u * Math.PI) * 2.2 + STAND * u : 0, ROW_Z + (z - ROW_Z) * u);
+    a.face = dampAngle(a.face, me ? 0 : -side * 0.18, 8, dt); a.rig.group.rotation.y = a.face; a.rig.group.scale.setScalar(a.size * (me ? 1 + 0.5 * u : 1));
     a.rig.play(u < 1 && me ? 'jump' : me ? 'cheer' : (['star', 'cheer', 'armsup', 'point'] as const)[a.i % 4]!); a.rig.mood('happy');
   }
   function ending() {
     if (!champ) return;
-    if (over > 1.5 && snap === 0 && !shutter) { shutter = true; snap = 1; v.sfx('camera'); v.sfx('cheer_big', { vol: 0.6 }); kit.fx.burst({ x: 0, y: 4, z: ROW_Z }, { n: 60, kind: 'confetti', speed: 9, up: 1.2, size: 0.28, life: 3 }); }
-    for (const a of actors) { const q = v.project({ x: a.root.position.x, y: a === champ ? 0.1 : -0.1, z: a.root.position.z }); if (over > 0.9 && a !== champ) v.tag(a.id, q.x, q.y + 66 + (n > 5 && Math.round(Math.abs(a.root.position.x) / 2) % 2 ? 0 : 46), { size: 30, fixed: true }); }
+    if (over > 1.5 && snap === 0 && !shutter) { shutter = true; snap = 1; v.sfx('camera'); v.sfx('cheer_big', { vol: 0.6 }); for (const s of [-1, 1]) kit.fx.burst({ x: s * (n > 5 ? 8.5 : 6.5), y: 4.5, z: ROW_Z }, { n: 34, kind: 'confetti', speed: 5, up: 1.2, size: 0.28, life: 3 }); }
+    for (const a of actors) { const q = v.project({ x: a.root.position.x, y: a === champ ? 0.1 : -0.1, z: a.root.position.z }); if (over > 0.9 && a !== champ) v.tag(a.id, q.x, q.y + 66 + (n > 5 && Math.round(Math.abs(a.root.position.x) / 2) % 2 === 0 ? 46 : 0), { size: 30, fixed: true }); }
     if (!shutter) return;
     // The print: a white frame slides in around the party.
     const u = ease.outCubic(clamp((over - 1.55) / 0.4, 0, 1)), e = 34 * u, foot = 168 * u;

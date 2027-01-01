@@ -2,6 +2,7 @@
  * The album's eye and pen: which events of a game make a picture, and what is written under it. Pure, see tests/album.test.ts.
  * A caption only ever says what is known. Without a name it is about the game, not about a person.
  */
+import { listNames } from '@/shared/text';
 import type { GameMode, Pid } from '@/shared/types';
 import { captionOf } from './albumPrint';
 
@@ -95,7 +96,6 @@ export interface Facts {
 }
 
 export const CAPTION_MAX = 90;
-export const list = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 type Lines = [id: string, text: string][];
 
@@ -127,12 +127,12 @@ function lines(m: Moment, f: Facts): { best: Lines; rest: Lines } {
       }
       if (f.mode === 'teams') {
         if (f.sides && f.sides[0] - f.sides[1] === 1) say(best, 'hair', `${f.sides[0]} to ${f.sides[1]}. The other side wants a recount.`);
-        say(best, 'team', `${list(W)}. Somebody carried, nobody says who.`); say(rest, 'team2', `${list(W)}, the winning side.`); say(rest, 'team3', 'The winning side, being modest about it.'); say(rest, 'team4', `${list(W)}. The bus home will be loud.`); say(rest, 'team5', `${list(W)} win. The others had a very nice time.`);
+        say(best, 'team', `${listNames(W)}. Somebody carried, nobody says who.`); say(rest, 'team2', `${listNames(W)}, the winning side.`); say(rest, 'team3', 'The winning side, being modest about it.'); say(rest, 'team4', `${listNames(W)}. The bus home will be loud.`); say(rest, 'team5', `${listNames(W)} win. The others had a very nice time.`);
         break;
       }
       if (L && one && L !== one) { say(best, 'robbed', `${L} was ahead until the last seconds. ${one} had other plans.`); say(best, 'robbed2', `${L} had it. Then ${one} had it.`); }
       if (one && f.margin !== null && f.margin > 0 && m.kind === 'close') { say(best, 'by', `${one} wins by ${f.margin}. We counted twice.`); say(best, 'by2', `${one} wins by ${f.margin}. That is less than it sounds.`); }
-      if (!one) { say(rest, 'share', `${list(W)} share it. Reluctantly.`); break; }
+      if (!one) { say(rest, 'share', `${listNames(W)} share it. Reluctantly.`); break; }
       if (title && m.who[0] === f.winners[0]) say(best, 'title', `${one}, tonight’s “${title}”.`);
       say(rest, 'act', `${one} wins. Act surprised.`); say(rest, 'also', `${one} wins. The others were also on television.`); say(rest, 'press', `${one}, moments before the interviews.`);
       say(rest, 'fuss', `${one} wins, and will not mention it more than twice a day.`); say(rest, 'frame', `${one} wins. Somebody frame this.`);

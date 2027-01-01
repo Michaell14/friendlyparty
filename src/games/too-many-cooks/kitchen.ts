@@ -23,7 +23,8 @@ export const SPOTS: Spot[] = [
   { u: 6.95, z: -1.05, job: 'fry' }, { u: 6.95, z: 0.75, job: 'fry' },
   { u: 2, z: -3.5, job: 'wash' },
 ];
-export const PLATES = [4, 5.2, 6.4] as const, PASS_Z = -3.5, HOOK = { u: 6.95, z: 2.2 };
+/** Two platters, one order each. */
+export const PLATES = [4.28, 6.12] as const, PASS_Z = -3.5, HOOK = { u: 6.95, z: 2.2 };
 
 /** From the plan to the stage. */
 export const out = (u: number, gap: number) => u + gap * Math.min(1, Math.max(0, (u - INNER) / (OUTER - INNER)));

@@ -19,9 +19,11 @@ export default defineView2D<State>((v) => {
   const acts = new Map<Pid, Act>(), side = new Map<Pid, 0 | 1>(), R = Math.max(...v.teams.map((t) => t.length)) <= 2 ? 60 : 48;
   v.teams.forEach((team, t) => team.forEach((id, i) => {
     const n = team.length, h = n <= 2 ? 318 : n === 3 ? 268 : 232, gap = n <= 2 ? 400 : n === 3 ? 272 : 198;
-    side.set(id, t as 0 | 1); acts.set(id, { tap: -9, bad: -9, say: null, nap: -9, dash: -9, to: null, prod: -9, tug: -9, mud: 0, h, home: { x: mid(t) + (t ? 16 : -16) + (i - (n - 1) / 2) * gap, y: n <= 2 ? 850 + (i ? 18 : -18) : i % 2 ? 802 : 896 } });
+    side.set(id, t as 0 | 1); acts.set(id, { tap: -9, bad: -9, say: null, nap: -9, dash: -9, to: null, prod: -9, tug: -9, mud: 0, h, home: { x: mid(t) + (t ? 16 : -16) + (i - (n - 1) / 2) * gap, y: n <= 2 ? 850 + (i ? 18 : -18) : i % 2 ? (n === 3 ? 842 : 826) : 904 } });
     warmChar(v.player(id).char, { h: h * px, style: 'flat', color: v.player(id).color }, ['idle', 'think', 'cheer', 'throw']);
   }));
+  /** Bees in the upper row wear their name over the feelers, the others under their letters. So no name ever lies on a letter somebody holds. */
+  const high = new Set<Pid>(v.teams.flatMap((team) => (team.length > 2 ? team.filter((_, i) => i % 2) : [])));
   const flies = new Map<string, Fly>(), level = [new Spring(0, 0.8, 0.75), new Spring(0, 0.8, 0.75)] as const, wave = [0, 0], filled = { t: -1, at: -9, worth: 1, wet: 0 };
   /** The bee with the last missing letter of its team. */
   const nearly: ({ id: Pid; at: number } | null)[] = [null, null], tags = new Map<Pid, number>();
@@ -147,7 +149,7 @@ export default defineView2D<State>((v) => {
           const n = s.tiles.reduce((k, q) => k + (q.t === t && q.at >= 0 ? 1 : 0), 0);
           const at = s.back ? s.len - 1 - n : n, one = n === s.len - 1 && s.stage === 'play', free = new Set(s.tiles.filter((q) => q.t === t && q.at >= 0).map((q) => q.at));
           // Which way to read, while nothing says so.
-          if (s.back && s.stage !== 'won') { const e = slot(t, s.len - 1, s.len), b = slot(t, 0, s.len), y = ROW_Y + e.r + 30, u = (now * 0.7) % 1; g.strokeStyle = '#8ff0ff'; g.lineWidth = 9; g.lineCap = g.lineJoin = 'round'; for (let j = 0; j < 3; j++) { const x = lerp(e.x, b.x, (u + j / 3) % 1); g.globalAlpha = Math.sin(((u + j / 3) % 1) * Math.PI); g.beginPath(); g.moveTo(x + 11, y - 13); g.lineTo(x - 5, y); g.lineTo(x + 11, y + 13); g.stroke(); } g.globalAlpha = 1; }
+          if (s.back && s.stage !== 'won') { const e = slot(t, s.len - 1, s.len), b = slot(t, 0, s.len), y = ROW_Y + e.r + 22, u = (now * 0.7) % 1; g.strokeStyle = '#8ff0ff'; g.lineWidth = 9; g.lineCap = g.lineJoin = 'round'; for (let j = 0; j < 3; j++) { const x = lerp(e.x, b.x, (u + j / 3) % 1); g.globalAlpha = Math.sin(((u + j / 3) % 1) * Math.PI); g.beginPath(); g.moveTo(x + 11, y - 13); g.lineTo(x - 5, y); g.lineTo(x + 11, y + 13); g.stroke(); } g.globalAlpha = 1; }
           for (let i = 0; i < s.len; i++) {
             const q = slot(t, i, s.len), next = i === at && s.stage === 'play', k = ease.outBack(clamp01((now - born - 0.1 - i * 0.04) / 0.25)); if (k <= 0) continue;
             g.fillStyle = next ? (one ? C.no : '#ffffff') : withAlpha(C.honeyTop, 0.75); hex(g, q.x, q.y, (q.r + (next ? 5 + pulse(now, one ? 0.5 : 0.9) * (one ? 9 : 5) : 0)) * k); g.fill(); g.fillStyle = C.dark; hex(g, q.x, q.y, (q.r - 6) * k); g.fill();
@@ -177,7 +179,7 @@ export default defineView2D<State>((v) => {
         const u = (gone - rand(i, 1) * 0.55) / 1.05; if (u < 0 || u > 1) continue; const x = lerp(-90, W + 90, u), y = 660 + (rand(i, 2) - 0.5) * 560 + Math.sin(u * 9 + i) * 70, k = 0.9 + rand(i, 3) * 0.9; g.drawImage(midge[Math.floor(now * 20 + i) % 2]!, x - 32 * k, y - 28 * k, 64 * k, 56 * k);
       }
       if (done > 0 && over >= 0) { if (onSteps(now, 3) !== onSteps(now - dt, 3) && now - overAt < 4.6) fx.burst({ x: W / 2 + (v.rng.next() - 0.5) * 1100, y: 130, kind: 'confetti', n: 16, color: [tint[over as 0]!, C.honeyTop, '#ffffff'], speed: 320, gravity: 520, size: 22, life: 2.2, area: 160 }); }
-      for (const p of v.players) { const q = place(p.id, s, true), t = side.get(p.id)!; if (over > -2) v.tag(p.id, q.x, over === t || over < 0 ? q.y + 78 : q.y + 60); else { const want = s.tiles.some((o) => o.by === p.id && o.at < 0) ? R * 1.62 + 58 : 62, dy = lerp(tags.get(p.id) ?? want, want, 1 - Math.exp(-10 * dt)); tags.set(p.id, dy); v.tag(p.id, q.x, q.y + dy); } }
+      for (const p of v.players) { const q = place(p.id, s, true), t = side.get(p.id)!; if (over > -2) v.tag(p.id, q.x, over === t || over < 0 ? q.y + 78 : q.y + 60); else if (high.has(p.id)) { const say = acts.get(p.id)!.say, talks = say && now - say.at < 1.5 && s.stage === 'play'; if (!talks) v.tag(p.id, q.x, q.y - q.h - 41); } else { const want = s.tiles.some((o) => o.by === p.id && o.at < 0) ? R * 1.62 + 58 : 62, dy = lerp(tags.get(p.id) ?? want, want, 1 - Math.exp(-10 * dt)); tags.set(p.id, dy); v.tag(p.id, q.x, q.y + dy); } }
     },
   };
 }, { fonts: ['Bagel Fat One'] });

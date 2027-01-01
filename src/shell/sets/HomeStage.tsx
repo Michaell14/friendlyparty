@@ -5,10 +5,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
 import { ROSTER } from '@/characters/roster';
-import { INK } from '@/engine/tag';
 import { ease } from '@/shared/math';
 import { PLAYER_COLORS } from '@/shared/protocol';
-import { calm, useLoop } from '../lib';
+import { calm, INK, useLoop } from '../lib';
 import { Confetti } from './draw';
 
 interface Spot { id: string; x: number; y: number; h: number; color: string }

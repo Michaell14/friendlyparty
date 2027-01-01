@@ -3,9 +3,10 @@ import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildCity, buildTraffic, DEEP, SKINS } from './city';
-import { BALL_SEC, BALL_STREAK, DROP, FIXED, GOLD, HANG, LOBBY, LOBBY_H, NEXT, REPAIR, roofY, slabX, STOREY, storeys, swing, WIDE, type State, type Tower } from './logic';
+import { BALL_STREAK, DROP, FIXED, GOLD, HANG, LOBBY, LOBBY_H, NEXT, REPAIR, roofY, slabX, STOREY, storeys, swing, WIDE, type State, type Tower } from './logic';
 
 const CAP = 80, WIN = 6, BITS = 28, FOV = 36, REACH = 11;
+const CHAMPION = { size: 44 }, OTHERS = { size: 32 };
 
 interface Actor {
   id: Pid; color: string; lane: number;
@@ -20,7 +21,8 @@ export default defineView3D<State>((v) => {
   const { kit, scene } = v, n = v.players.length;
   const far = swing(n), gap = n > 6 ? 3.25 : n > 4 ? 3.6 : 4, half = ((n - 1) * gap) / 2;
   kit.env('day', { top: '#2a93f0', bottom: '#d6f3ff', fog: '#c9eeff', fogNear: 34, fogFar: 120, horizon: 'none', below: 'none', clouds: false, shadowArea: 17, ground: -50, sun: [-0.45, 0.9, 0.75], sunPower: 1.05, ambient: 1.12 });
-  buildCity(kit, scene, half);
+  const evening = buildCity(kit, scene, half);
+  let gold = 0, tie = '', ended = 0, best: Pid | null = null;
   const traffic = buildTraffic(kit, scene);
 
   /* ---- everything made of floors ---- */
@@ -84,11 +86,33 @@ export default defineView3D<State>((v) => {
   /** The flight being drawn. It comes in from behind the towers, so it never hides anybody's floor. */
   let swung: { a: Actor; from: Actor | null; y: number; x: number; side: number; hit: number; sec: number; off: number; done: boolean } | null = null;
 
-  /** Five dots over the name: perfect floors on the way to the wrecking ball. */
+  /** A small plate above the name: perfect floors on the way to the wrecking ball, which waits at the end of the row. */
   function pips(x: number, y: number, z: number, streak: number) {
-    const q = v.project({ x, y, z }), g = v.g, on = streak % BALL_STREAK || BALL_STREAK, r = n > 6 ? 7 : 9, step = r * 2.7, top = q.y - (n > 6 ? 44 : 50);
-    g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(q.x - step * 2 - r * 1.9, top - r * 1.8, step * 4 + r * 3.8, r * 3.6, r * 1.8); g.fill();
-    for (let i = 0; i < BALL_STREAK; i++) { g.fillStyle = i >= on ? '#4b4570' : on >= 4 ? '#ff5b9a' : '#ffd94a'; g.beginPath(); g.arc(q.x + (i - 2) * step, top, r, 0, TAU); g.fill(); }
+    const q = v.project({ x, y, z }), g = v.g, on = streak % BALL_STREAK || BALL_STREAK, r = n > 6 ? 8 : 9, step = r * 2.8, top = Math.max(112, q.y - 52 - r * 1.8), lit = on >= 4 ? '#ff5b9a' : '#ffd94a', w = step * 4 + r * 4.6;
+    g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(q.x - w / 2, top - r * 1.9, w, r * 3.8, r * 1.9); g.fill();
+    for (let i = 0; i < BALL_STREAK - 1; i++) { g.fillStyle = i < on ? lit : '#4b4570'; g.beginPath(); g.arc(q.x + (i - 2) * step, top, r, 0, TAU); g.fill(); }
+    const bx = q.x + step * 2, k = r * 1.25;
+    g.fillStyle = on >= BALL_STREAK ? lit : on >= 3 ? '#9aa0d8' : '#5d5a8c'; g.fillRect(bx - k, top - k * 0.72, k * 2, k * 1.44); g.fillRect(bx - k * 0.72, top - k, k * 1.44, k * 2);
+    g.fillStyle = '#ffffff'; for (const s of [-1, 1]) g.fillRect(bx + s * k * 0.4 - k * 0.22, top - k * 0.3, k * 0.44, k * 0.5);
+  }
+  /** Floor numbers at both sides of the picture, in front of everything, unless somebody's name needs the spot. */
+  const marks = new Float32Array(18).fill(1);
+  function ruler(dt: number) {
+    const g = v.g;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '32px "Bagel Fat One", sans-serif';
+    for (let k = 0; k < 9; k++) {
+      const q = v.project({ x: 0, y: LOBBY_H + (k + 1) * 10 * STOREY, z: -1.35 });
+      if (q.y < 130 || q.y > 1050) continue;
+      for (let e = 0; e < 2; e++) {
+        const a = actors[e ? n - 1 : 0]!, t = v.project({ x: a.x, y: a.y + size, z: a.z }), busy = q.y > t.y - 118 && q.y < t.y + 34 && Math.abs(t.x - (e ? 1870 : 50)) < 190, i = k * 2 + e;
+        marks[i] = damp(marks[i]!, busy ? 0 : 1, 10, dt);
+        if (marks[i]! < 0.03) continue;
+        const x = e ? 1870 : 50;
+        g.globalAlpha = marks[i]! * 0.94; g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(x - 36, q.y - 25, 72, 50, 14); g.fill();
+        g.fillStyle = '#ffffff'; g.fillText(String((k + 1) * 10), x, q.y + 2);
+      }
+    }
+    g.globalAlpha = 1;
   }
   const shield = kit.ball(1, '#bff4ff', { kind: 'flat', opacity: 0.42, cast: false, receive: false });
   shield.visible = false;
@@ -142,6 +166,7 @@ export default defineView3D<State>((v) => {
       clock += dt;
       traffic(dt, clock);
       const floor = over ? -99 : place(s, dt);
+      gold = damp(gold, s.gold ? 1 : 0, 0.9, dt); evening(gold, focus); ruler(dt);
       s.towers.forEach((t, i) => {
         const a = actors[i]!, f = s[`b${i}`]!, rig = a.rig;
         if (f !== a.floors) { a.roof = 0; for (let k = 0; k < f.length; k += 3) a.roof += f[k + 2] === LOBBY ? LOBBY_H : storeys(f[k + 2]!) * STOREY; rebuild(a, i, f); }
@@ -190,6 +215,10 @@ export default defineView3D<State>((v) => {
           v.tag3(t.id, { x, y: y + size + 0.22, z: a.z + 0.12 }, { size: n > 6 ? 22 : 26 });
           if (t.streak > 1 && t.st !== 'miss') pips(x, y + size + 0.22, a.z, t.streak);
         }
+        if (over) { // the champion grows with the applause
+          const big = best === t.id ? 1 + 0.45 * ease.outBack(clamp(ended / 0.5, 0, 1)) : 1;
+          rig.group.scale.setScalar(big * size / Math.max(1.55, rig.height)); v.tag3(t.id, { x, y: y + size * big + (best === t.id ? 0.9 : 0.22), z: a.z + 0.12 }, best === t.id ? CHAMPION : OTHERS);
+        }
         if (!over && a.roof + 0.4 < floor + 1.2) { // below the picture: point at them
           const q = v.project({ x: a.lane, y: floor, z: 0 });
           v.tag(t.id, q.x, 1036, { size: 26, text: `${t.n}` });
@@ -226,6 +255,12 @@ export default defineView3D<State>((v) => {
       shield.visible = !!s.ball?.safe && !over;
       if (s.ball?.safe) { const a = byId.get(s.ball.to)!.a, w = s.towers[byId.get(s.ball.to)!.i]!.w, k = 1 + Math.sin(clock * 9) * 0.05; shield.position.set(a.lane + s.towers[byId.get(s.ball.to)!.i]!.cx, a.roof - STOREY * 0.9, a.z); shield.scale.set((w * 0.62 + 0.55) * k, 1.05 * k, 1.75 * k); }
 
+      if (over) ended += dt;
+      if (party && tie && ended > 0.9) { // the photo finish, in one line under the skyline
+        const g = v.g, k = ease.outBack(clamp((ended - 0.9) / 0.3, 0, 1));
+        g.save(); g.font = '800 50px Gabarito, sans-serif'; const w = g.measureText(tie).width + 72;
+        g.translate(960, 980); g.scale(k, k); g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(-w / 2, -45, w, 90, 24); g.fill(); g.fillStyle = '#ffd94a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tie, 0, 3); g.restore();
+      }
       if (party && clock > party.next) { // fireworks until the curtain
         party.next = clock + 0.32;
         const at = { x: party.x * 0.7 + v.rng.range(-6.5, 6.5), y: party.y + v.rng.range(0.8, 3), z: -4 };
@@ -280,17 +315,19 @@ export default defineView3D<State>((v) => {
         const p = v.project({ x, y: y + 1.6, z: 0 });
         v.fx.text(p.x, p.y, `-${d.n}`, { color: '#ff4438', size: 90 });
       } else if (name === 'gold') { // low in the picture, so nobody loses sight of their floor
-        kit.dim(1, 4, '#ffcf96');
+        kit.dim(1, 4, '#fff0da');
         v.fx.text(960, 880, 'GOLDEN HOUR', { color: '#ffd94a', size: 110, life: 2.4, rise: 20, tilt: 0 });
         v.fx.text(960, 970, 'Perfect floors count double', { color: '#ffffff', size: 52, life: 2.4, rise: 20, tilt: 0 });
-      } else if (name === 'finish') {
+      } else if (name === 'tie') tie = d.text;
+      else if (name === 'finish') {
         over = true; ball.visible = false;
-        const w = byId.get(d.winners[0])!;
+        const w = byId.get(d.winners[0])!; best = w.a.id;
         crown.visible = true; w.a.rig.wear(crown);
-        actors.forEach((q, i) => { const best = d.winners.includes(q.id), t = s.towers[i]!; q.rig.look(0, 0); q.rig.play(best ? 'cheer' : t.n >= s.towers[w.i]!.n - 4 ? 'shrug' : i % 2 ? 'sad' : 'dance'); q.rig.mood(best ? 'happy' : 'normal'); });
+        actors.forEach((q, i) => { const first = d.winners.includes(q.id), t = s.towers[i]!; q.rig.look(0, 0); q.rig.play(first ? 'cheer' : t.n >= s.towers[w.i]!.n - 4 ? 'shrug' : i % 2 ? 'sad' : 'dance'); q.rig.mood(first ? 'happy' : 'normal'); });
         const x = w.a.lane + s.towers[w.i]!.cx, y = w.a.roof;
-        // The champion on top, the neighbours looking up.
-        kit.cam.to([x * 0.62, y + 0.4, 13.4], [x * 0.84, y - 1.5, 0], 1.5, 40);
+        // The whole skyline in one picture, from the lowest roof to the crown, seen from a little below.
+        const lo = Math.min(...actors.map((q) => q.roof)), top = y + size * 1.45 + 2.4, span = Math.max(top - lo + 1.6, 9), back = Math.max(dWide * 0.97, span / (2 * tan * 0.84)), mid = top - 2 * tan * back * 0.41;
+        kit.cam.to([x * 0.12, mid - back * 0.06, back], [x * 0.03, mid, 0], 1.6, FOV);
         party = { x, y, next: clock };
         for (const k of [-1, 1]) kit.fx.burst({ x: x + k * 1.5, y: y + 0.2, z: 0.5 }, { n: 40, kind: 'confetti', speed: 9, up: 1.5, size: 0.22 });
       }

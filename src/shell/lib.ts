@@ -6,14 +6,14 @@ import { isVip, me, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
+import { listNames } from '@/shared/text';
 import type { CharStyle2D, GameCategory, GameMeta, GameMode, Pid } from '@/shared/types';
+import { INK, luminance, mix, PHOSPHOR } from '@/ui/color';
 
 export { calm } from '@/engine/calm';
+export { listNames, nameOf } from '@/shared/text';
+export { BARS, INK, mix, PHOSPHOR, textOn } from '@/ui/color';
 export { anotherSeason, LENGTHS, minutes, packOf } from './season';
-
-export const INK = '#17122b';
-export const PHOSPHOR = '#f6f7ff';
-export const BAR_COLORS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'];
 
 /** The shared screen, and a laptop whose player runs the party, may drive the menus (the server checks too). */
 export const boss = computed(() => route.value.page === 'tv' || isVip.value);
@@ -30,23 +30,9 @@ export const reader = (s: ShellState): RoomPlayer | null => {
 };
 /** The same for a line that comes with a game. */
 export const forRemote = (text: string) => text.replace(/\bphone(?=s?\b)/g, remoteWord());
-/** What a finger does to this picture, a mouse calls something else. */
-export const tapWord = () => (matchMedia('(any-pointer: fine) and (any-hover: hover)').matches ? 'Click' : 'Tap');
-
 
 /* ------------------------------------------------------------------ colour */
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-export function mix(a: string, b: string, t: number): string {
-  const x = rgb(a), y = rgb(b);
-  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
-}
-export function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-}
-/** Ink or phosphor, whichever reads better on this colour. Games pick their own colours, so it has to be computed. */
-export const textOn = (hex: string) => ((luminance(hex) + 0.05) / 0.058 >= 1.02 / (luminance(hex) + 0.05) ? INK : PHOSPHOR);
 /** A tone for background motifs: a step away from the field, never fighting with the text on it. */
 export const tone = (hex: string, amount = 0.14) => (luminance(hex) > 0.12 ? mix(hex, INK, amount) : mix(hex, PHOSPHOR, amount * 0.8));
 
@@ -64,8 +50,6 @@ export const CATEGORY_NAMES: Record<GameCategory, string> = {
   action: 'Action', race: 'Race', sport: 'Sport', reflex: 'Reflexes', puzzle: 'Puzzle', trivia: 'Trivia', words: 'Words', drawing: 'Drawing', social: 'Bluffing', luck: 'Luck', rhythm: 'Rhythm',
 };
 export const channelNo = (n: number) => String(n).padStart(2, '0');
-export const nameOf = (p: Pick<RoomPlayer, 'name' | 'slot'> | undefined) => p?.name || `Player ${(p?.slot ?? 0) + 1}`;
-export const listNames = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 /** For one line on the TV: three names at most, the others are counted. */
 export const someNames = (names: string[]) => (names.length < 4 ? listNames(names) : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
 

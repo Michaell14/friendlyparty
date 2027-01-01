@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Shape } from '@/ui/bits';
 import { easy } from './comfort';
-import { clamp, feel, type WidgetProps } from './core';
+import { feel, type WidgetProps } from './core';
 import { askMotion, canAsk } from './moves';
 import { Surface, syncKeys, usePadCore } from './pad';
 

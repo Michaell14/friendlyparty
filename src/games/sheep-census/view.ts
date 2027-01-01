@@ -2,7 +2,7 @@ import { bake, fitSize, glow, noise1, panel, textBox, withAlpha } from '@/engine
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { button, cotton, drawBeast, farm, fencePieces, fenceX, hoop, LANE_SCALE, LANES, running, scarf, SEAM, sewing, threadText, type Beast } from './art';
+import { button, cotton, drawBeast, farm, fencePieces, fenceX, forgetWords, hoop, LANE_SCALE, LANES, running, scarf, SEAM, sewing, threadText, type Beast } from './art';
 import { EDGE, FENCE, HOODS_AT, passes, SCENES, TALLY_AT, verdictAt, worth, type Animal, type Scene } from './herd';
 import type { State } from './logic';
 
@@ -11,7 +11,7 @@ const CREAM = '#fff3d6';
 /** The hoop hangs under the question, and moves aside for the count. */
 const HOOP = { x: 960, y: 392, r: 128, side: 206, sideY: 330 };
 
-interface Actor { id: Pid; big: number; x: number; y: number; hop: number; fromX: number; fromY: number; toX: number; toY: number; pop: number; cheer: number; jump: number; /** In the line-up, still in a wool suit. */ hidden: boolean }
+interface Actor { id: Pid; big: number; x: number; y: number; hop: number; fromX: number; fromY: number; toX: number; toY: number; pop: number; cheer: number; jump: number; baa: number; /** In the line-up, still in a wool suit. */ hidden: boolean }
 /** What a jump looks like at distance `u` (-1..1) from the fence. */
 const arc = (u: number) => (Math.abs(u) < 1 ? 1 - u * u : 0);
 
@@ -22,7 +22,7 @@ export default defineView2D<State>((v) => {
   const puffs = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ c: cotton(i * 7 + 1, 500), x: i * 372 - 250, y: [500, 640, 420, 590, 690, 450, 620][i]!, w: 400 + (i % 3) * 70, v: 34 + (i % 3) * 16 }));
   const H = n <= 4 ? 250 : n <= 6 ? 218 : 192;
   const seat = (i: number) => 110 + (1700 * (i + 0.5)) / n;
-  const actors = v.players.map((p, i): Actor => ({ id: p.id, big: 1, x: seat(i), y: BENCH, hop: 1, fromX: seat(i), fromY: BENCH, toX: seat(i), toY: BENCH, pop: 0, cheer: 0, jump: 0, hidden: false }));
+  const actors = v.players.map((p, i): Actor => ({ id: p.id, big: 1, x: seat(i), y: BENCH, hop: 1, fromX: seat(i), fromY: BENCH, toX: seat(i), toY: BENCH, pop: 0, cheer: 0, jump: 0, baa: 0, hidden: false }));
   const byId = new Map(actors.map((a) => [a.id, a]));
 
   // ---- Sewn sky and meadow: one per round, cross-faded while the page turns ------------------------------------------
@@ -153,6 +153,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetWords,
     frame(s, dt) {
       const t = v.time, clock = v.clock, st = s.phase.st;
       if (s.round.n !== roundNo) { roundNo = s.round.n; landed = new Set(); thunder = -1; setScene(s.round.scene); count = null; verdict = false; hoods.length = 0; actors.forEach((a, i) => { a.hidden = false; move(a, seat(i), BENCH); }); }
@@ -208,7 +209,10 @@ export default defineView2D<State>((v) => {
 
     event(name, d) {
       const a = d?.id ? byId.get(d.id) : undefined;
-      if (name === 'sneak' && a) { fx.burst({ x: a.x, y: a.y - H * 0.4, n: 14, kind: 'smoke', color: ['#fff6ea', '#e8dccb'], speed: 260, size: 46, life: 0.5 }); } else if (name === 'lock' && a) { a.jump = 0.4; fx.burst({ x: a.x, y: a.y - H - 20, n: 6, kind: 'star', color: '#ffd166', speed: 220, size: 22, life: 0.5 }); } else if (name === 'finish') {
+      if (name === 'sneak' && a) { fx.burst({ x: a.x, y: a.y - H * 0.4, n: 14, kind: 'smoke', color: ['#fff6ea', '#e8dccb'], speed: 260, size: 46, life: 0.5 }); } else if (name === 'bleat' && a) {
+        // On the chest, where nothing can run by behind it.
+        a.baa = 0.45; fx.text(a.x, a.y - H * 0.24, 'Baa', { color: CREAM, size: 38, life: 0.6, rise: 8, tilt: 0 });
+      } else if (name === 'lock' && a) { a.jump = 0.4; fx.burst({ x: a.x, y: a.y - H - 20, n: 6, kind: 'star', color: '#ffd166', speed: 220, size: 22, life: 0.5 }); } else if (name === 'finish') {
         over = { at: v.clock, id: d.winners[0] ?? null };
         actors.forEach((q, i) => { if (q.id !== over!.id) move(q, seat(i), BENCH); });
       }
@@ -275,6 +279,7 @@ export default defineView2D<State>((v) => {
     if (!verdict && t >= c.verdictAt) {
       verdict = true;
       fx.ring(hoopX, hoopY(), { color: '#ffd166', to: 300, from: 120, width: 18, life: 0.5 });
+      const suits: { x: number; y: number }[] = [];
       for (const p of s.shown!.picks) {
         const a = byId.get(p.id)!, high = a.toY - H - 34 < 330, y = high ? a.toY - H * 0.5 : a.toY - H - 34, lx = a.toX + (high ? (a.toX < 1600 ? 150 : -150) : 0), exact = p.n === c.answer;
         if (exact) { a.cheer = 9; fx.burst({ x: a.toX, y: a.toY - H * 0.7, n: 26, kind: 'confetti', color: ['#ffd166', '#c2476b', '#5fb7c9', CREAM], speed: 640, size: 24, dir: -Math.PI / 2, spread: 0.9 }); }
@@ -282,7 +287,12 @@ export default defineView2D<State>((v) => {
         const top = !s.shown!.picks.some((o) => o.n === p.n && byId.get(o.id)!.toY < a.toY);
         if (p.pts && top) fx.text(clamp(lx, 90, 1830), y, `+${p.pts}`, { color: exact ? '#ffd166' : CREAM, size: exact ? 74 : 58, life: 1.6, rise: 24, tilt: 0 });
         if (exact && top) fx.text(clamp(lx, 150, 1770), y - 76, 'Exact!', { color: '#ffd166', size: 66, life: 1.6, rise: 24, tilt: 0 });
-        if (p.fooled) fx.text(clamp(a.toX, 90, 1830), a.toY - H * 0.24, `Suit +${p.fooled}`, { color: '#ff9fc0', size: 38, life: 1.6, rise: 8, tilt: 0 });
+        if (p.fooled) {
+          // Neighbours on the tape stand closer than the words are wide: one above the other then.
+          const sx = clamp(a.toX, 90, 1830); let sy = a.toY - H * 0.24;
+          while (suits.some((o) => Math.abs(o.x - sx) < 170 && Math.abs(o.y - sy) < 42)) sy -= 44;
+          suits.push({ x: sx, y: sy }); fx.text(sx, sy, `Suit +${p.fooled}`, { color: '#ff9fc0', size: 38, life: 1.6, rise: 8, tilt: 0 });
+        }
       }
     }
     // Needle on a thread: it hangs from the hoop and points at the tape.
@@ -314,19 +324,20 @@ export default defineView2D<State>((v) => {
   function person(s: State, a: Actor, dt: number) {
     const i = v.players.findIndex((p) => p.id === a.id), me = s.seats[i]!, st = s.phase.st, t = v.clock + i * 0.6;
     if (a.hidden && st === 'reveal') return;
-    a.hop = Math.min(1, a.hop + dt / 0.5); a.jump = Math.max(0, a.jump - dt); a.cheer = Math.max(0, a.cheer - dt);
+    a.hop = Math.min(1, a.hop + dt / 0.5); a.jump = Math.max(0, a.jump - dt); a.baa = Math.max(0, a.baa - dt); a.cheer = Math.max(0, a.cheer - dt);
     const k = smoothstep(clamp01(a.hop)), far = Math.hypot(a.toX - a.fromX, a.toY - a.fromY);
     a.x = lerp(a.fromX, a.toX, k); a.y = lerp(a.fromY, a.toY, k) - (far > 8 ? Math.sin(k * Math.PI) * 110 : 0);
     if (me.away && st !== 'reveal') { a.pop = damp(a.pop, 0, 12, dt); g.drawImage(gone, a.x - 75, BENCH - 122); v.tag(a.id, a.x, BENCH + 62, { size: 26 }); return; }
     a.pop = damp(a.pop, 1, 10, dt);
     const pick = verdict ? s.shown?.picks[i] : undefined, thinking = st === 'answer' && !me.locked, h = H * (0.6 + 0.4 * a.pop) * (a.big = damp(a.big, st === 'answer' ? 1.16 : 1, 7, dt));
     const eyes = st === 'run' ? { x: clamp((FENCE - a.x) / 500, -1, 1), y: -0.8 } : undefined;
+    const baa = st === 'ask' || st === 'run' ? Math.sin(clamp01(a.baa / 0.45) * Math.PI) : 0;
     const exact = !!pick && pick.n === s.shown!.answer, hopping = a.hop < 1 && a.hop >= 0 && far > 8, caught = a.hop < 0;
     const pose = caught ? 'cheer' : hopping ? 'jump' : pick ? (exact ? 'cheer' : pick.nap ? 'sleep' : pick.pts ? 'idle' : 'sad') : a.jump > 0 ? 'cheer' : thinking ? 'think' : 'idle';
-    const mood = caught ? 'happy' : pick ? (exact ? 'happy' : pick.nap ? 'sleepy' : pick.pts >= 3 ? 'smug' : pick.pts ? 'normal' : 'sad') : thinking ? 'focus' : me.locked ? 'happy' : st === 'reveal' ? 'shock' : 'focus';
+    const mood = caught || baa > 0.3 ? 'happy' : pick ? (exact ? 'happy' : pick.nap ? 'sleepy' : pick.pts >= 3 ? 'smug' : pick.pts ? 'normal' : 'sad') : thinking ? 'focus' : me.locked ? 'happy' : st === 'reveal' ? 'shock' : 'focus';
     // Counting along: a nod for every animal that goes over.
     const nod = st === 'run' && !calm ? Math.sin(v.time * 9 + i) * 0.018 : 0;
-    v.char(a.id, { x: a.x, y: a.y + 4, h, pose, mood, t, face: a.x < 960 ? 1 : -1, look: eyes, lean: nod, squash: 1 - Math.sin(clamp01(a.jump / 0.4) * Math.PI) * 0.06 });
+    v.char(a.id, { x: a.x, y: a.y + 4, h, pose, mood, t, face: a.x < 960 ? 1 : -1, look: eyes, lean: nod, squash: 1 - Math.sin(clamp01(a.jump / 0.4) * Math.PI) * 0.06 + baa * 0.07 });
     if (me.locked && st === 'answer') { const y = a.y - h - 34 + Math.sin(t * 4) * 3; g.drawImage(tick, a.x - 36, y - 30, 72, 72); }
     if (st !== 'reveal') v.tag(a.id, a.x, BENCH + 62, { size: 26 });
   }

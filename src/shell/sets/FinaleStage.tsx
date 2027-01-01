@@ -4,11 +4,10 @@
  */
 import { useMemo, useRef } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
-import { INK } from '@/engine/tag';
 import { ease } from '@/shared/math';
 import { cues } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
-import { BAR_COLORS, calm, mix, nameOf, PHOSPHOR, useLoop } from '../lib';
+import { BARS, calm, INK, mix, nameOf, PHOSPHOR, useLoop } from '../lib';
 import { Confetti, glyph, label, slab, TEXT } from './draw';
 
 export interface FinaleStageProps {
@@ -87,7 +86,7 @@ function paintSet(lit: boolean, { x: sx, y: sy }: Spill): HTMLCanvasElement {
   g.fillStyle = dark; g.fillRect(0, 0, c.width, c.height);
   g.translate(sx, sy);
   const bw = 1540 / 6;
-  BAR_COLORS.forEach((b, i) => { g.fillStyle = lit ? mix(b, dark, 0.28) : mix(b, dark, 0.8); g.fillRect(190 + i * bw, -sy, bw + 1, H + sy); });
+  BARS.forEach((b, i) => { g.fillStyle = lit ? mix(b, dark, 0.28) : mix(b, dark, 0.8); g.fillRect(190 + i * bw, -sy, bw + 1, H + sy); });
   g.fillStyle = INK; g.fillRect(-sx, 846, W + 2 * sx, 8);
   g.fillStyle = '#7d1c46'; g.fillRect(-sx, 854, W + 2 * sx, H);
   g.fillStyle = '#93254f'; g.beginPath(); g.ellipse(960, 1000, 900, 108, 0, 0, 7); g.fill();
@@ -239,7 +238,7 @@ export function FinaleStage({ night, order, photos = 0, clock, spill }: FinaleSt
     };
     cheer('p3', q.third, 3, 50); cheer('p2', q.second, 2, 60);
     const colors = steps.find((s) => s.place === 1)!.spots.map((o) => o.p.color);
-    once('p1', q.first + 0.34, t, () => { for (const x of [180, 960, 1740]) confetti.current.burst(x, x === 960 ? 400 : 900, [...colors, ...BAR_COLORS], 90, 1.35); });
+    once('p1', q.first + 0.34, t, () => { for (const x of [180, 960, 1740]) confetti.current.burst(x, x === 960 ? 400 : 900, [...colors, ...BARS], 90, 1.35); });
     // It snows while the winner is celebrated and then stops: photos and the table want to be looked at.
     if (won && t < q.table + 2 && night.bye === null) confetti.current.rain(1 / 60, [...colors, ...colors, '#ffd60a', PHOSPHOR], t < q.table ? 46 : 12, W, sx, sy);
   }

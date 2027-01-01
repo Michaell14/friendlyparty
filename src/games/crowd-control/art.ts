@@ -64,7 +64,8 @@ export function bananaSheet(bare = false): Sheet {
   for (const act of Object.keys(FRAMES) as Act[]) out[act] = [false, true].map((back) => Array.from({ length: FRAMES[act] }, (_, i) => bake(BW, BH, (g) => { g.translate(FX, FY); paintBanana(g, act, i / FRAMES[act], back, bare); }, SCALE)));
   return out;
 }
-const HALOS = new Map<HTMLCanvasElement, HTMLCanvasElement>();
+/** Weak, so the outlines go when the bananas of a finished game go. */
+const HALOS = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /** The fat outline behind the banana the glove would take. Made when first needed, one colour per game. */
 function haloOf(img: HTMLCanvasElement, color: string): HTMLCanvasElement {
   let out = HALOS.get(img);

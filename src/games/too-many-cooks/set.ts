@@ -52,7 +52,7 @@ export function buildSet(kit: Kit3D, colors: readonly [string, string]): Set3 {
     // The pass, with a cloth in the colour of the house.
     cabinet(far, 5.2, PASS_Z - 0.12, 3.7, 0.95); doors(far, 5.2, PASS_Z + 0.37, 3.7, 4);
     kit.box(3.5, 0.03, 0.7, '#ffffff', { kind: 'clay', parent: fix, x: X(5.2), y: TOP + 0.015, z: PASS_Z - 0.06, pattern: 'checker', pattern2: pale, repeat: [14, 3] });
-    PLATES.forEach((u) => kit.mesh(F.plateGeo(), '#ffffff', { ...far, x: X(u), y: TOP + 0.03, z: PASS_Z - 0.05, cast: false }));
+    PLATES.forEach((u) => kit.mesh(F.plateGeo(), '#ffffff', { ...far, x: X(u), y: TOP + 0.03, z: PASS_Z - 0.05, cast: false }).scale.set(1.5, 1, 1.02));
 
     // Stoves along the outer side, and the red thing one hopes not to need.
     cabinet(far, 7.05, -0.1, 0.95, 3.6);

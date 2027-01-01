@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
-import { clamp, damp, ease, TAU } from '@/shared/math';
+import { clamp, damp, ease, TAU, wrapAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { paperCrowd, type Seat } from './crowd';
 import { LIGHT_R, ring, type Fighter, type Hit, type State } from './logic';
@@ -9,7 +9,7 @@ const INK = '#2c1428', RED = '#d8344a', GOLD = '#ffcf5c', CREAM = '#f6e3c1', FLO
 
 interface Actor {
   id: Pid; root: THREE.Group; pivot: THREE.Group; rig: ReturnType<View3D['char']>; cape: THREE.Object3D; /** whose feet these are, and whom a punch would hit */ arrow: THREE.Mesh; glove: THREE.Object3D; other: THREE.Object3D;
-  size: number; tall: number; st: string; since: number; px: number; pz: number; speed: number; flap: number; flips: number; swell: number; duck: number; air: number;
+  size: number; tall: number; st: string; since: number; px: number; pz: number; speed: number; flap: number; flips: number; swell: number; duck: number; air: number; /** how far this actor has turned out towards the camera */ cheat: number; lean: number;
 }
 
 /** A thick cord between two corner posts. It hangs through, and it gives when somebody arrives. */
@@ -89,8 +89,8 @@ export default defineView3D<State>((v) => {
 
   // ---- The hall -----------------------------------------------------------------------------------------------------
   const seats: Seat[] = [], rnd = () => v.rng.next();
-  for (let r = 0; r < 4; r++) { const w = W + 3.4 + r * 1.3, m = Math.round(w * 1.18); for (let i = 0; i < m; i++) seats.push({ x: ((i + 0.5 + (r % 2) * 0.35) / m - 0.5) * 2 * w + (rnd() - 0.5) * 0.3, y: 1.0 + r * 1.05, z: -D - 1.5 - r * 1.35, s: 1.12 + rnd() * 0.16, shade: 0.84 - r * 0.13 }); }
-  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) seats.push({ x: s * (W + 1.7 + r * 1.5), y: -0.2 + r * 0.55 - i * 0.12, z: -D + 0.9 + i * 2.15 + (r % 2) * 0.8, s: 1.1, shade: 0.76 - r * 0.12 });
+  for (let r = 0; r < 4; r++) { const w = W + 3.4 + r * 1.3, m = Math.round(w * 1.18); for (let i = 0; i < m; i++) seats.push({ x: ((i + 0.5 + (r % 2) * 0.35) / m - 0.5) * 2 * w + (rnd() - 0.5) * 0.3, y: 1.0 + r * 1.05, z: -D - 1.5 - r * 1.35, s: 1.12 + rnd() * 0.16, shade: 0.72 - r * 0.11 }); }
+  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) seats.push({ x: s * (W + 1.7 + r * 1.5), y: -0.2 + r * 0.55 - i * 0.12, z: -D + 0.9 + i * 2.15 + (r % 2) * 0.8, s: 1.1, shade: 0.66 - r * 0.1 });
   const crowd = paperCrowd(scene, seats, rnd);
   const lamps = [-1, 1].map((s) => kit.beam({ from: [s * (W + 1), 13, -D - 3], to: [s * R.x * 0.45, 0.1, 0], r: 3, width: 0.5, color: '#ffd9a0', power: 0.28 }));
   const spot = kit.beam({ from: [0, 14, -D], to: [0, 0.1, 0], r: LIGHT_R, width: 0.5, color: '#fff2c4', power: 0 });
@@ -163,22 +163,22 @@ export default defineView3D<State>((v) => {
     const mitt = () => { const g = new THREE.Group(); kit.ball(0.2, p.color, { kind: 'soft', outline: true, segments: 16, z: 0.03, parent: g }); kit.ball(0.09, p.color, { kind: 'soft', outline: true, segments: 10, x: 0.15, y: 0.02, z: 0.1, parent: g }); kit.tube(0.14, 0.16, 0.11, '#fff3df', { kind: 'soft', outline: true, y: 0.17, parent: g }); return g; };
     const glove = mitt(), other = mitt(); rig.hold(glove, 'right'); rig.hold(other, 'left');
     const arrow = kit.extrude([[-0.34, 0], [0, 0.42], [0.34, 0], [0, 0.13]], 0.05, p.color, { flat: true, kind: 'flat', outline: true, cast: false, parent: root }); arrow.position.set(0, 0.08, 0.86);
-    return { id: p.id, root, pivot, rig, cape, arrow, glove, other, size, tall, st: '', since: 0, px: 0, pz: 0, speed: 0, flap: 0, flips: 0, swell: 1, duck: 0, air: 1 };
+    return { id: p.id, root, pivot, rig, cape, arrow, glove, other, size, tall, st: '', since: 0, px: 0, pz: 0, speed: 0, flap: 0, flips: 0, swell: 1, duck: 0, air: 1, cheat: 0, lean: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
   // ---- Camera: as close as the ropes allow, heads at the back clear of the score strip ---------------------------------
   const FOV = 25, eye = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 200), probe = new THREE.Vector3();
   function shot(wide: number, back: number, front: number, pitch: number): { pos: [number, number, number]; look: [number, number, number] } {
-    for (let dist = 16; ; dist += 0.25) for (let mid = -1.5; mid < 1.5; mid += 0.1) {
+    for (let dist = 16; ; dist += 0.25) for (let mid = -1.5; mid < 1.5; mid += 0.1) for (let rise = 0; rise < 2.4; rise += 0.15) {
       const pos: [number, number, number] = [0, Math.sin(pitch) * dist, mid + Math.cos(pitch) * dist];
-      eye.position.set(...pos); eye.lookAt(0, 0, mid); eye.updateMatrixWorld();
+      eye.position.set(...pos); eye.lookAt(0, rise, mid); eye.updateMatrixWorld();
       const at = (x: number, y: number, z: number) => probe.set(x, y, z).project(eye);
-      if (Math.abs(at(wide, 0.3, front).x) < 0.985 && probe.y > -0.97 && at(0, 2.9, back).y < 0.8) return { pos, look: [0, 0, mid] };
-      if (dist > 60) return { pos, look: [0, 0, mid] };
+      // The front ropes lie near the lower edge; what is left over at the top belongs to the house.
+      if (dist > 60 || (Math.abs(at(wide, 0.3, front).x) < 0.985 && probe.y > -0.9 && probe.y < -0.78 && at(0, 2.9, back).y < 0.8)) return { pos, look: [0, rise, mid] };
     }
   }
-  const main = shot(R.x + 0.35, -R.z + 0.5, D - 0.1, 0.68);
+  const main = shot(R.x + 0.35, -R.z + 0.5, D - 0.1, 0.54);
   kit.cam.set(main.pos, main.look, FOV); kit.cam.drift(0.3);
 
   /** How much bigger the winner gets for the picture with the belt. */
@@ -190,8 +190,8 @@ export default defineView3D<State>((v) => {
   /** What is being shouted right now, so that a new word finds a free place instead of landing on an old one. */
   const said = Array.from({ length: 8 }, () => ({ x: 0, y: 0, w: 0, h: 0, until: 0 }));
   let turn = 0;
-  function shout(x: number, y: number, text: string, color: string, size: number, life: number) {
-    const w = text.length * size * 0.6, h = size * 0.98, t = v.clock;
+  function place(x: number, y: number, w: number, h: number, life: number) {
+    const t = v.clock;
     x = clamp(x, w / 2 + 24, 1896 - w / 2); y = clamp(y, 172, 960);
     for (let i = 0; i < 6; i++) {
       const o = said.find((q) => q.until > t && Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - y) < (q.h + h) / 2);
@@ -199,7 +199,40 @@ export default defineView3D<State>((v) => {
       y = o.y + ((o.h + h) / 2 + 2) * (o.y > 330 && i < 2 ? -1 : 1);
     }
     const q = said[turn = (turn + 1) % said.length]!; q.x = x; q.y = y; q.w = w; q.h = h; q.until = t + life * 0.75;
-    v.fx.text(x, y, text, { color, size, life });
+    return q;
+  }
+  function shout(x: number, y: number, text: string, color: string, size: number, life: number) { const q = place(x, y, text.length * size * 0.6, size * 0.98, life); v.fx.text(q.x, q.y, text, { color, size, life }); }
+
+  // ---- Who is acting with whom: a stitched loop on the canvas around both of them, half in each colour -------------------
+  const LOOP = 22, loops = kit.pool(kit.geo.box(0.4, 0.07, 0.2, 0.03), '#ffffff', LOOP * 8, { kind: 'flat', cast: false, outline: 0.06 }), bond = (by: string, again: boolean) => (again ? '#b9a9a9' : by === 'ref' ? '#fff8ec' : v.player(by).color);
+  let drawn = 0;
+  function scenes(s: State, t: number) {
+    let i = 0;
+    if (!over) for (const h of s.hits) {
+      if (h.by === 'hammer' || i >= LOOP * 8) continue;
+      const a = byId.get(h.on)!.root.position, b = h.by === 'ref' ? ref.position : byId.get(h.by)!.root.position, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+      const k = 0.6 + 0.4 * ease.outBack(clamp((v.time - h.from) / 0.2, 0, 1)), L = (d / 2 + 1.3) * k, S = 1.45 * k, cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, one = bond(h.by, h.again), two = h.again ? one : v.player(h.on).color;
+      for (let j = 0; j < LOOP; j++) {
+        const q = ((j + (t * 1.6) % 1) / LOOP) * TAU, c = Math.cos(q), n = Math.sin(q), x = c * L, z = n * S, tx = -n * L, tz = c * S;
+        loops.set(i++, cx + ux * x - uz * z, 0.13, cz + uz * x + ux * z, { ry: -Math.atan2(uz * tx + ux * tz, ux * tx - uz * tz), s: k, color: c > 0 ? one : two });
+      }
+    }
+    const used = i; while (i < drawn) loops.hide(i++);
+    if (used || drawn) loops.commit(); drawn = used;
+  }
+
+  /** One deal, one sign: the word, and under it what each of them gets, on a ribbon in the colours of everybody involved. */
+  interface Deal { x: number; y: number; at: number; word: string; big: boolean; pay: string; colors: string[] }
+  const deals: Deal[] = [];
+  function sign(q: Deal, t: number): boolean {
+    const u = t - q.at, life = q.big ? 1.25 : 1; if (u > life) return false;
+    const { g } = v, size = q.big ? 88 : 62, pop = ease.outBack(clamp(u / 0.18, 0.01, 1)), w = q.pay.length > 3 ? 206 : 120, h = 60;
+    g.save(); g.translate(q.x, q.y - Math.min(u, 0.5) * 40); g.scale(pop, pop); g.globalAlpha = clamp((life - u) / 0.2, 0, 1);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `${size}px "Bagel Fat One"`; g.lineWidth = size * 0.24; g.strokeStyle = INK; g.strokeText(q.word, 0, 0); g.fillStyle = q.big ? GOLD : '#ffffff'; g.fillText(q.word, 0, 0);
+    const top = size * 0.5; g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2 - 6, top - 6, w + 12, h + 12, 22); g.fill();
+    g.save(); g.beginPath(); g.roundRect(-w / 2, top, w, h, 17); g.clip(); q.colors.forEach((c, i) => { g.fillStyle = c; g.fillRect(-w / 2 + (i * w) / q.colors.length, top, w / q.colors.length + 1, h); }); g.restore();
+    g.font = '46px "Bagel Fat One"'; g.lineWidth = 11; g.strokeStyle = INK; g.strokeText(q.pay, 0, top + h / 2 + 2); g.fillStyle = '#ffffff'; g.fillText(q.pay, 0, top + h / 2 + 2);
+    g.restore(); return true;
   }
 
   /** The ring that closes around whoever is about to be hit. When it meets the dashed one: FLY. */
@@ -208,10 +241,10 @@ export default defineView3D<State>((v) => {
     const k = clamp((h.at - t) / (h.at - h.from), -0.4, 1), goal = unit * 1.12, r = goal * (1 + Math.max(0, k) * 1.0) * (k < 0 ? 1 + k * 0.25 : 1), near = Math.abs(h.at - t) < 0.09;
     const color = h.again ? '#b9a9a9' : h.by === 'ref' ? '#ffffff' : h.by === 'hammer' ? '#ff6f91' : v.player(h.by).color;
     g.save(); g.translate(c.x, c.y); g.globalAlpha = k < 0 ? clamp(1 + k * 2.6, 0, 1) : clamp((1 - k) * 6, 0, 1);
-    g.lineWidth = 15; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, goal, 0, TAU); g.stroke();
+    g.lineWidth = 14; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, goal, 0, TAU); g.stroke();
     g.lineWidth = 8; g.strokeStyle = near ? GOLD : '#fff8ec'; g.beginPath(); g.arc(0, 0, goal, 0, TAU); g.stroke();
-    g.lineWidth = near ? 34 : 27; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
-    g.lineWidth = near ? 24 : 17; g.strokeStyle = color; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+    g.lineWidth = near ? 30 : 22; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+    g.lineWidth = near ? 20 : 13; g.strokeStyle = color; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
     if (h.by === 'ref') { g.strokeStyle = INK; g.setLineDash([22, 22]); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.setLineDash([]); }
     const label = h.again ? '½' : x2 ? 'x2' : '';
     if (label) { g.font = '54px "Bagel Fat One"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 14; g.lineJoin = 'round'; g.strokeStyle = INK; g.strokeText(label, r * 0.76, -r * 0.76); g.fillStyle = h.again ? '#ffffff' : GOLD; g.fillText(label, r * 0.76, -r * 0.76); }
@@ -244,7 +277,10 @@ export default defineView3D<State>((v) => {
     else if (target) { rig.mood('shock'); rig.play('crouchwide'); }
     else if (a.st === 'up' && a.since > 1.1 && a.speed < 0.3) { rig.mood('happy'); rig.play('star'); } // hit me!
     else { rig.mood(m.chair ? 'smug' : 'normal'); rig.play('idle'); }
-    a.pivot.rotation.x = tilt;
+    // On stage nobody turns their back on the house: whoever stands there plays to the camera, head up. Runners look where they run.
+    const calm = m.st === 'up' && a.speed < 0.6, k = m.st === 'fly' || m.st === 'down' || m.st === 'flop' ? 0 : calm && !target ? 0.5 : calm || m.st === 'wind' || m.st === 'hang' || m.st === 'pose' ? 0.32 : 0.14;
+    a.cheat = damp(a.cheat, -wrapAngle(m.yaw) * k, 9, dt); a.lean = damp(a.lean, calm ? 0.16 : 0, 7, dt);
+    a.pivot.rotation.set(tilt - a.lean * Math.cos(m.yaw), a.cheat, -a.lean * Math.sin(m.yaw));
     a.swell = damp(a.swell, swell, 16, dt); a.glove.scale.setScalar(a.swell); a.glove.visible = holder !== a.id;
     a.flap = damp(a.flap, clamp(a.speed * 0.1 + (m.st === 'fly' ? 1.1 : 0), 0, 1.25), 7, dt);
     a.cape.rotation.x = 0.1 + a.flap + Math.sin(t * (3 + a.speed) + a.px) * (0.04 + a.flap * 0.1);
@@ -284,7 +320,7 @@ export default defineView3D<State>((v) => {
         const a = byId.get(m.id)!;
         const d = Math.hypot(m.x - a.px, m.z - a.pz); a.speed = damp(a.speed, d > 2 ? 0 : d / Math.max(dt, 1e-3), 12, dt); a.px = m.x; a.pz = m.z;
         a.root.position.set(m.x, m.y + 0.04, m.z); a.root.rotation.y = m.yaw;
-        if (over && a === champ) { a.pivot.rotation.x = 0; a.swell = 1; a.glove.scale.setScalar(1.2); a.arrow.visible = false; crown(a, t); a.root.scale.setScalar(damp(a.root.scale.x, CROWN, 3, dt)); a.cape.rotation.x = 0.15 + Math.sin(t * 3) * 0.05; continue; }
+        if (over && a === champ) { a.pivot.rotation.set(0, 0, 0); a.swell = 1; a.glove.scale.setScalar(1.2); a.arrow.visible = false; crown(a, t); a.root.scale.setScalar(damp(a.root.scale.x, CROWN, 3, dt)); a.cape.rotation.x = 0.15 + Math.sin(t * 3) * 0.05; continue; }
         pose(a, m, s, t, dt);
         a.arrow.visible = !over && !s.hammer && (m.st === 'up' || m.st === 'pose' || m.st === 'whiff');
         if (over) { if (m.st === 'up' && a.speed < 1) { a.rig.play(a.px < 0 ? 'cheer' : 'dizzy', { speed: 0.8 }); a.rig.mood(a.px < 0 ? 'happy' : 'normal'); } continue; }
@@ -299,9 +335,12 @@ export default defineView3D<State>((v) => {
         refSwing = damp(refSwing, want, r.st === 'wind' && left > 0.12 ? 6 : 22, dt); refSwing2 = damp(refSwing2, up ? 0.3 : -Math.sin(refStep) * 0.6, 12, dt);
         refArm.rotation.x = -refSwing; refArm2.rotation.x = -refSwing2; refArm.rotation.z = up ? 0.35 : 0; }
 
+      scenes(s, t);
       if (!over) for (const h of s.hits) { const a = byId.get(h.on)!, m = s.men.find((q) => q.id === h.on)!, p = s.men.find((q) => q.id === h.by); aimRing(h, a, v.time, !!p?.chair || (s.light.on && h.by !== 'ref' && Math.hypot(m.x - s.light.x, m.z - s.light.z) < LIGHT_R)); }
 
       if (!over) for (const a of actors) v.tag3(a.id, { x: a.root.position.x, y: a.root.position.y + a.tall + 0.08, z: a.root.position.z }, { size: 30 });
+
+      for (let i = deals.length - 1; i >= 0; i--) if (over || !sign(deals[i]!, t)) deals.splice(i, 1);
 
       // The hammer: as long as the ring is wide, whichever way it points.
       const hm = s.hammer;
@@ -321,9 +360,12 @@ export default defineView3D<State>((v) => {
         kit.fx.burst(p, { n: big ? 22 : 10, kind: 'star', color: [GOLD, '#ffffff', v.player(d.on).color], speed: big ? 9 : 5, size: big ? 0.34 : 0.24, life: 0.6 });
         kit.fx.ring({ x: d.x, y: 0.12, z: d.z }, { color: '#ffffff', to: big ? 3 : 1.8, width: 0.3 });
         if (big) { kit.cam.shake(0.3); crowd.cheer(d.paid.length > 2 ? 1 : 0.7); if (d.paid.length > 2) kit.cam.punch(0.4); v.fx.hitstop(0.05); } else if (d.q === 2) crowd.cheer(0.35);
-        const q = screen(d.x, a.tall + 0.7, d.z), word = d.paid.length > 2 && d.by[0] !== 'hammer' ? 'SOLD OUT!' : big ? 'SOLD!' : d.q === 2 ? 'NICE!' : 'JUST!';
-        shout(q.x, q.y, word, big ? GOLD : '#ffffff', big ? 86 : 54, big ? 1 : 0.7);
-        for (const e of d.paid) { const o = byId.get(e.id)!, w = screen(o.px, o.tall * 0.55, o.pz); shout(w.x, w.y + 40, `+${e.p}`, v.player(e.id).color, 64, 0.95); }
+        const word = d.paid.length > 2 && d.by[0] !== 'hammer' ? 'SOLD OUT!' : big ? 'SOLD!' : d.q === 2 ? 'NICE!' : 'JUST!', size = big ? 88 : 62;
+        // The sign hangs over the middle of the scene, because the points belong to everybody in it.
+        let x = d.x, z = d.z; if (d.by[0] !== 'hammer') { for (const e of d.paid) if (e.id !== d.on) { x += byId.get(e.id)!.px; z += byId.get(e.id)!.pz; } x /= d.paid.length; z /= d.paid.length; }
+        const q = screen(x, a.tall + 0.6, z), pay = d.paid.length > 1 && d.paid.every((e: { p: number }) => e.p === d.paid[0].p) ? `+${d.paid[0].p} each` : `+${d.paid.find((e: { id: Pid }) => e.id === d.on).p}`, w = Math.max(word.length * size * 0.6, 220), at = place(q.x, q.y - 20, w, size + 70, 1.1);
+        deals.push({ x: at.x, y: at.y - 24, at: v.clock, word, big, pay, colors: pay.includes('each') ? d.paid.map((e: { id: Pid }) => v.player(e.id).color) : [v.player(d.on).color] });
+        if (d.by[0] === 'hammer') { const e = d.paid[0], o = byId.get(e.id)!, c = screen(o.px, o.tall * 0.55, o.pz); shout(c.x, c.y + 40, `+${e.p}`, v.player(e.id).color, 64, 0.95); }
       } else if (name === 'chain') {
         // One falls, the next one falls with them, and the one after that: people going over like dominoes.
         const a = byId.get(d.id)!, q = screen(a.px, a.tall + 0.6, a.pz), row = d.n > 2;

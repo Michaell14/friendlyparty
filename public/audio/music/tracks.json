@@ -3,7 +3,6 @@
   "guide": {"file": "guide.mp3", "bpm": 104, "loopStart": 0.270998, "loopEnd": 46.424853, "beats": 80, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 46.653855, "v": "0295d51c"},
   "results": {"file": "results.mp3", "bpm": 118, "loopStart": 0.278662, "loopEnd": 49.092222, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 49.31356, "v": "a9a35aec"},
   "finale": {"file": "finale.mp3", "bpm": 124, "loopStart": 0.212766, "loopEnd": 54.406304, "beats": 112, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 54.693537, "v": "c19e85fe"},
-  "board": {"file": "board.mp3", "bpm": 108, "loopStart": 0.266259, "loopEnd": 53.599592, "beats": 96, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 53.833333, "v": "c3b2675f"},
   "action_a": {"file": "action_a.mp3", "bpm": 140, "loopStart": 0.26619, "loopEnd": 55.123333, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 55.357143, "v": "8e2461ac"},
   "action_b": {"file": "action_b.mp3", "bpm": 164, "loopStart": 0.250204, "loopEnd": 47.079478, "beats": 128, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 47.329274, "v": "63b842b7"},
   "action_c": {"file": "action_c.mp3", "bpm": 172, "loopStart": 0.246825, "loopEnd": 56.060771, "beats": 160, "beatsPerBar": 4, "firstBeatAt": 0, "gain": 1, "seconds": 56.313946, "v": "9ee6897b"},

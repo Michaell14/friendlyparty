@@ -10,9 +10,10 @@
  * moved further than snapDist, jumps instead of sliding.
  * Unchanged branches are returned by reference, so static data costs nothing.
  */
+import { TAU } from './math';
+
 const LINEAR = new Set(['x', 'y', 'z', 'x2', 'y2', 'z2', 'alt', 'rad', 'scale', 'prog', 'lift']);
 const ANGLES = new Set(['ang', 'yaw', 'rot', 'dir', 'heading', 'tilt']);
-const TAU = Math.PI * 2;
 
 export interface InterpOptions {
   snapDist: number;

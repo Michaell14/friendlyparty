@@ -2,7 +2,6 @@
 import { useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { luminance, textWidth } from '@/engine/draw2d';
-import { Bars } from '@/ui/bits';
 import { isSignal } from './util';
 
 export interface BannerCall {

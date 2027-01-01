@@ -23,7 +23,7 @@ export function axl(S: Sculpt) {
   S.both((q) => S.add(tube([[0, 0, 0, 0.026], [0.25, 0, 0, 0.034], [0.6, 0, 0, 0.03], [1, 0, 0, 0.028]], { seg: 7, sub: 3 }).warp((v) => { const p = wrap((A0 - 0.02) * q, 0.81 - v[0] * 0.41, 0.008 + v[2]); v[0] = p[0] + v[1] * 0.8 * q; v[1] = p[1]; v[2] = p[2]; }), '@', spine, { finish: 'cloth' }));
   S.add(sheet((u, v) => wrap(A0 + u * SPAN, 0.435 - v * 0.05, 0.012), 18, 1, 0.04), '@', spine, { finish: 'cloth' });
   // Turned-up lapels.
-  S.both((q, s) => S.add(pillow([[0, 0], [0.13, 0.03], [0.17, -0.1], [0.05, -0.2]], 0.045, { rings: 2, cx: 0.08, cy: -0.06 }).rot(-0.1, 0.55, -0.1).move(0.095, 0.79, 0.175).warp((v) => { v[0] *= q; }).orient(), '@', 'chest', { finish: 'cloth', tiny: true }));
+  S.both((q) => S.add(pillow([[0, 0], [0.13, 0.03], [0.17, -0.1], [0.05, -0.2]], 0.045, { rings: 2, cx: 0.08, cy: -0.06 }).rot(-0.1, 0.55, -0.1).move(0.095, 0.79, 0.175).warp((v) => { v[0] *= q; }).orient(), '@', 'chest', { finish: 'cloth', tiny: true }));
   const back = new Surface([vest], -1);
   S.sticker(denseO(starO(0.13, 0.5), 0.05), '@', 'chest', { y: 0.6, thick: 0.02, on: back, finish: 'gloss' });
 

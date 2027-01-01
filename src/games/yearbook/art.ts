@@ -138,6 +138,7 @@ export function voteSticker(p: PlayerInfo): HTMLCanvasElement {
 }
 
 const labels = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>();
+export const forgetLabels = () => labels.clear();
 /** A strip of tape with a few handwritten words. */
 export function label(text: string, color: string) {
   let l = labels.get(text);

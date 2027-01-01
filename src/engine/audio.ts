@@ -115,7 +115,7 @@ class Engine implements AudioEngine {
   phone = false;
 
   private ctx: AudioContext | null = null;
-  private bus!: { master: GainNode; music: GainNode; duck: GainNode; sfx: GainNode; voice: GainNode; meter: AnalyserNode };
+  private bus!: { master: GainNode; music: GainNode; duck: GainNode; sfx: GainNode; voice: GainNode };
   private sprite: Sprite | null = null;
   private spriteOf: 'phone' | 'sprite' | null = null;
   /** Asked for while we were not ready: the latest effect, and the latest syllable. */
@@ -133,7 +133,6 @@ class Engine implements AudioEngine {
   /** Decoded tracks, most recently used last. Two is enough for a crossfade or a preload. */
   private decoded = new Map<TrackName, AudioBuffer>();
   private loading = new Map<TrackName, { promise: Promise<AudioBuffer | null>; abort: AbortController }>();
-  private wave = new Float32Array(256);
 
   private lines: Promise<Record<string, LineInfo> | null> | null = null;
   private clips = new Map<string, Promise<AudioBuffer | null>>();
@@ -173,13 +172,12 @@ class Engine implements AudioEngine {
     // The node adds make-up gain by itself; taking most of it back keeps quiet scenes at the level they were mixed at.
     const after = g(0.72);
     limiter.connect(after).connect(c.destination);
-    const master = g(), music = g(), duck = g(), sfx = g(), voice = g(), meter = c.createAnalyser();
-    meter.fftSize = 256;
+    const master = g(), music = g(), duck = g(), sfx = g(), voice = g();
     music.connect(duck).connect(master);
     sfx.connect(master);
-    voice.connect(master); voice.connect(meter);
+    voice.connect(master);
     master.connect(limiter);
-    this.bus = { master, music, duck, sfx, voice, meter };
+    this.bus = { master, music, duck, sfx, voice };
     this.applyLevels(0);
 
     c.addEventListener('statechange', () => {
@@ -554,24 +552,8 @@ class Engine implements AudioEngine {
 
   listen(fn: (line: { id: string; text: string; seconds: number } | null) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
 
-  /** 0..1, how open the presenter's mouth should be. */
-  loudness() {
-    if (!this.on) return 0;
-    this.bus.meter.getFloatTimeDomainData(this.wave);
-    let sum = 0;
-    for (const v of this.wave) sum += v * v;
-    return Math.min(1, Math.sqrt(sum / this.wave.length) * 3.2);
-  }
-
-  /** Has a track or lines ready before they are needed. Downloads one thing after the other so it never competes with the game. */
-  async preload(what: { music?: TrackName; lines?: string[] }) {
-    if (!this.unlocked || this.phone) return;
-    if (what.music) await this.decode(what.music);
-    if (what.lines?.length) {
-      const s = await this.script();
-      for (const id of what.lines) if (s?.[id]) await this.clip(id, s[id]!.h);
-    }
-  }
+  /** Has a track ready before it is needed. */
+  preload(track: TrackName) { if (this.unlocked && !this.phone) void this.decode(track); }
 
   setPhone(on: boolean) {
     if (this.phone === on) return;
@@ -608,11 +590,8 @@ export const musicBeat = () => engine.beat();
  */
 export const syncMusic = (seconds: number) => engine.sync(seconds);
 
-/** Fetch ahead, e.g. the next game's track and title while its intro card is up. */
-export const preloadAudio = (what: { music?: TrackName; lines?: string[] }) => engine.preload(what);
-
-/** Loudness of the announcer right now, 0..1, for mouth movement. */
-export const voiceLevel = () => engine.loudness();
+/** Fetch the next game's track while its intro card is up: half a megabyte would otherwise come late. */
+export const preloadMusic = (track: TrackName) => engine.preload(track);
 
 /** Told about every announcer line that starts (text for captions) and null when it ends. Returns the unsubscribe function. */
 export const onSpeech = (fn: (line: { id: string; text: string; seconds: number } | null) => void) => engine.listen(fn);

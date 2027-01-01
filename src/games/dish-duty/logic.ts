@@ -10,7 +10,10 @@ export const GOAL = 60, SHOWS = 3;
 export const AIR = [17, 19, 22] as const, WORTH = [0.27, 0.32, 0.41] as const;
 /** The last stretch of the last show counts double: nobody has lost before the end. */
 export const DOUBLE = 8;
-export const LEAD = 3.6, BREAK = 3.4, FALL = 1.5, BACK = 3, LANDS = 1.3, TEETER = 0.6, GUST = 1.3, BLOW = 1.7, BODY = 0.62;
+export const LEAD = 3.6, BREAK = 3.4, FALL = 1.5, BACK = 3, LANDS = 1.3, TEETER = 0.6, GUST = 1.3, BLOW = 1.7;
+/** The ring grows with the crew, and so does the elbow room in it: a crowd stands in it side by side instead of in a pile. */
+export const ringOf = (n: number) => (n > 6 ? 3 : n > 4 ? 2.55 : 2.05);
+const elbow = (n: number) => (n > 6 ? 0.84 : n > 4 ? 0.74 : 0.62);
 const SPEED = [0.18, 0.27, 0.6] as const, RUN = 5.6, CREW = 1.12, REACH = 2.3, COOL = 0.42, SORE = 1.4;
 
 export interface Crew { id: Pid; x: number; z: number; f: number; st: 'on' | 'fall' | 'up'; at: number; tp: number; go: number; tee: number; shove: number; hit: number; help: boolean }
@@ -49,7 +52,7 @@ export default defineLogic<State>({
     const minds = new Map<Pid, Mind>(ids.map((id) => [id, { vx: 0, vz: 0, cool: 0, use: 0, birds: 0, hits: 0, falls: 0, rim: 0, think: 0, gx: 0, gz: 0, job: -1, off: 0, ox: 0, oz: 0, tap: 0, grudge: null }]));
     const mind = (id: Pid) => minds.get(id)!;
     /** Many computer players would even out each other's mistakes: they get to make bigger ones. */
-    const crowd = (n / 6) ** 1.3;
+    const crowd = (n / 6) ** 1.3, BODY = elbow(n), INSIDE = (ringOf(n) * 1.06) / R;
     const now = () => ctx.time;
     /** Where the satellite was in the last second and a bit, ten times a second. */
     const past: { x: number; z: number }[] = [];
@@ -58,7 +61,7 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------ the sky */
     function routeFor(no: number) {
       // A crowd needs room at the rim: the more people, the further in the satellite stays.
-      const out: typeof route = [], room = n > 6 ? 0.92 : n > 4 ? 0.96 : 1; let side = rng.sign(), up = rng.sign();
+      const out: typeof route = [], room = n > 6 ? 0.96 : 1; let side = rng.sign(), up = rng.sign();
       for (let i = 0; i < 14; i++) {
         const far = no === 0 ? rng.range(0.4, 0.6) : no === 1 ? rng.range(0.45, 0.68) : rng.range(0.52, 0.66);
         out.push({ x: side * far * room, z: up * rng.range(0.08, no === 1 ? 0.5 : 0.34), stay: no === 2 ? rng.range(1.5, 2) : no === 1 ? 0.3 : 0.7 });
@@ -84,11 +87,12 @@ export default defineLogic<State>({
         : no === 1 ? [{ at: 2.5, what: 'bird' }, { at: 6.5, what: 'gust' }, { at: 9.5, what: 'bird' }, ...(more ? [{ at: 10.4, what: 'bird' } as const] : []), { at: 14, what: 'big' }]
           : [{ at: 1.5, what: 'bird' }, { at: 5, what: 'goat' }, { at: 9, what: 'bird' }, { at: 10.8, what: 'gust' }, { at: 15, what: 'bird' }, ...(more ? [{ at: 15.6, what: 'bird' } as const] : []), { at: t - 4.5, what: 'big' }];
       ctx.hud({ label: `Show ${no + 1}/${SHOWS}`, timer: null });
-      // The first one waits until everybody has found themselves.
-      const call = () => ctx.banner(['On the air!', 'Faster satellite!', 'It zigzags!'][no]!, { sub: ['Everyone into the ring', 'Keep up with it', 'Last show. It counts the most'][no]!, sec: no ? 1.9 : 1.5, color: ['#ffd34d', '#ff9d5c', '#ff6a5c'][no]! });
-      if (no) call(); else ctx.after(2.2, call);
+      // The title first, then what is new. The first call waits until everybody has found themselves.
+      ctx.after(no ? 1.4 : LEAD + 0.05, () => call(['On the air!', 'Faster satellite!', 'It zigzags!'][no]!, ['Fill the ring', 'Keep up with it', 'This show counts most'][no]!, no ? 2 : 3));
       if (no) ctx.sfx('channel_flip');
     }
+    /** Everything there is to say goes on the big screen behind the dish: nothing covers the people on it. */
+    const call = (text: string, sub: string, sec: number) => ctx.emit('call', { text, sub, sec });
     function opposite(near = 0) {
       // Trouble prefers the side nobody is on.
       const { x, z } = state.sat, d = Math.hypot(x, z) || 1, a = Math.atan2(-z / d, -x / d) + rng.range(-1.1, 1.1) + near;
@@ -223,9 +227,9 @@ export default defineLogic<State>({
       got += no === 2 ? (q * dt * WORTH[2] * (state.twice ? 2 : 1)) / (AIR[2] + DOUBLE) : (q * dt * WORTH[no]!) / AIR[no]!;
       const was = state.signal; state.signal = Math.floor(got * 1000) / 10;
       if (Math.floor(state.signal / 10) > Math.floor(was / 10) && state.signal < GOAL) ctx.sfx('score_tick', { vol: 0.5, rate: 0.8 + state.signal / 100 });
-      if (!said && state.signal >= GOAL) { said = true; ctx.sfx('fanfare_small'); ctx.sfx('cheer', { vol: 0.7 }); ctx.banner('We have a picture!', { sub: 'Stay on. It still counts', color: '#8ff0c0', sec: 1.6 }); ctx.emit('goal'); ctx.buzz('all', 'win'); }
+      if (!said && state.signal >= GOAL) { said = true; ctx.sfx('fanfare_small'); ctx.sfx('cheer', { vol: 0.7 }); call('We have a picture!', 'Keep it', 2.4); ctx.emit('goal'); ctx.buzz('all', 'win'); }
       const out = load(), cx = (state.sat.x - out.x) / CREW, cz = (state.sat.z - out.z) / CREW, m = Math.max(1, Math.hypot(cx, cz) / 0.85);
-      for (const c of state.crew) { c.help = c.st === 'on' && Math.hypot(c.x / R - cx / m, c.z / R - cz / m) < 0.34; if (c.help) mind(c.id).use += dt; }
+      for (const c of state.crew) { c.help = c.st === 'on' && Math.hypot(c.x / R - cx / m, c.z / R - cz / m) < INSIDE; if (c.help) mind(c.id).use += dt; }
     }
     const points = (id: Pid) => Math.round(mind(id).use);
     function end() {
@@ -264,12 +268,12 @@ export default defineLogic<State>({
         while (plan[0] && t >= plan[0].at) {
           const { what } = plan.shift()!;
           if (what === 'bird' || what === 'big') bird(what === 'big');
-          else if (what === 'gust') { const x = state.sat.x > 0 ? 1 : -1; state.gust = { at: now(), x, z: 0 }; ctx.sfx('whoosh_big', { vol: 0.8 }); ctx.banner('Gust!', { sec: 1, color: '#d8f1ff' }); } else {
+          else if (what === 'gust') { const x = state.sat.x > 0 ? 1 : -1; state.gust = { at: now(), x, z: 0 }; ctx.sfx('whoosh_big', { vol: 0.8 }); call('Gust!', 'Lean against it', 2.2); } else {
             const p = opposite(); state.goat = { x: p.x * R * 0.86, z: p.z * R * 0.86, f: Math.atan2(-p.x, -p.z), st: 'climb', at: now(), hp: 3 + Math.ceil(n / 2), hit: -9 };
-            ctx.sfx('sheep', { vol: 0.9, rate: 0.9 }); ctx.banner('A goat!', { sub: 'SHOVE it off', sec: 1.3, color: '#ffffff' });
+            ctx.sfx('sheep', { vol: 0.9, rate: 0.9 }); call('A goat!', 'SHOVE it off', 2.8);
           }
         }
-        if (no === 2 && !state.twice && t >= AIR[2] - DOUBLE) { state.twice = true; ctx.banner('Double signal!', { sub: state.signal >= GOAL ? 'Hold it to the end' : 'The last 8 seconds', color: '#ffd34d', sec: 1.3 }); ctx.sfx('powerup', { vol: 0.8 }); ctx.buzz('all', 'hit'); ctx.emit('twice'); }
+        if (no === 2 && !state.twice && t >= AIR[2] - DOUBLE) { state.twice = true; call('Double signal!', 'To the end', 3); ctx.sfx('powerup', { vol: 0.8 }); ctx.buzz('all', 'hit'); ctx.emit('twice'); }
         const left = Math.ceil(AIR[no]! - t); if (left !== whole) { whole = left; ctx.hud({ timer: Math.max(0, left), scores: Object.fromEntries(ids.map((id) => [id, points(id)])) }); }
         if (t >= AIR[no]!) { if (no + 1 < SHOWS) lead(no + 1); else end(); }
       },

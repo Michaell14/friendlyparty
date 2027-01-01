@@ -32,7 +32,7 @@ export function dropModel(char: string, style: CharStyle3D) {
   for (const [k, m] of idle.slice(0, Math.max(0, idle.length - SPARE))) { m.model.geometry.dispose(); m.model.hull.dispose(); m.model.glass?.dispose(); models.delete(k); }
 }
 
-export function build(id: string, style: CharStyle3D): CharModel {
+function build(id: string, style: CharStyle3D): CharModel {
   setDetail(DETAIL[style]);
   const S = new Sculpt(charById(id), style);
   CAST[id]!(S);

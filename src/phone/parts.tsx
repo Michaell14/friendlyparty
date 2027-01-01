@@ -117,7 +117,7 @@ export function Reactions({ row }: { row?: boolean }) {
   );
 }
 /** Time of the last reaction sent from here; the character on the remote joins in. */
-export const reacted = signal(0);
+const reacted = signal(0);
 export function useReacting(ms = 900): boolean {
   const at = reacted.value;
   const [on, setOn] = useState(false);

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import { displayText, INK } from '@/engine/draw2d';
 import { defineView3D, H, W, type View3D } from '@/engine/view';
-import { clamp, damp, dampAngle, lerp } from '@/shared/math';
+import { clamp, damp, dampAngle, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { BALL, GOAL_D, GOAL_H, MOUTH, PITCH as SIZE, type State } from './logic';
-import { ballMaterial, ballTexture, buildBall, buildBoots, buildStadium, LIGHT, TEAM } from './stadium';
+import { ballMaterial, ballTexture, buildBall, buildBoots, buildSash, buildStadium, LIGHT, TEAM } from './stadium';
 
 interface Actor {
   id: Pid; team: number; rig: ReturnType<View3D['char']>; size: number; mark: THREE.Group; fill: THREE.Mesh; blob: THREE.Mesh; jets: THREE.Object3D[];
-  px: number; pz: number; alt: number; speed: number; seen: boolean; swing: number; down: number; full: boolean; face: number;
+  px: number; pz: number; alt: number; speed: number; seen: boolean; swing: number; down: number; full: boolean; face: number; turn: number;
   trail: { add(x: number, y: number, z: number): void };
 }
 type Shot = { pos: [number, number, number]; look: [number, number, number]; fov: number };
@@ -43,12 +44,13 @@ export default defineView3D<State>((v) => {
     rig.group.scale.setScalar(size); scene.add(rig.group);
     const mark = new THREE.Group();
     scene.add(mark);
-    kit.ringMesh(1.02, 0.1, TEAM[team]!, { rx: Math.PI / 2, parent: mark, kind: 'glow', segments: 28 });
+    kit.ringMesh(1.02, 0.1, TEAM[team]!, { rx: Math.PI / 2, parent: mark, kind: 'glow', segments: 28 }); kit.disc(1, TEAM[team]!, { parent: mark, y: -0.02, kind: 'glow', opacity: 0.55, segments: 24, cast: false });
+    buildSash(v, rig, team);
     // Which way a kick will go.
     kit.extrude([[-0.42, 1.28], [0, 1.95], [0.42, 1.28]], 0.06, LIGHT[team]!, { flat: true, parent: mark, kind: 'glow', cast: false });
     const fill = kit.disc(0.95, '#fff3b0', { parent: mark, y: 0.01, kind: 'glow', segments: 24 });
     fill.visible = false;
-    return { id: p.id, team, rig, size, mark, fill, blob: kit.blob(0.9), jets: buildBoots(v, rig, team), px: 0, pz: 0, alt: 0, speed: 0, seen: false, swing: 0, down: 0, full: false, face: 0, trail: kit.fx.trail({ color: '#ff9a3a', width: 0.7, life: 0.32, opacity: 0.7 }) };
+    return { id: p.id, team, rig, size, mark, fill, blob: kit.blob(0.9), jets: buildBoots(v, rig, team), px: 0, pz: 0, alt: 0, speed: 0, seen: false, swing: 0, down: 0, full: false, face: 0, turn: 0, trail: kit.fx.trail({ color: '#ff9a3a', width: 0.7, life: 0.32, opacity: 0.7 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   // Arrows on the grass at every kick-off: this is the way your side is going.
@@ -70,7 +72,9 @@ export default defineView3D<State>((v) => {
   bench.visible = false;
   const spots = [0, 1].map((t) => kit.beam({ from: [(t ? 1 : -1) * (hx + 3), 12, -hz - 4], to: [0, 0, 0], r: 2.6, width: 0.4, color: '#ffe9a8', power: 0 }));
 
-  let zoom: { z: number; side: number; t: number } | null = null, bars = 0, over = -1, won = -1, wait = 0, party = 0, spotPower = 0, shownClock = '', score = '', quiet = 0;
+  let zoom: { z: number; side: number; t: number; team: number; by: Actor | null; x: number; zz: number } | null = null, bars = 0, over = -1, won = -1, wait = 0, party = 0, spotPower = 0, quiet = 0;
+  const call = { text: '', color: '#ffffff', at: -9 };
+  set.screen.words('WHO SCORES', 'FIRST?');
   const lineup: { a: Actor; x: number; z: number; y: number }[] = [];
 
   function goalText(d: { team: number; by: Pid | null; own: boolean; assist: Pid | null; worth: number; quick: boolean; golden: boolean; x: number; z: number }) {
@@ -131,26 +135,31 @@ export default defineView3D<State>((v) => {
         if (p.st === 'ko') { rig.play(p.alt > 0.3 ? 'fall' : 'dizzy'); rig.mood(p.alt > 0.3 ? 'shock' : 'dead'); }
         else if (fly) { rig.play('fly'); rig.mood('focus'); a.trail.add(p.x, p.alt + 0.35, p.z); if (v.quality !== 'low') kit.fx.burst({ x: p.x, y: p.alt + 0.3, z: p.z }, { n: 1, kind: 'smoke', color: ['#ffffff', '#ffd9a0'], speed: 1, size: 0.55, life: 0.4 }); }
         else if (a.swing > 0) { rig.play('kick'); rig.mood('focus'); }
-        else if (!live && s.phase !== 'set') { const good = zoom && (zoom.side > 0 ? 0 : 1) === a.team; rig.play(good ? 'cheer' : 'shrug'); rig.mood(good ? 'happy' : 'sad'); }
+        else if (!live && s.phase !== 'set') { const good = zoom && zoom.team === a.team; rig.play(good ? 'cheer' : 'shrug'); rig.mood(good ? 'happy' : 'sad'); }
         else if (a.speed > 0.7) { rig.play('run', { speed: clamp(a.speed / 5, 0.6, 2) }); rig.mood(p.ch > 0 ? 'angry' : 'focus'); } else { rig.play(p.ch > 0 ? 'crouchwide' : 'idle'); rig.mood(p.ch > 0 ? 'angry' : 'normal'); }
+        // Whoever scored turns to the camera and lifts off.
+        a.turn = damp(a.turn, zoom && zoom.team === a.team && run ? 1 : 0, 9, dt);
+        if (a.turn > 0.01) { const to = Math.atan2(now.pos[0] - p.x, now.pos[2] - p.z), d = Math.atan2(Math.sin(to - p.ang), Math.cos(to - p.ang)); rig.group.rotation.y = p.ang + d * a.turn; }
+        const hop = zoom && zoom.by === a && run ? Math.abs(Math.sin(zoom.t * 4.2)) * 1.3 * Math.min(1, zoom.t * 2) : 0; rig.group.position.y += hop;
         a.blob.position.set(p.x, 0.045, p.z);
         a.mark.visible = live && run; a.mark.position.set(p.x, 0.09, p.z); a.mark.rotation.y = p.ang;
         a.fill.visible = p.ch > 0; if (p.ch > 0) { a.fill.scale.setScalar(p.ch); a.fill.material = kit.mat(p.ch >= 1 ? '#ff6a3a' : '#fff3b0', { kind: 'glow' }); }
         if (p.ch >= 1 && !a.full) kit.fx.ring({ x: p.x, y: 0.1, z: p.z }, { color: '#ff8a2a', to: 2.2, width: 0.3 });
         a.full = p.ch >= 1;
-        const jet = fly ? 2.6 + Math.sin(t * 60) * 0.4 : p.rdy && run ? 0.7 + Math.sin(t * 38 + a.px) * 0.16 : 0;
+        const jet = fly || hop > 0.1 ? 2.6 + Math.sin(t * 60) * 0.4 : p.rdy && run ? 0.7 + Math.sin(t * 38 + a.px) * 0.16 : 0;
         for (const f of a.jets) { f.visible = jet > 0; f.scale.set(1 + jet * 0.25, 1 + jet * 0.25, jet || 1); }
-        if (s.phase === 'play' && over < 0) v.tag3(p.id, { x: p.x, y: rig.height * a.size + p.alt + 0.4, z: p.z }, { size: n > 6 ? 25 : 28 });
+        if (s.phase === 'play' && over < 0) {
+          // A pointer in the colour of the side between the name and the head.
+          const y = rig.height * a.size + p.alt + 0.4, q = v.project({ x: p.x, y, z: p.z }), g = v.g;
+          v.tag3(p.id, { x: p.x, y, z: p.z }, { size: n > 6 ? 25 : 28 });
+          if (q.y > 142) { g.beginPath(); g.moveTo(q.x - 23, q.y + 1); g.lineTo(q.x + 23, q.y + 1); g.lineTo(q.x, q.y + 27); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = INK; g.stroke(); g.fillStyle = TEAM[a.team]!; g.fill(); }
+        }
       }
       for (const g of set.goals) g.update(dt);
       if (guide > 0) drawGuide(dt, live);
 
       // ---- Scoreboard
-      const text = `${s.score[0]}:${s.score[1]}`;
-      if (text !== score) { score = text; set.digits.forEach((d, i) => d.setText(String(s.score[i]))); }
       const beat = Math.floor(t * 2.4);
-      const tick = over >= 0 ? 'DONE' : s.golden ? 'NEXT!' : s.balls.some((b) => b.gold) ? (beat % 6 < 3 ? 'x2' : 'GOLD') : s.phase === 'play' ? 'LIVE' : 'GOAL';
-      if (tick !== shownClock) { shownClock = tick; set.clock.setText(tick); }
       for (let i = 0; i < 26; i++) { const top = i < 13, u = (i % 13) / 12; set.bulbs.set(i, (u - 0.5) * 10.8, top ? 3.66 : 0.24, 0.42, { color: (i + beat) % 3 ? '#8a5a2a' : '#fff0a8', s: (i + beat) % 3 ? 0.85 : 1.25 }); }
       set.bulbs.commit();
 
@@ -165,8 +174,9 @@ export default defineView3D<State>((v) => {
         let want: Shot;
         if (zoom && zoom.t < 1.85) {
           zoom.t += dt;
-          const k = zoom.t / 1.85, e = zoom.side;
-          want = { pos: [e * (hx - 9.5 + k * 2.4), 4.3 - k * 0.8, zoom.z * 0.4 + 9.2 - k * 1.8], look: [e * (hx + 0.6), 1.1, zoom.z * 0.8], fov: 40 };
+          // From beside the goal back onto the pitch: the ball in the net, and the face of whoever put it there.
+          const k = zoom.t / 1.85, e = zoom.side, gx = e * (hx + 0.6), far = Math.hypot(gx - zoom.x, zoom.z - zoom.zz), mx = lerp(gx, zoom.x, 0.68), mz = lerp(zoom.z, zoom.zz, 0.68);
+          want = { pos: [mx + e * (5.4 - k * 1.2), 6.4 + far * 0.12 - k * 1.2, mz + 9.4 + far * 0.72 - k * 1.6], look: [mx, 0.6 - far * 0.06, mz], fov: 40 };
         } else { zoom = null; want = { pos: [base.pos[0] + bx * 0.05, base.pos[1], base.pos[2] + bz * 0.03], look: [base.look[0] + bx * 0.05, base.look[1], base.look[2] + bz * 0.03], fov: base.fov }; }
         const rate = zoom ? 7 : 3.4;
         for (let i = 0; i < 3; i++) { now.pos[i] = damp(now.pos[i]!, want.pos[i]!, rate, dt); now.look[i] = damp(now.look[i]!, want.look[i]!, rate, dt); }
@@ -174,6 +184,7 @@ export default defineView3D<State>((v) => {
         kit.cam.set(now.pos, now.look, now.fov);
       }
       bars = damp(bars, zoom && !stage ? 1 : 0, 8, dt);
+      { const k = v.clock - call.at; if (over < 0 && k < 2.2) displayText(v.g, call.text, W / 2, 1006, { size: 92, scale: Math.max(0.01, ease.outBack(clamp(k / 0.25, 0, 1)) * (1 - clamp((k - 2) / 0.2, 0, 1))), fill: call.color, outline: INK, depth: 7 }); }
       if (bars > 0.01) { v.g.fillStyle = '#17122b'; v.g.fillRect(0, H - 92 * bars, W, 92 * bars); }
     },
 
@@ -211,13 +222,15 @@ export default defineView3D<State>((v) => {
         for (const z of [-5, 0, 5]) kit.fx.burst({ x: side * (hx + 1), y: 3.6, z }, { n: 16, kind: 'confetti', color: c, speed: 11, up: 1.6, size: 0.3 });
         kit.fx.burst({ x: d.x, y: 2, z: d.z }, { n: 24, kind: 'star', color: c, speed: 11, size: 0.4 });
         kit.cam.shake(0.7, 0.5);
-        if (!d.quick) zoom = { z: d.z, side, t: 0 };
+        if (!d.quick) { const by = d.by && !d.own ? byId.get(d.by)! : null, e = side * (hx + 0.6), x = by ? by.px : side * (hx - 5), zz = by ? by.pz : 0, far = Math.hypot(x - e, zz - d.z), k = Math.min(1, 9 / Math.max(1, far)); zoom = { z: d.z, side, t: 0, team: d.team, by, x: lerp(e, x, k), zz: lerp(d.z, zz, k) }; }
+        if (d.by && !d.own) set.screen.scorer(v.player(d.by), d.team, d.worth > 1 ? 'GOLDEN GOAL' : 'LAST GOAL'); else set.screen.words('OWN GOALS', 'COUNT, TOO');
       } else if (name === 'reset') { guide = 2.6; for (const q of actors) q.rig.squash(1.3); }
-      else if (name === 'golden') { kit.dim(0.82, 0.8); kit.cheer(1, 2.5); }
-      else if (name === 'rush' || name === 'extra') kit.cheer(1, 2);
+      else if (name === 'golden') { kit.dim(0.82, 0.8); kit.cheer(1, 2.5); set.screen.words('NEXT GOAL', 'WINS'); }
+      else if (name === 'call') Object.assign(call, { text: d.text, color: d.color, at: v.clock });
+      else if (name === 'rush') { kit.cheer(1, 2); set.screen.words('GOLDEN BALL', 'COUNTS DOUBLE'); } else if (name === 'extra') kit.cheer(1, 2);
       else if (name === 'finish') {
         over = 0; won = s.score[0] === s.score[1] ? (d.winners?.length ? byId.get(d.winners[0])!.team : -1) : s.score[0] > s.score[1] ? 0 : 1;
-        wait = zoom ? 1.85 : 0.7;
+        wait = zoom ? 1.85 : 0.7; set.screen.final([s.score[0], s.score[1]]);
       }
     },
   };

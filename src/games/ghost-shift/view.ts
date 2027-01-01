@@ -12,7 +12,7 @@ const TALL = 132, FEET = 30, LAMP = 235, LENS = 520;
 interface Pane { x: number; y: number; w: number; h: number; ang: number }
 
 export default defineView2D<State>((v) => {
-  const { g, fx } = v, crew = v.teams[1]!, solo = v.solo!;
+  const { g, fx } = v, solo = v.solo!;
   fx.style({ font: 'Creepster', textOutline: '#0b1238' });
   for (const p of v.players) for (const style of p.id === solo ? ['toon'] as const : ['ghost', 'flat'] as const) warmChar(p.char, { h: TALL, style, color: p.color, view: 'side' }, p.id === solo ? ['run', 'idle'] : ['walk', 'push']);
 

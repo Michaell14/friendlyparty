@@ -60,6 +60,7 @@ export class Stage {
   private lastHud: any = null;
   private resizeGl: ((w: number, h: number, scale: number) => void) | null = null;
   private renderFrame: (dt: number, state: any) => void = () => {};
+  private catchUp: ((sec: number) => void) | null = null;
   private disposers: (() => void)[] = [];
   private governor = new Governor(this.stats);
   private failures = 0;
@@ -142,7 +143,7 @@ export class Stage {
         project: (p) => world.project(p),
         tag3: (pid, p, o) => { const q = world.project(p, spot); if (q.visible) tags.draw(g, byId.get(pid)!, q.x, q.y, o); },
       };
-      this.resizeGl = world.resize;
+      this.resizeGl = world.resize; this.catchUp = world.kit.catchUp;
       this.disposers.push(() => { fx.clear(); world.dispose(); });
       this.view = await factory.create(v);
       this.renderFrame = (dt, state) => {
@@ -171,8 +172,9 @@ export class Stage {
         if (this.dead) return;
         this.raf = requestAnimationFrame(loop);
         if (now - this.last < MIN_GAP_MS) return;
-        const dt = Math.min(0.1, (now - this.last) / 1000);
+        const gone = Math.min(1, (now - this.last) / 1000), dt = Math.min(0.1, gone);
         this.last = now;
+        if (gone > dt) this.catchUp?.(gone - dt);
         this.tick(dt);
         this.govern(dt);
       };

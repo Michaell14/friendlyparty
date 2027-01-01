@@ -201,7 +201,6 @@ function listen(): BroadcastChannel | null {
 export const createParty = () => start('tv', true, '');
 export const joinParty = (c: string, view: boolean, force = false) => start('player', view, c, force);
 export const watchParty = (c: string) => start('tv', true, c);
-export const hasSeat = (c: string) => !!store.get(seatKey(c.toUpperCase()));
 export function stop() { wanted = false; lineDead.value = false; waiting.value = 0; clearTimeout(retryTimer); clearTimeout(dialTimer); clearInterval(pingTimer); const s = ws; ws = null; s?.close(); status.value = 'idle'; }
 /** The big button. Dials at once, and if this line stays dead although the server answers, starts the whole page afresh. */
 export function tryAgain() {
@@ -244,7 +243,7 @@ function flushPad() {
 }
 
 const PATTERNS = { tick: [12], hit: [45], win: [40, 50, 40, 50, 120], lose: [180] };
-export let haptics = true;
+let haptics = true;
 export const setHaptics = (on: boolean) => { haptics = on; };
 export function vibrate(p: keyof typeof PATTERNS | number[]) {
   if (!haptics || !('vibrate' in navigator)) return;

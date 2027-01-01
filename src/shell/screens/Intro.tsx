@@ -1,11 +1,10 @@
 /** Title card: what this channel is, what you do there, with which keys, and who is on which side. It is all there at once and then it rests: people are reading. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { paintChar } from '@/characters/paint';
-import { hasKeys } from '@/controller/core';
 import { teach } from '@/controller/teach';
 import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
-import { INK } from '@/engine/tag';
+import { hasKeys } from '@/engine/device';
 import { factorLabel } from '@/shared/between';
 import { beyond, demoAt, demoTimes, nudges, unready } from '@/shared/intro';
 import { ease } from '@/shared/math';
@@ -13,7 +12,7 @@ import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { CharStyle2D, ControlHint, GameMeta } from '@/shared/types';
 import { Shape, TimeBar } from '@/ui/bits';
 import { Taught } from '@/ui/Taught';
-import { byId, calm, forRemote, metaOf, MODE_NAMES, nameOf, reader, remoteWord, sideColors, someNames, style2d, textOn, useClock, useCues, useLoop } from '../lib';
+import { byId, calm, forRemote, INK, metaOf, MODE_NAMES, nameOf, reader, remoteWord, sideColors, someNames, style2d, textOn, useClock, useCues, useLoop } from '../lib';
 import { Emblem } from '../parts/Cover';
 import { Fit } from '../parts/Fit';
 import { Icon, ModeIcon } from '../parts/icons';

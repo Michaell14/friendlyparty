@@ -1,6 +1,6 @@
 /** /dev/audio.html: every effect, track and announcer line on a button, plus the awkward cases (floods, fast switching, sync). */
 import '@/styles/fonts.css';
-import { audio, audioDebug, hush, musicBeat, onSpeech, preloadAudio, syncMusic, useFullAudio, usePhoneAudio, voiceLevel, type Levels } from '@/engine/audio';
+import { audio, audioDebug, hush, musicBeat, onSpeech, preloadMusic, syncMusic, useFullAudio, usePhoneAudio, type Levels } from '@/engine/audio';
 import { ROSTER } from '@/characters/roster';
 import { SFX, TRACK_BPM, TRACKS, type SfxName, type TrackName } from '@/shared/sounds';
 
@@ -98,9 +98,9 @@ const dot = document.getElementById('beat')!, text = document.getElementById('te
 (function frame() {
   const d = audioDebug(), beat = musicBeat(), pos = audio.position();
   dot.style.transform = `scale(${beat === null ? 0.4 : 1.3 - (beat % 1) * 0.8})`;
-  text.textContent = `${d.state} · ${d.sprite ?? 'no effects yet'} · ${d.voices} sounding · ${d.playing ?? 'no music'} ${pos === null ? '' : pos.toFixed(1)} · duck ${d.duck.toFixed(2)} · voice ${voiceLevel().toFixed(2)}`;
+  text.textContent = `${d.state} · ${d.sprite ?? 'no effects yet'} · ${d.voices} sounding · ${d.playing ?? 'no music'} ${pos === null ? '' : pos.toFixed(1)} · duck ${d.duck.toFixed(2)}`;
   for (const [t, b] of trackButtons) b.classList.toggle('on', d.playing === t);
   requestAnimationFrame(frame);
 })();
 
-Object.assign(window, { fp: { audio, audioDebug, musicBeat, syncMusic, preloadAudio, usePhoneAudio, useFullAudio, voiceLevel, hush } });
+Object.assign(window, { fp: { audio, audioDebug, musicBeat, syncMusic, preloadMusic, usePhoneAudio, useFullAudio, hush } });

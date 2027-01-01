@@ -1,5 +1,6 @@
 /** What is told between two games, worked out from the room state alone: the TV, the phones and the tests all read it here. */
 import { MAX_PLAYERS, type RoomPlayer, type ShellState } from './protocol';
+import { nameOf, plural } from './text';
 import type { Pid } from './types';
 
 /* ---------------------------------------------------------- what the last game counts */
@@ -48,7 +49,7 @@ export function tally(g: Guide): Tally {
 export const drawn = (g: Guide): boolean => !g.chooser && tally(g).top.length > 1;
 
 /** The reveal, in seconds since the pick. A clear winner is shown at once, a tie first drops who is out and then wavers between the rest. */
-export const PICK_CUES = { clear: { win: 0.15, zoom: 2 }, tie: { win: 1.55, zoom: 2.3 }, /** how long all of it takes: TIMINGS.reveal in server/room.ts */ total: 2.8 } as const;
+export const PICK_CUES = { clear: { win: 0.15, zoom: 2 }, tie: { win: 1.55, zoom: 2.3 }, /** how long all of it takes, the server waits for it */ total: 2.8 } as const;
 /** Server ms of the pick. Only the end of the reveal is known for sure. */
 export const pickedAt = (s: Pick<ShellState, 'endsAt' | 'startedAt'>) => (s.endsAt ?? s.startedAt) - PICK_CUES.total * 1000;
 
@@ -56,8 +57,7 @@ export const pickedAt = (s: Pick<ShellState, 'endsAt' | 'startedAt'>) => (s.ends
 
 export interface Rivals { /** One short sentence. */ text: string; /** Who it is about, the better one first. Empty when it is about everybody. */ who: Pid[]; /** Points between them. */ gap: number }
 
-const nameOf = (p: RoomPlayer) => p.name || `Player ${p.slot + 1}`;
-const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+const points = (n: number) => plural(n, 'point');
 /** People with the same score stand together, best first. */
 function steps(players: readonly RoomPlayer[]): RoomPlayer[][] {
   const out: RoomPlayer[][] = [];

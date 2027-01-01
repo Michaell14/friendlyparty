@@ -11,7 +11,7 @@ let walked = false;
 const el = (e: Event) => { const t = e.target as Partial<HTMLElement> | null; return typeof t?.closest === 'function' ? (t as HTMLElement) : null; };
 
 /** True if the page should have this key press. */
-export function pageKey(e: KeyboardEvent): boolean {
+function pageKey(e: KeyboardEvent): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return true;
   const at = el(e);
   if (!at) return false;

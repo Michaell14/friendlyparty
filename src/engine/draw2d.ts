@@ -10,12 +10,10 @@
 import type { Stroke } from '@/shared/types';
 import { createRng } from '@/shared/rng';
 import { clamp, clamp01, lerp, TAU } from '@/shared/math';
-import { INK, shapePath } from './tag';
+import { INK, PHOSPHOR } from '@/ui/color';
+import { shapePath } from './tag';
 
-export { INK, shapePath };
-export const PHOSPHOR = '#f6f7ff';
-/** The six network bars, in order. Outside the channels only; a game has its own palette. */
-export const BARS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'] as const;
+export { INK, PHOSPHOR, shapePath };
 
 export type G = CanvasRenderingContext2D;
 export type PathSink = CanvasRenderingContext2D | Path2D;
@@ -96,15 +94,6 @@ export function withAlpha(c: string, a: number): string {
 export function luminance(c: string): number {
   const f = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), v = rgba(c);
   return 0.2126 * f(v[0]!) + 0.7152 * f(v[1]!) + 0.0722 * f(v[2]!);
-}
-
-/** The text colour that reads best on `bg`. */
-export const readableOn = (bg: string, dark = INK, light = PHOSPHOR) => (luminance(bg) > 0.2 ? dark : light);
-
-/** Hue 0..1, saturation 0..1, lightness 0..1 to #rrggbb. */
-export function hsl(h: number, s: number, l: number): string {
-  const a = s * Math.min(l, 1 - l), f = (n: number) => { const k = (n + h * 12) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
-  return toHex(f(0), f(8), f(4));
 }
 
 /* ------------------------------------------------------------------ noise */
@@ -1015,17 +1004,6 @@ export function keyed<T>(make: (id: string | number) => T): ((id: string | numbe
 export const onSteps = (t: number, fps = 12) => Math.floor(t * fps) / fps;
 /** 0..1..0 pulse with the given period in seconds. */
 export const pulse = (t: number, period = 1) => 0.5 - 0.5 * Math.cos((t / period) * TAU);
-
-export interface ParallaxLayer { img: CanvasImageSource & { width: number; height: number }; /** 0 = fixed far away, 1 = moves with the camera */ depth: number; y?: number; /** drawn size; defaults to the image size */ w?: number; h?: number; /** own drift in px/s (clouds) */ drift?: number; /** false = drawn once instead of repeating sideways */ repeat?: boolean; x?: number }
-/** Scrolling layers, far to near. */
-export function parallax(g: G, layers: readonly ParallaxLayer[], camX: number, camY = 0, t = 0, viewW = 1920) {
-  for (const l of layers) {
-    const w = l.w ?? l.img.width, h = l.h ?? l.img.height, y = (l.y ?? 0) - camY * l.depth, off = (l.x ?? 0) - camX * l.depth + (l.drift ?? 0) * t;
-    if (l.repeat === false) { g.drawImage(l.img, off, y, w, h); continue; }
-    // One unit of overlap hides the hairline between copies at fractional positions.
-    for (let x = (((off % w) + w) % w) - w; x < viewW; x += w) g.drawImage(l.img, x, y, w + 1, h);
-  }
-}
 
 /* ------------------------------------------------------------------ pixel art */
 

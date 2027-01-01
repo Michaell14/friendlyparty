@@ -12,6 +12,9 @@ const lotsFor = (players: number) => (players > 6 ? 3 : 4), MIN_LABELS = 5;
 /** Dollars. Bad art is affordable. */
 const RIGHT = 60, FOOL = 30, FAVOURITE = 30, PRICE = 120;
 const REMARK_CD = 2.6, MAX_TITLE = 40;
+/** Seconds between two roses (or two bows) of the same person. Roses are worth nothing, like most prizes. */
+const ROSE_CD = 0.7;
+const ROSE: ControllerSpec = { kind: 'tap', title: 'More art', note: 'Throw the artist a rose', label: 'ROSE', key: 'rose' }, BOW: ControllerSpec = { kind: 'tap', title: 'Your painting!', note: 'Take a bow', label: 'BOW', key: 'bow' };
 
 export interface Label {
   t: string;
@@ -220,19 +223,31 @@ export default defineLogic<State>({
       });
     }
 
+    /** One blind key while the last paintings pass by: eyes stay on the art. The artist bows, everybody else throws roses. */
+    const tossed = new Map<Pid, number>();
+    let rustle = -9;
+    function toss(id: Pid) {
+      if (!state.late || ctx.time - (tossed.get(id) ?? -9) < ROSE_CD) return;
+      tossed.set(id, ctx.time);
+      if (id === state.artist) { ctx.emit('bow', { id }); return; }
+      ctx.emit('rose', { id });
+      if (ctx.time - rustle > 0.25) { rustle = ctx.time; ctx.sfx('swing', { vol: 0.22, rate: 1.5 + ctx.player(id).slot * 0.05 }); }
+    }
+
     /** No painting goes home unseen: those without an auction pass by one after the other, each with its real title. */
     function latecomers() {
       const rest = rng.shuffle(ctx.ids.filter((id) => arts.has(id) && !state[`art_${id}`]));
       if (!rest.length) { sale(); return; }
-      begin('late', Infinity, []); ctx.hud({ label: 'Also tonight', timer: null }); ctx.control('all', wait('More art is coming.'));
-      state.labels = []; state.price = null;
+      begin('late', Infinity, []); ctx.hud({ label: 'Also tonight', timer: null }); ctx.control('all', ROSE);
+      state.labels = []; state.late = ''; state.price = null;
       rest.forEach((id, i) => {
         // The strokes travel a little ahead of their entrance.
         ctx.after(Math.max(0, i * LATE - 0.7), () => { state[`art_${id}`] = arts.get(id)!; });
         ctx.after(i * LATE + 0.1, () => {
+          if (i) ctx.control(state.artist!, ROSE);
           state.artist = id; state.late = tidy(prompts.get(id)!.text);
           ctx.emit('late', { id }); ctx.sfx('whoosh', { rate: 1.1 }); ctx.after(0.5, () => { ctx.sfx('wood', { vol: 0.5, rate: 0.9 }); ctx.sfx(i % 3 === 1 ? 'laugh' : i % 3 ? 'ooh' : 'applause', { vol: 0.45 }); });
-          ctx.buzz(id, 'win'); ctx.control(id, { kind: 'info', icon: 'star', title: 'Your painting!', body: 'It is on the TV. Take a bow.', tone: 'good' });
+          ctx.buzz(id, 'win'); ctx.control(id, BOW);
         });
       });
       ctx.after(rest.length * LATE + 0.3, sale);
@@ -310,6 +325,7 @@ export default defineLogic<State>({
     return {
       state,
       tick() {
+        if (state.phase === 'late') for (const id of ctx.ids) if (ctx.pad(id).aDown) toss(id);
         const left = ends - ctx.time;
         if (closing || left === Infinity) return;
         ctx.hud({ timer: Math.max(0, Math.ceil(left)) });
@@ -337,7 +353,8 @@ export default defineLogic<State>({
         }
       },
 
-      bot(id, pad) {
+      bot(id, pad, dt) {
+        if (state.phase === 'late') { if (rng.chance(dt * (id === state.artist ? 0.7 : 0.45))) pad.tapA(); return; }
         if (closing || !['draw', 'title', 'guess', 'sale'].includes(state.phase)) return;
         const p = plan(id), r = remarks.get(id), quick = ctx.skill(id);
         if (r) {

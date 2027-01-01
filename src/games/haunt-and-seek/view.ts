@@ -7,11 +7,11 @@ import { D, EXITS, RELICS, W } from './house';
 import type { Ghost, State } from './logic';
 import { candle, cap, dome, furnish, HEIRLOOMS, moonDisc, pedestal, portraits, stone, torch, walls } from './models';
 
-const SIZE = 1.5, GLIMMER = 0.9, WISP = 2.1, SOUL = '#a9f3ff', GILT = '#ffd98f';
+const SIZE = 1.5, GLIMMER = 1.35, WISP = 2.2, /** the watchman is this close: eyes shut */ SHY = 5.4, SOUL = '#a9f3ff', GILT = '#ffd98f';
 const HOME_Y = 1.5, GOLDEN = new THREE.Color('#ffcf7a'), MOONLIT = new THREE.Color('#8fb8ff');
 const CANDLES: [number, number][] = [[-6.5, -1.2], [-2.1, 1.2], [2.1, -1.2], [6.5, 1.2], [-12.4, -5.9], [-4.95, -6.8], [2, -6.9], [-2, -6.9], [12.4, -2.1], [5, -2.1], [-5, 6.9], [-12.4, 1.95], [5, 6.8], [12.4, 2.1], [2.9, 2.1]];
 
-interface Spook { id: Pid; rig: ReturnType<View3D['char']>; x: number; z: number; speed: number; alpha: number; boo: number; gone: number; hop: number; /** soft light in its own colour that shows its player where it is */ wisp: THREE.Mesh; /** seconds since the last glimmer, seconds of moving and of standing still */ glim: number; run: number; rest: number }
+interface Spook { id: Pid; rig: ReturnType<View3D['char']>; x: number; z: number; speed: number; alpha: number; boo: number; gone: number; hop: number; /** soft light in its own colour that shows its player where it is */ wisp: THREE.Mesh; /** seconds since the last glimmer, seconds of moving and of standing still */ glim: number; run: number; rest: number; /** how far the eyes are open, seconds until they dare to, next blink */ eyes: number; dare: number; wink: number }
 interface Thing { mesh: THREE.Mesh; glass: THREE.Mesh; lift: number; tp: number; x: number; y: number; z: number; tilt: number; away: number; fromX: number; fromZ: number; open: number; ring: number; /** place in the row at the end */ show: number }
 
 export default defineView3D<State>((v) => {
@@ -24,7 +24,7 @@ export default defineView3D<State>((v) => {
   garden();
   const pedestals = kit.pool(pedestal(), '#ffffff', RELICS.length, { outline: 0.03 }); RELICS.forEach((r, i) => pedestals.set(i, r.x, 0, r.z)); pedestals.commit();
   const sticks = kit.pool(candle(), '#ffffff', CANDLES.length, { outline: false, cast: false }); CANDLES.forEach(([x, z], i) => sticks.set(i, x, 0, z, { s: 0.92 })); sticks.commit();
-  const flames = makeFlames();
+  const flames = makeFlames(), eyes = makeEyes();
   const things: Thing[] = RELICS.map((r, i) => {
     const mesh = kit.mesh(HEIRLOOMS[i]!(), '#ffffff', { outline: 0.03, x: r.x, y: HOME_Y, z: r.z }); mesh.scale.setScalar(1.12);
     const glass = new THREE.Mesh(dome(), glassMat()); glass.position.set(r.x, 0.8, r.z); glass.scale.setScalar(1.28); glass.renderOrder = 2; scene.add(glass);
@@ -36,7 +36,7 @@ export default defineView3D<State>((v) => {
   const watch = v.char(v.solo!, { style: 'toon3d', castShadow: true }); watch.group.add(lamp); watch.wear(hat); watch.group.scale.setScalar(SIZE); scene.add(watch.group);
   const man = { x: 0, z: 0, yaw: 0, speed: 0, power: 1, step: 0, low: 0 };
   const spooks = new Map<Pid, Spook>();
-  for (const p of v.players) if (p.id !== v.solo) { const rig = v.char(p.id, { castShadow: false }); rig.group.scale.setScalar(SIZE); scene.add(rig.group); const wisp = kit.halo(WISP, p.color); wisp.visible = false; spooks.set(p.id, { id: p.id, rig, x: 0, z: 0, speed: 0, alpha: 1, boo: 0, gone: 0, hop: rng.range(0, 6), wisp, glim: 9, run: 0, rest: 9 }); }
+  for (const p of v.players) if (p.id !== v.solo) { const rig = v.char(p.id, { castShadow: false }); rig.group.scale.setScalar(SIZE); scene.add(rig.group); const wisp = kit.halo(WISP, p.color); wisp.visible = false; spooks.set(p.id, { id: p.id, rig, x: 0, z: 0, speed: 0, alpha: 1, boo: 0, gone: 0, hop: rng.range(0, 6), wisp, glim: 9, run: 0, rest: 9, eyes: 0, dare: 0.5, wink: rng.range(1, 5) }); }
   const moon = moonDisc(); moon.position.set(8, 15.5, -62); scene.add(moon);
   let witching = 0, over = -1, won: number | null = null;
   const seats = new Map<Pid, [number, number]>();
@@ -61,6 +61,34 @@ export default defineView3D<State>((v) => {
         c.multiplyScalar(0.36 * f); m4.compose(p, q, z.setScalar(3.4 + b)); glow.setMatrixAt(i, m4); glow.setColorAt(i, c);
       });
       for (const m of [glow, fire]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
+    };
+  }
+
+  /**
+   * All that anybody sees of a ghost in the dark: a pair of eyes that follows the watchman about. All alike, so the sofa can count
+   * them without knowing who is who. They squeeze shut when he comes near, so the last few steps stay a guess. One draw call.
+   */
+  function makeEyes() {
+    const n = v.players.length - 1, geo = new THREE.PlaneGeometry(1, 1), info = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iEye', info);
+    const m = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false,
+      vertexShader: 'attribute vec4 iEye; varying vec2 vP; varying vec4 vE; void main() { vP = position.xy; vE = iEye; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vP; varying vec4 vE; void main() {
+        vec2 p = vP * vec2(2.0, 1.25); p.x = abs(p.x) - 0.33; float s = vP.x < 0.0 ? -1.0 : 1.0, lid = max(0.07, vE.z);
+        float d = length(p / vec2(0.235, 0.335 * lid)), k = 1.0 - smoothstep(0.86, 1.0, d), rim = 1.0 - smoothstep(1.0, 1.3, d);
+        vec2 q = vec2(p.x * s, p.y) - vE.xy * vec2(0.085, 0.12); float pup = 1.0 - smoothstep(0.1, 0.13, length(q * vec2(1.0, 0.8)));
+        float glow = exp(-dot(p, p) * 9.0) * 0.34 * lid; vec3 c = mix(vec3(0.07, 0.05, 0.17), mix(vec3(0.86, 1.0, 0.72), vec3(0.07, 0.05, 0.17), pup), k);
+        float a = max(k, rim * 0.8); gl_FragColor = vec4(mix(vec3(0.62, 1.0, 0.8), c, step(0.02, a)), max(a, glow) * vE.w); }` }), n);
+    m.frustumCulled = false; m.renderOrder = 6; scene.add(m);
+    const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), z = new THREE.Vector3(1.5, 1.5 * 0.82, 1);
+    return {
+      set(i: number, g: Ghost, e: Spook, y: number, dt: number) {
+        const dx = man.x - g.x, dz = man.z - g.z, d = Math.hypot(dx, dz) || 1, hide = g.out || over >= 0 || v.time < 1.6 || d < SHY || g.lit > 0.45;
+        e.dare = hide ? 0.45 : Math.max(0, e.dare - dt); e.wink -= dt; if (e.wink < 0) e.wink = rng.range(2.2, 6);
+        e.eyes = damp(e.eyes, hide || e.dare > 0 || e.wink < 0.13 ? 0 : 1, hide ? 16 : 11, dt);
+        p.set(g.x, y, g.z); m4.compose(p, v.camera.quaternion, z); m.setMatrixAt(i, m4);
+        info.setXYZW(i, dx / d, -dz / d, e.eyes, clamp01(e.eyes * 5) * (1 - clamp01((e.alpha - 0.35) * 3)) * 0.92);
+      },
+      commit() { m.instanceMatrix.needsUpdate = true; info.needsUpdate = true; },
     };
   }
 
@@ -149,15 +177,15 @@ export default defineView3D<State>((v) => {
   function turn(a: number, b: number, k: number, dt: number) { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * Math.min(1, k * dt); }
 
   function crew(s: State, t: number, dt: number) {
-    for (const g of s.ghosts) {
-      const p = spooks.get(g.id)!, r = p.rig, seat = seats.get(g.id);
+    for (let i = 0; i < s.ghosts.length; i++) {
+      const g = s.ghosts[i]!, p = spooks.get(g.id)!, r = p.rig, seat = seats.get(g.id);
       const vx = g.x - p.x, vz = g.z - p.z, far = Math.hypot(vx, vz); p.speed = damp(p.speed, far > 2 ? 0 : Math.min(9, far / Math.max(dt, 0.001)), 10, dt); p.x = g.x; p.z = g.z; p.boo = Math.max(0, p.boo - dt); p.gone = Math.max(0, p.gone - dt);
-      const bob = 0.32 + Math.sin(t * 2.6 + p.hop) * 0.12, spark = glimmer(g, p, dt);
+      const bob = 0.32 + Math.sin(t * 2.6 + p.hop) * 0.12, spark = glimmer(g, p, dt); eyes.set(i, g, p, 1.75 + bob, dt);
       if (over > 1 && seat) {
         p.alpha = damp(p.alpha, won === 0 ? 0.8 : 0.95, 5, dt); r.group.position.set(seat[0], bob - 0.2, seat[1]); r.group.rotation.set(0, turn(r.group.rotation.y, 0, 7, dt), 0);
         r.play(won === 1 ? (['cheer', 'dance2', 'armsup', 'dance'] as const)[Math.floor(p.hop) % 4]! : 'sad'); r.mood(won === 1 ? 'happy' : 'sad'); r.group.visible = true;
       } else {
-        const show = v.time <= 0 ? 1 : g.out ? (p.gone > 0 ? p.gone / 1.1 : 0) : p.boo > 0 ? 1 : Math.max(0.06 + 0.93 * g.lit, spark * 0.34); p.alpha = damp(p.alpha, show, show > p.alpha ? 18 : 7, dt);
+        const show = v.time <= 0 ? 1 : g.out ? (p.gone > 0 ? p.gone / 1.1 : 0) : p.boo > 0 ? 1 : Math.max(0.06 + 0.07 * p.eyes + 0.87 * g.lit, spark * 0.38); p.alpha = damp(p.alpha, show, show > p.alpha ? 18 : 7, dt);
         r.group.visible = p.alpha > 0.02; if (!r.group.visible) continue;
         const up = g.out ? (1.1 - p.gone) * 3 : 0, jit = g.burn ? 0.09 : 0; r.group.position.set(g.x + Math.sin(t * 61 + p.hop) * jit, bob + up, g.z + Math.cos(t * 53 + p.hop) * jit);
         r.group.rotation.set(clamp(p.speed * 0.045, 0, 0.3), turn(r.group.rotation.y, g.burn ? g.dir + Math.sin(t * 12) * 0.5 : g.dir, 14, dt), 0);
@@ -175,6 +203,7 @@ export default defineView3D<State>((v) => {
       }
       r.update(dt); r.setAlpha(p.alpha);
     }
+    eyes.commit();
   }
 
   /** Whoever floats about glimmers now and then in the colour of its player: enough to find yourself, too short to be aimed at. Holding still is dark. */
@@ -190,7 +219,7 @@ export default defineView3D<State>((v) => {
     const m = watch.group.position;
     if (over >= 0) {
       if (over < 1) kit.cam.set([lerp(m.x * 0.05, m.x * 0.3, over), lerp(19.4, 17, over), lerp(14.6, 13.6, over)], [lerp(m.x * 0.05, m.x * 0.3, over), 0, lerp(-0.35, 0, over)], 41);
-      else { const e = ease.outCubic(clamp01((over - 1) / 1.6)); kit.cam.set([Math.sin(over * 0.4) * 0.6, lerp(4.4, 2.5, e), lerp(26, 21.6, e) + (v.players.length > 6 ? 2.2 : 0)], [0, lerp(3.4, 2.35, e), 8], 34); }
+      else { const e = ease.outCubic(clamp01((over - 1) / 1.6)); const mid = v.players.length % 2 ? 0 : -0.7; kit.cam.set([mid + Math.sin(over * 0.4) * 0.4, lerp(4.4, 2.5, e), lerp(26, 21.6, e) + (v.players.length > 7 ? 3.1 : v.players.length > 6 ? 2.2 : 0)], [mid, lerp(3.4, 2.35, e), 8], 34); }
       return;
     }
     // From the sleepy watchman up to the whole house
@@ -229,7 +258,7 @@ export default defineView3D<State>((v) => {
 
   /** Everybody ends up on the path in front of the house. */
   function stage(s: State) {
-    const n = s.ghosts.length, gap = n > 5 ? 1.5 : 1.85; seats.set(s.man.id, won === 0 ? [0, 11] : [0, 8.9]);
+    const n = s.ghosts.length, gap = n > 6 ? 1.42 : n > 5 ? 1.5 : 1.85; seats.set(s.man.id, won === 0 ? [0, 11] : [0, 8.9]);
     s.ghosts.forEach((g, i) => { const side = i % 2 ? 1 : -1, row = i >> 1; seats.set(g.id, [side * (won === 0 ? 2.7 + row * gap : 1.35 + row * gap), won === 0 ? 10.1 + (row % 2) * 0.5 : 11 - (row % 2) * 0.6]); });
     const shown = things.filter((_, i) => won === 1 || !s.relics[i]!.gone); shown.forEach((o, i) => { o.show = won === 1 ? i - (shown.length - 1) / 2 : (i % 2 ? -1 : 1) * (1.45 + (i >> 1) * 1.3); });
   }

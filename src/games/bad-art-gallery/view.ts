@@ -54,6 +54,8 @@ export default defineView2D<State>((v) => {
   const swing = new Spring(0, 1.1, 0.24), zoom = new Spring(1, 2.4, 0.4);
   let shown: Pid | null = null, last: Pid | null = null, lotAt = -9, soldAt = -9, price = 0, hush = false, sale = -9, over: { at: number; win: Pid[] } | null = null;
   let cards: Card[] = [], votesAt = -9;
+  /** On their way to the artist's feet, or already there. */
+  let roses: { x: number; y: number; tx: number; ty: number; at: number; rot: number }[] = [];
   let small: Frame | null = null;
   /** Shown without an auction; and what the brass plate says while the cards are turned. */
   let parade = false, call = '';
@@ -203,6 +205,15 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.lineCap = 'round'; g.lineWidth = 15; g.strokeStyle = PEN; g.beginPath(); g.moveTo(-26, 0); g.lineTo(54, 0); g.stroke(); g.lineWidth = 8; g.strokeStyle = '#c58e54'; g.stroke();
     g.beginPath(); g.moveTo(52, -11); g.quadraticCurveTo(84, -10, 96, 0); g.quadraticCurveTo(84, 12, 52, 11); g.closePath(); g.fillStyle = color; g.fill(); g.lineWidth = 4; g.strokeStyle = PEN; g.stroke(); g.restore();
   }
+  function bouquet() {
+    for (const r of roses) {
+      const t = clamp01((v.clock - r.at) / 0.6), x = lerp(r.x, r.tx, t), y = lerp(r.y, r.ty, t) - Math.sin(t * Math.PI) * 190;
+      g.save(); g.translate(x, y); g.rotate(r.rot + (1 - t) * 7); g.lineCap = 'round';
+      for (const [c, w] of [[PEN, 11], ['#4e8f4a', 5]] as const) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(-34, 0); g.lineTo(16, 0); g.moveTo(-14, 0); g.lineTo(-24, -12); g.stroke(); }
+      g.beginPath(); g.arc(26, 0, 15, 0, TAU); g.fillStyle = RED; g.fill(); g.lineWidth = 4; g.strokeStyle = PEN; g.stroke();
+      g.lineWidth = 3; g.beginPath(); g.arc(26, 0, 7, 0.4, 4.6); g.stroke(); g.restore();
+    }
+  }
   function palette(x: number, y: number, k: number, face: number) {
     g.save(); g.translate(x + 12 * face, y); g.scale(k * face, k); g.rotate(-0.25); g.beginPath(); g.moveTo(-10, -8); g.bezierCurveTo(-4, -52, 86, -58, 92, -8); g.bezierCurveTo(94, 34, 20, 44, 26, 16); g.bezierCurveTo(28, 2, -12, 14, -10, -8); g.closePath(); g.fillStyle = '#e0b074'; g.fill(); g.lineWidth = 4.5; g.strokeStyle = PEN; g.stroke();
     [RED, GOLD, TEAL, '#fffaf0', '#7a4fc0'].forEach((c, i) => { g.beginPath(); g.arc(12 + i * 16, -28 + Math.abs(i - 2) * 5, 8.5, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.stroke(); }); g.restore();
@@ -298,6 +309,7 @@ export default defineView2D<State>((v) => {
         const order = over ? [...actors].sort((a, b) => a.h - b.h) : [...actors].sort((a, b) => Number(a.id === s.artist) - Number(b.id === s.artist));
         for (const a of order) person(a, s, dt);
       }
+      if (parade && shown) bouquet();
       names(); knock(); bubbles(s);
     },
 
@@ -309,9 +321,14 @@ export default defineView2D<State>((v) => {
         last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; votesAt = -9; swing.x = 0; swing.kick(0.9); viewing(e.id);
         for (const a of actors) a.act = null;
       } else if (name === 'late') {
-        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; parade = true; swing.x = 0; swing.kick(0.7); viewing(e.id);
+        last = shown; shown = e.id; lotAt = v.clock; soldAt = -9; price = 0; hush = false; cards = []; roses = []; parade = true; swing.x = 0; swing.kick(0.7); viewing(e.id);
         for (const a of actors) { a.act = null; a.say = null; a.th = 212; }
         act(e.id, 'cheer', LATE, 'happy');
+      } else if (name === 'rose') {
+        // They land on both sides of the artist, never under the name.
+        const a = byId.get(e.id)!, side = a.x < CX ? -1 : 1, k = roses.length; act(e.id, 'throw', 0.5, 'happy');
+        roses.push({ x: a.x, y: a.y - a.h * 0.8, tx: CX + side * (112 + ((k * 37) % 76)), ty: 1006 + ((k * 23) % 34), at: v.clock, rot: k * 2.1 });
+      } else if (name === 'bow') { act(e.id, 'duck', 0.5, 'happy');
       } else if (name === 'card') {
         const a = byId.get(e.id)!, i = cards.length, at = cardAt(i, s.slots); a.hop = 1; act(e.id, 'throw', 0.55);
         cards.push({ x: at.x, y: at.y, from: { x: a.x, y: a.y - a.h * 0.7 }, at: v.clock, flip: 0, dim: 0, pop: new Spring(1, 3, 0.45) });
@@ -340,7 +357,9 @@ export default defineView2D<State>((v) => {
         over = { at: v.clock, win: e.winners }; v.sfx('camera'); zoom.x = 1; swing.x = 0; soldAt = -9;
         const rest = actors.filter((a) => !e.winners.includes(a.id)), win = actors.filter((a) => e.winners.includes(a.id));
         for (const a of actors) { a.act = null; a.say = null; a.y = 1500; }
-        win.forEach((a, i) => { go(a, win.length > 1 ? 960 + (i - (win.length - 1) / 2) * 420 : 1340, 1030, win.length > 2 ? 400 : win.length > 1 ? 470 : 640); });
+        // Level on money can be all of them, and all of them belong in the picture.
+        const gap = Math.min(420, 1720 / win.length);
+        win.forEach((a, i) => { go(a, win.length > 1 ? 960 + (i - (win.length - 1) / 2) * gap : 1340, 1030, win.length > 2 ? Math.min(400, gap * 1.15) : win.length > 1 ? 470 : 640); });
         rest.forEach((a, i) => { const l = i % 2 === 0, k = i >> 1; go(a, l ? 100 + k * 160 : 1836 - k * (rest.length > 4 ? 96 : 170), 1040 - (k % 2) * 34, 250); });
         for (const a of actors) { a.x = a.tx; a.h = a.th; }
         for (const [x, y] of [[420, 240], [1500, 240], [960, 160]] as const) fx.burst({ x, y, n: 46, kind: 'confetti', color: [GOLD, GOLD_HI, PAPER, TEAL, '#ef7f95'], speed: 900, life: 3.4 });

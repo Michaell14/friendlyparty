@@ -3,7 +3,7 @@ import { defineView2D } from '@/engine/view';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { centrefold, EYES, furniture, GLOW, K, L, M, numberAt, O, P, printShop, SHEET, T, tag } from './art';
+import { centrefold, EYES, forgetFurniture, furniture, GLOW, K, L, M, numberAt, O, P, printShop, SHEET, T, tag } from './art';
 import { BASE, colsFor, KINDS, LEAVE, LENS, NIGHTS, placeOf, ROOM_W, ROOM_X, SLAB, SLIDE, THUMP, TORCH, type Piece, type State } from './room';
 
 const PROUD = ['I AM OAK!', 'RUDE.', 'SINCE 1971', 'EXCUSE ME?', 'REAL!', 'NOT ME'], CAUGHT = ['RETURNS', 'WAS A FAKE', 'REDUCED', 'EX-DISPLAY'], RATTLED = ['NOT ME', 'WHO, ME?', 'KNOCK KNOCK', 'STOP IT'], IDLE = ['SIT. STAY.', 'SOLID', 'DO NOT LICK', 'AS SEEN', 'NEW-ISH', 'COMFY?', 'LAST ONE', 'HANDS OFF'];
@@ -205,6 +205,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetFurniture,
     frame(s, dt) {
       const st = s.now.st, stage = v.time - s.now.at, torch = s.now.torch && !over;
       if (over && v.clock - overAt > 1.55) { cover(s, dt); return; }

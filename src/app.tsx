@@ -22,7 +22,11 @@ export function App() {
   const r = route.value;
   const key = r.page === 'home' ? '' : `${r.page}/${r.code ?? ''}`;
   useEffect(() => {
-    if (r.page === 'home') { stop(); return; }
+    if (r.page === 'home') {
+      if (location.pathname !== '/') history.replaceState(null, '', '/'); // an address that leads nowhere ends up here too
+      stop();
+      return;
+    }
     if (r.page === 'join') { if (showPicture.peek()) void laptop(); joinParty(r.code, showPicture.peek()); }
     else if (r.code) watchParty(r.code);
     else createParty();

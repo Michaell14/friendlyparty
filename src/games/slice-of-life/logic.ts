@@ -182,7 +182,7 @@ export default defineLogic<State>({
         state.done = [...state.done, pid];
         ctx.sfx('slice', { rate: rng.range(0.92, 1.12) }); ctx.emit('chop', { id: pid });
         pad(pid);
-        const left = ids.filter((q) => !lines.has(q)); if (left.length === 1 && closes > ctx.time + LAST_SEC * ctx.patience) { closes = ctx.time + LAST_SEC * ctx.patience; pad(left[0]!); }
+        const left = ids.filter((q) => !lines.has(q)); if (left.length === 1 && closes > ctx.time + LAST_SEC * ctx.patience) { closes = ctx.time + LAST_SEC * ctx.patience; pad(left[0]!); if (state.boss && state.boss !== left[0] && !target) pad(state.boss); }
       },
       bot(pid, bp) {
         const p = plans.get(pid);

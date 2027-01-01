@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 85,
   does: 'Beat the giant together',
   howTo: ['Beat him together before time runs out.', 'Red screen? THROW a glowing tube at it.'],
-  tips: ['JUMP the cable. Hide behind a TV from the laser.', 'You all share the revives.'],
+  tips: ['JUMP the cable. Hide behind a TV from the laser.', 'Throw at the same moment and his picture goes out.', 'You all share the revives.'],
   controls: [{ icon: 'stick', label: 'Move' }, { icon: 'a', label: 'Jump' }, { icon: 'b', label: 'Throw' }],
 });

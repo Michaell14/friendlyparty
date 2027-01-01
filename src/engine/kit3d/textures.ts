@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '@/shared/rng';
 
-export const mixHex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
+const mixHex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 
 /** Shifts lightness while keeping colours rich: darker tones drift toward blue-violet, lighter ones toward warm yellow. */
 export function tone(hex: string, by: number): string {

@@ -10,11 +10,13 @@ import { BARS, EYE, GRIN, OFF, SNOW, Sets, TUBES, WAVE } from './screens';
 import { HEAD_H, KING_Z, LANES, laneX, perch, RAIN, STAGE_Z, ZAP } from './yard';
 import { COVERS, makeRain, NightSky, WetGround } from './wet';
 
-const DIM = ['#6b4f3c', '#33535f', '#4a4260', '#55403f', '#67604f', '#3b4668'];
+// The heap stays a fifth darker than the King, or nobody would know where to look.
+const DIM = ['#543e2f', '#28414a', '#3a334b', '#433231', '#514b3e', '#2e3751'];
 const JUNK = ['#c98a4a', '#4f7f8c', '#7a6a8e', '#8c5a4e', '#b9a27c', '#5a6a96'];
 const TUBE = '#ffab2e', GOLD = '#ffe873';
 const SIZE = 1.28;
 const FLIGHT = 0.5;
+const VOLLEY = 0.65;      // as in the rules: hits this close together count as one volley
 
 interface Actor { id: Pid; rig: ReturnType<View3D['char']>; tp: number; x: number; z: number; speed: number; throwT: number; hurt: number }
 interface Shot { from: THREE.Vector3; to: THREE.Vector3; eye: number; t: number; gold: boolean; can: boolean; spin: number }
@@ -37,10 +39,10 @@ export default defineView3D<State>((v) => {
     const g = new THREE.Group(); scene.add(g);
     for (const q of [-1, 1]) {
       // Pressed scrap underneath
-      for (let i = 0; i < 26; i++) { const z = lerp(8, -20, i / 26), far = z < -13, o = rng.next(), x = far ? rng.range(5, 16) : 14 + o * 4.5, w = rng.range(2.2, 3.6), h = rng.range(1.6, 2.6); kit.box(w, h, rng.range(2, 3.2), rng.pick(['#1b2b50', '#233a5c', '#2a2f58', '#1d4358', '#3a2f4a']), { x: q * x, y: h / 2 + (far ? rng.range(0, 1.6) : o * 2.6) - 0.3, z, rx: rng.range(-0.25, 0.25), ry: rng.range(-0.8, 0.8), rz: rng.range(-0.25, 0.25), round: 0.12, outline: 0.03, cast: false, parent: g }); }
+      for (let i = 0; i < 26; i++) { const z = lerp(8, -20, i / 26), far = z < -13, o = rng.next(), x = far ? rng.range(5, 16) : 14 + o * 4.5, w = rng.range(2.2, 3.6), h = rng.range(1.6, 2.6); kit.box(w, h, rng.range(2, 3.2), rng.pick(['#162240', '#1c2e4a', '#222646', '#173646', '#2e263b']), { x: q * x, y: h / 2 + (far ? rng.range(0, 1.6) : o * 2.6) - 0.3, z, rx: rng.range(-0.25, 0.25), ry: rng.range(-0.8, 0.8), rz: rng.range(-0.25, 0.25), round: 0.12, outline: 0.03, cast: false, parent: g }); }
       for (let i = 0; i < 4; i++) {
         // White goods to sit on
-        const s = perch(i * 2 + (q > 0 ? 1 : 0)), c = ['#7f93ab', '#4f8f92', '#a08a78', '#82769f'][i]!;
+        const s = perch(i * 2 + (q > 0 ? 1 : 0)), c = ['#5d6d82', '#3b6c70', '#7a6a5c', '#63597b'][i]!;
         kit.box(1.6, 1.55, 1.6, c, { x: s.x, y: 0.775, z: s.z, round: 0.14, outline: 0.04, parent: g }); kit.ringMesh(0.46, 0.09, '#4c5a78', { x: s.x - q * 0.05, y: 0.76, z: s.z + 0.81, parent: g }); kit.disc(0.42, '#1b2a48', { x: s.x - q * 0.05, y: 0.76, z: s.z + 0.815, rx: Math.PI / 2, parent: g }); kit.box(1.3, 0.16, 0.05, '#4c5a78', { x: s.x, y: 1.36, z: s.z + 0.81, round: 0.03, parent: g });
       }
       kit.prop('barrel', { x: q * 11.7, z: -4.6, color: '#d2603a', parent: g }); kit.prop('barrel', { x: q * 12.9, z: -5.4, color: '#4f7f8c', parent: g }); kit.prop('speaker', { x: q * 13.4, z: -8, scale: 1.6, ry: -q * 0.5, parent: g });
@@ -55,7 +57,7 @@ export default defineView3D<State>((v) => {
     kit.bake(g);
     const sign = kit.sign('LAST CHANNEL SCRAP', { size: 1.15, color: '#ff8d5c', outline: '#5a1f3a', billboard: false, x: -11.6, y: 9.6, z: -17 }); sign.rotation.y = 0.24;
     kit.halo(4.4, '#ff6a4a', { x: -11.6, y: 9.6, z: -17.4 });
-    const pile = (x: number, y: number, z: number, s: number, face: number) => { const k = rng.next(), kind = k < 0.5 ? OFF : k < 0.72 ? SNOW : k < 0.82 ? EYE : k < 0.92 ? WAVE : BARS, i = scrap.add(rng.pick(DIM), kind); scrap.put(i, x, y, z, rng.range(-0.28, 0.22), face + rng.range(-0.5, 0.5), rng.range(-0.4, 0.4), s); heap.push({ i, kind, pw: 0.6 }); };
+    const pile = (x: number, y: number, z: number, s: number, face: number) => { const k = rng.next(), kind = k < 0.5 ? OFF : k < 0.72 ? SNOW : k < 0.82 ? EYE : k < 0.92 ? WAVE : BARS, i = scrap.add(rng.pick(DIM), kind); scrap.put(i, x, y, z, rng.range(-0.28, 0.22), face + rng.range(-0.5, 0.5), rng.range(-0.4, 0.4), s); heap.push({ i, kind, pw: 0.42 }); };
     for (const q of [-1, 1]) {
       for (let i = 0; i < 26; i++) { const d = rng.next(), z = lerp(6.6, -14, i / 26) + rng.range(-0.6, 0.6); pile(q * (13.3 + d * 4.6), 1.1 + d * 3.8 + (z < -6 ? 0.7 : 0), z, rng.range(1.05, 1.75), -q * 0.75); }
       for (let i = 0; i < 9; i++) pile(q * rng.range(6.6, 15), rng.range(0.8, 5), rng.range(-19, -15.5), rng.range(1.3, 2), -q * 0.25);
@@ -80,6 +82,10 @@ export default defineView3D<State>((v) => {
   const seen = new Map<number, { slot: number; kind: number; landed: boolean }>();
   const shots: Shot[] = [], tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), col = new THREE.Color(), amber = new THREE.Color('#ffb566'), hot = new THREE.Color('#ff5a3c');
   const openHalo = kit.halo(5.6, '#ff5a3c');
+  // One warm lamp follows the crew: everything friendly stands in its light, everything else is cold.
+  const lamp = new THREE.SpotLight('#ffdcae', 0, 0, 0.5, 0.75, 0); scene.add(lamp, lamp.target);
+  const pool = { x: 0, z: 1.5, r: 9, on: 0 };
+  const pips = { hits: [] as { at: number; color: string }[], done: false, show: 0, at: new THREE.Vector3() };
   let bar = 1, ghost = 1, shake = 0, staged = -1, best: Pid | null = null, ended = 0, bolt = 0, camX = 0, lose = false;
 
   function drawSets(s: State) {
@@ -155,6 +161,36 @@ export default defineView3D<State>((v) => {
     ground.update(v.clock, bite, v.quality !== 'low');
   }
 
+  /** Over the middle of everyone who can still play, as wide as they stand. */
+  function drawLamp(s: State, dt: number) {
+    let n = 0, x = 0, z = 0, far = 0;
+    for (const p of s.people) if (p.st !== 'out') { n++; x += p.x; z += p.z; }
+    if (n) { x /= n; z /= n; for (const p of s.people) if (p.st !== 'out') far = Math.max(far, Math.hypot(p.x - x, p.z - z)); } else { x = pool.x; z = pool.z; }
+    if (staged >= 0) { x = 0; z = STAGE_Z + 1.5; far = 6; }
+    pool.x = damp(pool.x, x, 2.2, dt); pool.z = damp(pool.z, z, 2.2, dt); pool.r = damp(pool.r, Math.min(11.5, far + 3.6), 1.6, dt);
+    pool.on = damp(pool.on, v.time <= 0 ? 0.25 : s.king.act === 'dead' && staged < 0 ? 0.35 : 1, 3, dt);
+    lamp.position.set(pool.x * 0.8, 19, pool.z + 8); lamp.target.position.set(pool.x, 0.8, pool.z); lamp.angle = Math.min(0.62, Math.atan((pool.r + 1) / 19)); lamp.intensity = 5.6 * pool.on;
+    ground.spot(pool.x, pool.z, pool.r + 1.5, pool.on);
+  }
+
+  /** One lamp for each hit that it takes, all at once, to knock his picture out. They go dark again when nobody follows up. */
+  function drawVolley(s: State, dt: number) {
+    const k = s.king, g = v.g, shown = k.act === 'open' && ended === 0; pips.show = damp(pips.show, shown ? 1 : 0, shown ? 12 : 20, dt);
+    if (pips.show < 0.03) return;
+    const now = v.time; while (pips.hits.length && !pips.done && pips.hits[0]!.at < now - VOLLEY) pips.hits.shift();
+    const need = Math.max(3, Math.ceil(s.people.reduce((n, p) => n + (p.st === 'out' ? 0 : 1), 0) * 0.75)), eye = k.eye < 0 ? 1 : k.eye; if (shown) { king.eyeAt(eye, tmp); pips.at.copy(tmp); }
+    tmp.copy(pips.at); tmp.y -= eye === 1 ? 2.75 : 1.75; const q = v.project(tmp), gap = 50, w = need * gap + 26; g.save(); g.translate(q.x, q.y); g.scale(pips.show, pips.show);
+    g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(-w / 2, -32, w, 64, 32); g.fill();
+    for (let i = 0; i < need; i++) {
+      const hit = pips.hits[i], x = (i - (need - 1) / 2) * gap, lit = !!hit || pips.done, pop = hit ? ease.outBack(clamp01((now - hit.at) / 0.18)) : 1;
+      g.beginPath(); g.arc(x, 0, lit ? 15 + 5 * pop : 15, 0, Math.PI * 2);
+      if (!lit) { g.strokeStyle = '#8d84b8'; g.lineWidth = 5; g.stroke(); continue; }
+      g.fillStyle = pips.done ? GOLD : hit!.color; g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - 5, -6, 5, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
   /** Life bar with a notch per phase, and the revives everyone shares. */
   function drawBar(s: State, dt: number) {
     const k = s.king, g = v.g, W = 700, H = 26, x = 960 - W / 2, y = 1032;
@@ -190,7 +226,7 @@ export default defineView3D<State>((v) => {
     frame(s, dt) {
       const k = s.king, t = v.clock;
       rain.time.value = t; rain.mesh.visible = staged < 1.2; king.update(s, dt); sky.update(t, king.tint, bolt < 0.35 && v.time > 3 && staged < 0 ? bolt / 0.35 : 0, staged >= 0 ? smoothstep(staged / 2) : 0, dt);
- drawSets(s); drawPeople(s, dt); drawTubes(s, dt); drawGround(s); camera(s, dt); drawBar(s, dt);
+ drawSets(s); drawPeople(s, dt); drawTubes(s, dt); drawGround(s); drawLamp(s, dt); camera(s, dt); drawBar(s, dt); drawVolley(s, dt);
       // The scrap wakes up with him, and laughs along.
       heap.forEach((h, n) => { const flick = Math.sin(t * 0.7 + n * 2.3) > 0.93 ? 0.15 : 1; scrap.show(h.i, lose ? GRIN : staged >= 0 ? BARS : h.kind, v.time <= 0 ? 0.08 : (k.act === 'dead' && staged < 0 ? 0.1 : h.pw * flick)); });
       sets.commit(); scrap.commit();
@@ -212,7 +248,9 @@ export default defineView3D<State>((v) => {
           tmp2.x += v.rng.range(-0.8, 0.8); tmp2.y += v.rng.range(-0.6, 0.6);
           if (d.can) { kit.fx.burst(tmp2, { n: 5, kind: 'spark', color: '#e6f4ff', speed: 5, size: 0.24 }); break; }
           kit.fx.explode(tmp2, { size: d.gold ? 1.7 : 0.95, color: d.gold ? GOLD : TUBE }); kit.fx.burst(tmp2, { n: d.gold ? 26 : 12, kind: 'chunk', color: ['#7ff6ff', '#ffffff', c], speed: 10, size: 0.26, up: 0.6 }); if (d.gold) kit.cam.shake(0.5, 0.4);
-          const q = v.project(tmp2); v.fx.text(q.x + v.rng.range(-50, 50), q.y - 30, `${d.dmg}`, { color: d.gold ? GOLD : c, size: d.gold ? 104 : 66, life: 0.8 }); if (d.gold) v.fx.hitstop(0.07);
+          pips.hits.push({ at: v.time, color: c });
+          // One colour of number for everyone; the ring around it says whose it was.
+          const q = v.project(tmp2), nx = q.x + v.rng.range(-70, 70), ny = q.y - 30 + v.rng.range(-30, 20); v.fx.ring(nx, ny, { color: c, from: 30, to: d.gold ? 130 : 84, width: 12, life: 0.45 }); v.fx.text(nx, ny, `${d.dmg}`, { color: d.gold ? GOLD : '#ffffff', size: d.gold ? 104 : 66, life: 0.8 }); if (d.gold) v.fx.hitstop(0.07);
           break;
         }
         case 'clank': king.eyeAt(d.eye, tmp2); king.clank(d.eye); kit.fx.burst(tmp2, { n: 8, kind: 'spark', color: '#ffffff', speed: 6, size: 0.25 }); { const q = v.project(tmp2); v.fx.text(q.x, q.y - 40, 'Shut!', { color: '#bfeef5', size: 50, life: 0.7 }); } break;
@@ -225,8 +263,8 @@ export default defineView3D<State>((v) => {
           break;
         }
         case 'back': { const p = s.people.find((q) => q.id === d.id)!; kit.fx.ring({ x: p.x, y: 0.1, z: p.z }, { color: '#ff6f8f', to: 2.4, width: 0.35 }); kit.fx.burst({ x: p.x, y: 1, z: p.z }, { n: 8, kind: 'star', color: '#ff9ab2', speed: 4, size: 0.3 }); break; }
-        case 'open': king.eyeAt(d.eye, tmp2); kit.fx.burst(tmp2, { n: 16, kind: 'spark', color: ['#ff5a3c', '#ffd23c'], speed: 7, size: 0.32 }); break;
-        case 'dazed': kit.cam.shake(0.6, 0.5); king.eyeAt(s.king.eye < 0 ? 1 : s.king.eye, tmp2); kit.fx.burst(tmp2, { n: 26, kind: 'star', color: ['#ffd23c', '#ffffff'], speed: 9, size: 0.42 }); break;
+        case 'open': if (pips.show < 0.2) { pips.hits.length = 0; pips.done = false; } king.eyeAt(d.eye, tmp2); kit.fx.burst(tmp2, { n: 16, kind: 'spark', color: ['#ff5a3c', '#ffd23c'], speed: 7, size: 0.32 }); break;
+        case 'dazed': pips.done = true; kit.cam.shake(0.6, 0.5); king.eyeAt(s.king.eye < 0 ? 1 : s.king.eye, tmp2); kit.fx.burst(tmp2, { n: 26, kind: 'star', color: ['#ffd23c', '#ffffff'], speed: 9, size: 0.42 }); break;
         case 'bite': kit.cam.shake(0.3, 0.25); for (const i of s.king.lanes) for (let q = 0; q < 6; q++) kit.fx.burst({ x: laneX(i) + v.rng.range(-1.6, 1.6), y: 0.2, z: lerp(-5, 7, (q + 0.5) / 6) }, { n: v.quality === 'high' ? 5 : 2, kind: 'spark', color: ['#ffffff', '#ff8fcb'], speed: 6, up: 2.2, size: 0.34, life: 0.5 }); break;
         case 'phase': kit.cam.shake(0.8, 0.6); v.fx.flash('#d8fff9', 0.3, 0.45); king.eyeAt(1, tmp2); kit.fx.explode(tmp2, { size: 1.6, color: '#ff5a3c' }); for (const a of cast) a.rig.squash(0.5); { const q = mid(0, 1.6, 3); v.fx.text(q.x, q.y + 60, d.back ? 'Everyone is back!' : v.players.length > 5 ? '+2 revives' : '+1 revive', { color: '#ff9ab2', size: 60, life: 1.4 }); } break;
         case 'stage':

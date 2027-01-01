@@ -1,5 +1,6 @@
 /** Small canvas vocabulary for the award-show screens: outlined slabs, fitted lettering, paper confetti. */
-import { INK, shapePath } from '@/engine/tag';
+import { shapePath } from '@/engine/tag';
+import { INK } from '@/ui/color';
 import type { PlayerShape } from '@/shared/types';
 import { calm } from '../lib';
 

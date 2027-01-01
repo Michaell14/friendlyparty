@@ -33,7 +33,6 @@ export const TRACKS = [
   'guide', // channel surfing, light and curious
   'results', // bouncy, warm
   'finale', // big award show
-  'board', // adventurous stroll
   'action_a', // brass and breakbeat
   'action_b', // surf rock
   'action_c', // drum and bass, urgent
@@ -58,7 +57,7 @@ export type TrackName = (typeof TRACKS)[number];
 
 /** Beats per minute per track, for games that sync visuals to the beat. */
 export const TRACK_BPM: Record<TrackName, number> = {
-  lobby: 112, guide: 104, results: 118, finale: 124, board: 108, action_a: 140, action_b: 164, action_c: 172, race: 154, sport: 132,
+  lobby: 112, guide: 104, results: 118, finale: 124, action_a: 140, action_b: 164, action_c: 172, race: 154, sport: 132,
   sneaky: 100, spooky: 96, western: 116, tropical: 110, chiptune_a: 150, chiptune_b: 136, neon: 108, disco: 120, quiz: 92, cozy: 82,
   cartoon: 144, epic: 150, space: 96, kitchen: 168,
 };

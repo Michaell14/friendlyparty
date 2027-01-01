@@ -301,7 +301,8 @@ export default defineView2D<State>((v) => {
       else if (name === 'finish') {
         over = { at: v.clock, win: e.winners };
         const win = pupils.filter((a) => e.winners.includes(a.id)), rest = pupils.filter((a) => !e.winners.includes(a.id));
-        win.forEach((a, i) => { a.x = a.tx = CX + (i - (win.length - 1) / 2) * 330; a.ty = 1006; a.y = 1600; a.h = a.th = win.length > 1 ? 480 : 610; a.act = null; });
+        const gap = Math.min(330, 1720 / win.length), tall = win.length > 1 ? (480 * gap) / 330 : 610;
+        win.forEach((a, i) => { a.x = a.tx = CX + (i - (win.length - 1) / 2) * gap; a.ty = 1006; a.y = 1600; a.h = a.th = tall; a.act = null; });
         rest.forEach((a, i) => { const l = i % 2 === 0, q = i >> 1; a.x = a.tx = l ? 122 + q * 208 : 1798 - q * 208; a.y = 1500; a.ty = 996; a.th = a.h = 256; a.act = null; });
         for (const [x, y] of [[480, 200], [1440, 200], [960, 130]] as const) fx.burst({ x, y, n: 44, kind: 'confetti', color: [SUN, ROSE, SKY, MINT, CREAM], speed: 900, life: 3.4 });
       }

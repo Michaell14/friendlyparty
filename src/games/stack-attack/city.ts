@@ -16,7 +16,7 @@ export const DEEP = 1.9;
 
 const h = (i: number) => { const v = Math.sin(i * 91.7 + 4.1) * 43758.5; return v - Math.floor(v); };
 
-/** Two rows of skyscrapers, the street, clouds and everything that never moves. */
+/** Two rows of skyscrapers, the street, clouds and everything that never moves. Returns the evening light: how much of it, and where the camera looks. */
 export function buildCity(kit: Kit3D, scene: THREE.Scene, half: number) {
   const set = new THREE.Group();
   scene.add(set);
@@ -64,9 +64,14 @@ export function buildCity(kit: Kit3D, scene: THREE.Scene, half: number) {
   for (let n = 10; n <= 80; n += 10) {
     const y = LOBBY_H + n * STOREY;
     kit.box(half * 2 + 3.6, 0.07, 0.07, '#ffffff', { y, z: -1.35, kind: 'flat', cast: false, round: 0.001, parent: lines });
-    for (const s of [-1, 1]) kit.sign(String(n), { size: 0.72, x: s * (half + 2.35), y, z: -1.3, color: '#ffffff', outline: '#3b3f86' });
   }
-  return set;
+  /* Golden hour: warm air that fills the streets behind the towers, so the city glows and the towers keep their colours. */
+  const air = new THREE.Mesh(new THREE.PlaneGeometry(130, 90), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uA: { value: 0 } }, vertexShader: 'varying float vY; void main() { vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uA; varying float vY; void main() { vec3 c = mix(vec3(1.0, 0.85, 0.42), vec3(1.0, 0.50, 0.38), smoothstep(0.34, 0.72, vY)); gl_FragColor = vec4(c, uA * 0.72); }',
+  }));
+  air.position.z = -5.4; air.visible = false; scene.add(air);
+  return (amount: number, y: number) => { air.visible = amount > 0.01; air.position.y = y; air.material.uniforms.uA!.value = amount; };
 }
 
 /** Drifting voxel clouds, cars in the street and a blimp. Returns the function that moves them. */

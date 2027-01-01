@@ -5,7 +5,7 @@ import { paintChar, warmChar, type Mood, type PaintOpts, type Pose } from '@/cha
 import { approach, blink, clamp, clamp01, damp, ease, lerp, smoothstep } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { beasts, board as boardArt, bubbles, chest, cocoon, coins, crown as crownSprite, flames, GOLD, heaps, INK, plinth, px, sacks, signs, slimeFrame } from './art';
-import { campImage, dither, fireLogs, gateImage, lightDisc, roomImage, RW, SIGN, THEMES, torch, VH, VW, wallImage } from './rooms';
+import { campImage, dither, fireLogs, forgetLight, gateImage, lightDisc, roomImage, RW, SIGN, THEMES, torch, VH, VW, wallImage } from './rooms';
 import { CROWN, DEPTH, DRAGON, HOP, LOOSE, MONSTERS, RUNS, SEC, type Room, type State } from './logic';
 
 const U = 1920 / VW, FLOOR_Y = 200, EVENT_X = 346;
@@ -408,6 +408,7 @@ export default defineView2D<State>((v) => {
 
   campSpots(v.players.map((p) => p.id));
   return {
+    dispose: forgetLight,
     frame(s, dt) {
       if (s.phase !== phase || s.run !== run) enterPhase(s);
       const t = v.time - s.at;

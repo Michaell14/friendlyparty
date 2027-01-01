@@ -30,7 +30,11 @@ const MAX_MSGS_PER_SEC = 140;
 const BYTES_PER_SEC = 64 * 1024, BYTES_BURST = 1024 * 1024;
 /** Messages shorter than this go out as they are: there is next to nothing to save. */
 const COMPRESS_FROM = 100;
+/** So much waiting for one device means that it has stopped reading its mail, however lively it still sounds. */
+const DEAF_BYTES = 2 * 1024 * 1024;
 const HELLO_WITHIN_MS = 15_000;
+/** When all places are taken, a party that everybody has left makes room after this long instead of emptyMs. */
+const MAKE_ROOM_MS = 60_000;
 /** The client pings every 2 s, or once a minute from a browser tab that has been in the background for long. */
 const SILENT_MS = 75_000;
 
@@ -111,7 +115,7 @@ export function attachParty(server: Server, overrides: Partial<PartyOptions> = {
   }
 
   function newRoom(): Room | null {
-    if (rooms.size >= opt.maxRooms || stopping || overloaded()) return null;
+    if (stopping || overloaded() || (rooms.size >= opt.maxRooms && !makeRoom())) return null;
     for (let tries = 0; tries < 200; tries++) {
       const code = roomCode();
       if (!rooms.has(code)) { const r = new Room(code, deps); rooms.set(code, r); return r; }
@@ -119,11 +123,24 @@ export function attachParty(server: Server, overrides: Partial<PartyOptions> = {
     return null;
   }
 
+  /** Booked out. Is there a party nobody is at any more? */
+  function makeRoom(): boolean {
+    let oldest: Room | undefined;
+    for (const r of rooms.values()) if (!r.conns.size && r.emptySince < (oldest?.emptySince ?? Infinity)) oldest = r;
+    if (!oldest || Date.now() - oldest.emptySince < MAKE_ROOM_MS) return false;
+    oldest.close();
+    return rooms.delete(oldest.code);
+  }
+
   function onSocket(ws: WebSocket, ip: string | null) {
     const now = Date.now();
     const conn: Conn = {
       id: nextId++, pid: null, view: false, isTv: false, needFull: true, fullAt: 0, heardAt: now,
-      send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data, { binary: false, compress: data.length >= COMPRESS_FROM }); },
+      send: (data) => {
+        if (ws.readyState !== ws.OPEN) return;
+        if (ws.bufferedAmount > DEAF_BYTES) { ws.terminate(); return; }
+        ws.send(data, { binary: false, compress: data.length >= COMPRESS_FROM });
+      },
       backlog: () => ws.bufferedAmount,
       close: () => ws.close(),
     };

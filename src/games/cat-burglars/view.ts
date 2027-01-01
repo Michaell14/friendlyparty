@@ -5,7 +5,7 @@ import { blink, clamp, clamp01, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { DUCHESS, LURE, type Burglar, type Cat, type State } from './logic';
 import { bakeStreet, bush, corner, HORIZON, LAMPS, lampPost, milkFloat, shadow, TEAM, tree } from './art';
-import { drawCat } from './cats';
+import { drawCat, forgetCats } from './cats';
 import { HEDGES, LINE, sideAt, TREES } from './street';
 
 const TALL = 148, WORDS = ['MEOW', 'MROW', 'MAAAU', 'MEOW?', 'MRRP', 'MEEEH', 'MEOW', 'MAU', 'MRAOW', 'MEW', 'HOW DARE YOU'];
@@ -106,6 +106,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetCats,
     frame(s, dt) {
       g.drawImage(street, 0, 0); pools(s);
       // Whose garden just gained a cat? The porch says so.

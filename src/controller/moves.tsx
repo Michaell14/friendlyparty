@@ -1,13 +1,17 @@
 /** Quick discrete moves: swipes, rhythm lanes, shaking. Each comes with its line for the laptop strip. */
 import type { CSSProperties } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { hasKeys, Tap } from '@/engine/device';
 import { act } from '@/engine/net';
+import { clamp } from '@/shared/math';
 import { Bust, Figure } from '@/ui/Portrait';
+import { textOn } from '@/ui/color';
 import { easy } from './comfort';
-import { accents, calm, capture, clamp, feel, hasKeys, Tap, textOn, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
 import { HABIT_MS } from './easy';
 import { LANE_KEYS, laneCaps } from './hints';
 import { Icon } from './icons';
+import { accents } from './look';
 import { StripKey } from './strip';
 
 /* ------------------------------------------------------------------ swipe */

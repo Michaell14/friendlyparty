@@ -121,7 +121,7 @@ export default defineView2D<State>((v) => {
       }
       for (const a of cast) {
         if (over && winners.includes(a.id)) continue;
-        const o = body(s, a, t, still), lose = over, fed = t - a.caught; if (over) o.x = lerp(a.x, aside.get(a.id) ?? a.x, clamp(win, 0, 1));
+        const o = body(s, a, t, still), lose = over; if (over) o.x = lerp(a.x, aside.get(a.id) ?? a.x, clamp(win, 0, 1));
         g.fillStyle = 'rgba(40,10,40,.38)'; g.beginPath(); g.ellipse(o.x, FEET + 4, H * 0.34, 15, 0, 0, TAU); g.fill();
         if (out) { o.legs = undefined; o.lean = 0; if (tallyAt > 0) { o.pose = lose ? (safe ? 'shrug' : 'sad') : 'idle'; o.mood = lose ? 'sad' : 'shock'; } else { o.pose = crashAt > 0 ? (t - crashAt < 0.9 ? 'carry' : 'sad') : 'cheer'; o.mood = crashAt > 0 ? 'shock' : 'happy'; } }
         else straps(a, o, by + Math.sin(ang) * (a.x - 960), t);

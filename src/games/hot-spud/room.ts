@@ -45,14 +45,15 @@ export function buildRoom(v: View3D) {
   const table = new THREE.Group(), TOP = 5.7, w = 7.7, d = 5.1;
   scene.add(table);
   for (const [x, z] of LEGS) {
-    kit.tube(0.42, 0.32, TOP, '#a8623a', { x, z, y: TOP / 2, parent: table, outline: 0.05, kind: 'wood', segments: 12 });
+    kit.tube(0.34, 0.26, TOP, '#a8623a', { x, z, y: TOP / 2, parent: table, outline: 0.05, kind: 'wood', segments: 12 });
     kit.tube(0.52, 0.52, 0.3, '#e9c46a', { x, z, y: 0.2, parent: table, kind: 'metal', outline: true });
   }
-  // A thin bright rim is enough to see the glass by: the game goes on underneath.
-  for (const s of [-1, 1]) { kit.box(w, 0.14, 0.12, '#9fd3e6', { y: TOP, z: s * d / 2, outline: 0.03, cast: false, parent: table }); kit.box(0.12, 0.14, d, '#9fd3e6', { y: TOP, x: s * w / 2, outline: 0.03, cast: false, parent: table }); }
   kit.bake(table);
-  kit.box(w - 0.2, 0.06, d - 0.2, '#cfeeff', { y: TOP, kind: 'glass', opacity: 0.07, cast: false, receive: false, parent: table });
-  for (const k of [0, 1]) kit.box(0.35 + k * 0.5, 0.02, 6.2, '#ffffff', { x: 1.4 + k * 0.85, y: TOP + 0.05, ry: 0.62, kind: 'glass', opacity: 0.12, cast: false, receive: false, parent: table });
+  // A thin bright rim is enough to see the glass by, and it steps back while somebody is underneath.
+  const sheet = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }), rim = sheet('#a9dcf0', 0.9), shine = sheet('#dff4ff', 0.1);
+  const flat = (bw: number, bd: number, x: number, z: number, y: number, mat: THREE.Material, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), mat); m.position.set(x, y, z); m.rotation.y = ry; table.add(m); };
+  for (const s of [-1, 1]) { flat(w, 0.16, 0, s * d / 2, TOP, rim); flat(0.16, d - 0.16, s * (w - 0.16) / 2, 0, TOP, rim); }
+  flat(w - 0.2, d - 0.2, 0, 0, TOP - 0.02, shine); for (const k of [0, 1]) flat(0.35 + k * 0.5, 5.2, 1.3 + k * 0.85, 0, TOP + 0.02, shine, 0.5);
 
   // Sofa: the back wall of the arena, and the stand for everybody who has blown up.
   const sofa = new THREE.Group();
@@ -86,7 +87,7 @@ export function buildRoom(v: View3D) {
   for (let i = 0; i < 6; i++) kit.box(1.5, 0.08, 0.12, '#ffd98a', { ry: (i / 6) * Math.PI, parent: brush, cast: false });
   vac.visible = false;
 
-  return { sofa, table, seat, blocks, vac, brush };
+  return { sofa, table, seat, blocks, vac, brush, clear: 1, /** how much of the table top there is to see: 1 all, 0.25 a hint */ glass(k: number) { this.clear = k; rim.opacity = 0.9 * k; shine.opacity = 0.1 * k; } };
 }
 
 export interface Potato { root: THREE.Group; skin: THREE.Mesh; tip: THREE.Object3D; brows: THREE.Mesh[]; glow: THREE.Mesh; lids: THREE.Mesh[] }
@@ -94,7 +95,7 @@ export interface Potato { root: THREE.Group; skin: THREE.Mesh; tip: THREE.Object
 export function buildPotato(v: View3D): Potato {
   const { kit, scene } = v, root = new THREE.Group(), body = new THREE.Group();
   scene.add(root); root.add(body);
-  body.rotation.x = -0.62; // face up at the camera on the ceiling
+  body.rotation.x = -0.46; // face up at the camera on the ceiling
   const skin = kit.ball(1, '#c98f52', { parent: body, kind: 'clay', outline: 0.06, segments: 20 });
   skin.scale.set(1.22, 0.9, 0.88);
   const foil = kit.ball(1.05, '#cfd8e6', { parent: body, kind: 'metal', outline: 0.05, y: -0.3, z: -0.06, segments: 14 });

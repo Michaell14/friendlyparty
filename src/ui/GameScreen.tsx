@@ -1,7 +1,7 @@
 /** The live minigame on a TV or laptop: connects the network stream to a Stage and overlays the house HUD. */
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { audio } from '@/engine/audio';
+import { audio, preloadMusic } from '@/engine/audio';
 import { onStream, serverNow, setView, shell } from '@/engine/net';
 import { Stage } from '@/engine/stage';
 import { gameMeta } from '@/games/registry';
@@ -11,11 +11,11 @@ import type { GameEvent } from '@/shared/runner';
 import { openShutter } from '@/shell/albumShutter';
 import { Antenna, Banner, Countdown, GameHud } from '@/shell/overlay';
 
-/** Starts downloading a game's code while the instructions are on screen, so play begins without a wait. */
+/** Starts downloading a game's code and then its music while the instructions are on screen, so play begins without a wait. */
 export function preloadGame(id: string) {
   const meta = gameMeta(id);
   if (!meta) return;
-  void loadView(id).catch(() => {});
+  void loadView(id).catch(() => {}).then(() => { if (meta.music !== 'none') preloadMusic(meta.music); });
   if (meta.view === '3d') void import('@/engine/stage3d');
 }
 

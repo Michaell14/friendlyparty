@@ -1,6 +1,6 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
-import { clamp, stick } from '@/shared/math';
-import { CAST, KINDS, LIPS, makeCrowd, middle, place, REACH, type KindId, type Spot, type Suspect } from './crowd';
+import { clamp, pushCircleFromBox, stick } from '@/shared/math';
+import { CAST, KINDS, LIPS, makeCrowd, middle, place, POSTER, posterW, REACH, type KindId, type Spot, type Suspect } from './crowd';
 
 const SPEED = 1300, STUN = 1.5, POSTER_SEC = 1.6, LIMIT = 12, AFTER_FIRST = 3, REVEAL = 1.55;
 const PAY = [5, 3, 2, 1];
@@ -155,6 +155,8 @@ export default defineLogic<State>({
           const k = 1 - Math.exp(-16 * dt);
           m.vx += (s.x * v - m.vx) * k; m.vy += (s.y * v - m.vy) * k;
           l.x = clamp(l.x + m.vx * dt, 40, 1880); l.y = clamp(l.y + m.vy * dt, 150, 1040);
+          // Nobody covers the poster: the lens slides along its edge. The box reaches past the corner, so the way out is always up or right.
+          if (round.phase !== 'reveal') pushCircleFromBox(l, 52, { x: -900, y: POSTER.y, w: 900 + POSTER.x + posterW(round.kind), h: 1200 });
           if (round.phase !== 'seek') continue;
           if (l.st === 'found') {
             if (!l.rdy && (m.cd -= dt) <= 0) { l.rdy = true; ctx.control(l.id, JAM); }
@@ -195,6 +197,7 @@ export default defineLogic<State>({
           m.think = rng.range(0.35, 0.95);
           // Reads along a row for a while, then jumps somewhere else.
           if (rng.chance(0.62)) { m.tx = clamp(l.x + rng.range(120, 380) * (m.nerve > 0.5 ? 1 : -1), 90, 1830); m.ty = clamp(l.y + rng.range(-70, 70), 220, 980); if (m.tx < 150 || m.tx > 1770) m.nerve = 1 - m.nerve; } else { m.tx = rng.range(150, 1780); m.ty = rng.range(220, 980); }
+          if (m.ty > POSTER.y - 60) m.tx = Math.max(m.tx, 460);
           if (since > 0.9 && rng.chance((1 - skill) * 0.09)) pad.tapA();
         }
         go(m.tx, m.ty, 420);

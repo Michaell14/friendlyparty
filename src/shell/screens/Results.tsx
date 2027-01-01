@@ -1,5 +1,5 @@
 /** Who won this channel: everybody on a pedestal as high as their place, then the points fly out, then what a surprise did to them, then tonight's titles. */
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
 import { factorLabel } from '@/shared/between';

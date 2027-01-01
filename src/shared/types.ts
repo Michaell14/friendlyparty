@@ -217,8 +217,6 @@ export type Action =
   | { k: 'lane'; v: number; /** true on press, false on release */ on: boolean }
   | { k: 'shake'; v: number };
 
-export type ActionKind = Action['k'];
-
 /** Per-tick view of one player's gamepad. x right, y DOWN (in 3D map y to +z, toward the camera). */
 export interface Pad {
   x: number;
@@ -284,7 +282,7 @@ export interface GameResult {
   success?: boolean;
   /** Unit shown next to the score on the results screen, e.g. "coins", "m". */
   unit?: string;
-  /** true if a lower score is better when displayed (scores still sort high to low; pass `display`). */
+  /** What to write on the results screen instead of the number and its unit, e.g. "3 of 12". Places always go by `scores`, high to low. */
   display?: Record<Pid, string>;
   /** Funny one-line facts for the finale awards, e.g. { pid: { falls: 3 } } */
   stats?: Record<Pid, Record<string, number>>;

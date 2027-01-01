@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ROSTER, charById } from '@/characters/roster';
 import { audio } from '@/engine/audio';
+import { recall, remember } from '@/engine/device';
 import { me, serverNow, shell, ui, vibrate } from '@/engine/net';
 import { isLaptop } from '@/route';
 import { NAME_MAX, type RoomPlayer } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
-import { autoFull, recall, remember } from './device';
+import { autoFull } from './device';
 import { IconKey, Motif, press, Star, Strap } from './parts';
 import { useLost, WereYou } from './WereYou';
 

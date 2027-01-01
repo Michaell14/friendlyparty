@@ -9,6 +9,8 @@ const DECIDER = 5.6;
 /** In these rounds the signs come loose: seconds before the end at which it is clear where they have landed. */
 const LOOSE: Record<number, number> = { 4: 2.6, 6: 2.3, 7: 2.1 };
 const SPEED = 7.4, BODY = 0.62, SHOVE_CD = 1.4, SHOVE_SEC = 0.22, SHOVE_V = 13, PUSH_V = 17, STAGGER = 0.5, SAFE = 1.6;
+/** At the very start nobody can shove yet: first read, and find yourself. */
+const MANNERS = 2;
 /** A shove counts for this many seconds before the doors are locked. */
 const CREDIT = 2.2;
 /** Late packets still count: the wall needs a moment to come up. */
@@ -48,14 +50,17 @@ export default defineLogic<State>({
 
     const spare = ctx.rng.shuffle(STATEMENTS.filter((q) => q.s.length <= 46 && !deck.includes(q)))[0]; if (spare) deck.push(spare);
 
-    const spread = (i: number) => (i - (n - 1) / 2) * Math.min(1.75, 13 / n);
+    // Across the whole stage, in two rows from five players on, and as many on one floor as on the other.
+    const cols = n > 4 ? Math.ceil(n / 2) : n, place = (i: number) => { const row = n > 4 ? i % 2 : 0, col = n > 4 ? i >> 1 : i; return { x: (col - (cols - 1) / 2) * Math.min(3.6, 13.6 / cols) + (n > 4 ? (row ? 0.9 : -0.9) : 0), z: n > 4 ? (row ? 1.7 : -1.5) : col % 2 ? 0.9 : -0.5 }; };
     const state: State = {
       phase: 'ask', n: 1, text: deck[0]!.s, ends: THINK[0]! * ctx.patience, think: THINK[0]! * ctx.patience, ans: null, fact: '', flip: false,
-      p: ctx.players.map((p, i) => ({ id: p.id, x: spread(i), y: 0, z: i % 2 ? 0.9 : -0.5, ang: 0, st: 'run', tp: 0 })),
+      p: ctx.players.map((p, i) => ({ id: p.id, y: 0, ...place(i), ang: 0, st: 'run', tp: 0 })),
     };
-    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, vy: 0, cd: 0, lunge: 0, stagger: 0, safe: 0, hit: [], pts: 0, correct: 0, falls: 0, shoves: 0, by: null, from: 0, byAt: -9, at: [0, 0] }]));
+    const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, vy: 0, cd: MANNERS, lunge: 0, stagger: 0, safe: 0, hit: [], pts: 0, correct: 0, falls: 0, shoves: 0, by: null, from: 0, byAt: -9, at: [0, 0] }]));
     const minds = new Map<Pid, Mind>();
     /** Who is playing: everybody, or in the decider only the leaders. */
+    /** Where the winners step to for their picture. */
+    const marks = new Map<Contestant, number>();
     let on = state.p, opened = 0, closed = false, sprung = false, lastTick = 99, noise = 0;
 
     const pads = new Map<string, ControllerSpec>();
@@ -171,7 +176,7 @@ export default defineLogic<State>({
       ctx.sfx('sting_suspense'); ctx.after(1, () => ctx.sfx('drumroll'));
       ctx.after(2.9, () => {
         state.ans = 0; opened = ctx.time; closed = true; sprung = true;
-        for (const q of win) q.st = 'pose';
+        win.forEach((q, i) => { q.st = 'pose'; marks.set(q, sgn * -(win.length < 3 ? 4.6 : 3.8) + (i - (win.length - 1) / 2) * Math.min(2.3, 6.4 / win.length)); });
         for (const q of rest) { q.st = 'fall'; bodies.get(q.id)!.vy = 2.5; bodies.get(q.id)!.vx = bodies.get(q.id)!.vz = 0; }
         ctx.control(win.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Well stood.', tone: 'good' }); ctx.control(rest.map((q) => q.id), { kind: 'info', title: 'It was true', body: 'Enjoy the foam.', tone: 'calm' });
         ctx.sfx('cymbal'); ctx.sfx('cheer_big'); if (rest.length) ctx.sfx('fall_scream');
@@ -179,7 +184,7 @@ export default defineLogic<State>({
           scores: Object.fromEntries(ctx.ids.map((id) => [id, rank(id)])),
           display: Object.fromEntries(ctx.ids.map((id) => [id, `${bodies.get(id)!.pts} ${bodies.get(id)!.pts === 1 ? 'pt' : 'pts'}`])),
           stats: Object.fromEntries(ctx.ids.map((id) => { const b = bodies.get(id)!; return [id, { correct: b.correct, falls: b.falls, hits: b.shoves }]; })),
-        }, { outro: 4.4, banner: names.length > 2 ? 'Well stood!' : `${names.join(' and ')} ${names.length > 1 ? 'win' : 'wins'}!` });
+        }, { outro: 4.4, /** it stands on the big screen */ banner: '' });
       });
     }
     /** What everybody can read on the screen, nothing else. Level scores win together. */
@@ -239,7 +244,8 @@ export default defineLogic<State>({
     }
 
     function falling(dt: number) {
-      const since = ctx.time - opened;
+      const since = ctx.time - opened, e = 1 - Math.exp(-5 * dt);
+      for (const [q, x] of marks) { q.x += (x - q.x) * e; q.z += (1 - q.z) * e; }
       for (const q of state.p) {
         const b = bodies.get(q.id)!;
         if (q.st === 'fall') {
@@ -292,7 +298,8 @@ export default defineLogic<State>({
         if (!m) {
           // Some know it, some go with the crowd, and some only pretend.
           const knows = ctx.rng.chance(0.16 + skill * 0.7), crowd = on.filter((o) => o !== q && sideOf(o) === floorOf(right)).length / Math.max(1, n - 1);
-          const side = knows || ctx.rng.chance(0.35 + crowd * 0.3) ? right : wrong, bluff = knows && ctx.rng.chance(0.24);
+          // Nobody has an opinion on the very first statement yet: who does not know stays on the half they stand on, and the middle stays free.
+          const side = knows ? right : state.n === 1 ? (floorOf(0) === sideOf(q) ? 0 : 1) : ctx.rng.chance(0.35 + crowd * 0.3) ? right : wrong, bluff = knows && ctx.rng.chance(0.24);
           m = { go: ctx.rng.range(0.9, 2.2) + (1 - skill) * 0.9 + state.text.length * 0.008, side: bluff ? wrong : side, flip: bluff ? ctx.rng.range(1.5, 2.1) : !knows && ctx.rng.chance(0.3) ? ctx.rng.range(1.2, 2.8) : -1, seen: state.flip, slow: 0, tx: 0, tz: 0, wait: 0 };
           minds.set(pid, m);
         }
@@ -301,10 +308,15 @@ export default defineLogic<State>({
         if (m.seen !== state.flip) { if (!m.slow) m.slow = ctx.rng.range(0.25, 0.6) + (1 - skill) * 0.7; m.slow -= dt; if (m.slow <= 0) { m.seen = state.flip; m.slow = 0; m.wait = 0; } }
         if (m.flip > 0 && left < m.flip) { m.side = (1 - m.side) as 0 | 1; m.flip = -1; m.wait = 0; }
         const goal = floorOf(m.side, m.seen);
-        if (m.go > 0) { if (m.wait <= 0) { m.wait = ctx.rng.range(0.5, 1.2); m.tx = clamp(q.x + ctx.rng.range(-1.6, 1.6), -5, 5); m.tz = ctx.rng.range(-1.8, 1.8); } } else if (m.wait <= 0 || (m.tx < 0 ? 0 : 1) !== goal) {
+        if (m.go > 0) { if (m.wait <= 0) { m.wait = ctx.rng.range(0.5, 1.2); m.tx = clamp(q.x + ctx.rng.range(-1.6, 1.6), -6.2, 6.2); m.tz = ctx.rng.range(-1.8, 1.8); } } else if (m.wait <= 0 || (m.tx < 0 ? 0 : 1) !== goal) {
           // Deep inside the own half is safe; bold ones hang around the line, looking for victims.
-          m.wait = ctx.rng.range(0.7, 1.6); const deep = ctx.rng.range(1.2 + skill * 1.4, 6.7 - (1 - skill) * 1.4);
-          m.tx = goal ? deep : -deep; m.tz = ctx.rng.range(-2.2, 2.3);
+          m.wait = ctx.rng.range(0.7, 1.6);
+          // Of three spots the one with the most air around it: nobody queues up in a corner of a free floor.
+          let air = -1;
+          for (let k = 0; k < 3; k++) {
+            const deep = ctx.rng.range(1.2 + skill * 1.4, 6.7 - (1 - skill) * 1.4), x = goal ? deep : -deep, z = ctx.rng.range(-2.2, 2.3), room = Math.min(...on.map((o) => (o === q ? 9 : Math.hypot(o.x - x, o.z - z))));
+            if (room > air) { air = room; m.tx = x; m.tz = z; }
+          }
         }
         const dx = m.tx - q.x, dz = m.tz - q.z, l = Math.hypot(dx, dz), pace = l < 0.35 ? 0 : Math.min(1, l * 0.8) * (m.go > 0 ? 0.5 : 1);
         pad.x = (dx / (l || 1)) * pace; pad.y = (dz / (l || 1)) * pace;

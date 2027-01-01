@@ -1,6 +1,6 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp01, damp, dampAngle, lerp } from '@/shared/math';
-import { FALL, GOAL_X, HOP, laneZ, lanesFor, paneD, PITCH, PLATE, podiumX, PRIZE, rowName, ROWS, rowX, START_X } from './bridge';
+import { depth, FALL, GOAL_X, HOP, laneZ, lanesFor, place, PLATE, podiumX, PRIZE, rowName, ROWS, rowX, START_X } from './bridge';
 
 const BRIDGES = 3, LIMIT = [24, 23, 23], AFTER_FIRST = [7, 5.5, 4.5], GAP = 3.6;
 /** Seconds one person can stand still, per bridge: on glass, and on solid ground before the show sends them on. */
@@ -30,12 +30,12 @@ interface Body { t: number; fx: number; fz: number; tx: number; tz: number; toRo
 
 export default defineLogic<State>({
   create(ctx) {
-    const n = ctx.players.length, lanes = lanesFor(n), room = paneD(lanes) / 2 - 0.45;
+    const n = ctx.players.length, lanes = lanesFor(n);
     // Every hop goes to the right; the swipe picks the pane: up, straight on, or down, just as they lie in the picture.
     const dirs: ('up' | 'right' | 'down')[] = lanes === 3 ? ['up', 'right', 'down'] : ['up', 'down'], names = lanes === 3 ? ['TOP', 'MIDDLE', 'BOTTOM'] : ['TOP', 'BOTTOM'];
     const labels = lanes === 3 ? { up: 'Top', right: 'Middle', down: 'Bottom' } : { up: 'Top', down: 'Bottom' };
-    const deck = (i: number, x: number) => { const rows = Math.ceil(n / 2), r = i >> 1; return { x: x + (i % 2 ? 0.82 : -0.82), z: (r - (rows - 1) / 2) * (n > 6 ? 2.35 : 2.6) + (i % 2 ? 0.6 : -0.6) }; };
-    const plate = (i: number) => ({ x: rowX(PLATE) + (i % 2 ? 0.42 : -0.42), z: (i - (n - 1) / 2) * Math.min(1.7, 8.4 / n) });
+    const deck = (i: number, x: number) => { const rows = Math.ceil(n / 2), r = i >> 1; return { x: x + (i % 2 ? 0.86 : -0.86), z: (r - (rows - 1) / 2) * 2.5 + (i % 2 ? 0.55 : -0.55) }; };
+    const plate = (i: number) => ({ x: rowX(PLATE) + (i % 2 ? 0.42 : -0.42), z: (i - (n - 1) / 2) * Math.min(1.9, (depth(lanes) - 1.6) / n) });
 
     let real: number[] = [], cells: number[] = [], broke: number[] = [], ends = 0, arrived = 0;
     const state: State = { phase: 'play', bridge: 1, lanes, panes: '', hot: [], p: ctx.players.map((p, i) => ({ id: p.id, ...deck(i, START_X), y: 0, ang: Math.PI / 2, st: 'stand', row: -1, lane: 0, tp: 0 })) };
@@ -84,8 +84,9 @@ export default defineLogic<State>({
 
     /** Somebody stepped on or off: the others make room, and the glass feels the difference. */
     function settle(i: number) {
-      const who = on(i).sort((a, b) => a.z - b.z), k = who.length, x = rowX(Math.floor(i / lanes)), z = laneZ(i % lanes, lanes);
-      who.forEach((q, j) => { const b = body(q.id); b.tx = x + (k < 2 ? 0 : (j % 2 ? 1 : -1) * (k > 3 ? 0.55 : 0.4)); b.tz = z + (k < 2 ? 0 : ((j * 2) / (k - 1) - 1) * Math.min(room, 0.55 * k)); });
+      // In the order of the score strip, so nobody has to walk past anybody else.
+      const who = on(i), k = who.length, x = rowX(Math.floor(i / lanes)), z = laneZ(i % lanes, lanes);
+      who.forEach((q, j) => { const b = body(q.id), s = place(j, k, lanes); b.tx = x + s.x; b.tz = z + s.z; });
       if (!k) { if (state.hot.some((h) => h.id === i)) state.hot = state.hot.filter((h) => h.id !== i); return; }
       if (real[Math.floor(i / lanes)] !== i % lanes) return;
       const h = state.hot.find((o) => o.id === i), full = HEAT[state.bridge - 1]! / (1 + WEIGHT * (k - 1)), done = h ? Math.min(0.94, clamp01((ctx.time - h.from) / (h.end - h.from))) : 0;
@@ -103,8 +104,8 @@ export default defineLogic<State>({
       if (glass(row) && cells[cell(row, lane)] === 2 && ctx.time - broke[cell(row, lane)]! < GRACE) { ctx.emit('nope', { id: q.id }); return; }
       Object.assign(b, { t: 0, fx: q.x, fz: q.z, toRow: row, toLane: lane, next: null });
       if (glass(row)) {
-        const taken = on(cell(row, lane)).length + state.p.filter((o) => o !== q && o.st === 'hop' && body(o.id).toRow === row && body(o.id).toLane === lane).length;
-        b.tx = rowX(row) + (taken % 2 ? 0.4 : taken ? -0.4 : 0); b.tz = laneZ(lane, lanes) + (taken ? (taken % 2 ? room : -room) * 0.9 : 0);
+        const there = state.p.filter((o) => o === q || (o.st === 'stand' && o.row === row && o.lane === lane) || (o.st === 'hop' && body(o.id).toRow === row && body(o.id).toLane === lane)), s = place(there.indexOf(q), there.length, lanes);
+        b.tx = rowX(row) + s.x; b.tz = laneZ(lane, lanes) + s.z;
       } else { const s = row === PLATE ? plate(ctx.ids.indexOf(q.id)) : deck(arrived + state.p.filter((o) => o.st === 'hop' && body(o.id).toRow >= ROWS).length, GOAL_X); b.tx = s.x; b.tz = s.z; }
       q.st = 'hop';
       if (glass(was)) settle(cell(was, wasLane));

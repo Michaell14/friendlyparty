@@ -15,8 +15,8 @@ Nothing is created or downloaded before `audio.unlock()`, which every tap may ca
 | `audio.position()` / `musicBeat()` | Track time (wraps at the loop) / beats since the start (does not wrap), both for the sample leaving the speakers *now*. `null` when silent, so always have a fallback clock. |
 | `syncMusic(seconds)` | Rhythm games: call every frame with the song time that should be audible. Small drift is bent away, gaps over 90 ms jump. |
 | `audio.say(id)` | Announcer. Unknown id, muted or phone: resolves at once. A new line cuts off the old one. |
-| `onSpeech(fn)`, `voiceLevel()`, `hush()` | Captions, mouth movement, silence. |
-| `preloadAudio({ music, lines })` | Fetch the next game's track and title during its intro card. |
+| `onSpeech(fn)`, `hush()` | Captions, silence. |
+| `preloadMusic(track)` | Fetches the next game's track during its intro card. `preloadGame` in `src/ui/GameScreen.tsx` does it. |
 | `usePhoneAudio()` / `useFullAudio()` | A phone that is only a remote loads `phone.mp3` (77 KB) and nothing else, and its sound hardware sleeps after 2 s without a sound. `src/app.tsx` decides. A sound a phone screen uses has to be in `PHONE` in `sfx/build.py`; a test compares. |
 
 Buses: master, music, sfx, voice, with a limiter at the end. The music steps back under the announcer and under big stings.
@@ -43,7 +43,7 @@ The announcer and the crowd also need `kokoro-v1.0.onnx` and `voices-v1.0.bin` (
 ## Music (`scripts/audio/music`)
 
 ```
-/opt/audio/venv/bin/python scripts/audio/music/render.py                   # all 24 tracks and tracks.json, two at a time
+/opt/audio/venv/bin/python scripts/audio/music/render.py                   # all 23 tracks and tracks.json, two at a time
 /opt/audio/venv/bin/python scripts/audio/music/render.py lobby disco       # some of them; the other entries are kept
 /opt/audio/venv/bin/python scripts/audio/music/render.py --check           # notation and harmony only, a few seconds
 /opt/audio/venv/bin/python scripts/audio/music/render.py race --plot DIR   # spectrogram and piano roll as PNG
@@ -96,7 +96,8 @@ To add a sound, add its name to `SFX` in `src/shared/sounds.ts` and a function w
 ```
 
 `scripts/audio/lines.json` is the script: `{ id, text, speed?, voice?, ipa? }`. `ipa` fixes a pronunciation without changing the caption.
-Ids are `<occasion>_<n>`; single words (`three`, `two`, `one`) have no number and `name_<character id>` announces a character.
+Ids are `<occasion>_<n>`, with the occasions of `src/shell/lines.ts`; `name_<character id>` announces a character and `letter_<letter>` reads out a code.
+A line that is taken out of the script loses its file on the next run.
 Keep lines under 2.5 s and never at a player's expense. Cathy is a blend of three synthetic voices (`voice.py` names them), followed by EQ, 3:1 compression and a quiet slapback.
 
 **After adding or renaming a minigame** run `npm run games -- --write`, then the second line above, so that Cathy can announce it. Until then she says nothing.

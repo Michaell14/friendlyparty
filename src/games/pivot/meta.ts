@@ -9,7 +9,7 @@ export default defineMeta({
   category: 'race',
   view: '3d',
   look: 'Cardboard dolls’ house',
-  charStyle: 'cardboard',
+  charStyle: 'toon3d',
   color: '#f2603c',
   color2: '#1fb09c',
   music: 'cartoon',

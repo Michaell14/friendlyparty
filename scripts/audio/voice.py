@@ -135,7 +135,7 @@ def read_titles(path):
     with open(path) as f:
         text = f.read()
     if path.endswith('.md'):
-        rows = re.findall(r'^###\s+\d+\s+·\s+([\w-]+)\s+—\s+"(.+?)"', text, re.M)
+        rows = re.findall(r'^###\s+\d+\s+·\s+([\w-]+):\s+"(.+?)"', text, re.M)
     else:
         data = json.loads(text)
         rows = list(data.items()) if isinstance(data, dict) else [(e['id'], e.get('title') or e['text']) for e in data]

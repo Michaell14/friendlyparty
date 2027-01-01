@@ -16,7 +16,7 @@ function sharp(p: number[], i: number): boolean {
  * Path of one stroke: quadratic curves through the midpoints. `upto` (0..1) draws only the first part, for replaying
  * a drawing. x, y, k place the 0..1000 paper on the canvas.
  */
-export function traceStroke(g: Ctx, p: number[], x = 0, y = 0, k = 1, upto = 1) {
+function traceStroke(g: Ctx, p: number[], x = 0, y = 0, k = 1, upto = 1) {
   const n = Math.max(2, Math.ceil((p.length / 2) * upto) * 2);
   const X = (i: number) => x + p[i]! * k, Y = (i: number) => y + p[i + 1]! * k;
   g.beginPath();

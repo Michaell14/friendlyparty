@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp01, damp, dampAngle, ease } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { depth, GOAL_X, laneZ, lanesFor, PLATE, podiumX, PRIZE, ROWS, rowX } from './bridge';
+import { DECK_W, GOAL_X, laneZ, lanesFor, PITCH, PLATE, podiumX, PRIZE, ROWS, rowX, START_X } from './bridge';
 import type { State } from './logic';
-import { ABYSS, buildDecks, buildVoid, GlassBridge, GOLD, HOT, ICE, laneHints, MOODS, Podium, SAFE } from './void';
+import { ABYSS, buildDecks, buildVoid, DOOR, GlassBridge, GOLD, HOT, ICE, laneHints, MOODS, Podium, SAFE } from './void';
 
-interface Actor { id: Pid; n: number; color: string; rig: ReturnType<View3D['char']>; size: number; disc: THREE.Mesh; trail: { add(x: number, y: number, z: number): void; stop(): void } | null; tp: number; show: number; pose: number; move: number; back: number }
+interface Actor { id: Pid; n: number; color: string; rig: ReturnType<View3D['char']>; size: number; disc: THREE.Mesh; trail: { add(x: number, y: number, z: number): void; stop(): void } | null; tp: number; show: number; pose: number; move: number; back: number; /** smaller in a crowd */ fit: number; /** seconds on the far deck */ home: number; ice: number; tag: object }
+/** Name tags: in full, as a shape, and as a shape from the very first second when half the party shares one pane. */
+const NAME = { size: 32 }, SHAPE = { size: 32, compact: true }, HUDDLE = { size: 32, compact: true, fixed: true };
 const DANCES = ['dance', 'dance2', 'dance3'] as const;
 
 export default defineView3D<State>((v) => {
@@ -14,24 +16,45 @@ export default defineView3D<State>((v) => {
   kit.env('space', { top: '#020a26', bottom: '#0b3f9c', low: ABYSS, fog: '#051a4a', fogNear: 36, fogFar: 88, sun: [0.35, 1, 0.6], sunColor: '#dff4ff', sunPower: 0.85, ambient: 1.25, shadowArea: 16, stars: false, horizon: 'none', below: 'none' });
   const decks = buildDecks(kit, scene, lanes), rise = buildVoid(kit, scene, v.rng), glass = new GlassBridge(kit, scene, lanes, v.rng), hints = laneHints(kit, scene, lanes);
   const podium = new Podium(kit, scene, v.players.map((_, i) => podiumX(i, count)), v.players.map((p) => p.color));
-  const prize = kit.sign(`+${PRIZE[0]}`, { size: 1.5, color: GOLD, x: GOAL_X + 0.1, y: 1.9, z: -depth(lanes) / 2 - 0.4, parent: decks.all, outline: ABYSS });
+  const prize = kit.sign(`+${PRIZE[0]}`, { size: 1.5, color: GOLD, parent: decks.gate, outline: ABYSS });
+  const shine = kit.beam({ from: [DOOR.x + 0.4, 2.6, DOOR.z - 0.8], to: [GOAL_X - 0.3, 0.05, 1.2], r: 2.3, width: 1.1, color: '#ffe9a0', power: 0.55 });
   const spot = kit.beam({ from: [0, 16, 3], to: [0, 0, 0], r: 1.7, color: '#fff0b8', power: 0 });
 
   const actors = v.players.map((p, i): Actor => {
-    // Every projection glows in its player's own colour: eight pale blue ghosts would all look alike.
-    const rig = v.char(p.id, { firm: true }), size = Math.min(1.95, (many ? 3.1 : 3.7) / rig.height);
-    rig.group.scale.setScalar(size); scene.add(rig.group); rig.tint(p.color, 0.42);
+    const rig = v.char(p.id), size = Math.min(1.95, (many ? 3.1 : 3.7) / rig.height);
+    rig.group.scale.setScalar(size); scene.add(rig.group);
     const disc = kit.disc(0.8, p.color, { kind: 'flat' }); disc.visible = false;
-    return { id: p.id, n: i, color: p.color, rig, size, disc, trail: null, tp: -1, show: 1, pose: -1, move: i % 3, back: 0 };
+    return { id: p.id, n: i, color: p.color, rig, size, disc, trail: null, tp: -1, show: 1, pose: -1, move: i % 3, back: 0, fit: 1, home: 0, ice: 0, tag: NAME };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
-  const TILT = 0.73, DIST = 33.6, LOOK_Z = 0.4;
-  kit.cam.set([0, DIST * Math.sin(TILT), LOOK_Z + DIST * Math.cos(TILT)], [0, 0, LOOK_Z], 30);
-  kit.cam.drift(0.3);
+  // The camera follows the field: close while everybody is together, wide once they are strung out along the bridge.
+  const TILT = 0.72, FOV = 30, LOOK_Z = -0.8, LEFT = START_X - DECK_W / 2 - 0.5, RIGHT = DOOR.x + 1.7, NEAR = lanes === 3 ? 24.6 : 21.8;
+  /** Width of the picture at the front edge of the bridge, for a camera this far away, and the other way round. */
+  const EDGE = 2 * Math.tan((FOV * Math.PI) / 360) * (16 / 9) * 0.97, TO_FRONT = 4.2, far = (w: number) => w / EDGE + TO_FRONT, wide = (d: number) => (d - TO_FRONT) * EDGE;
+  const FAR = far(RIGHT - LEFT);
+  let camX = (LEFT + RIGHT) / 2, camD = FAR;
+  const shoot = () => kit.cam.set([camX, camD * Math.sin(TILT), LOOK_Z + camD * Math.cos(TILT)], [camX, 0, LOOK_Z], FOV);
+  function follow(s: State, dt: number) {
+    let lo = 99, hi = -99;
+    if (s.phase === 'gap' && since > 1.5) { lo = START_X; hi = rowX(0); }
+    else for (const q of s.p) {
+      const a = byId.get(q.id)!;
+      if (q.st === 'goal' && a.home > 2.4) continue;
+      // Whoever falls comes back on the steel or on the first deck: be there before them.
+      const x = q.st !== 'fall' ? q.x : q.row > PLATE ? rowX(PLATE) : START_X;
+      lo = Math.min(lo, x); hi = Math.max(hi, q.st === 'goal' ? DOOR.x : x);
+    }
+    if (lo > hi) { lo = rowX(PLATE); hi = DOOR.x; }
+    // Always the next two rows, and the door as soon as it is in reach.
+    lo = Math.max(LEFT, lo - 2.5); hi = Math.min(RIGHT, hi + PITCH * 2.6); if (hi > GOAL_X - 2) hi = RIGHT;
+    const d = Math.min(FAR, Math.max(NEAR, far(hi - lo))), half = wide(d) / 2, x = Math.min(RIGHT - half, Math.max(LEFT + half, (lo + hi) / 2));
+    camD = damp(camD, d, d > camD ? 2.6 : 1.1, dt); camX = damp(camX, x, 1.9, dt); shoot();
+  }
+  shoot(); kit.cam.drift(0.3);
 
   const heatFrom = new Float32Array(ROWS * lanes), heatEnd = new Float32Array(ROWS * lanes), cracking = new Uint8Array(ROWS * lanes);
-  let now = 0, final = false, winners: Pid[] = [], over = false, since = 0, gatePop = 0, dash = 1, hint = 1, plateGlow = 0;
+  let now = 0, final = false, winners: Pid[] = [], over = false, since = 0, began = 0, gatePop = 0, dash = 1, hint = 1, plateGlow = 0;
   const at = new THREE.Vector3(), where = (i: number) => ({ x: rowX(Math.floor(i / lanes)), y: 0, z: laneZ(i % lanes, lanes) });
   const heat = (i: number) => (cracking[i] ? 1 : heatEnd[i]! > 0 ? clamp01((now - heatFrom[i]!) / (heatEnd[i]! - heatFrom[i]!)) : 0);
   const steel = kit.floor(2, laneZ(lanes - 1, lanes) * 2 + 2.6, SAFE, { x: rowX(PLATE), y: 0.05, kind: 'flat' }); steel.visible = false;
@@ -48,8 +71,12 @@ export default defineView3D<State>((v) => {
       gatePop = damp(gatePop, 0, 5, dt); dash = damp(dash, 1, 1.5, dt); plateGlow = damp(plateGlow, 0, 3, dt); steel.visible = plateGlow > 0.35 && !final;
       rise(dt, dash);
       decks.gate.scale.setScalar(1 + gatePop * 0.18 + Math.sin(t * 2.2) * 0.015); decks.halo.scale.setScalar(1 + gatePop * 0.6 + Math.sin(t * 2.2) * 0.05);
-      hint = damp(hint, s.phase === 'play' && !s.p.some((q) => q.row >= 0 && q.st !== 'hop') ? 1 : 0, 9, dt); hints.visible = hint > 0.05 && !final; hints.scale.set(1, 1, 1); hints.position.y = (hint - 1) * 1.2;
-      if (over) since += dt;
+      hint = damp(hint, s.phase === 'play' && !s.p.some((q) => q.row >= 0 && q.st !== 'hop') ? 1 : 0, 9, dt); hints.visible = hint > 0.6 && !final;
+      since += dt; began += dt;
+      // The whole way first, then down to the people on it.
+      if (!final && began > 0.9) follow(s, dt);
+      shine.power(0.5 + gatePop * 0.5 + Math.sin(t * 2.2) * 0.06);
+      let steelers = 0; for (const q of s.p) if (q.st === 'stand' && q.row === PLATE) steelers++;
 
       for (const q of s.p) {
         const a = byId.get(q.id)!, { rig } = a;
@@ -57,14 +84,19 @@ export default defineView3D<State>((v) => {
         const won = final && winners.includes(q.id), rejoin = over && !won && since > 0.9, falling = q.st === 'fall' && !rejoin;
         if (rejoin && !a.back) { a.back = 1; a.show = 0; rig.group.rotation.set(0, 0, 0); }
         a.show = Math.min(1, a.show + dt * 2.6); a.pose -= dt;
-        const i = q.st === 'stand' && q.row >= 0 && q.row < ROWS && q.row !== PLATE ? q.row * lanes + q.lane : -1, danger = i >= 0 ? heat(i) : 0;
+        const i = q.st === 'stand' && q.row >= 0 && q.row < ROWS && q.row !== PLATE ? q.row * lanes + q.lane : -1, danger = i >= 0 ? heat(i) : 0, company = i >= 0 ? glass.load[i]! : q.st === 'stand' && q.row === PLATE ? steelers * 0.7 : 1;
+        a.home = q.st === 'goal' ? a.home + dt : 0; a.fit = damp(a.fit, final ? 1 : company > 5 ? 0.66 : company > 3 ? 0.76 : company > 1 ? 0.9 : 1, 8, dt);
         // Those who dropped out of the last picture come back on a lower level and applaud.
-        const step = over && won ? ease.outCubic(clamp01(since / 0.8)) : 0, y = rejoin ? -1.7 : q.y + (i >= 0 ? glass.dipAt(i) * 0.35 : 0) + step * 0.5, z = rejoin ? 0 : q.z + step * 3;
-        rig.group.position.set(q.x, y, z);
+        const step = over && won ? ease.outCubic(clamp01(since / 0.8)) : 0, y = rejoin ? -1.7 : q.y + (i >= 0 ? glass.dipAt(i) * 0.35 : 0) + step * 0.5, z = rejoin ? -0.6 : q.z + step * 3;
+        // The winner steps forward, a little towards the middle, and the neighbours make room.
+        let x = q.x * (1 - step * 0.25); if (rejoin) for (const id of winners) x += Math.sign(q.x - podiumX(byId.get(id)!.n, count)) * 0.95;
+        rig.group.position.set(x, y, z); rig.group.scale.setScalar(a.size * a.fit);
         // Everybody travels to the right with the face half turned to the audience.
         const face = final || q.st === 'goal' || danger > 0.6 ? 0.15 : falling ? 0.4 : q.st === 'hop' ? Math.min(1.35, q.ang) : 0.72;
         rig.group.rotation.y = dampAngle(rig.group.rotation.y, face, 14, dt);
         rig.group.rotation.x = falling ? rig.group.rotation.x - dt * 5 : 0;
+        // Falling off the grid: for a moment nothing but a blue projection is left.
+        if (falling || a.ice) { a.ice = falling ? Math.min(0.85, a.ice + dt * 1.6) : 0; rig.tint(ICE, a.ice); }
         rig.setAlpha(falling ? clamp01(1 + (q.y + 7) / 5) : ease.outCubic(a.show));
         if (falling) { rig.play('fall', { speed: 1.4 }); rig.mood('shock'); }
         else if (q.st === 'hop') { rig.play('jump', { speed: 1.6 }); rig.mood('focus'); }
@@ -74,8 +106,10 @@ export default defineView3D<State>((v) => {
         else { rig.play('idle'); rig.mood(q.row < 0 ? 'normal' : 'focus'); rig.look(0, 0); }
 
         if ((q.st === 'hop' || falling) && !final) { a.trail ??= kit.fx.trail({ color: a.color, width: 0.75, life: 0.5, opacity: 0.8 }); a.trail.add(q.x, q.y + 1.1, q.z); } else if (a.trail) { a.trail.stop(); a.trail = null; }
-        a.disc.visible = !falling && a.show > 0.3; a.disc.position.set(q.x, (q.st === 'hop' ? 0 : y) + 0.075, z); a.disc.scale.setScalar(q.st === 'hop' ? 0.6 : 1);
-        if (!falling) v.tag3(q.id, { x: q.x, y: y + rig.height * a.size + (step ? 0.62 : 0.12), z }, { size: many ? 28 : 32 });
+        a.disc.visible = !falling && a.show > 0.3; a.disc.position.set(x, (q.st === 'hop' ? 0 : y) + 0.075, z); a.disc.scale.setScalar((q.st === 'hop' ? 0.6 : 1) * a.fit);
+        // In a crowd the shape has to do, and the last picture belongs to the winner.
+        if (q.st !== 'hop') a.tag = company > 3 ? HUDDLE : company > 2 ? SHAPE : NAME; else if (v.time < 3.2 && many) a.tag = HUDDLE;
+        if (!falling && !rejoin) v.tag3(q.id, { x, y: y + rig.height * a.size * a.fit + (step ? 0.62 : 0.12), z }, a.tag);
       }
     },
 
@@ -103,10 +137,10 @@ export default defineView3D<State>((v) => {
         gatePop = 1; dash = 3; a!.rig.squash(0.6);
         const q = s.p.find((x) => x.id === e.id)!, next = PRIZE[e.place];
         prize.setText(next && e.place < count ? `+${next * s.bridge}` : '');
-        kit.fx.burst({ x: q.x, y: 2, z: q.z }, { n: e.place === 1 ? 44 : 20, kind: 'confetti', color: [GOLD, '#ffffff', a!.color], speed: 9, up: 1.4, size: 0.3 });
-        const p = v.project(at.set(q.x, 4.4, q.z)); v.fx.text(Math.min(p.x, 1780), Math.max(p.y, 170), `+${e.pts}`, { color: GOLD, size: e.place === 1 ? 120 : 84, life: 1.5 });
+        kit.fx.burst({ x: q.x, y: 2, z: q.z }, e.place === 1 ? { n: 44, kind: 'confetti', color: [GOLD, '#ffffff', a!.color], speed: 9, up: 1.4, size: 0.3 } : { n: 12, kind: 'star', color: [GOLD, '#ffffff'], speed: 7, up: 1.2, size: 0.34 });
+        const p = v.project(at.set(q.x, 4.4, q.z)); v.fx.text(Math.min(p.x, 1780), Math.max(p.y, 170), `+${e.pts}`, { color: GOLD, size: e.place === 1 ? 110 : 64, life: e.place === 1 ? 1.3 : 0.8 });
       } else if (name === 'dance') { a!.pose = 1.6; a!.move = e.v; a!.rig.squash(1.2); }
-      else if (name === 'offline') { glass.power(false); dash = 7; if (e.lost) kit.cam.shake(0.5, 0.4); }
+      else if (name === 'offline') { glass.power(false); since = 0; dash = 7; if (e.lost) kit.cam.shake(0.5, 0.4); }
       else if (name === 'bridge') { cracking.fill(0); glass.power(true); mood(e.n); prize.setText(`+${PRIZE[0] * e.n}`); v.fx.flash(ICE, 0.25, 0.35); }
       else if (name === 'podium') {
         final = true; kit.dim(0.8, 0.1, '#ffffff'); glass.hide(); decks.all.visible = false; podium.group.visible = true; v.fx.flash(ABYSS, 0.4, 1);
@@ -117,9 +151,9 @@ export default defineView3D<State>((v) => {
         podium.drop(a!.n); a!.rig.flash(0.1); kit.cam.shake(0.3, 0.25);
         kit.fx.burst({ x: podiumX(a!.n, count), y: 0, z: 0 }, { n: 26, kind: 'chunk', color: [ICE, '#ffffff', a!.color], speed: 7, size: 0.4, up: 0.9, life: 1.2 });
       } else if (name === 'finish') {
-        over = true; winners = e.winners; dash = 9; spot.power(1); kit.dim(1, 0.2);
+        over = true; since = 0; winners = e.winners; dash = 9; spot.power(1); kit.dim(1, 0.2);
         const mid = winners.reduce((sum, id) => sum + podiumX(byId.get(id)!.n, count), 0) / winners.length; spot.aim(mid, 0, 0, 2.2);
-        kit.cam.to([mid * 0.2, 3.7, many ? 15.4 : count > 4 ? 13.6 : 11.6], [mid * 0.2, 0.85, 0], 1.4, 38);
+        kit.cam.to([0, 4.3, many ? 15.9 : count > 4 ? 14 : 12], [0, 1.45, 0], 1.4, 38);
         for (const id of winners) { const w = byId.get(id)!, x = podiumX(w.n, count); w.rig.wear(kit.prop('crown', { scale: 0.62 })); w.rig.squash(1.4); for (let i = 0; i < 3; i++) kit.fx.burst({ x: x + (i - 1) * 2, y: 2 + i, z: 0 }, { n: 26, kind: 'confetti', color: [GOLD, ICE, SAFE, '#ffffff', w.color], speed: 11, up: 1.4, size: 0.28 }); kit.fx.ring({ x, y: 0.1, z: 0 }, { color: GOLD, to: 6, width: 0.4 }); }
       }
     },

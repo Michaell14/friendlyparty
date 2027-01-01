@@ -71,7 +71,7 @@ export function eye(x: Cx, cx: number, cy: number, rx: number, ry: number, s: nu
   if (f.tear && s > 0) { const t = p.f(p.blob([K + cx + rx * 0.5, cy + ry * 0.75, cx + rx * 0.5 + 2.6, cy + ry * 0.75 + 5, cx + rx * 0.5, cy + ry * 0.75 + 7.4, cx + rx * 0.5 - 2.6, cy + ry * 0.75 + 5]), '#6fd3ff', { w: 0.7, s: null }); p.into(t); p.h(p.ell(cx + rx * 0.5 - 0.8, cy + ry * 0.75 + 4.8, 0.7, 1.2), 0.9); }
 }
 
-export function brow(x: Cx, cx: number, top: number, rx: number, s: number, o: { c?: string; w?: number; up?: number; len?: number }) {
+function brow(x: Cx, cx: number, top: number, rx: number, s: number, o: { c?: string; w?: number; up?: number; len?: number }) {
   const { p, f } = x, y = top - (o.up ?? 2.6) - f.by * 2.6 - (f.as && s > 0 ? 2.4 : 0), k = (o.len ?? 1) * rx, a = f.ba * 2.8;
   p.l(p.arc([cx - s * k * 0.85, y + a + 0.9, cx + s * k * 0.1, y - 1 - f.by * 0.4, cx + s * k, y - a * 0.55 + 1.2]), o.w ?? 2.4, o.c ?? INK);
 }

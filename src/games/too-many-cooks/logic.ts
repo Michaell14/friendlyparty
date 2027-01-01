@@ -26,7 +26,7 @@ export interface Loose { id: number; k: Kind; d: boolean; x: number; y: number; 
 export interface State {
   cooks: Cook[];
   stations: Station[];
-  /** Three plates per kitchen. The ticket with the lowest number is the one with the ribbon. */
+  /** Two platters per kitchen. The ticket with the lowest number is the one with the ribbon. */
   tickets: [Ticket[], Ticket[]];
   belt: { id: number; k: Kind; z: number }[];
   loose: Loose[];
@@ -60,17 +60,17 @@ export default defineLogic<State>({
     const orders: Kind[][] = [];
     const order = (no: number): Kind[] => {
       while (orders.length < no) {
-        const i = orders.length, m = !i ? 1 : small <= 2 ? (i < 3 ? 2 : i % 3 ? 2 : 3) : i < 2 ? 2 : i < 6 ? 3 : rng.int(2, 4), last = orders.at(-1) ?? [];
+        const i = orders.length, m = !i ? 1 : small <= 2 ? (i < 3 ? 2 : i % 3 ? 2 : 3) : i < 2 ? 2 : i < 6 || rng.chance(0.7) ? 3 : 2, last = orders.at(-1) ?? [];
         // One thing that needs nothing at most, and not the same pair twice in a row. The very first one is only that: off the belt, onto the plate, first coins.
         for (;;) { const o = rng.sample(KINDS, m); if ((i ? o.filter((k) => !JOB[k]).length <= 1 : !JOB[o[0]!]) && o.filter((k) => last.includes(k)).length < 2 && new Set(o.map((k) => JOB[k])).size >= Math.min(m, 2)) { orders.push(o); break; } }
       }
       return orders[no - 1]!;
     };
     const ticket = (no: number): Ticket => { const want = order(no); return { no, want, got: want.map(() => false), left: 1 }; };
-    const issued = [3, 3];
+    const issued = [2, 2];
     const state: State = {
       cooks, stations: ([0, 1] as const).flatMap((t) => SPOTS.map((_, s): Station => ({ t, s, food: null, prog: 0, heat: 0, fire: 0 }))),
-      tickets: [[1, 2, 3].map(ticket), [1, 2, 3].map(ticket)], belt: [], loose: [], gap: 0, coins: [0, 0], combo: [0, 0], phase: 0, hook: [true, true],
+      tickets: [[1, 2].map(ticket), [1, 2].map(ticket)], belt: [], loose: [], gap: 0, coins: [0, 0], combo: [0, 0], phase: 0, hook: [true, true],
     };
     const bodies = ctx.ids.map((): Body => ({ vx: 0, vz: 0, until: 0, guard: 0, edge: 0, from: 0, to: 0, label: '', hits: 0, grabs: 0, preps: 0, served: 0, tossed: 0, idle: 0 }));
     const brains = new Map<Pid, Brain>(ctx.ids.map((id) => [id, { think: rng.range(0, 0.4), goal: { k: 'none', i: 0 }, press: 0, swim: 0, lazy: rng.range(3, 9) }]));
@@ -339,7 +339,7 @@ export default defineLogic<State>({
     }
 
     function split() {
-      state.phase = 1; ctx.banner('The kitchen is splitting!', { sub: 'Throw things across the soup', color: '#ffd76a', sec: 2.4 });
+      state.phase = 1; ctx.emit('call', { text: 'The kitchen is splitting!', sub: 'Throw things across the soup' });
       ctx.sfx('crumble'); ctx.sfx('rumble'); ctx.sfx('gasp'); ctx.emit('split'); ctx.buzz('all', 'hit');
       for (const c of cooks) { const u = Math.abs(c.x); if (u > INNER && u < OUTER) c.x = Math.sign(c.x) * (u < SEAM ? INNER : OUTER); }
       state.loose = state.loose.filter((l) => { if (!flights.some((q) => q.id === l.id) && Math.abs(l.x) > INNER && Math.abs(l.x) < OUTER) { splash(l.x, l.z, l); return false; } return true; });
@@ -438,7 +438,7 @@ export default defineLogic<State>({
         const left = LENGTH - ctx.time;
         if (!warned && ctx.time > SPLIT - 2.5) { warned = true; ctx.sfx('rumble', { vol: 0.7 }); ctx.emit('creak'); }
         if (state.phase === 0 && ctx.time >= SPLIT) split();
-        if (state.phase === 1 && ctx.time >= RUSH) { state.phase = 2; ctx.banner('DOUBLE TIPS!', { sub: 'The last guests are generous', color: '#ffd76a' }); ctx.sfx('fanfare_small'); ctx.emit('rush'); }
+        if (state.phase === 1 && ctx.time >= RUSH) { state.phase = 2; ctx.emit('call', { text: 'DOUBLE TIPS!', sub: 'The last guests are generous' }); ctx.sfx('fanfare_small'); ctx.emit('rush'); }
         if (state.phase > 0) state.gap = approach(state.gap, GAP, dt * 0.55);
         feed(dt);
         // Whoever pressed first gets it; in a dead heat it is not always the same one.
@@ -462,7 +462,7 @@ export default defineLogic<State>({
         // Whatever lies about too long is swept up.
         for (const l of state.loose) if (l.y === 0 && ctx.time - (floorSince.get(l.id) ?? 0) > LEAVE) { state.loose = state.loose.filter((o) => o !== l); ctx.emit('swept', { x: l.x, z: l.z }); break; }
         for (const t of [0, 1] as const) {
-          for (let k = 0; k < 3; k++) {
+          for (let k = 0; k < 2; k++) {
             const q = state.tickets[t][k]!; // Guests wait longer where few people cook, and for a dish that is nearly there. They never all get up at once.
             q.left -= (dt / ((small <= 2 ? 46 : 37) + q.want.length * 3 + (q.no % 3) * 6)) * (q.got.filter((o) => !o).length === 1 ? 0.6 : 1);
             if (q.left <= 0) { state.combo[t] = 0; state.combo = [...state.combo]; ctx.sfx('sting_bad', { vol: 0.5 }); ctx.emit('late', { t, slot: k }); renew(t, k); }

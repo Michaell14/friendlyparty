@@ -10,7 +10,6 @@ export const wrapAngle = (a: number) => {
   a = (a + Math.PI) % TAU;
   return (a < 0 ? a + TAU : a) - Math.PI;
 };
-export const lerpAngle = (a: number, b: number, t: number) => a + wrapAngle(b - a) * t;
 export const dampAngle = (a: number, b: number, rate: number, dt: number) => a + wrapAngle(b - a) * (1 - Math.exp(-rate * dt));
 export const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(bx - ax, by - ay);
 export const smoothstep = (t: number) => ((t = clamp01(t)), t * t * (3 - 2 * t));

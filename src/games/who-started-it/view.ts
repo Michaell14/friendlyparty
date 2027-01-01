@@ -1,6 +1,7 @@
 import { bake, bubble, displayText, Spring, sunburst, textBox } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
-import { handOf, paintChar, type PaintOpts } from '@/characters/paint';
+import { handOf, paintChar, paintStats, type PaintOpts } from '@/characters/paint';
+import { LOOPS } from '@/characters/paint/rig';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bird, hat, moveOf, NEEDED, TINT } from './dancers';
@@ -29,12 +30,23 @@ export default defineView2D<State>((v) => {
     tops.set(id + pose, (128 - y) / 100);
   }));
   /** One drawing per frame behind the scenes, twice around. */
-  const jobs = [0, 1].flatMap(() => v.teams[1]!.flatMap((id) => NEEDED.map((c) => ({ id, c }))));
-  /** Long names stand in two rows. */
-  g.font = '800 30px Gabarito'; const long = v.teams[1]!.some((id) => g.measureText(v.player(id).name).width + 74 > slotX(1, size) - slotX(0, size));
+  const jobs = [0, 1].flatMap(() => v.teams[1]!.flatMap((id) => NEEDED.flatMap((c) => [{ id, c, style: 'flat' as const }, { id, c, style: 'sketch' as const }])));
+  /** One row of names under the swans, each as long as there is room for it: the front of the stage belongs to the critic. */
+  const ROOM = slotX(1, size) - slotX(0, size) - 12, wide = (text: string) => { g.font = '800 30px Gabarito'; return g.measureText(text).width + 66; };
+  const shortName = new Map(v.teams[1]!.map((id) => { const name = v.player(id).name; let k = name.length, text = name; while (k > 2 && wide(text) > ROOM) text = `${name.slice(0, --k).trimEnd()}…`; return [id as string, text]; }));
+  /** Pen drawings take longer loops in fewer steps than the crayon does. The moment inside the same step at which both show the same pose. */
+  const inStep = (o: PaintOpts) => {
+    const t = o.t ?? 0, L = LOOPS[o.legs ?? o.pose ?? 'idle']; if (L.mirror || L.n <= 6) return t;
+    const pen = Math.max(4, Math.round(L.sec * 8)), turn = Math.floor(t / L.sec), i = Math.floor((t / L.sec - turn) * pen) / pen;
+    return (turn + Math.max(i, Math.round(i * L.n) / L.n) + 1e-4) * L.sec;
+  };
+  /** The pen drawing, and over it the crayon: everybody keeps their own colours under the hatching. */
+  const person = (id: Pid, p: PaintOpts, strength = 0.62) => {
+    const o = { ...p, t: inStep(p) }; v.char(id, { ...o, style: 'sketch' }); if (crayon < 0.02) return; g.globalCompositeOperation = 'multiply'; v.char(id, { ...o, style: 'flat', alpha: strength * crayon }); g.globalCompositeOperation = 'source-over';
+  };
   const feetOf = (x: number) => FLOOR - 16 + Math.pow(Math.abs(x - 960) / 720, 2) * 24;
   const press = new Spring(0), clap = new Spring(0), tutus: Loose[] = [], flying: { x: number; y: number; at: number; k: number }[] = [];
-  let crashAt = -9, hicAt = -9, fall = -9, fallPair = false, accuseAt = -9, accused = '', wrongAt = -9, tallyAt = -9, overAt = -9, won = -1, leaders: string[] = [], title = '', danced: Dance[] = [], made = false, near = 0, critX = 960, lean = 0, rain = 0, bar = 0;
+  let crashAt = -9, hicAt = -9, fall = -9, fallPair = false, accuseAt = -9, accused = '', wrongAt = -9, tallyAt = -9, overAt = -9, won = -1, leaders: string[] = [], title = '', danced: Dance[] = [], made = false, near = 0, /** 1 = in colour. A small machine has no room for two drawings of everybody: there the crayon fades and the dance stays smooth. */ crayon = 1, critX = 960, lean = 0, /** which side of the critic his name stands on */ tagSide = -1, rain = 0, bar = 0;
 
   /* ---------------------------------------------------------------- small pieces */
 
@@ -42,6 +54,8 @@ export default defineView2D<State>((v) => {
   const label = (text: string, x: number, y: number, c = '#efe7f4') => { g.font = '800 30px Gabarito'; const w = g.measureText(text).width + 66; g.fillStyle = '#17122b'; g.beginPath(); g.roundRect(x - w / 2, y - 21, w, 42, 21); g.fill(); g.fillStyle = c; g.save(); g.translate(x - w / 2 + 25, y); g.rotate(-0.7); g.beginPath(); g.ellipse(0, 0, 13, 6.5, 0, 0, TAU); g.fill(); g.strokeStyle = '#17122b'; g.lineWidth = 2; g.beginPath(); g.moveTo(-15, 0); g.lineTo(8, 0); g.stroke(); g.restore(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(text, x - w / 2 + 46, y + 10); };
   const card = (x: number, y: number, w: number, h: number, a: number) => { g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(a); g.fillStyle = 'rgba(30,24,70,.28)'; g.fillRect(-w / 2 + 6, -h / 2 + 9, w, h); g.fillStyle = CREAM; g.fillRect(-w / 2, -h / 2, w, h); g.strokeStyle = INKBLUE; g.lineWidth = 4; g.strokeRect(-w / 2, -h / 2, w, h); g.lineWidth = 2; g.globalAlpha = 0.5; g.strokeRect(-w / 2 + 3, -h / 2 - 3, w, h); g.globalAlpha = 1; };
 
+  /** Opera glasses on a stick: nobody has ever criticised anything without them. */
+  const opera = (q: { x: number; y: number }, x: number, y: number) => { const a = Math.atan2(x - q.x, q.y - y); g.save(); g.lineCap = 'round'; for (const [c, w] of [[INKBLUE, 12], [GOLD, 6]] as const) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(x, y); g.stroke(); } g.translate(x, y); g.rotate(a * 0.5); for (const [c, w] of [[INKBLUE, 15], [GOLD, 8]] as const) for (const k of [-1, 1]) { g.fillStyle = '#dff1ff'; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(k * 21, 0, 17, 0, TAU); g.fill(); g.stroke(); } g.restore(); };
   /** What the swans have copied so far, and the flag they are racing for. */
   function notebook(s: State, x: number, y: number, k: number, shown: number, t: number) {
     const w = 420, fx0 = -w / 2, ok = s.sum >= s.need, hot = near * (0.5 + 0.5 * Math.sin(t * 5));
@@ -107,7 +121,7 @@ export default defineView2D<State>((v) => {
     const wy = py - h * waist;
     if (!naked) tutuAt(back, px, wy, w, m.tilt + l);
     let hx = px + Math.sin(l) * h * top, hy = py - Math.cos(l) * h * top;
-    if (s.n < 0) v.char(s.id as Pid, { x: px, y: py, h, pose, mood, t: pt, lean: l, squash, face: m.face });
+    if (s.n < 0) person(s.id as Pid, { x: px, y: py, h, pose, mood, t: pt, lean: l, squash, face: m.face });
     else {
       g.save(); g.translate(px, py); g.rotate(l); g.scale((h / 100) * m.face / squash, (h / 100) * squash); const p = bird(g, shame || over || state.phase === 'accuse' && accused === s.id ? (over && won === 1 ? 2 : -1) : d, over ? t + a.seed : t, shame || accused === s.id && state.phase === 'accuse' ? 'shock' : over ? (won === 1 ? 'happy' : 'sad') : 'calm', s.n + 3); g.restore();
       const bx = (p.hx * m.face * h) / 100, bh = (p.hy - 8) * (h / 100); hx = px + bx * Math.cos(l) - bh * Math.sin(l); hy = py + bh * Math.cos(l) + bx * Math.sin(l);
@@ -124,7 +138,8 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, over = overAt > 0, tt = t - tallyAt, job = jobs.pop();
-      if (job) v.char(job.id, { ...job.c, x: 960, y: -H, h: H });
+      if (crayon < 1 || paintStats().strain) crayon = Math.max(0, crayon - dt * 0.8);
+      if (job && (crayon === 1 || job.style === 'sketch')) { const o = { ...job.c, x: 960, y: -H, h: H, style: job.style }; v.char(job.id, { ...o, t: inStep(o) }); }
       g.drawImage(stage, 0, 0, 1920, 1080);
       clock(s, t, dt);
       if (over && won === 1) { g.save(); g.beginPath(); g.rect(0, 0, 1920, FLOOR - 160); g.clip(); g.globalAlpha = 0.16 * clamp((t - overAt) * 2, 0, 1); sunburst(g, MOON.x, MOON.y, 1300, 14, CREAM, t * 0.12); g.restore(); }
@@ -140,13 +155,13 @@ export default defineView2D<State>((v) => {
       const order = s.swans.slice().sort((a, b) => feetOf(slotX(a.slot, size)) - feetOf(slotX(b.slot, size)));
       for (const q of order) { const a = of(q), left = q.slot < size / 2, place = left ? q.slot : size - 1 - q.slot, to = over && won === 0 ? 960 + (left ? -1 : 1) * (742 - place * (size > 6 && left ? 136 : 168)) : slotX(q.slot, size); if (closed > 0.95 || Math.abs(to - a.x) > 900) a.x = to; else a.x = damp(a.x, to, 12, dt); if (q.d !== a.d) { a.d = q.d; a.at = t; const c = TINT[q.d]; if (closed < 0.5) fx.burst({ x: a.x, y: feetOf(a.x) - H * 0.6, n: 9, kind: q.d === 0 ? 'feather' : q.d === 2 ? 'star' : q.d === 1 ? 'square' : 'smoke', color: c, speed: 330, size: 22, life: 0.5, gravity: 200 }); } }
       const lx = s.light.x, before = critX; critX = damp(critX, clamp(lx - 128, 120, 1780), 9, dt); lean = damp(lean, clamp((critX - before) / Math.max(dt, 1e-3) / 2600, -0.2, 0.2), 10, dt);
-      const walk = Math.abs(critX - before) / Math.max(dt, 1e-3) > 60, opts: PaintOpts = { x: critX, y: 1140 + (walk ? -Math.abs(Math.sin(t * 11)) * 8 : 0), h: 262, view: 'back', pose: 'aim', legs: walk ? 'walk' : undefined, t, lean, face: 1, style: 'sketch', color: v.player(solo).color }, hand = handOf(v.player(solo).char, opts), hx = hand.x + 8, hy = hand.y - 24;
+      const walk = Math.abs(critX - before) / Math.max(dt, 1e-3) > 60, opts: PaintOpts = { x: critX, y: 1090 + (walk ? -Math.abs(Math.sin(t * 11)) * 8 : 0), h: 232, view: 'front', pose: 'aim', mood: s.phase === 'accuse' ? 'shock' : 'focus', legs: walk ? 'walk' : undefined, t, lean, face: 1, style: 'sketch', color: v.player(solo).color }, hand = handOf(v.player(solo).char, opts), hx = hand.x + 8, hy = hand.y - 24;
       if (!over && closed < 0.6 && s.phase !== 'tally') { const ty = FLOOR - H * 0.5, sx = (lx - hx) / (hy - ty); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = s.phase === 'accuse' ? 0.95 : 0.62; g.transform(1, 0, -sx, 1, sx * hy, 0); const bh = hy - (ty - H * 0.66); g.drawImage(beam, hx - H * 0.6, hy - bh, H * 1.2, bh); g.restore(); }
       for (const q of order) { const a = of(q), y = feetOf(a.x), lit = s.light.on === q.slot && !over, k = 1 + Math.max(0, 0.25 - (t - a.at)) * 0.7; g.globalAlpha = over ? 0.35 : a.d < 0 ? 0.5 : 0.95; const w = H * 1.04 * k, h = H * 1.16 * k; g.drawImage(aura[a.d + 1]!, a.x - w / 2, y - h + 24, w, h); g.globalAlpha = 1; if (lit) { g.strokeStyle = '#fff6cf'; g.lineWidth = 7; g.setLineDash([26, 14]); g.lineDashOffset = -t * 60; g.beginPath(); g.ellipse(a.x, y + 2, H * 0.44, H * 0.1, 0, 0, TAU); g.stroke(); g.setLineDash([]); } }
       for (const q of order) { const a = of(q); dancer(q, t, H, a.x, feetOf(a.x), a.d, s); }
 
       // Darkness around the one who is accused.
-      const dark = s.phase === 'accuse' ? clamp((t - accuseAt) / 0.3, 0, 1) * 0.62 : 0;
+      const dark = s.phase === 'accuse' ? clamp((t - accuseAt) / 0.3, 0, 1) * 0.5 : 0;
       if (dark > 0.01) { g.fillStyle = `rgba(24,20,66,${dark.toFixed(3)})`; g.beginPath(); g.rect(0, 0, 1920, EDGE); g.ellipse(lx, FLOOR - H * 0.45, H * 0.52, H * 0.74, 0, 0, TAU, true); g.fill('evenodd'); }
 
       if (closed > 0) {
@@ -159,7 +174,7 @@ export default defineView2D<State>((v) => {
       for (let i = 0; i < 9; i++) { const x = 240 + i * 180; g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,206,120,${(0.1 + 0.03 * Math.sin(t * 5 + i * 2)).toFixed(3)})`; g.beginPath(); g.ellipse(x, EDGE - 10, 118, 44, 0, Math.PI, TAU); g.fill(); g.globalCompositeOperation = 'source-over'; g.drawImage(lamp, x - 42, EDGE - 36, 84, 56); }
       g.drawImage(pit, 0, 934, 1920, 170);
       if (!over) {
-        if (t - wrongAt < 1.2) v.char(solo, { ...opts, view: 'front', pose: 'sad', legs: undefined }); else v.char(solo, opts);
+        if (t - wrongAt < 1.2) person(solo, { ...opts, pose: 'sad', mood: 'sad', legs: undefined }); else { person(solo, opts); opera(handOf(v.player(solo).char, opts, 'rear'), critX - 112, 938 + Math.sin(t * 2.2) * 4); }
         g.save(); g.translate(hx, hy + 6); g.rotate(clamp((lx - hx) / 400, -0.5, 0.5)); g.fillStyle = '#3b3766'; g.strokeStyle = '#17122b'; g.lineWidth = 4; g.beginPath(); g.moveTo(-24, -24); g.lineTo(24, -24); g.lineTo(15, 20); g.lineTo(-15, 20); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff3c4'; g.beginPath(); g.ellipse(0, -24, 25, 9, 0, 0, TAU); g.fill(); g.stroke(); g.restore();
       }
 
@@ -170,8 +185,8 @@ near = damp(near, !over && tallyAt < 0 && s.beat > 0 && s.need - s.sum <= size *
       if (!over) washing(s, t);
       if (!over) notebook(s, lerp(446, 960, big), lerp(180, 322, big), 1 + big, bar, t);
       if (tallyAt > 0 && !made && !over && tt > 1.1) displayText(g, `${s.need - s.sum} short`, 960, 500, { size: 120, fill: '#ff9a86', outline: INKBLUE, outlineW: 20, rot: -0.06, scale: ease.outBack(clamp((tt - 1.1) / 0.25, 0, 1)) });
-      for (const q of s.swans) { const a = of(q), y = feetOf(a.x) + 42 + (long && q.slot % 2 ? 46 : 0), late = over && won === 0; if (closed > 0.3 || late) continue; if (q.n < 0) v.tag(q.id as Pid, a.x, y + 21, { size: 30, fixed: true }); else label(EXTRAS[q.n]!, a.x, y); }
-      if (!over) v.tag(solo, clamp(critX, 150, 1770), 1068, { size: 32 });
+      for (const q of s.swans) { const a = of(q), y = feetOf(a.x) + 40, late = over && won === 0; if (closed > 0.3 || late) continue; if (q.n < 0) v.tag(q.id as Pid, a.x, y + 21, { size: 30, fixed: true, text: shortName.get(q.id) }); else label(EXTRAS[q.n]!, a.x, y); }
+      if (!over) { const w = wide(v.player(solo).name) + 12, to = critX < w + 190 ? 1 : critX > w + 260 ? -1 : tagSide > 0 ? 1 : -1; tagSide = damp(tagSide, to, 7, dt); v.tag(solo, critX + tagSide * ((tagSide > 0 ? 190 : 132) + w / 2), 1052, { size: 32, fixed: true }); }
 
       // A tutu on its way from the swan to the line
       for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]!, u = clamp((t - f.at - 0.75) / 0.7, 0, 1), e = ease.inOutQuad(u); tutuAt(whole[f.k]!, lerp(f.x, 1264 + f.k * 128, e), lerp(f.y + Math.min(1, (t - f.at) * 3) * 72, 171, e) - Math.sin(e * Math.PI) * 130, lerp(H, 118, e), Math.sin(e * 9) * 0.5); if (u >= 1) { flying.splice(i, 1); fx.burst({ x: 1264 + f.k * 128, y: 176, n: 12, kind: 'star', color: [GOLD, '#fff'], speed: 340, size: 22 }); } }
@@ -181,10 +196,10 @@ near = damp(near, !over && tallyAt < 0 && s.beat > 0 && s.need - s.sum <= size *
         const k = t - overAt; displayText(g, title, 960, 186, { size: 104, fill: CREAM, outline: INKBLUE, outlineW: 20, maxW: 1500, scale: ease.outBack(clamp(k / 0.3, 0, 1)) });
         if (won === 0) {
           // The critic takes the stage, and the applause he never gives.
-          const u = ease.outBack(clamp((k - 0.3) / 0.5, 0, 1)), y = lerp(1500, 962, u); g.fillStyle = 'rgba(30,20,70,.4)'; g.beginPath(); g.ellipse(960, y + 6, 210, 26, 0, 0, TAU); g.fill(); g.drawImage(aura[1]!, 960 - 370, y - 640, 740, 690); v.char(solo, { x: 960, y, h: 520, pose: 'cheer', mood: 'happy', t, face: 1 });
+          const u = ease.outBack(clamp((k - 0.3) / 0.5, 0, 1)), y = lerp(1500, 962, u); g.fillStyle = 'rgba(30,20,70,.4)'; g.beginPath(); g.ellipse(960, y + 6, 210, 26, 0, 0, TAU); g.fill(); g.drawImage(aura[1]!, 960 - 370, y - 640, 740, 690); person(solo, { x: 960, y, h: 520, pose: 'cheer', mood: 'happy', t, face: 1 }, 0.7);
           if (u > 0.9) { v.tag(solo, 960, 1054, { size: 46 }); }
         } else {
-          const hop = Math.abs(Math.sin(t * 3)) * 6; v.char(solo, { x: 960, y: 1168 - hop, h: 270, pose: 'shrug', mood: 'sad', t, face: 1 }); tutuAt(whole[1]!, 960, 924 - hop, 176, -0.2); v.tag(solo, 960, 1070, { size: 32 });
+          const hop = Math.abs(Math.sin(t * 3)) * 6; person(solo, { x: 960, y: 1086 - hop, h: 232, pose: 'shrug', mood: 'sad', t, face: 1 }); tutuAt(whole[1]!, 960, 876 - hop, 156, -0.2); v.tag(solo, 960 - 150 - wide(v.player(solo).name) / 2, 1046, { size: 32, fixed: true });
         }
       } else if (t - wrongAt < 1.3) { const p = ease.outBack(clamp((t - wrongAt) / 0.25, 0, 1)), q = s.swans.find((w) => w.id === accused); if (q) { const x = of(q).x; bubble(g, clamp(x - 150, 130, 1490), 330, 300, 92, x, FLOOR - H - 30, { stroke: INKBLUE, kind: 'say' }); displayText(g, 'Not me!', clamp(x, 280, 1640), 378, { size: 62, fill: INKBLUE, outline: null, scale: p }); } }
     },

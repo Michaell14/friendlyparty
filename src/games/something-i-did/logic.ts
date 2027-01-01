@@ -7,6 +7,7 @@ export interface Guest {
   /** ok: having fun, gulp: waiting whether that was the one, fuse: it was, gone: only shoes left, row: lined up between rounds */
   st: 'ok' | 'gulp' | 'fuse' | 'gone' | 'row';
   hat: number; /** has popped this round and cannot pop again */ free: boolean;
+  /** What has gone well so far this round, one bit for each of ACTS. Everybody has seen it happen. */ did: number;
 }
 export interface State {
   phase: 'brief' | 'party' | 'after' | 'end'; round: number;
@@ -32,7 +33,7 @@ export default defineLogic<State>({
     const { rng } = ctx, n = ctx.ids.length;
     const state: State = {
       phase: 'brief', round: 0, coins: [], cake: 0, flash: 0, lamps: LAMPS.map(() => 0),
-      guests: ctx.ids.map((id, i) => ({ id, x: rowX(i, n), z: ROW_Z, alt: 0, dir: 0, tp: 0, st: 'row', hat: 0, free: false })),
+      guests: ctx.ids.map((id, i) => ({ id, x: rowX(i, n), z: ROW_Z, alt: 0, dir: 0, tp: 0, st: 'row', hat: 0, free: false, did: 0 })),
     };
     const calm = () => ({ lamp: 1, pond: 1, hat: 1, photo: 1, bump: 1, honk: 1 });
     const bodies: Body[] = state.guests.map((g, i) => ({
@@ -59,7 +60,7 @@ export default defineLogic<State>({
       gossip = rings.flatMap((ring) => ring.map((from, i) => ({ from, about: ring[(i + 1) % ring.length]!, act: 'lamp' as Act, pop: pops.pop()!, paid: false })));
       // No more than two share a fuse, or the whole party would blow up in the pond.
       const bag = rng.shuffle([...ACTS, ...ACTS]);
-      for (const b of bodies) { b.fuse = bag.pop()!; b.done.clear(); b.ready = {}; b.act = null; b.g.free = false; b.mind.fear = calm(); b.mind.go = null; }
+      for (const b of bodies) { b.fuse = bag.pop()!; b.done.clear(); b.ready = {}; b.act = null; b.g.free = false; b.g.did = 0; b.mind.fear = calm(); b.mind.go = null; }
       for (const g of gossip) { const fuse = by.get(g.about)!.fuse; g.act = g.pop ? fuse : rng.pick(ACTS.filter((a) => a !== fuse)); }
       talk = rng.shuffle(gossip.filter((g) => ctx.isBot(g.from))).map((g, i) => ({ at: ctx.time + 1.3 + i * 0.55, g }));
     }
@@ -122,7 +123,7 @@ export default defineLogic<State>({
     }
 
     function enjoy(b: Body, a: Act) {
-      b.done.add(a); b.ready[a] = ctx.time + AGAIN[a];
+      b.done.add(a); b.g.did |= 1 << ACTS.indexOf(a); b.ready[a] = ctx.time + AGAIN[a];
       give(b, NEW * double(), a); ctx.sfx('coin_many', { vol: 0.4 });
       for (const g of gossip) if (!g.pop && !g.paid && g.about === b.g.id && g.act === a) tell(g);
       phones();
@@ -297,7 +298,7 @@ export default defineLogic<State>({
           }
           if (state.phase === 'after' && t >= ends) {
             if (state.round < ROUNDS - 1) brief(state.round + 1);
-            else { state.phase = 'end'; phones(); ctx.finish(result(), { outro: 5, banner: '' }); }
+            else { state.phase = 'end'; phones(); ctx.hud({ label: 'Smile!' }); ctx.finish(result(), { outro: 5, banner: '' }); }
           }
         }
       },

@@ -32,7 +32,7 @@ export const Seal = () => (
     <path d="M41 46v5M59 46v5M40 58q10 7 20 0" fill="none" stroke="#8f1420" stroke-width="5" stroke-linecap="round" />
   </svg>
 );
-export const Envelope = ({ class: cls = '' }: { class?: string }) => <div class={`env ${cls}`} aria-hidden="true"><EnvelopeBack /><EnvelopeFront /><EnvelopeFlap /><Seal /></div>;
+const Envelope = ({ class: cls = '' }: { class?: string }) => <div class={`env ${cls}`} aria-hidden="true"><EnvelopeBack /><EnvelopeFront /><EnvelopeFlap /><Seal /></div>;
 
 /** A phone that is trying not to be recognised. */
 export const Agent = ({ class: cls = 'tw-art' }: { class?: string }) => (

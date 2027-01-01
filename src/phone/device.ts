@@ -2,13 +2,11 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { recall, remember } from '@/engine/device';
 import { controller, setHaptics, setView, shell } from '@/engine/net';
 import { showPicture } from '@/route';
 
 /* ------------------------------------------------------------- things worth remembering on this device */
-
-export const recall = (k: string): string | null => { try { return localStorage.getItem(`fp:${k}`); } catch { return null; } };
-export const remember = (k: string, v: string) => { try { localStorage.setItem(`fp:${k}`, v); } catch { /* private mode */ } };
 
 export const soundOn = signal(recall('sound') !== 'off');
 export const buzzOn = signal(recall('buzz') !== 'off');
@@ -44,8 +42,6 @@ export function autoFull() {
 /** This phone will not let a page keep its screen on: no secure address, an old browser or a low battery. */
 export const sleepy = signal(false);
 const handheld = matchMedia('(pointer: coarse)').matches;
-/** A real keyboard is likely. The controllers ask the same (controller/core.ts), but these screens must not wait for their download. */
-export const hasKeys = () => matchMedia('(any-pointer: fine) and (any-hover: hover)').matches;
 
 /** Set when the player pressed or swiped "back"; the menu turns it into a question. */
 export const backPressed = signal(0);

@@ -28,7 +28,7 @@ const ROLL_MAX = ALBUM_MAX + 4;
 const isBot = (id: string) => { const p = shell.peek()?.players.find((x) => x.id === id); return !!p && (p.bot || !p.connected); };
 
 /** The ones that make it into the album. */
-export const album = computed(() => choose(roll.value, ALBUM_MAX, isBot));
+const album = computed(() => choose(roll.value, ALBUM_MAX, isBot));
 export const toldLines = () => new Set(roll.peek().map((p) => p.line));
 
 /** Photos that are still being developed. */

@@ -4,6 +4,7 @@
  * Modelling lives in ./model/cast, baking per style in ./model/bake, curves in ./model/anims.
  */
 import * as THREE from 'three';
+import { clamp } from '@/shared/math';
 import type { CharStyle3D } from '@/shared/types';
 import type { Mood } from './paint';
 import { charById } from './roster';
@@ -60,7 +61,6 @@ export interface CharRigOpts { style?: CharStyle3D; color?: string; castShadow?:
   /** See-through styles only (jelly, ghost3d, holo): thicker and with an ink outline, for floors with strong colours or a busy pattern. */
   firm?: boolean }
 
-const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), vd = new THREE.Vector3();
 const mat = new THREE.Matrix4();

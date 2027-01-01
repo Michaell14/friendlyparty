@@ -1,17 +1,17 @@
 /** Copy that depends on what happened. The show is the butt of the joke, never the player. */
 import type { PartySettings } from '@/shared/protocol';
-import type { GameMeta, GameMode } from '@/shared/types';
+import { plural } from '@/shared/text';
+import type { GameMode } from '@/shared/types';
+
+export { listNames, plural } from '@/shared/text';
 
 export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const listNames = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 export const MODE_NAME: Record<GameMode, string> = { ffa: 'Free-for-all', teams: 'Teams', '1vAll': 'One vs all', coop: 'All together' };
 /** Who picks the games. The same words as on the TV, see SettingsBar.tsx. */
 export const PICKS: { v: PartySettings['pick']; name: string; line: string }[] = [{ v: 'vote', name: 'Everyone votes', line: 'everyone votes' }, { v: 'shuffle', name: 'Shuffle', line: 'shuffled' }, { v: 'vip', name: 'Fewest points', line: 'fewest points picks' }];
 export const settingsLine = (s: PartySettings) => `${s.rounds} games, ${PICKS.find((p) => p.v === s.pick)!.line}`;
 export const playersLine = (humans: number, bots: number) => `${plural(humans, 'player')}${bots ? ` and ${bots} CPU` : ''}`;
-export const channel = (m: Pick<GameMeta, 'channel'>) => String(m.channel).padStart(2, '0');
 
 const LINES = {
   win: ['The network is calling your agent.', 'Give that thumb a dressing room.', 'Critics call it "annoyingly good".', 'Somebody frame that phone.'],

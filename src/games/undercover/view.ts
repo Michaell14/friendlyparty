@@ -93,27 +93,29 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(CX, y + ASK.h / 2); g.rotate((1 - k) * 0.05 - 0.006); g.scale(lerp(0.9, 1, k), lerp(0.9, 1, k));
     put(question, -ASK.w / 2 - 20, -ASK.h / 2 - 24, ASK.w + 48);
     if (s.phase === 'brief') { typed(g, 'One of you is an impostor.', 0, -24, 66); typed(g, 'Read yours in secret. Tell nobody.', 0, 40, 42, BLUE); }
-    else if (s.phase === 'excuse' && s.accused) typed(g, `Explain yourself, ${v.player(s.accused).name}.`, 0, 8, fitSize(`Explain yourself, ${v.player(s.accused).name}.`, ASK.w - 160, 76, TYPE), RED);
+    else if (s.phase === 'excuse' && s.accused) {
+      // The question stays: without it nobody can judge the explanation.
+      const line = `Explain yourself, ${v.player(s.accused).name}.`; typed(g, s.q, 0, -36, fitSize(s.q, ASK.w - 120, 42, TYPE)); typed(g, line, 0, 28, fitSize(line, ASK.w - 160, 70, TYPE), RED);
+    }
     else if (real) { const w = measure(s.q); textBox(g, s.q, -w / 2, -ASK.h / 2 + 10, w, ASK.h - 16, { family: TYPE, size: 62, min: 44, maxLines: 2, color: BLACK, lineHeight: 1.06 }); }
     else redacted(g, 0, 18, ASK.w - 190, round + 3);
     g.restore();
   }
-  function evidence(a: Suspect, s: State) {
+  function evidence(a: Suspect, s: State, big = 1) {
     const ans = s.answers.find((q) => q.id === a.id), here = s.done.includes(a.id) || a.sealed > 0;
     if (ans && a.open < 0) a.open = v.clock;
     if (!here && !ans) { g.save(); g.globalAlpha = 0.26; typed(g, '?', a.x, CARD.y + 116, 130, PAPER); g.restore(); return; }
     const flip = a.open > 0 ? clamp01((v.clock - a.open) / 0.42) : 0, up = ease.outCubic(clamp01((v.clock - a.sealed) / 0.4)), sx = flip > 0 ? Math.max(0.02, Math.abs(Math.cos(flip * Math.PI))) : 1, tilt = Math.sin(a.seed * 5) * 0.035;
-    g.save(); g.translate(a.x, lerp(700, CARD.y, a.open > 0 ? 1 : up)); g.rotate(tilt + (1 - up) * 0.4 * (a.open > 0 ? 0 : 1)); const pop = flip >= 1 ? 1 + 0.07 * Math.max(0, 1 - (v.clock - a.open - 0.42) / 0.16) : 1; g.scale(sx * pop, pop);
+    g.save(); g.translate(a.x, lerp(700, CARD.y, a.open > 0 ? 1 : up)); g.rotate(tilt + (1 - up) * 0.4 * (a.open > 0 ? 0 : 1)); const pop = flip >= 1 ? 1 + 0.07 * Math.max(0, 1 - (v.clock - a.open - 0.42) / 0.16) : 1; g.scale(sx * pop * big, pop * big);
     if (flip < 0.5) put(sealed, -cw * 0.43 - 20, 6, cw * 0.86 + 48);
     else {
       put(card, -cw / 2 - 20, -24, cw + 48);
-      if (ans?.who) { const p = v.player(ans.who); paintBust(g, p.char, { x: 0, y: 70, size: 118, style: 'shadow', color: p.color, mood: 'normal' }); typed(g, p.name, 0, 149, fitSize(p.name, cw - 26, 44, TYPE)); }
+      if (ans?.who) { const p = v.player(ans.who); paintBust(g, p.char, { x: 0, y: 62, size: 110, style: 'shadow', color: p.color, mood: 'normal' }); typed(g, p.name, 0, 146, fitSize(p.name, cw - 26, 44, TYPE)); }
       else if (ans) textBox(g, ans.t, -cw / 2 + 7, 20, cw - 14, CARD.h - 52, { family: TYPE, size: /^\d+$/.test(ans.t) ? 118 : 56, min: 30, color: BLACK, lineHeight: 1.04 });
     }
     g.restore();
   }
   function strings(s: State, dt: number) {
-    const piles = new Map<Pid, number>();
     for (const by in s.votes) {
       const on = s.votes[by]!, from = byId.get(by)!, to = byId.get(on)!; let t = threads.get(by);
       if (!t) threads.set(by, t = { on, x: new Spring(from.x, 2.6, 0.62), at: v.clock });
@@ -121,10 +123,12 @@ export default defineView2D<State>((v) => {
       const x = t.x.step(to.x, dt), y = CARD.y + 6, lift = 24 + Math.min(50, Math.abs(x - from.x) * 0.055) + Math.sin(v.clock * 1.7 + from.seed) * 3, settle = Math.max(0, 1 - (v.clock - t.at) / 0.7) * Math.sin(v.clock * 40) * 10;
       const path = () => { g.beginPath(); g.moveTo(from.x, y); g.quadraticCurveTo((from.x + x) / 2, y - lift * 2 + settle, x, y); };
       g.lineCap = 'round'; g.strokeStyle = 'rgba(4,6,13,.55)'; g.lineWidth = 7; g.save(); g.translate(3, 8); path(); g.stroke(); g.restore(); g.strokeStyle = RED; g.lineWidth = 6; path(); g.stroke(); g.strokeStyle = 'rgba(255,190,190,.5)'; g.lineWidth = 1.6; path(); g.stroke();
-      const i = piles.get(on) ?? 0; piles.set(on, i + 1);
     }
     if (s.phase === 'talk') circled(s);
-    // Who points at whom: the accusers' badges pile up on the card.
+  }
+  /** Who points at whom: the accusers' badges pile up on the card. */
+  function badges(s: State) {
+    const piles = new Map<Pid, number>(); for (const by in s.votes) piles.set(s.votes[by]!, (piles.get(s.votes[by]!) ?? 0) + 1);
     const placed = new Map<Pid, number>(), most = Math.max(2, ...piles.values()), r = Math.min(27, (cw - 6) / most / 2.15);
     for (const by in s.votes) {
       const on = s.votes[by]!, i = placed.get(on) ?? 0, of = piles.get(on)!, p = v.player(by), a = byId.get(on)!, k = ease.outBack(clamp01((v.clock - threads.get(by)!.at - 0.18) / 0.25)); placed.set(on, i + 1); if (k <= 0) continue;
@@ -226,18 +230,26 @@ export default defineView2D<State>((v) => {
         g.restore(); return;
       }
       if (!court && !hearing) sign(s);
+      // At the hearing the light falls behind the paper, so no answer is washed out.
+      if (hearing) shine(beam.x, beam.on, -90, 236);
       for (const a of line) evidence(a, s);
       strings(s, dt);
-      if (trialOn) shine(beam.x, beam.on, 330, 250); else if (hearing) shine(beam.x, beam.on, -90, 236);
+      if (hearing) evidence(byId.get(lit!)!, s, 1 + 0.07 * beam.on);
+      badges(s);
+      if (trialOn) shine(beam.x, beam.on, 330, 250);
       for (const a of line) if (a.id !== lit) person(a, s, dt);
       if (lit) person(byId.get(lit)!, s, dt);
       if (s.phase === 'talk' && round === 3) { g.fillStyle = `rgba(90,4,20,${dark.k * 0.3})`; g.fillRect(0, 0, 1920, BOARD.y - 14); }
       if (trialOn) { cone(beam.x, beam.on, 330, 250); bulb(beam.x, beam.on, 330); if (court!.caught && lit) cage(byId.get(lit)!.x, FEET + 6, tall * 1.18, court!.barsAt > 0 ? court!.barsAt : Infinity); }
-      if (hearing) { cone(beam.x, beam.on * 0.72, -90, 236); sign(s); }
+      if (hearing) {
+        // The wall stays readable for the comparison; only the row below it sinks into the dark.
+        cone(beam.x, beam.on * 0.27, -90, 236); g.save(); g.beginPath(); g.rect(-600, BOARD.y + BOARD.h + 14, 3120, 1200); g.clip(); cone(beam.x, beam.on * 0.42, -90, 236); g.restore(); sign(s);
+      }
       for (const a of line) if (!trialOn || a.id === lit) plate(a, s);
       if (trialOn) trial(s);
-      if (hearing && prime!.text) { const a = byId.get(prime!.id)!, q = v.clock - prime!.saidAt; speech(g, prime!.text, a.x + 30, FEET - tall * 1.06, { family: TYPE, size: 54, min: 44, maxW: 620, fill: PAPER, stroke: BLACK, color: BLACK, lw: 6, pop: ease.outBack(clamp01(q / 0.22)), bounds: { x: 14, y: 262, w: 1892, h: 600 } }); }
-      for (const a of line) if (a.bubble) { const q = v.clock - a.bubble.at; if (q > 2.5) { a.bubble = null; continue; } speech(g, a.bubble.t, a.x, FEET - tall * 0.33, { lift: 22, family: TYPE, size: 38, maxW: 680, fill: PAPER, stroke: BLACK, color: BLACK, lw: 5, pop: q < 0.2 ? ease.outBack(q / 0.2) : q > 2.3 ? (2.5 - q) / 0.2 : 1, bounds: { x: 14, y: FEET - tall * 0.33, w: 1892, h: 24 + tall * 0.33 } }); }
+      if (hearing && prime!.text) { const a = byId.get(prime!.id)!, q = v.clock - prime!.saidAt; // Beside the head, toward the middle of the room: all answers stay in view.
+        const side = a.x > CX ? -1 : 1, x = a.x + side * tall * 0.4, w = 470; speech(g, prime!.text, x, FEET - tall * 0.64, { family: TYPE, size: 54, min: 44, maxW: w, fill: PAPER, stroke: BLACK, color: BLACK, lw: 6, pop: ease.outBack(clamp01(q / 0.22)), bounds: { x: side > 0 ? x + 44 : x - 44 - w, y: BOARD.y + BOARD.h + 26, w, h: 262 } }); }
+      for (const a of line) if (a.bubble) { const q = v.clock - a.bubble.at; if (q > 2.5) { a.bubble = null; continue; } speech(g, a.bubble.t, a.x, FEET - tall * 0.33, { lift: 22, family: TYPE, size: 38, maxW: 760, fill: PAPER, stroke: BLACK, color: BLACK, lw: 5, pop: q < 0.2 ? ease.outBack(q / 0.2) : q > 2.3 ? (2.5 - q) / 0.2 : 1, bounds: { x: 14, y: FEET - tall * 0.33 - 60, w: 1892, h: 78 + tall * 0.33 } }); }
       g.restore();
     },
 

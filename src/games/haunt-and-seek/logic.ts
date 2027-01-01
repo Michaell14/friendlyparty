@@ -13,8 +13,8 @@ const GRIP = 0.3;                              // seconds in the beam before an 
 const REGRAB = 0.7;                            // seconds to pick up one that lies on the floor
 const KNOCK_CD = 4;
 /** By number of ghosts: strength of the beam per second, seconds to lift an heirloom. */
-const BURN: Record<number, number> = { 3: 14.5, 4: 18.5, 5: 25, 6: 29, 7: 33 };
-const LIFT: Record<number, number> = { 3: 2, 4: 2.3, 5: 2.6, 6: 2.9, 7: 3.2 };
+const BURN: Record<number, number> = { 3: 14.5, 4: 18.5, 5: 25, 6: 31, 7: 36.5 };
+const LIFT: Record<number, number> = { 3: 2, 4: 2.3, 5: 2.6, 6: 2.95, 7: 3.3 };
 
 export interface Watchman { id: Pid; x: number; z: number; dir: number; beam: boolean; battery: number; dazed: boolean; /** battery empty, waiting for the lamp to wake */ flat: boolean; walk: number }
 export interface Ghost { id: Pid; x: number; z: number; dir: number; essence: number; /** 0 unseen .. 1 in plain sight */ lit: number; burn: boolean; /** heirloom being lifted, or -1 */ haunt: number; /** heirloom in hand, or -1 */ has: number; out: boolean }
@@ -37,7 +37,7 @@ export default defineLogic<State>({
     const mind = { think: 0, gx: 0, gz: 0, hold: 0, prey: null as Ghost | null, seen: 0, tour: 0, bored: 0, stroll: 0 };
 
     const left = () => relics.filter((r) => !r.gone).length, alive = () => ghosts.filter((g) => !g.out);
-    const hud = () => ctx.hud({ timer: LIMIT, label: '●'.repeat(5 - left()) + '○'.repeat(left()), scores: Object.fromEntries(ghosts.map((g) => [g.id, Math.ceil(g.essence)])), out: ghosts.filter((g) => g.out).map((g) => g.id) });
+    const hud = () => ctx.hud({ timer: Math.max(0, Math.ceil(LIMIT - ctx.time)), label: '●'.repeat(5 - left()) + '○'.repeat(left()), scores: Object.fromEntries(ghosts.map((g) => [g.id, Math.ceil(g.essence)])), out: ghosts.filter((g) => g.out).map((g) => g.id) });
     ctx.control(man.id, { kind: 'pad', stick: true, title: 'You are the watchman', note: 'Hold the beam on ghosts', buttons: [{ id: 'a', label: 'BRIGHT BEAM' }] });
     /** The phone thumps when he is close. Not every phone can, and not every hand feels it, so it says so as well. */
     const note = (g: Ghost) => {

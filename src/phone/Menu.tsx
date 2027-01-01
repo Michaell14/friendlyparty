@@ -17,14 +17,14 @@ const Row = ({ icon, label, sub, onPress, danger }: { icon: IconName; label: str
   <button type="button" class={`rm-row${danger ? ' is-danger' : ''}`} onClick={press(onPress)}><Icon name={icon} /><span><b>{label}</b>{sub && <small>{sub}</small>}</span></button>
 );
 
-export const Switch = ({ icon, label, sub, on, set }: { icon?: IconName; label: string; sub?: string; on: boolean; set: (on: boolean) => void }) => (
+const Switch = ({ icon, label, sub, on, set }: { icon?: IconName; label: string; sub?: string; on: boolean; set: (on: boolean) => void }) => (
   <button type="button" role="switch" aria-checked={on} class="rm-row" onClick={press(() => set(!on), 'ui_toggle')}>
     {icon && <Icon name={icon} />}<span><b>{label}</b>{sub && <small>{sub}</small>}</span><i class={`rm-switch${on ? ' is-on' : ''}`} aria-hidden="true"><i /></i>
   </button>
 );
 
 /** One choice out of a few, as a row of keys. */
-export function Pick<T extends string | number>({ label, value, options, set }: { label: string; value: T; options: { v: T; name: string; sub?: string }[]; set: (v: T) => void }) {
+function Pick<T extends string | number>({ label, value, options, set }: { label: string; value: T; options: { v: T; name: string; sub?: string }[]; set: (v: T) => void }) {
   return (
     <div class="rm-pick" role="radiogroup" aria-label={label}>
       <p>{label}</p>
@@ -75,7 +75,7 @@ function ComfortSheet() {
 
 /** Whether giving up the seat keeps this screen in the party (the computer that hosts it). */
 const isHostScreen = () => route.value.page === 'tv';
-export function leave() {
+function leave() {
   sheet.value = null;
   if (isHostScreen()) { ui({ a: 'leave' }); you.value = null; setView(true); return; }
   leaveParty();

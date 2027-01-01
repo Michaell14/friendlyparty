@@ -48,8 +48,9 @@ export function button(g: G, x: number, y: number, r: number, color: string, thr
   g.restore();
 }
 
-/** Lettering filled with slanted satin stitch; `plain` for reading: no outline, dark thread on light cloth. */
 const words = new Map<string, { c: HTMLCanvasElement; ax: number; ay: number }>();
+export const forgetWords = () => words.clear();
+/** Lettering filled with slanted satin stitch; `plain` for reading: no outline, dark thread on light cloth. */
 export function threadText(g: G, text: string, x: number, y: number, size: number, color: string, scale = 1, rot = 0, plain = false) {
   const key = `${text}|${size}|${color}|${plain}`;
   let s = words.get(key);

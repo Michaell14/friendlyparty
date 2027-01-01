@@ -1,17 +1,20 @@
 /** The gamepad: floating stick plus one to four keys. Also the giant tap button and the left/right pair. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ControllerSpec, PadButton } from '@/shared/types';
-import type { RoomPlayer } from '@/shared/protocol';
+import { hasKeys } from '@/engine/device';
 import { shell } from '@/engine/net';
+import { clamp } from '@/shared/math';
+import { bitOf, padShape, type Stick } from '@/shared/pads';
+import type { RoomPlayer } from '@/shared/protocol';
+import type { ControllerSpec, PadButton } from '@/shared/types';
 import { Shape } from '@/ui/bits';
 import { Figure } from '@/ui/Portrait';
 import { easy, leftHanded } from './comfort';
-import { calm, capture, clamp, feel, hasKeys, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
 import { easyWords } from './easy';
 import { Icon } from './icons';
 import { KeyArt, keyColors } from './look';
-import { bitOf, PadCore, padShape, type Stick } from './padcore';
+import { PadCore } from './padcore';
 import { padKeyCaps } from './hints';
 
 /* ------------------------------------------------------------- keys */

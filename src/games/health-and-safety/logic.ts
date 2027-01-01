@@ -31,12 +31,14 @@ export interface State {
   /** The only one still on the way while it hangs on them: arrive and ruin it for everybody, or be the only one who saves it. */
   last: { id: Pid; why: 'spoil' | 'hope' } | null;
 }
-interface Hand { x: number; y: number; /** how long it has been still, until the inspector has looked */ still: number; options: Kind[]; think: number; goal: { x: number; y: number } | null }
+interface Hand { x: number; y: number; /** how long it has been still, until the inspector has looked */ still: number; options: Kind[]; think: number; /** when it last hopped while waiting for the others */ hop: number; goal: { x: number; y: number } | null }
 interface Legs { b: Body; hint: { p: Prop; t: number } | null; plan: number; way: { w: Way; t: number; late: number } | null; wait: number; mat: number; /** the wall it is climbing */ climb: number; /** how hard it tugs at the cord of the exit */ pull: number; said: number; /** which way it last ran, and how often it has changed its mind since */ dir: number; flips: number; /** props of other people it has used on this try */ rode: Prop[]; /** where it last stood safely on a piece of furniture */ safe: { x: number; y: number } }
 
 const ROUNDS = 3, PICK = 6, BUILD = 15, READY = 1.7, RUN = 18, VERDICT = 3.8, BLAME = 2.6, AGAIN = 0.55;
 /** How much faster the exit falls shut if everybody behind it pulls, and how long the last hope gets, whatever the clock said. A fresh helmet comes with it. */
 const TUG = 0.8, HOPE = 10;
+/** Whoever is out rolls about on the mat and shouts advice. Nobody has to take it, and nothing depends on it. Units and seconds. */
+const MATE = { speed: 260, gap: 92, every: 0.9, hop: 0.45 };
 /** What a prop can earn at most in one set: getting across yourself must never be worth less. */
 const MOST = 3;
 const r1 = (v: number) => Math.round(v * 10) / 10, snap = (v: number) => Math.round(v / GRID) * GRID;
@@ -46,7 +48,7 @@ export default defineLogic<State>({
     const rng = ctx.rng, n = ctx.ids.length, shut = r1(4.4 + n * 0.25), points = new Map<Pid, number>(ctx.ids.map((id) => [id, 0])), stats = new Map(ctx.ids.map((id) => [id, { falls: 0, hits: 0, arrived: 0, first: 0 }]));
     const state: State = { round: 0, ph: 'build', blocks: [], props: [], builders: [], runners: [], ends: 0, gains: {}, shut: null, verdict: null, stake: 1, last: null };
     const hands = new Map<Pid, Hand>(), legs = new Map<Pid, Legs>();
-    let serial = 0, plans: Plan[] = [], arrived = 0, tick = 0, closing = 0, stake = 1, sentPad = false, /** who earned a point with a prop: it took somebody out, or it got somebody across */ work: Pid[] = [];
+    let serial = 0, plans: Plan[] = [], arrived = 0, tick = 0, closing = 0, noise = 0, stake = 1, sentPad = false, /** who earned a point with a prop: it took somebody out, or it got somebody across */ work: Pid[] = [];
 
     const runner = (id: Pid) => state.runners.find((r) => r.id === id)!;
     const set = (id: Pid, patch: Partial<Builder>) => { state.builders = state.builders.map((b) => (b.id === id ? { ...b, ...patch } : b)); };
@@ -57,6 +59,7 @@ export default defineLogic<State>({
     const pickPad = (h: Hand, more: boolean): ControllerSpec => ({ kind: 'choice', layout: 'big', prompt: more ? 'One more, on the house' : 'Pick a prop', options: h.options.map((k) => ({ id: k, label: KINDS[k].name, sub: KINDS[k].sub, icon: KINDS[k].icon })), key: `${state.round}-${more}` });
     const aimPad = (k: Kind): ControllerSpec => ({ kind: 'pad', stick: true, title: KINDS[k].name, note: KINDS[k].sub, buttons: [{ id: 'a', label: 'PLACE' }] });
     const runPad = (note?: string): ControllerSpec => ({ kind: 'pad', stick: 'x', buttons: [{ id: 'a', label: 'JUMP', press: 0.4 }], ...(note ? { note } : {}) });
+    const matPad = (note: string): ControllerSpec => ({ kind: 'pad', stick: 'x', title: 'Out. Any advice?', note, buttons: [{ id: 'a', label: 'JUMP!' }, { id: 'b', label: 'WAIT!' }] });
     const info = (icon: string, title: string, text: string, tone: 'good' | 'bad' | 'calm' = 'calm'): ControllerSpec => ({ kind: 'info', icon, title, body: text, tone });
 
     function deal(id: Pid, left: number, more = false) {
@@ -103,7 +106,7 @@ export default defineLogic<State>({
     }
     function done(id: Pid, left: number) {
       if (left > 0) { deal(id, left, true); return; }
-      set(id, { st: 'done', left: 0 }); ctx.control(id, info('check', 'Installed', 'Watch what the others are up to.', 'good'));
+      set(id, { st: 'done', left: 0 }); ctx.control(id, { kind: 'tap', title: 'Installed', note: 'Warm up for the run', label: 'HOP' });
       if (state.builders.every((b) => b.st === 'done')) ctx.after(0.7, ready);
     }
 
@@ -143,7 +146,7 @@ export default defineLogic<State>({
       r.st = last ? 'out' : 'oops'; r.hat = false; l.mat = 0; stats.get(r.id)!.falls++;
       if (guilty) { work.push(guilty); stats.get(guilty)!.hits++; }
       ctx.emit('out', { id: r.id, by: guilty, prop: by?.id ?? 0, how, last, x: Math.round(r.x), y: Math.round(r.y) }); ctx.buzz(r.id, 'lose'); if (guilty) ctx.buzz(guilty, 'win');
-      if (last) { ctx.control(r.id, info('dash', 'Out', guilty ? `Regards from ${ctx.player(guilty).name}.` : 'The mat is soft, at least.', 'bad')); hud(); }
+      if (last) { ctx.control(r.id, matPad(guilty ? `Regards from ${ctx.player(guilty).name}` : 'The mat is soft, at least')); hud(); }
     }
     function again(r: Runner, l: Legs) {
       const { x, y } = l.safe;
@@ -153,6 +156,18 @@ export default defineLogic<State>({
       r.x = x; r.y = l.b.y; r.face = 1; r.st = 'stand'; r.tp = ++tick;
       ctx.emit('again', { id: r.id }); ctx.sfx('respawn', { vol: 0.4 });
     }
+    function advise(r: Runner, l: Legs, dt: number, live: boolean) {
+      const { b } = l, pad = ctx.pad(r.id), sx = stick(pad).x; l.mat += dt;
+      if (Math.abs(sx) > 0.25) { b.x += sx * MATE.speed * dt; r.face = sx > 0 ? 1 : -1; }
+      // Nobody lies on top of somebody else.
+      for (const q of state.runners) { const d = b.x - legs.get(q.id)!.b.x; if (q !== r && q.st === 'out' && legs.get(q.id)!.b.y >= MAT + 45 && Math.abs(d) < MATE.gap) b.x += Math.sign(d || ctx.ids.indexOf(r.id) - ctx.ids.indexOf(q.id)) * Math.min(150 * dt, MATE.gap - Math.abs(d)); }
+      b.x = clamp(b.x, START + 50, EXIT - 50);
+      if (live && (pad.aDown || pad.bDown) && l.mat > 0.3 && ctx.time - l.said > MATE.every) {
+        l.said = ctx.time; ctx.emit('advice', { id: r.id, wait: !pad.aDown });
+        if (ctx.time > noise) { noise = ctx.time + 0.3; ctx.sfx('ooh', { vol: 0.2, rate: 1.15 + ctx.ids.indexOf(r.id) * 0.05, pan: (b.x - 960) / 1200 }); }
+      }
+      const moved = r1(b.x) !== r.x; r.x = r1(b.x); return moved;
+    }
     /** `live` is false after the whistle: whoever is still in the air comes down, but nothing counts any more. */
     function run(dt: number, live: boolean) {
       const t = ctx.time; let any = false;
@@ -160,7 +175,7 @@ export default defineLogic<State>({
         const l = legs.get(r.id)!, { b } = l;
         if (r.st === 'in') { if (Math.abs(b.x - parkAt(r.place)) > 4) { b.x += clamp(parkAt(r.place) - b.x, -260 * dt, 260 * dt); r.x = r1(b.x); r.face = 1; any = true; } continue; }
         if (r.st === 'out' || r.st === 'oops') {
-          if (b.y >= MAT + 45) { if (live && r.st === 'oops' && (l.mat += dt) > AGAIN) { again(r, l); any = true; } continue; }
+          if (b.y >= MAT + 45) { if (r.st === 'out') any = advise(r, l, dt, live) || any; else if (live && (l.mat += dt) > AGAIN) { again(r, l); any = true; } continue; }
           b.vy += 2400 * dt; const i = ctx.ids.indexOf(r.id); b.x = clamp(b.x + b.vx * dt, START + 60 + i * 18, EXIT - 50 - i * 26); b.y = Math.min(MAT + 45, b.y + b.vy * dt); any = true;
           if (b.y >= MAT + 45) { ctx.emit('flop', { id: r.id, x: Math.round(b.x) }); ctx.sfx('squash', { vol: 0.5 }); }
           r.x = r1(b.x); r.y = r1(b.y); continue;
@@ -244,6 +259,11 @@ export default defineLogic<State>({
       const l = legs.get(id)!, { b } = l, r = runner(id), skill = ctx.skill(id), clumsy = clamp((0.86 - skill) / 0.5, 0.03, 1);
       pad.x = 0; pad.a = false;
       if (r.st === 'in' && state.ph === 'run' && rng.chance(dt * lerp(2, 5, skill))) pad.tapA();
+      if (r.st === 'out' && state.ph === 'run') {
+        // On the mat: a few words for the others, then somewhere else.
+        if ((l.wait -= dt) > 0) { pad.x = l.wait > 1.2 ? 0 : l.dir * 0.7; return; }
+        l.wait = rng.range(1.8, 4.5); l.dir = rng.sign(); if (rng.chance(0.6)) pad.tapA(); else pad.tapB(); return;
+      }
       if (r.st === 'in' || r.st === 'out' || r.st === 'oops' || state.ph !== 'run' || (l.wait -= dt) > 0) return;
       // Flung into the air by a prop: forget the plan, to the right, whatever the wind says.
       const flung = !b.ground && l.hint && (l.hint.p.k === 'spring' || l.hint.p.k === 'castle') && ctx.time - l.hint.t < 1.6;
@@ -274,7 +294,7 @@ export default defineLogic<State>({
       pad.x = w.move ? 0 : w.dir;
     }
 
-    for (const id of ctx.ids) hands.set(id, { x: 960, y: 420, still: 0, options: [], think: 0, goal: null });
+    for (const id of ctx.ids) hands.set(id, { x: 960, y: 420, still: 0, options: [], think: 0, hop: 0, goal: null });
     build();
     return {
       state,
@@ -284,6 +304,7 @@ export default defineLogic<State>({
         if (state.ph === 'build') {
           let looked = false;
           for (const b of state.builders) {
+            if (b.st === 'done' && ctx.pad(b.id).taps && ctx.time - hands.get(b.id)!.hop > MATE.hop) { hands.get(b.id)!.hop = ctx.time; ctx.emit('hop', { id: b.id }); if (ctx.time > noise) { noise = ctx.time + 0.2; ctx.sfx('jump', { vol: 0.12, pan: -0.7 }); } }
             if (b.st !== 'aim') continue;
             const h = hands.get(b.id)!, pad = ctx.pad(b.id), s = stick(pad);
             h.x = clamp(h.x + s.x * 780 * dt, START + 60, EXIT - 60); h.y = clamp(h.y + s.y * 780 * dt, 240, 930);
@@ -314,7 +335,8 @@ export default defineLogic<State>({
         const h = hands.get(pid)!, b = state.builders.find((q) => q.id === pid);
         if (state.ph !== 'build' || !b) { legwork(pid, pad, dt); return; }
         pad.x = pad.y = 0; pad.a = false;
-        if (b.st === 'done' || (h.think -= dt) > 0) return;
+        if (b.st === 'done') { if (rng.chance(dt * 0.35)) pad.tapA(); return; }
+        if ((h.think -= dt) > 0) return;
         if (b.st === 'pick') { pad.act({ k: 'choice', v: [rng.pick(h.options)] }); return; }
         if (!h.goal) { h.goal = idea(b.k!) ?? { x: b.x, y: b.y }; return; }
         const dx = h.goal.x - h.x, dy = h.goal.y - h.y, d = Math.hypot(dx, dy);

@@ -25,7 +25,7 @@ export interface Moment {
 }
 
 /** Most important first: when too few games are left, the last rule goes first. */
-export const RULES: ((g: Meta, m: Moment) => boolean)[] = [
+const RULES: ((g: Meta, m: Moment) => boolean)[] = [
   // The first game: loud, wordless, short, and nobody alone in the spotlight yet.
   (g, m) => m.round !== 1 || (noise(g) >= 2 && words(g) === 1 && g.duration <= 75 && g.mode !== '1vAll'),
   // The last one: everybody for themselves or in teams, a proper length, and not decided by dice.

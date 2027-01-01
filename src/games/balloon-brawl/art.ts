@@ -73,6 +73,22 @@ export function cloud(face: 'calm' | 'ouch' | 'storm'): Sticker {
   });
 }
 
+/** The wind at the edge of the page, cheeks full, blowing to the right. */
+export function blower(): Sticker {
+  return cut(330, 270, (g) => {
+    const puff = () => { g.beginPath(); for (const [x, y, r] of [[-98, 26, 52], [-84, -38, 50], [-26, -74, 50], [30, -44, 56], [-20, 46, 66], [44, 30, 64]] as const) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); } };
+    g.lineJoin = 'round'; puff(); g.strokeStyle = INK; g.lineWidth = 11; g.stroke(); g.fillStyle = '#ffffff'; g.fill();
+    clipped(g, () => { g.fillStyle = '#cfe6f7'; g.beginPath(); g.moveTo(-170, 70); g.quadraticCurveTo(-90, 96, -30, 74); g.quadraticCurveTo(30, 104, 140, 62); g.lineTo(140, 140); g.lineTo(-170, 140); g.fill(); });
+    // Lips, a cheek about to burst, and the eyes of somebody who means it.
+    g.beginPath(); g.ellipse(112, 34, 17, 21, 0, 0, TAU); g.fillStyle = '#ff8fa8'; g.fill(); ink(g, 6); g.beginPath(); g.ellipse(119, 34, 6, 9, 0, 0, TAU); g.fillStyle = INK; g.fill();
+    g.beginPath(); g.arc(44, 34, 30, 0, TAU); g.fillStyle = '#ffc4d1'; g.fill();
+    g.strokeStyle = INK; g.lineWidth = 6; g.lineCap = 'round';
+    for (const x of [22, 74]) { g.beginPath(); g.arc(x, -22, 11, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke(); }
+    g.beginPath(); g.moveTo(4, -52); g.lineTo(32, -44); g.moveTo(62, -45); g.lineTo(88, -54); g.stroke();
+    g.beginPath(); g.arc(-72, -22, 20, 0.2 * Math.PI, 1.5 * Math.PI); g.stroke();
+  });
+}
+
 /** Shark facing right. With a rider it wears a saddle in the rider's colour. */
 export function shark(open: boolean, saddle?: string): Sticker {
   const skin = saddle ? '#6f86a8' : '#5d74a0', lo = shade(skin, -0.25), belly = '#eef4fb';

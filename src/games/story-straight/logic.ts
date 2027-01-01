@@ -5,6 +5,8 @@ import { GLYPH } from './emoji';
 /** Seconds. A new card every DEAL, then a moment to go through it all once more. */
 const SCENE = 3.4, DEAL = 2.35, REPEAT = 4.2, HUSH = 3.8, ASK = 6, LAST = 7, WHISPER = 7;
 export const CARDS = 8, QUESTIONS = 4;
+/** Seconds between two nods of the same suspect. */
+const NOD = 0.6;
 /** A decided card stays readable this long, then only its question is left. */
 export const SAID = 2.9;
 /** Reveal: the first panel after LEAD, then one every STEP. */
@@ -53,7 +55,7 @@ export default defineLogic<State>({
     /** What was decided. Leaves the shared state as soon as the card is turned over. */
     const plan = deck.map(() => -1), marks = new Set<number>(), said = new Map<Pid, number>(), right = new Map<Pid, number>(crew.map((id) => [id, 0])), odd = new Map<Pid, number>(crew.map((id) => [id, 0]));
     /** Everybody who has pressed anything yet. Whoever has not is asleep, and that costs the others nothing as long as most are awake. */
-    const awake = new Set<Pid>();
+    const awake = new Set<Pid>(), nodded = new Map<Pid, number>();
     let ends = 0, opened = 0, dealt = 0, busy = false, next = -1, asked = -1, united = false, pardon: Pid | null = null;
 
     const name = (id: Pid) => ctx.player(id).name;
@@ -65,7 +67,11 @@ export default defineLogic<State>({
 
     /* ------------------------------------------------------------ the story */
 
-    function listen(id: Pid) { ctx.control(id, { kind: 'info', icon: 'eye', title: 'Remember', body: 'Listen, repeat, remember. You will be asked alone.', tone: 'calm', key: 'listen' }); }
+    /** A nod says "got it", true or not. The others see who is still with them, and so does the inspector. It makes no sound: people are talking. */
+    function listen(id: Pid) { ctx.control(id, { kind: 'tap', title: 'Listen and repeat', note: 'You will be asked alone', label: 'NOD', key: 'listen' }); }
+    function nods() {
+      for (const id of crew) if (ctx.pad(id).aDown && ctx.time - (nodded.get(id) ?? -9) > NOD) { nodded.set(id, ctx.time); awake.add(id); ctx.emit('nod', { id }); }
+    }
     /** Whoever holds a card decides it, and tells the others. */
     function hand(id: Pid) {
       const i = state.live.findIndex((l) => l.by === id && l.st === 1);
@@ -96,6 +102,7 @@ export default defineLogic<State>({
       ctx.emit('say', { i, id, o }); ctx.sfx('pop', { vol: 0.6, rate: rng.range(0.9, 1.15) });
       ctx.after(SAID, () => { if (state.live[i]!.st === 2) set(i, { st: 3, say: -1 }); });
       for (const b of crew) if (b === id || rng.chance((KEEP[n] ?? 0.6) * (0.65 + ctx.skill(b) * 0.65))) head(b)[i] = o;
+      for (const b of crew) if (b !== id && rng.chance(head(b)[i] === o ? 0.7 : 0.25)) agree.set(b, ctx.time + rng.range(0.5, 1.7));
     }
     function begin() {
       open('plan', T(CARDS * DEAL + REPEAT));
@@ -193,7 +200,7 @@ export default defineLogic<State>({
 
     /** What each computer suspect believes was decided. Not always what was decided. */
     const heads = new Map<Pid, number[]>(), head = (id: Pid) => heads.get(id) ?? heads.set(id, deck.map(() => -1)).get(id)!;
-    const todo = new Map<Pid, { key: string; at: number; talk: number }>();
+    const todo = new Map<Pid, { key: string; at: number; talk: number }>(), /** when it will nod */ agree = new Map<Pid, number>();
     let quiet = 0;
     const plurality = () => { const c = new Map<Pid, number>(); for (const v of Object.values(state.blame)) c.set(v, (c.get(v) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1]).map((e) => e[0]); };
     /** Says one thing from memory, right or wrong. Whoever had forgotten it believes it, and so does everybody else in the room. */
@@ -220,6 +227,7 @@ export default defineLogic<State>({
         if (busy || ctx.finished) return;
         const rest = ends - ctx.time;
         if (state.phase === 'plan' && dealt < CARDS && ctx.time >= opened + T(DEAL) * dealt) deal();
+        if (state.phase === 'plan') nods();
         ctx.hud({ timer: state.phase === 'plan' || state.phase === 'ask' || state.phase === 'whisper' ? Math.max(0, Math.ceil(rest)) : null, label: state.q ? `Question ${state.q}/${QUESTIONS}` : 'Alibi' });
         // Everybody has answered: no reason to wait.
         if (state.phase === 'ask' && crew.every((id) => said.has(id) || (state.q > 1 && !awake.has(id))) && ctx.time - opened > 2.4) ends = Math.min(ends, ctx.time + 0.5);
@@ -265,7 +273,7 @@ export default defineLogic<State>({
           else if (state.phase === 'hush' || state.phase === 'whisper' || (state.phase === 'show' && state.q === 1)) { const l = left().map((i) => [i, doubt(i)] as const).sort((a, b) => b[1] - a[1]); tap(`${l[0]![0]}`); }
           return;
         }
-        if (state.phase === 'plan') { if (card >= 0 && t >= p.at) { p.at = Infinity; tap(`${rng.int(0, 3)}`); return; } }
+        if (state.phase === 'plan') { if (card >= 0 && t >= p.at) { p.at = Infinity; tap(`${rng.int(0, 3)}`); return; } if (card < 0 && t >= (agree.get(id) ?? Infinity)) { agree.delete(id); pad.tapA(); } }
         if ((state.phase === 'plan' && dealt > 3) || state.phase === 'whisper') { if (t >= p.talk && t >= quiet) { p.talk = t + rng.range(2.5, 5); quiet = t + 0.95; repeat(id); } }
         if (t < p.at) return;
         if (state.phase === 'whisper') { p.at = Infinity; const top = plurality()[0]; tap(top && rng.chance(0.8) ? top : rng.pick(crew)); }

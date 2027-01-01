@@ -1,4 +1,4 @@
-import { ball, join, lathe, loopO, pillow, sheet, Surface, tube, type P2, type V3 } from '../geo';
+import { ball, join, lathe, loopO, sheet, Surface, tube, type P2, type V3 } from '../geo';
 import type { Sculpt } from '../sculpt';
 
 /** Betty Yeti: a shaggy pear with a sweatband and serious arms. */

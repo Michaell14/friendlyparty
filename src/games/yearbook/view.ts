@@ -3,7 +3,7 @@ import { displayText, glow, makeCanvas, rand, Spring, starPath, textBox, withAlp
 import { defineView2D } from '@/engine/view';
 import { clamp01, damp, ease, lerp, smoothstep, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { BOOK, corners, crown, DARK, doneSticker, GOLD, HAND, lettering, LILAC, MINT, pen, label, photo, PINK, ribbon, SILVER, SPINE, spreadPage, voteSticker, type Lettering, type PhotoArt } from './art';
+import { BOOK, corners, crown, DARK, doneSticker, forgetLabels, GOLD, HAND, lettering, LILAC, MINT, pen, label, photo, PINK, ribbon, SILVER, SPINE, spreadPage, voteSticker, type Lettering, type PhotoArt } from './art';
 import { beats, ENTRY, type State } from './logic';
 
 interface Cell { x: number; y: number; w: number; h: number; /** a wide print: the character stands in the left half, stickers and cards go on the right one */ wide: boolean; /** how far the character moves over, from the middle of the print, to make room for them */ cx: number }
@@ -212,6 +212,7 @@ export default defineView2D<State>((v) => {
   }
 
   return {
+    dispose: forgetLabels,
     frame(s, dt) {
       const key = s.ph === 'spread' ? 'book' : `p${s.page.no}`, t = Math.max(0, v.time - s.at);
       if (key !== shown) {

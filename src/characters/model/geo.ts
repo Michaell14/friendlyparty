@@ -314,7 +314,7 @@ export function denseO(o: P2[], step: number): P2[] {
 const area2 = (o: P2[]) => o.reduce((s, a, k) => { const b = o[(k + 1) % o.length]!; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
 
 /** Centre of area. */
-export function centreO(o: P2[]): P2 {
+function centreO(o: P2[]): P2 {
   let x = 0, y = 0, s = 0;
   o.forEach((a, k) => { const b = o[(k + 1) % o.length]!, c = a[0] * b[1] - b[0] * a[1]; x += (a[0] + b[0]) * c; y += (a[1] + b[1]) * c; s += c; });
   return [x / (3 * s), y / (3 * s)];

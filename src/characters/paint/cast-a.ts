@@ -22,7 +22,7 @@ export interface Cast {
 
 export interface ArmSpec { A: [number, number]; B: [number, number]; S: [number, number]; len: number; w0: number; w1: number; c: string; hc: string; q: number; bulge?: number; closed?: boolean; fur?: boolean; /** Highest useful arm angle before the hand vanishes behind a broad head. */ wide?: number; /** Colour of a rounded shoulder, for arms that sit on a body of another colour. */ cap?: string | false; after?: (l: Limb, first: boolean) => void }
 /** Remember where a hand is so games can put things in it. */
-export function grip(x: Cx, first: boolean, l: { x: number; y: number; r: number }, q: number) {
+function grip(x: Cx, first: boolean, l: { x: number; y: number; r: number }, q: number) {
   x.p.at(l.x, l.y, l.r, 1, 1, () => { const [a, b] = x.p.pt(0, q), [c, d] = x.p.pt(0, q + 1); x.r.grip[first ? 'A' : 'B'] = [a, b, Math.atan2(d - b, c - a)]; });
 }
 /** Draw arm A or B. In profile both hang from the same shoulder. */

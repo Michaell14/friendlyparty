@@ -62,7 +62,7 @@ describe.each(games.map((g) => [g.id, g] as const))('%s', (id, meta) => {
       if (meta.mode === 'teams' || meta.mode === '1vAll') { expect(r.result.winner, 'team games report a winner index').toBeTypeOf('number'); expect(r.result.winner!).toBeLessThan(r.teams.length); }
       if (n === 8) {
         expect(r.bytesFull, 'first snapshot size').toBeLessThan(BUDGET.snapshotFullBytes);
-        expect(r.bytesAvg, 'average snapshot size').toBeLessThan(BUDGET.snapshotAvgBytes);
+        expect((r.bytesAvg * (meta.snapHz ?? 30)) / 1024, 'KB per second to one screen').toBeLessThan(BUDGET.snapshotKbPerSecond);
         expect(r.bytesMax, 'largest snapshot').toBeLessThan(BUDGET.snapshotMaxBytes);
         expect(r.controlRate, 'controller messages per second').toBeLessThan(BUDGET.controlPerSecond);
         // Generous factor: CI machines are slow and noisy.

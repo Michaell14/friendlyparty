@@ -9,7 +9,7 @@ export default defineMeta({
   category: 'luck',
   view: '3d',
   look: 'Glass bridge in a data void',
-  charStyle: 'holo',
+  charStyle: 'toon3d',
   color: '#27d3ff',
   color2: '#ffcf3f',
   music: 'neon',

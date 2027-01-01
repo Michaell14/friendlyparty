@@ -109,7 +109,7 @@ export default defineLogic<State>({
       ctx.emit('open', { eye: king.eye }); ctx.sfx('tv_on', { rate: 0.7 }); ctx.sfx('sting_reveal', { vol: 0.5 });
       // Everyone with a tube feels it at once, so they throw at once.
       ctx.buzz(people.filter((p) => p.st === 'ok' && p.carry).map((p) => p.id), 'tick');
-      if (fresh) { fresh = false; ctx.banner('Throw!', { sub: 'His screen is open', color: '#ff5a3c', sec: 1.3 }); }
+      if (fresh) { fresh = false; ctx.banner('Throw!', { sub: 'All together now', color: '#ff5a3c', sec: 1.3 }); }
     }
 
     function pop(s: Telly) {
@@ -304,6 +304,7 @@ export default defineLogic<State>({
         if (over) return;
         reign(dt);
         if (!over && ctx.time >= LIMIT) end(false);
+        if (!over) ctx.hud({ timer: Math.max(0, Math.ceil(LIMIT - ctx.time)) });
       },
       bot(pid, pad, dt) {
         const p = people.find((q) => q.id === pid)!, m = mind.get(pid)!, b = body.get(pid)!, skill = ctx.skill(pid), now = ctx.time;

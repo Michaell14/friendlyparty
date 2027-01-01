@@ -17,6 +17,6 @@ export default defineMeta({
   maxTime: 90,
   does: 'Fake a big fight',
   howTo: ['Stage fake fights. Both of you score.', 'Press FLY exactly when the punch lands.'],
-  tips: ['Change partners: the same two twice running earn half.', 'Punched by two at once? The flyer earns extra.', 'Somebody flies past? Press FLY and go down with them.'],
+  tips: ['Change partners: the same two twice running earn half.', 'Punched by two at once? All three earn extra.', 'Somebody flies past? Press FLY and go down with them.'],
   controls: [{ icon: 'stick', label: 'Walk' }, { icon: 'a', label: 'Punch' }, { icon: 'b', label: 'Fly' }],
 });

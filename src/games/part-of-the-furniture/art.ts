@@ -120,6 +120,7 @@ export const EYES: Record<Kind, [number, number, number]> = { sofa: [-4, -106, 2
 
 const PAD = 14, SW = 208, SH = 246, SCALE = 1.3;
 const sprites = new Map<string, HTMLCanvasElement>();
+export const forgetFurniture = () => sprites.clear();
 /** Any piece in any colour, drawn on first use. */
 function sprite(k: number, color: string) {
   const key = k + color; let c = sprites.get(key);

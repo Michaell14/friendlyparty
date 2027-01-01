@@ -37,7 +37,7 @@ export interface Flyer {
   safe: boolean;
   tp: number;
 }
-export interface Shark { id: string; x: number; /** height above the water */ lift: number; dir: 1 | -1; st: 'swim' | 'warn' | 'leap'; pid: Pid | null; tp: number }
+export interface Shark { id: string; x: number; /** height above the water */ lift: number; dir: 1 | -1; st: 'swim' | 'warn' | 'leap'; pid: Pid | null }
 export interface State {
   flyers: Flyer[];
   sharks: Shark[];
@@ -60,15 +60,18 @@ interface Fish { vy: number; vx: number; t: number; cool: number; bitten: Pid[] 
 const pad = (label: string, color?: string, press?: 'mash'): ControllerSpec => ({ kind: 'pad', stick: 'x', buttons: [{ id: 'a', label, color, press }] });
 const FLAP = pad('FLAP'), PUMP: ControllerSpec = { ...pad('PUMP!', '#ff6f91', 'mash'), title: 'Mash to pump!' }, BITE: ControllerSpec = { ...pad('LEAP!', '#8fdcff'), title: 'You are the shark now' }, GULP: ControllerSpec = { kind: 'info', icon: 'fish', title: 'Gulp', body: 'It is dark in here. Hold on.', tone: 'bad' };
 
-/** Shortest way from a to b on a screen that wraps. */
-const across = (a: number, b: number) => { const d = b - a; return d > W / 2 ? d - W : d < -W / 2 ? d + W : d; };
+/** Two clouds blow everybody back into the picture: how far their breath reaches, and how hard it is at the very edge. */
+export const WIND = 270;
+const GALE = 3100, BAY = 150;
+/** Strength of the wind at x, pointing to the middle: -1..1. */
+export const windAt = (x: number) => (x < WIND ? 1 - Math.max(0, x) / WIND : x > W - WIND ? -(1 - Math.max(0, W - x) / WIND) : 0);
 
 export default defineLogic<State>({
   create(ctx) {
     const count = ctx.players.length, K = sizeFor(count), R = BODY * K, B = BUNCH * K, UP = REACH * K, FEET = (TALL * K) / 2, TOP = 100 + UP + B;
     const state: State = {
-      flyers: ctx.players.map((p, i) => ({ id: p.id, x: ((i + 0.5) / count) * W, y: i % 2 ? 610 : 470, st: 'fly', n: FULL, f: 0, face: i < count / 2 ? 1 : -1, prog: 0, safe: false, tp: 0 })),
-      sharks: [0, 1].map((i) => ({ id: `s${i}`, x: i ? 1500 : 380, lift: 0, dir: i ? -1 : 1, st: 'swim', pid: null, tp: 0 })),
+      flyers: ctx.players.map((p, i) => ({ id: p.id, x: 190 + ((i + 0.5) / count) * (W - 380), y: i % 2 ? 610 : 470, st: 'fly', n: FULL, f: 0, face: i < count / 2 ? 1 : -1, prog: 0, safe: false, tp: 0 })),
+      sharks: [0, 1].map((i) => ({ id: `s${i}`, x: i ? 1500 : 380, lift: 0, dir: i ? -1 : 1, st: 'swim', pid: null })),
       clouds: [{ id: 0, x: 420, y: 815, tp: 0 }, { id: 1, x: 1500, y: 745, tp: 0 }, { id: 2, x: 960, y: 530, tp: 0 }],
       storms: [], gift: null, sea: { y: SEA }, late: false, crown: null,
     };
@@ -127,7 +130,7 @@ export default defineLogic<State>({
       const b = bodies.get(f.id)!;
       f.st = 'eaten'; f.n = 0; f.prog = 0; f.safe = false; b.wait = 0.95; b.eaten++; b.vx = b.vy = 0;
       const id = `r-${f.id}`, by = ctx.time - b.hitAt < 7 ? b.hitBy : null;
-      state.sharks.push({ id, x: f.x, lift: -40, dir: f.face, st: 'leap', pid: f.id, tp: 0 });
+      state.sharks.push({ id, x: f.x, lift: -40, dir: f.face, st: 'leap', pid: f.id });
       fish.set(id, { vy: 560, vx: 0, t: 0, cool: 0, bitten: [f.id] });
       ctx.emit('chomp', { id: f.id, x: f.x, by });
       ctx.sfx('gulp'); ctx.sfx('splash'); ctx.sfx(by ? 'cheer' : 'aww', { vol: 0.5 });
@@ -146,8 +149,8 @@ export default defineLogic<State>({
     }
 
     function move(f: Flyer, b: Body, dt: number) {
-      f.x += b.vx * dt; f.y += b.vy * dt;
-      if (f.x < 0) { f.x += W; f.tp++; } else if (f.x >= W) { f.x -= W; f.tp++; }
+      b.vx += windAt(f.x) * GALE * dt;
+      f.x = clamp(f.x + b.vx * dt, R, W - R); f.y += b.vy * dt;
       if (f.y < TOP) { f.y = TOP; b.vy = Math.max(b.vy, 70); }
     }
 
@@ -197,7 +200,7 @@ export default defineLogic<State>({
 
     /** The one on top pops; level heads just bounce. */
     function meet(p: Flyer, q: Flyer) {
-      const dx = across(p.x, q.x);
+      const dx = q.x - p.x;
       if (Math.abs(dx) > R + B + 10) return;
       const has = (f: Flyer) => f.st !== 'drop';
       let best = 0, nx = 0, ny = 0;
@@ -215,7 +218,7 @@ export default defineLogic<State>({
           if (low.st === 'fly') pop(low, top.id, 'bump');
           else if (low.st === 'chute') { low.st = 'drop'; lb.hitBy = top.id; lb.hitAt = ctx.time; lb.vy = 120; ctx.emit('cut', { id: low.id, x: low.x, y: low.y }); ctx.sfx('slice'); ctx.sfx('fall_scream', { vol: 0.7 }); ctx.buzz(low.id, 'hit'); ctx.control(low.id, { ...PUMP, title: 'That was your parachute' }); }
           tb.vy = -400; if (low.n) lb.vy = Math.max(lb.vy, 190);
-          const away = Math.sign(across(low.x, top.x)) || 1;
+          const away = Math.sign(top.x - low.x) || 1;
           tb.vx += away * 90; lb.vx -= away * 120;
           return;
         }
@@ -239,7 +242,7 @@ export default defineLogic<State>({
         s.x += k.vx * dt;
         if (!ctx.finished) for (const f of state.flyers) {
           if (k.bitten.includes(f.id) || f.safe || !(f.st === 'fly' || f.st === 'chute' || f.st === 'drop')) continue;
-          const dx = across(s.x + s.dir * 35, f.x), y = state.sea.y - s.lift - 45;
+          const dx = f.x - s.x - s.dir * 35, y = state.sea.y - s.lift - 45;
           if (Math.abs(dx) > R + 62 || y > f.y + FEET + 40 || y < f.y - UP - B) continue;
           k.bitten.push(f.id);
           if (f.st !== 'fly') { eat(f); continue; }
@@ -262,18 +265,19 @@ export default defineLogic<State>({
       } else {
         // The house sharks only go for people who loiter over the water.
         let prey: Flyer | null = null;
-        if (k.cool <= 0 && !ctx.finished) for (const f of state.flyers) if (f.st === 'fly' && !f.safe && bodies.get(f.id)!.low > 0.9 && (!prey || Math.abs(across(s.x, f.x)) < Math.abs(across(s.x, prey.x)))) prey = f;
-        const dx = prey ? across(s.x, prey.x) : 0, want = prey ? clamp(dx * 4, -430, 430) : s.dir * 110;
+        if (k.cool <= 0 && !ctx.finished) for (const f of state.flyers) if (f.st === 'fly' && !f.safe && bodies.get(f.id)!.low > 0.9 && (!prey || Math.abs(f.x - s.x) < Math.abs(prey.x - s.x))) prey = f;
+        const dx = prey ? prey.x - s.x : 0, want = prey ? clamp(dx * 4, -430, 430) : s.dir * 110;
         if (prey && Math.abs(dx) < 45) { s.st = 'warn'; k.t = 0.7; ctx.emit('warn', { x: s.x }); ctx.sfx('fuse', { vol: 0.35 }); }
         k.vx = damp(k.vx, want, 4, dt); s.x += k.vx * dt;
         if (prey && Math.abs(dx) > 20) s.dir = dx > 0 ? 1 : -1;
       }
       // Nobody swims inside somebody else: sharks nudge each other along.
       if (s.st !== 'leap') for (const q of state.sharks) {
-        const d = across(q.x, s.x), by = BERTH - Math.abs(d); if (q === s || q.st === 'leap' || by <= 0) continue;
+        const d = s.x - q.x, by = BERTH - Math.abs(d); if (q === s || q.st === 'leap' || by <= 0) continue;
         const push = Math.min(by, 420 * dt) * (d > 0 || (d === 0 && s.id > q.id) ? 0.5 : -0.5); s.x += push; q.x -= push;
       }
-      if (s.x < 0) { s.x += W; s.tp++; } else if (s.x >= W) { s.x -= W; s.tp++; }
+      // At the end of the bay they turn round.
+      if (s.x < BAY || s.x > W - BAY) { s.x = clamp(s.x, BAY, W - BAY); k.vx = 0; if (!s.pid) s.dir = s.x < W / 2 ? 1 : -1; }
     }
 
     function weather(dt: number) {
@@ -296,18 +300,18 @@ export default defineLogic<State>({
       for (let i = state.storms.length - 1; i >= 0; i--) {
         const s = state.storms[i]!, f = flyer(stormFor.get(s.id)!);
         s.prog += dt / STORM_SEC;
-        if (s.prog < 0.66) s.x = (s.x + clamp(across(s.x, f.x), -430 * dt, 430 * dt) + W) % W;
+        if (s.prog < 0.66) s.x += clamp(f.x - s.x, -430 * dt, 430 * dt);
         if (s.prog < 1) continue;
         state.storms.splice(i, 1); stormFor.delete(s.id);
         ctx.emit('zap', { x: s.x }); ctx.sfx('zap'); ctx.sfx('explosion_small', { vol: 0.5 });
-        for (const o of state.flyers) if (o.st === 'fly' && !o.safe && Math.abs(across(s.x, o.x)) < R + 12) { pop(o, null, 'zap'); bodies.get(o.id)!.vy = 260; }
+        for (const o of state.flyers) if (o.st === 'fly' && !o.safe && Math.abs(o.x - s.x) < R + 12) { pop(o, null, 'zap'); bodies.get(o.id)!.vy = 260; }
       }
-      if (!state.gift && (giftIn -= dt) <= 0) { state.gift = { id: ids++, x: ctx.rng.range(200, W - 200), y: 60 }; giftIn = ctx.rng.range(7, 9.5); ctx.sfx('sparkle', { vol: 0.5 }); }
+      if (!state.gift && (giftIn -= dt) <= 0) { state.gift = { id: ids++, x: ctx.rng.range(320, W - 320), y: 60 }; giftIn = ctx.rng.range(7, 9.5); ctx.sfx('sparkle', { vol: 0.5 }); }
       const g = state.gift;
       if (g) {
         g.y += 92 * dt;
         for (const f of state.flyers) {
-          if ((f.st !== 'fly' && f.st !== 'chute') || Math.abs(across(g.x, f.x)) > R + 46) continue;
+          if ((f.st !== 'fly' && f.st !== 'chute') || Math.abs(f.x - g.x) > R + 46) continue;
           if (g.y < f.y - UP - B || g.y > f.y + R + 46) continue;
           if (f.st === 'chute') { f.st = 'fly'; f.prog = 0; ctx.control(f.id, FLAP); }
           f.n = Math.min(4, f.n + 1);
@@ -352,7 +356,7 @@ export default defineLogic<State>({
           if (ctx.finished && (f.st === 'fly' || f.st === 'chute' || f.st === 'drop')) {
             // Curtain call: the winner drifts into the middle and everybody else makes room.
             const out = f.x - W / 2;
-            f.x = damp(f.x, f === star ? W / 2 : Math.abs(out) < 500 ? W / 2 + (out < 0 ? -500 : 500) : f.x, 2.6, dt);
+            f.x = damp(f.x, f === star ? W / 2 : W / 2 + (out < 0 ? -1 : 1) * clamp(Math.abs(out), 460, 530), 2.6, dt);
             if (f === star) f.y = damp(f.y, 560, 2.6, dt);
           } else if (f.st === 'fly') fly(f, b, dt);
           else if (f.st === 'chute' || f.st === 'drop') glide(f, b, dt);
@@ -361,7 +365,7 @@ export default defineLogic<State>({
         }
         for (const s of state.sharks.slice()) {
           swim(s, fish.get(s.id)!, dt);
-          if (s.pid) { const f = flyer(s.pid); if (f.st === 'ride' || f.st === 'eaten') { f.x = s.x; f.y = state.sea.y - s.lift - 70; f.face = s.dir; f.tp = s.tp; } }
+          if (s.pid) { const f = flyer(s.pid); if (f.st === 'ride' || f.st === 'eaten') { f.x = s.x; f.y = state.sea.y - s.lift - 70; f.face = s.dir; } }
         }
         if (ctx.finished) return;
         const air = airborne();
@@ -381,10 +385,10 @@ export default defineLogic<State>({
         if (f.st === 'ride') {
           if ((b.think -= dt) <= 0) {
             b.think = rng.range(0.25, 0.5);
-            const prey = state.flyers.filter((o) => (o.st === 'fly' || o.st === 'chute') && !o.safe).sort((q, r) => (r.y - Math.abs(across(f.x, r.x)) * 0.4) - (q.y - Math.abs(across(f.x, q.x)) * 0.4))[0];
+            const prey = state.flyers.filter((o) => (o.st === 'fly' || o.st === 'chute') && !o.safe).sort((q, r) => (r.y - Math.abs(r.x - f.x) * 0.4) - (q.y - Math.abs(q.x - f.x) * 0.4))[0];
             b.target = prey?.id ?? null; b.want = rng.range(-1, 1) * (1 - skill) * 90;
           }
-          const o = b.target ? flyer(b.target) : null, dx = o ? across(f.x, o.x + b.want + bodies.get(o.id)!.vx * 0.35) : 0;
+          const o = b.target ? flyer(b.target) : null, dx = o ? o.x + b.want + bodies.get(o.id)!.vx * 0.35 - f.x : 0;
           p.x = clamp(dx / 130, -1, 1);
           if (o && Math.abs(dx) < 75 && b.flap <= 0 && o.y > state.sea.y - (state.late ? 640 : 480) && rng.chance(0.08 + skill * 0.1)) { p.tapA(); b.flap = rng.range(1.3, 2.4); }
           return;
@@ -397,20 +401,20 @@ export default defineLogic<State>({
           let best = -430; b.target = null; b.duck = 0;
           for (const o of state.flyers) {
             if (o === f || !(o.st === 'fly' || o.st === 'chute')) continue;
-            const dx = across(f.x, o.x), dy = o.y - f.y;
+            const dx = o.x - f.x, dy = o.y - f.y;
             if (o.st === 'fly' && dy < -30 * K && dy > -300 && Math.abs(dx) < 140 && bodies.get(o.id)!.vy > -120 && rng.chance(0.2 + skill * 0.7)) b.duck = dx > 0 ? -1 : 1;
             if (o.safe) continue;
-            const s = -Math.abs(dx) * 0.75 + Math.min(dy, 260) * 0.8 + (o.st === 'chute' ? 70 : state.crown === o.id ? 110 : 0) + rng.range(-160, 160);
+            const s = -Math.abs(dx) * 0.75 + Math.min(dy, 260) * 0.8 + (o.st === 'chute' ? 70 : state.crown === o.id ? 110 : 0) - Math.abs(windAt(o.x)) * 220 + rng.range(-160, 160);
             if (s > best) { best = s; b.target = o.id; }
           }
           b.want = rng.range(-1, 1) * (1 - skill) * 80;
         }
         const o = b.target ? flyer(b.target) : null, sea = state.sea.y;
-        let dx = o ? across(f.x, o.x + bodies.get(o.id)!.vx * (0.15 + skill * 0.25)) + b.want : Math.sin(ctx.time * 0.5 + b.off) * 120, y = o ? o.y - UP - B - 30 : b.alt;
+        let dx = o ? o.x + bodies.get(o.id)!.vx * (0.15 + skill * 0.25) + b.want - f.x : Math.sin(ctx.time * 0.5 + b.off) * 120, y = o ? o.y - UP - B - 30 : b.alt;
         if (o && Math.abs(dx) < 75 * K && f.y < o.y - 50) y = o.y + 40; // drop on them
-        if (state.gift && (f.n < 3 || !o) && Math.abs(across(f.x, state.gift.x)) < 520) { dx = across(f.x, state.gift.x); y = state.gift.y + 80; }
+        if (state.gift && (f.n < 3 || !o) && Math.abs(state.gift.x - f.x) < 520) { dx = state.gift.x - f.x; y = state.gift.y + 80; }
         let dodge = b.duck;
-        for (const s of state.storms) { const d = across(s.x, f.x); if (Math.abs(d) < R + 70 && s.prog > 0.45 + (1 - skill) * 0.4) dodge = d >= 0 ? 1 : -1; }
+        for (const s of state.storms) { const d = f.x - s.x; if (Math.abs(d) < R + 70 && s.prog > 0.45 + (1 - skill) * 0.4) dodge = d >= 0 ? 1 : -1; }
         y = clamp(y + b.off * (1 - skill), TOP + 150 - skill * 90, sea - 270 * K);
         p.x = dodge || clamp(dx / 120, -1, 1);
         // A cloud in the way: keep clear of it, or leave by its nearer end instead of bouncing on it for ever.

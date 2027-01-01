@@ -125,12 +125,12 @@ export function buildStudio(v: View3D, rings: number) {
 
 /** The crew's lift: a striped platform on crossed arms that brings the others up for the curtain call. */
 export function buildLift(v: View3D, people: number) {
-  const { kit, scene } = v, gap = people > 5 ? 1.95 : 2.25, w = Math.max(3, people) * gap + 0.9, group = new THREE.Group();
+  const { kit, scene } = v, inner = 1.75, outer = inner + Math.max(0.6, Math.ceil(people / 2) - 1) * (people > 5 ? 1.77 : 2.25), w = outer * 2 + 2.2, group = new THREE.Group();
   scene.add(group);
   kit.box(w, 0.6, 2.4, '#ffc53a', { parent: group, outline: 0.05, round: 0.12 });
   for (let i = 0, m = Math.round(w / 1.5); i < m; i++) kit.box(0.62, 0.5, 0.1, '#2a2148', { x: ((i + 0.5) / m - 0.5) * w, z: 1.2, rz: 0.5, parent: group, cast: false });
   for (const x of [-w / 3.4, w / 3.4]) for (const s of [-1, 1]) for (const y of [-1.8, -5]) kit.box(0.4, 4.6, 0.4, JOINT, { x, y, z: s * 0.5, rz: s * 0.8, parent: group, outline: 0.04 });
   kit.bake(group);
   group.position.set(0, FLOOR - 4, -4.2); group.visible = false;
-  return { group, gap };
+  return { group, inner, outer };
 }

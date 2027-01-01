@@ -1,10 +1,10 @@
 /**
- * Performance budgets. Tests and the dev harness fail a minigame that goes over any of these,
- * so "smooth on a mid-range laptop and a five-year-old phone" stays true as games are added.
+ * Performance budgets that a machine checks: the tests fail a minigame that goes over, the build a page that grows too heavy.
+ * So "smooth on a mid-range laptop and a five-year-old phone" stays true as games are added. What to keep to when drawing is in docs/GAME_GUIDE.md.
  */
 export const BUDGET = {
-  /** Average bytes of one delta snapshot, 8 players. ~30/s of these go to every screen. */
-  snapshotAvgBytes: 2600,
+  /** What one screen receives per second with 8 players, before compression, in KB: average snapshot times the game's snapHz. */
+  snapshotKbPerSecond: 55,
   /** Largest single snapshot after the first full one. */
   snapshotMaxBytes: 24_000,
   /** First full snapshot (level data included). */
@@ -13,16 +13,6 @@ export const BUDGET = {
   tickAvgMs: 0.35,
   /** Controller messages to one phone, per second, averaged over the game. */
   controlPerSecond: 8,
-  /** CPU time of view.frame() per rendered frame in ms, averaged, measured in the harness. */
-  frameAvgMs: 6,
-  /** Three.js draw calls / triangles per frame. */
-  drawCalls: 220,
-  triangles: 300_000,
-  /**
-   * Running cost. A full party (1 TV + 8 phones) for an hour, compressed, all traffic leaving the server.
-   * At typical cloud prices ($0.02–0.10 per GB) that keeps an hour of play well under one cent.
-   */
-  partyHourMb: 80,
   /**
    * Everything a phone downloads before somebody can type their name (JS + CSS + fonts, compressed). Characters, games and controllers come
    * right after it. The build stops when this or one of the next two is exceeded, and tests/firstload.test.ts names whoever let a game in.

@@ -119,6 +119,15 @@ export class BigScreen {
     if (fact) textBox(g, fact, 70, 250, c.width - 140, 180, { size: 72, min: 36, weight: 700, color: '#ffffff', lineHeight: 1.08 });
     this.flush();
   }
+  /** The last thing it says. `side` is the half the winner stands in front of (-1 left): the words keep clear of that corner. */
+  winner(name: string, line: string, side: number, crowd = false) {
+    // A whole row of winners carries name tags up to the board: the words move out of their way.
+    const { g, c } = this, mid = c.width / 2 - side * (crowd ? 286 : 96), room = c.width - (crowd ? 700 : 330), k = crowd ? 0.74 : 1;
+    this.back(SUN, '#ffd766');
+    g.fillStyle = '#ffffff'; for (const [x, y, q] of [[room / 2 - 20, 70, 30], [room / 2 - 70, 380, 22], [-room / 2 + 30, 380, 26]] as const) { g.beginPath(); starPath(g, mid - side * x, y, q); g.fill(); }
+    displayText(g, name, mid, 196, { size: 210 * k, maxW: room, fill: '#ffffff', outline: DARK, depthColor: '#c4511a' }); displayText(g, line, mid, 362, { size: 140 * k, maxW: room, fill: CREAM, outline: DARK, depthColor: '#c4511a' });
+    this.flush();
+  }
   /** left: share of thinking time still there, 0..1. The ring of bulbs goes out one by one. */
   update(dt: number, t: number, left: number, mode: 'time' | 'chase' | 'party') {
     [this.hop, this.hopV] = spring(this.hop, this.hopV, 0, 260, 12, dt);

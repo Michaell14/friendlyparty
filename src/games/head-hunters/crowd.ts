@@ -31,6 +31,8 @@ export const LIPS: Partial<Record<(typeof CAST)[number], [number, number]>> = { 
 /** The area in which feet may stand. The corner under the poster stays free of the wanted ones. */
 export const LEFT = 70, RIGHT = 1850, TOP = 268, BOTTOM = 1046;
 export const POSTER = { x: 24, y: 760, w: 236, h: 296 };
+/** Two faces need a wider one. */
+export const posterW = (id: KindId) => (id === 'pair' ? (POSTER.w * 820) / 560 : POSTER.w);
 
 export interface Suspect { c: string; x: number; y: number; vx: number; vy: number; ph: number; h: number; face: 1 | -1 }
 export interface Spot { x: number; y: number; face: 1 | -1 }

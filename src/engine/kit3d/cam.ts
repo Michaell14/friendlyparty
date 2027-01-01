@@ -123,6 +123,9 @@ export class Cam implements CamRig {
     this.right.normalize(); this.up.crossVectors(this.right, this.fwd);
   }
 
+  /** Long frames are cut short for the picture, but not for the game: a flight skips the lost time, or play would start without the camera. */
+  catchUp(sec: number) { if (this.t < 1) this.t = Math.min(1, this.t + sec / this.sec); }
+
   update(dt: number) {
     this.clock += dt;
     this.swayNow += (this.sway - this.swayNow) * Math.min(1, dt * 1.5);

@@ -1,11 +1,11 @@
 import { defineView2D } from '@/engine/view';
-import { bake, keyed, makeCanvas, pixelStage, pixelText } from '@/engine/draw2d';
+import { bake, keyed, makeCanvas, pixelStage, pixelText, textWidth } from '@/engine/draw2d';
 import { paintChar, POSE_SEC, warmChar, type Mood, type PaintOpts, type Pose } from '@/characters/paint';
 import { blink, clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { awake, belt, booth, cloud, CH, CW, DARK, departures, INKY, jet, lidOf, MID, mini, openCase, PALE, patches, plane, pointer, porthole, px, Q, RIM, rimOf, sockOf, things, wall } from './art';
 import { COLS, FORMS, gridOf, sizeOf, slot as slotFor } from './items';
-import { LEAST, TOSS, TRIPS, ZIP, type Bag, type Flying, type Hand, type State } from './logic';
+import { LEAST, TOSS, ZIP, type Bag, type Flying, type Hand, type State } from './logic';
 
 /** What the board says while the cases roll in, one pair of lines per trip. */
 const TRIP = [['FP 101 TO SOMEWHERE SUNNY', 'FILL IT WITHOUT GAPS'], ['FP 202 TO THE DESERT', 'CACTUS + BALLOON = BANG'], ['FP 303 TO GRANDMA', 'SOMEONE PACKED THEIR CAT']] as const;
@@ -69,8 +69,14 @@ export default defineView2D<State>((v) => {
   let gone: { id: Pid; n: number }[] = [], news: [string, string] | null = null, newsFor = 0, run = 0, paid = -1, ended = 0, champs: Pid[] = [], rattle = 0;
   const short = (id: Pid) => v.player(id).name.slice(0, 14).toUpperCase();
   const tell = (a: string, b: string, sec = 2.6) => { news = [a, b]; newsFor = sec; };
-  const say = (x: number, y: number, text: string, color = PALE, big = false) => { const half = text.length * (big ? 8 : 4) + 3; notes.push({ x: Math.max(half, Math.min(W - half, x)), y, t: 0, text, color, big }); };
+  const say = (x: number, y: number, text: string, color = PALE, big = false) => { const half = text.length * (big ? 8 : 4) + 6; notes.push({ x: Math.max(half, Math.min(W - half, x)), y, t: 0, text, color, big }); };
   const dust = (x: number, y: number, k: number, speed = 260) => fx.burst({ x: x * U, y: y * U, n: k, kind: 'pixel', color: [INKY, MID, PALE], size: U * 2, speed, life: 0.35, gravity: 0 });
+
+  /** Words over the cases: dark letters on a bright plate, its edge in the colour of whoever it is about. */
+  function shout(q: Note) {
+    const k = q.big ? 2 : 1, w = q.text.length * 8 * k + 4 * k, h = 10 * k + 2, x = Math.round(q.x - w / 2), y = Math.round(q.y - Math.floor(Math.min(q.t, 0.25) * 36) - k - 1);
+    px(g, INKY, x - 3, y - 3, w + 6, h + 6); px(g, q.color, x - 2, y - 2, w + 4, h + 4); px(g, PALE, x, y, w, h); pixelText(g, q.text, x + w / 2 + k / 2, y + k + 1, { size: 8 * k, color: INKY, align: 'center' });
+  }
 
   /* ---------------------------------------------------------------- one suitcase */
 
@@ -174,7 +180,12 @@ export default defineView2D<State>((v) => {
     spots.forEach(({ id, x }, i) => { pane(x, top + 2, pw, ph, v.player(id).color); look(id, x, top + 2, pw, ph, top + ph, { h: ph - 7, pose: i % 3 === 2 ? 'sit' : 'idle', mood: i % 3 === 2 ? 'sleepy' : i % 2 ? 'happy' : 'normal', t: v.clock + i }); pixelText(c, String(i + 1 + best.length), x + pw / 2 + 1, top + ph + 6, { color: INKY, align: 'center' }); });
     board.draw(c, Math.round((320 - board.width) / 2), 18);
     if (ended > 1 && !v.calm) fx.burst({ x: v.rng.range(0, 1920), y: 250, n: 14 * dt, kind: 'pixel', color: [DARK, PALE, INKY, v.player(best[0]!).color], size: 18, speed: 60, gravity: 260, life: 2.2 });
-    return [...best.map((id, i) => ({ id, x: x0 + ((i + 0.5) * wide) / best.length, y: top + 69, size: best.length > 1 ? 36 : 48 })), ...spots.map(({ id, x }) => ({ id, x: x + pw / 2, y: top + 65, size: 30 }))];
+    // Names hang under the numbers, each in the highest row with room for all of it.
+    const ends = [-99, -99, -99], tags = [...spots].reverse().map(({ id, x }) => {
+      const half = textWidth(v.player(id).name, 30) / 12 + 6.5, at = Math.max(half, x + pw / 2), row = Math.max(0, ends.findIndex((e) => at - half > e)); ends[row] = at + half + 1.5;
+      return { id, x: at, y: top + 64 + row * 9, size: 30 };
+    });
+    return [...best.map((id, i) => ({ id, x: x0 + ((i + 0.5) * wide) / best.length, y: top + 69, size: best.length > 1 ? 36 : 48 })), ...tags];
   }
 
   return {
@@ -182,7 +193,7 @@ export default defineView2D<State>((v) => {
       const st = s.phase.st, since = v.time - s.phase.at; newsFor -= dt;
       const [a, b] = ended ? [champs.length > 1 ? 'FIRST CLASS, SHARED:' : s.sum.some((o) => o.id !== champs[0] && o.pts === s.sum.find((q) => q.id === champs[0])?.pts) ? 'SAME POINTS, FASTER ZIP:' : 'FIRST CLASS:', champs.map(short).join(' + ')] : st === 'roll' || !news || newsFor <= 0 ? TRIP[s.phase.trip - 1]! : news;
       board.show(a, b); const busy = board.step(dt); if (busy && (rattle -= dt) < 0) { rattle = 0.09; v.sfx('card_flip', { vol: 0.1, rate: 1.5 + v.rng.range(0, 0.5) }); }
-      if (ended > 0) { const named = ending(s, dt); sky.present(out); if (ended > 0.9) for (const q of named) v.tag(q.id, q.x * 6, q.y * 6, { size: q.size, fixed: q.size > 40 }); return; }
+      if (ended > 0) { const named = ending(s, dt); sky.present(out); if (ended > 0.9) for (const q of named) v.tag(q.id, q.x * 6, q.y * 6, { size: q.size, fixed: true }); return; }
 
       stage.clear(MID); g.drawImage(back, 0, 0);
       if (!few) { const x = ((v.clock * 9) % 90) - 30; g.save(); g.beginPath(); g.rect(3, 16, 38, 18); g.rect(W - 41, 16, 38, 18); g.clip(); g.drawImage(jet, Math.round(x), 17); g.drawImage(cloud, Math.round(W - 50 + ((v.clock * 3) % 60)), 18); g.restore(); }
@@ -204,7 +215,7 @@ export default defineView2D<State>((v) => {
         g.save(); g.translate(Math.round(lerp(x0, x1, u)), Math.round(lerp(y0, y1, u) - Math.sin(u * Math.PI) * 30)); g.rotate((Math.floor(u * 10) * Math.PI) / 2); g.drawImage(art.get(o.q.by)!.sock[0]!, -4 * big, -4 * big, 8 * big, 8 * big); g.restore();
       }
       if (st === 'pay' && paid !== s.phase.trip) { paid = s.phase.trip; gone = s.bags.map((b) => ({ id: b.id, n: s.sum.find((o) => o.id === b.id)!.gain })); }
-      for (let i = notes.length - 1; i >= 0; i--) { const q = notes[i]!; q.t += dt; if (q.t > 1.1) { notes.splice(i, 1); continue; } pixelText(g, q.text, q.x, q.y - Math.floor(Math.min(q.t, 0.25) * 36), { size: q.big ? 16 : 8, color: INKY, outline: q.color, align: 'center' }); }
+      for (let i = notes.length - 1; i >= 0; i--) { const q = notes[i]!; q.t += dt; if (q.t > (q.big ? 1.1 : 0.8)) { notes.splice(i, 1); continue; } shout(q); }
       stage.present(out);
       for (const p of v.players) { const q = seats.get(p.id)!; v.tag(p.id, q.cx * U, (q.top + CH + (few ? 7.4 : 8.6)) * U, { size: few ? 40 : 34, fixed: true }); }
     },
@@ -212,14 +223,14 @@ export default defineView2D<State>((v) => {
       const q = d?.id ? seats.get(d.id) : undefined, a = d?.id ? actors(d.id) : undefined, b = d?.id ? s.bags.find((o) => o.id === d.id) : undefined;
       if (name === 'put' && a && q && b) { a.put = 0; const p = b.puts.at(-1); if (p) dust(q.left + RIM + (p.x + FORMS[p.t][p.r]!.w / 2) * Q, q.top + RIM + (p.y + FORMS[p.t][p.r]!.h / 2) * Q, 3 + sizeOf(p.t)); } else if (name === 'no' && a) a.no = 0;
       else if (name === 'home' && a) a.home = { t: d.t, at: 0 };
-      else if (name === 'pop' && a && q) { a.shock = 1; const x = q.left + RIM + d.x * Q, y = q.top + RIM + d.y * Q; say(x, y - 6, 'BANG!', PALE, true); fx.burst({ x: x * U, y: y * U, n: 26, kind: 'pixel', color: [INKY, PALE, v.player(d.id).color], size: U * 3, speed: 760, life: 0.55 }); fx.shake(0.3); tell('CACTUS + BALLOON = BANG', `${short(d.id)} CHECKED`); } else if (name === 'shut' && a && q) {
+      else if (name === 'pop' && a && q) { a.shock = 1; const x = q.left + RIM + d.x * Q, y = q.top + RIM + d.y * Q; say(x, Math.max(q.top + 17, y - 6), 'BANG!', PALE, true); fx.burst({ x: x * U, y: y * U, n: 26, kind: 'pixel', color: [INKY, PALE, v.player(d.id).color], size: U * 3, speed: 760, life: 0.55 }); fx.shake(0.3); tell('CACTUS + BALLOON = BANG', `${short(d.id)} CHECKED`); } else if (name === 'shut' && a && q) {
         a.joy = 1.1; dust(q.left + CW / 2, q.top + CH - 4, 12, 420); const who = short(d.id);
-        if (d.full) { say(q.left + CW / 2, q.top + 8, 'FULL!', v.player(d.id).color, true); fx.burst({ x: (q.left + CW / 2) * U, y: (q.top + 20) * U, n: 20, kind: 'pixel', color: [v.player(d.id).color, PALE], size: U * 2, speed: 620, life: 0.6 }); }
+        if (d.full) { say(q.left + CW / 2, q.top + CH - 14, 'FULL!', v.player(d.id).color, true); fx.burst({ x: (q.left + CW / 2) * U, y: (q.top + 20) * U, n: 20, kind: 'pixel', color: [v.player(d.id).color, PALE], size: U * 2, speed: 620, life: 0.6 }); }
         if (d.seat === 0) tell('WINDOW SEAT 1A:', who); else if (d.full) tell('NOT ONE GAP:', who); else if (d.seat !== null) tell(`SEAT ${SEAT[d.seat]}:`, who);
       } else if (name === 'call') tell('LAST CALL:', d.ids.length === 1 ? short(d.ids[0]) : `${d.ids.length} OPEN CASES`, 9);
       else if (name === 'late') tell('GATE SHUT', d.ids.length === 1 ? `${short(d.ids[0])} MADE IT, JUST` : 'MIDDLE SEATS FOR SOME', 4);
       else if (name === 'pay') { const top = s.sum.reduce((x, y) => (y.gain > x.gain ? y : x)); tell('BEST PACKED:', `${short(top.id)} +${top.gain}`, 4); } else if (name === 'toss') actors(d.by).toss = 0.4;
-      else if (name === 'sock' && a && q) { a.shock = 0.5; a.put = 0; say(q.left + RIM + d.x * Q + 4, q.top + RIM + d.y * Q - 4, 'SOCK!', v.player(d.by).color); const t = seats.get(d.by)!; say(t.left + CW / 2, t.top + CH - 36, '+1', v.player(d.by).color, true); } else if (name === 'bounce' && q) dust(q.left + CW / 2, q.top + 10, 6);
+      else if (name === 'sock' && a && q) { a.shock = 0.5; a.put = 0; say(q.left + RIM + d.x * Q + 4, Math.max(q.top + 15, q.top + RIM + d.y * Q - 4), 'SOCK!', v.player(d.by).color); const t = seats.get(d.by)!; say(t.left + CW / 2, t.top + CH - 14, '+1', v.player(d.by).color, true); } else if (name === 'bounce' && q) dust(q.left + CW / 2, q.top + 10, 6);
       else if (name === 'hop' && a) { a.cat = 0; a.from = { x: d.x, y: d.y, r: d.r }; } else if (name === 'finish') { champs = d.winners ?? []; ended = 0.001; }
     },
   };

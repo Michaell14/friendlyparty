@@ -40,8 +40,8 @@ describe('player colours', () => {
     for (const c of PLAYER_COLORS) expect(contrast(c.color, '#17122b'), c.name).toBeGreaterThan(4.5);
   });
 
-  it('never stand alone: every colour has its own name, shape and sign', () => {
-    for (const key of ['color', 'dark', 'name', 'shape', 'glyph'] as const) expect(new Set(PLAYER_COLORS.map((c) => c[key])).size).toBe(PLAYER_COLORS.length);
+  it('never stand alone: every colour has its own name and shape', () => {
+    for (const key of ['color', 'dark', 'name', 'shape'] as const) expect(new Set(PLAYER_COLORS.map((c) => c[key])).size).toBe(PLAYER_COLORS.length);
   });
 
   it('are the ones the server hands out', async () => {

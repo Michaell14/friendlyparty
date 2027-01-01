@@ -70,7 +70,7 @@ function particles() {
     g.fillStyle = L.bg; g.fillRect(0, 0, W, H);
     KINDS.forEach((k, i) => { const x = (i % 7) * 272 + 14, y = Math.floor(i / 7) * 356 + 8; g.fillStyle = L.panel; g.beginPath(); g.roundRect(x, y, 260, 344, 18); g.fill(); g.fillStyle = L.ink; g.font = D.font(30, 'Gabarito', 700); g.fillText(k, x + 16, y + 330); });
   });
-  play(1.4, (fx, t, dt) => {
+  play(1.4, (fx, t) => {
     if (t === 0) KINDS.forEach((k, i) => { const x = (i % 7) * 272 + 144, y = Math.floor(i / 7) * 356 + 160; fx.burst({ x, y, kind: k, color: TINT[k], n: k === 'soft' ? 5 : 16, size: q.has('size') ? Number(q.get('size')) : undefined, ...L.extra }); });
   }, (g) => g.drawImage(back, 0, 0), L.style);
 }

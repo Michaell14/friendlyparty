@@ -1,8 +1,6 @@
 /** How somebody likes to hold things. Remembered on this device. Tiny on purpose: the menu needs it before any controller is loaded. */
 import { signal } from '@preact/signals';
-
-const recall = (k: string) => { try { return localStorage.getItem(`fp:${k}`); } catch { return null; } };
-const remember = (k: string, v: string) => { try { localStorage.setItem(`fp:${k}`, v); } catch { /* private mode */ } };
+import { recall, remember } from '@/engine/device';
 
 /** Stick on the right, buttons on the left. */
 export const leftHanded = signal(recall('hand') === 'left');

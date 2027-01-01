@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Kit3D, ShapeOpts } from '@/engine/kit3d';
 import { TAU } from '@/shared/math';
 import type { Rng } from '@/shared/rng';
-import { HALF, RINGS, X0, X1 } from './bar';
+import { HALF, RINGS, START, X0, X1 } from './bar';
 
 export const GOLD = '#ffc83d', NIGHT = '#160a1c', WINE = '#8f1537', CREAM = '#fff0d2';
 /** Height of the hall floor below the bar top, and the stage where the evening ends. */
@@ -16,10 +16,10 @@ const canvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
   return t;
 };
 
-/** The target, inlaid in the wood. Alpha outside the last ring. */
-const targetArt = () => canvas(1024, 1024, (g) => {
+/** The target, inlaid in the wood, with what the rings are worth this round. Alpha outside the last ring. */
+const targetArt = (times: number) => canvas(1024, 1024, (g) => {
   const S = 512 / 4.6; g.translate(512, 512);
-  const col = [CREAM, '#c22a4c', CREAM, '#6d1130'];
+  const col = [CREAM, '#c22a4c', CREAM, '#2a1140'];
   for (let i = RINGS.length - 1; i >= 0; i--) {
     const r = RINGS[i]!.r * S;
     g.fillStyle = i ? col[i]! : GOLD; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
@@ -28,16 +28,17 @@ const targetArt = () => canvas(1024, 1024, (g) => {
   // A deco sunburst between the lines, so a sliding eye has something to measure against.
   g.strokeStyle = 'rgba(255,200,61,.5)'; g.lineWidth = 4;
   for (let i = 0; i < 32; i++) { const a = (i / 32) * TAU + TAU / 64; g.beginPath(); g.moveTo(Math.cos(a) * RINGS[2].r * S, Math.sin(a) * RINGS[2].r * S); g.lineTo(Math.cos(a) * RINGS[3].r * S, Math.sin(a) * RINGS[3].r * S); g.stroke(); }
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '62px "Bagel Fat One"';
-  for (const [i, c] of [[1, CREAM], [2, '#8f1537'], [3, GOLD]] as const) { const r = ((RINGS[i].r + RINGS[i - 1]!.r) / 2) * S; g.fillStyle = c; for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]] as const) g.fillText(String(RINGS[i].n), x, y + 4); }
-  g.fillStyle = '#7a1230'; g.beginPath(); for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (i / 10) * TAU, q = i % 2 ? 38 : 84; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill();
-  g.fillStyle = GOLD; g.font = '44px "Bagel Fat One"'; g.fillText('10', 0, 6);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '78px "Bagel Fat One"';
+  for (const [i, c] of [[1, CREAM], [2, '#8f1537'], [3, GOLD]] as const) { const r = ((RINGS[i].r + RINGS[i - 1]!.r) / 2) * S; g.fillStyle = c; for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]] as const) g.fillText(String(RINGS[i].n * times), x, y + 4); }
+  g.fillStyle = '#7a1230'; g.beginPath(); for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (i / 10) * TAU, q = i % 2 ? 50 : 98; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill();
+  g.fillStyle = GOLD; g.font = '64px "Bagel Fat One"'; g.fillText(String(10 * times), 0, 6);
 });
 
-/** Lacquer: nearly black, with the room lights smeared across it. The rest of the reflection is real and lies underneath. */
+/** Lacquer: deep red, with the room lights smeared across it. The rest of the reflection is real and lies underneath. */
 const lacquer = (rng: Rng) => canvas(2048, 768, (g) => {
   const sx = 2048 / LEN, sz = 768 / (HALF * 2);
-  g.fillStyle = 'rgba(34,11,32,.6)'; g.fillRect(0, 0, 2048, 768);
+  const wood = g.createLinearGradient(0, 0, 2048, 0); wood.addColorStop(0, 'rgba(98,12,38,.8)'); wood.addColorStop(0.55, 'rgba(150,20,48,.76)'); wood.addColorStop(1, 'rgba(112,14,42,.8)');
+  g.fillStyle = wood; g.fillRect(0, 0, 2048, 768);
   g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 13; i++) {
     const x = (i + 0.5 + rng.range(-0.25, 0.25)) * (2048 / 13), w = rng.range(26, 70), warm = i % 3;
@@ -47,9 +48,9 @@ const lacquer = (rng: Rng) => canvas(2048, 768, (g) => {
   g.globalCompositeOperation = 'source-over';
   // Fine inlay: a border and the start line.
   g.strokeStyle = 'rgba(255,200,61,.9)'; g.lineWidth = 7; g.strokeRect(20, 20, 2008, 728); g.lineWidth = 2.5; g.strokeRect(34, 34, 1980, 700);
-  for (let x = -7; x <= 11; x += 3) for (const y of [52, 716]) { g.fillStyle = 'rgba(255,200,61,.9)'; const q = (x - X0) * sx; g.beginPath(); g.moveTo(q - 11, y); g.lineTo(q, y - 13); g.lineTo(q + 11, y); g.lineTo(q, y + 13); g.fill(); }
-  const at = (-10.3 - X0) * sx; g.lineWidth = 6; g.beginPath(); g.moveTo(at, 34); g.lineTo(at, 734); g.stroke();
-  g.fillStyle = 'rgba(255,200,61,.85)'; for (let z = -5; z <= 5; z += 1) for (const k of [0, 1]) { g.beginPath(); const x = at + 30 + k * 26, y = (z + HALF) * sz; g.moveTo(x, y - 13); g.lineTo(x + 15, y); g.lineTo(x, y + 13); g.lineTo(x + 6, y); g.fill(); }
+  for (let x = START + 3.6; x <= X1 - 1.5; x += 3) for (const y of [52, 716]) { g.fillStyle = 'rgba(255,200,61,.9)'; const q = (x - X0) * sx; g.beginPath(); g.moveTo(q - 11, y); g.lineTo(q, y - 13); g.lineTo(q + 11, y); g.lineTo(q, y + 13); g.fill(); }
+  const at = (START + 1.15 - X0) * sx; g.lineWidth = 6; g.beginPath(); g.moveTo(at, 34); g.lineTo(at, 734); g.stroke();
+  g.fillStyle = 'rgba(255,200,61,.85)'; for (let z = -5; z <= 5; z += 2) for (const k of [0, 1]) { g.beginPath(); const x = at + 30 + k * 26, y = (z + HALF) * sz; g.moveTo(x, y - 13); g.lineTo(x + 15, y); g.lineTo(x, y + 13); g.lineTo(x + 6, y); g.fill(); }
 });
 
 const hall = () => canvas(1024, 1024, (g) => {
@@ -103,8 +104,8 @@ export function buildGala(kit: Kit3D, scene: THREE.Scene, rng: Rng) {
   kit.box(34, SY - FLOOR, 9, '#4a1238', { ...ink, y: (SY + FLOOR) / 2, z: SZ, round: 0.05 }); kit.box(34.3, 0.22, 0.3, GOLD, { ...ink, kind: 'metal', y: SY - 0.05, z: SZ + 4.5, round: 0.06 });
   for (let i = 0; i < 22; i++) { kit.ball(0.17, '#ffe2a0', { ...plain, kind: 'glow', x: -16 + i * 1.52, y: SY + 0.14, z: SZ + 4.5, segments: 8 }); }
   for (let i = 0; i < 9; i++) kit.prop('curtain', { parent: set, x: -17.6 + i * 4.4, y: SY, z: SZ - 4, scale: 2.2, color: i % 2 ? '#a11a40' : '#b81f49' });
-  kit.sign('THE GOLDEN NIGHT', { size: 1.15, color: GOLD, billboard: false, parent: scene, y: SY + 6.5, z: SZ - 2.6 });
-  for (let i = 0; i < 26; i++) { const a = (i / 25) * Math.PI; kit.ball(0.15, '#ffe2a0', { ...plain, kind: 'glow', x: Math.cos(a) * 7, y: SY + 5.8 + Math.sin(a) * 1.5, z: SZ - 2.7, segments: 7 }); }
+  kit.sign('THE GOLDEN NIGHT', { size: 1.15, color: GOLD, billboard: false, parent: scene, y: SY + 7.15, z: SZ - 2.6 });
+  for (let i = 0; i < 26; i++) { const a = (i / 25) * Math.PI; kit.ball(0.15, '#ffe2a0', { ...plain, kind: 'glow', x: Math.cos(a) * 7, y: SY + 6.45 + Math.sin(a) * 1.5, z: SZ - 2.7, segments: 7 }); }
   for (const x of [-3.9, 3.9]) { kit.box(3.6, 1.8, 1.9, '#5a1743', { ...ink, x, y: SY + 0.9, z: SZ - 1.4, round: 0.04 }); kit.box(3.7, 0.12, 0.14, GOLD, { ...plain, kind: 'metal', x, y: SY + 1.75, z: SZ - 0.45, round: 0.03 }); }
   // Winner's column.
   const col = '#fff4e2';
@@ -113,9 +114,9 @@ export function buildGala(kit: Kit3D, scene: THREE.Scene, rng: Rng) {
   kit.bake(set);
 
   // ---- Target --------------------------------------------------------------------------------------------------------------
-  const goalMap = targetArt(); maps.push(goalMap);
+  const goalMap = targetArt(1), goalMap2 = targetArt(2); maps.push(goalMap, goalMap2);
   const target = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 9.2).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#cfcacf', map: goalMap, transparent: true, depthWrite: false })); target.position.y = 0.012; target.receiveShadow = true; target.renderOrder = 3; scene.add(target);
-  return { crowd, target, dispose: () => { maps.forEach((m) => m.dispose()); } };
+  return { crowd, target, /** The last round counts double, and the target says so. */ worth(times: 1 | 2) { target.material.map = times === 2 ? goalMap2 : goalMap; }, dispose: () => { maps.forEach((m) => m.dispose()); } };
 }
 
 /** A dinner trolley with a mind of its own, and the silver lid that will not stay on it. Origin on the bar top. */

@@ -1,10 +1,14 @@
 /** The toy stadium: striped pitch, padded boards, goals with nets that give, stands, floodlights, scoreboard. And the ball. */
 import * as THREE from 'three';
+import { paintBust } from '@/characters/paint';
+import { displayText, fitSize, makeCanvas } from '@/engine/draw2d';
 import type { View3D } from '@/engine/view';
 import { TAU } from '@/shared/math';
+import type { PlayerInfo } from '@/shared/types';
 import { BALL, CORNER, GOAL_D, GOAL_H, MOUTH } from './logic';
 
 export const TEAM = ['#ffb01f', '#7a4dff'], LIGHT = ['#ffe08a', '#c3abff'], DARK = ['#b8620a', '#3f1fb0'];
+const SW = 872, SH = 244;
 const INK = '#17122b', /** half the width the scoreboard takes from the stand */ BOARD = 3.9;
 
 export function buildStadium(v: View3D, hx: number, hz: number) {
@@ -73,12 +77,8 @@ export function buildStadium(v: View3D, hx: number, hz: number) {
   scene.add(board); board.position.set(0, 1.15, -hz - 1.9); board.rotation.x = -0.42; board.scale.setScalar(BOARD / 6.2);
   kit.box(11.4, 3.9, 0.7, INK, { y: 1.95, round: 0.3, parent: board, outline: 0.06 });
   kit.box(12, 0.4, 1, '#ff5a6b', { y: 4, round: 0.18, parent: board, outline: 0.05 });
-  for (const t of [0, 1]) kit.box(3.7, 3, 0.2, TEAM[t]!, { x: (t ? 1 : -1) * 3.55, y: 1.95, z: 0.36, round: 0.1, parent: board });
-  kit.box(2.9, 1.5, 0.2, '#2b2550', { y: 1.5, z: 0.36, round: 0.1, parent: board });
+  const screen = new Screen(), pane = new THREE.Mesh(new THREE.PlaneGeometry(10.9, 3.05), new THREE.MeshBasicMaterial({ map: screen.map, fog: false, toneMapped: false })); pane.position.set(0, 1.95, 0.37); board.add(pane);
   const bulbs = kit.pool(kit.geo.ball(0.13, 8), '#ffffff', 26, { kind: 'glow', parent: board });
-  const digits = [0, 1].map((t) => kit.sign('0', { size: 2.9, x: (t ? 1 : -1) * 3.55, y: 1.95, z: 0.52, billboard: false, color: '#ffffff', parent: board }));
-  const clock = kit.sign('', { size: 1.25, y: 1.5, z: 0.52, billboard: false, color: '#ffe08a', outline: false, parent: board });
-  kit.sign('SCORE', { size: 0.5, y: 2.75, z: 0.42, billboard: false, color: '#c9c4ee', outline: false, parent: board });
 
   // Floodlights in the back corners.
   for (const s of [-1, 1]) {
@@ -101,7 +101,31 @@ export function buildStadium(v: View3D, hx: number, hz: number) {
     return net(v, s * hx, s, TEAM[t]!);
   });
   kit.bake(set);
-  return { crowds, digits, clock, bulbs, goals };
+  return { crowds, screen, bulbs, goals };
+}
+
+/** The board above the stand. The score is in the strip already: this one has the face of whoever scored last. */
+class Screen {
+  readonly map: THREE.CanvasTexture;
+  private c = makeCanvas(SW, SH); private g = this.c.getContext('2d')!;
+  constructor() { this.map = new THREE.CanvasTexture(this.c); this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 4; }
+  words(a: string, b: string, color = '#ffe08a') {
+    const g = this.g; g.fillStyle = '#241c48'; g.fillRect(0, 0, SW, SH);
+    displayText(g, a, SW / 2, 72, { size: fitSize(a, SW - 60, 112, 'Bagel Fat One'), fill: color, depth: 0 }); displayText(g, b, SW / 2, 184, { size: fitSize(b, SW - 60, 112, 'Bagel Fat One'), fill: color, depth: 0 });
+    this.map.needsUpdate = true;
+  }
+  scorer(p: PlayerInfo, team: number, line: string) {
+    const g = this.g; g.fillStyle = TEAM[team]!; g.fillRect(0, 0, SW, SH); g.fillStyle = DARK[team]!; g.fillRect(0, 0, 268, SH);
+    paintBust(g, p.char, { x: 134, y: 132, size: 262, color: p.color, mood: 'happy', t: 0.4 });
+    displayText(g, line, 288, 60, { size: 74, fill: '#ffffff', outline: INK, depth: 0, align: 'left' }); displayText(g, p.name, 288, 166, { size: fitSize(p.name, SW - 316, 124, 'Bagel Fat One'), fill: '#ffffff', outline: INK, depth: 0, align: 'left' });
+    this.map.needsUpdate = true;
+  }
+  final(score: [number, number]) {
+    const g = this.g; g.fillStyle = '#241c48'; g.fillRect(0, 0, SW, SH);
+    for (const t of [0, 1] as const) { const x = t ? SW - 290 : 0; g.fillStyle = TEAM[t]!; g.fillRect(x, 0, 290, SH); displayText(g, String(score[t]), x + 145, SH / 2, { size: 220, fill: '#ffffff', outline: INK, depth: 0 }); }
+    displayText(g, 'FULL', SW / 2, 80, { size: 92, fill: '#ffe08a', depth: 0 }); displayText(g, 'TIME', SW / 2, 172, { size: 92, fill: '#ffe08a', depth: 0 });
+    this.map.needsUpdate = true;
+  }
 }
 
 /** A sheet of netting hung from the crossbar over the back rail. `hit` makes it bulge and wobble. */
@@ -175,6 +199,30 @@ export function buildBall(v: View3D, mat: THREE.Material) {
   const hull = new THREE.Mesh(new THREE.SphereGeometry(BALL + 0.075, 24, 16), new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }));
   root.add(hull); v.scene.add(root); root.visible = false;
   return { root, spin };
+}
+
+/**
+ * A padded sash in the colour of the side, cut to measure: it follows the outline of this body at hip height, whatever shape that is,
+ * and moves with the hips.
+ */
+export function buildSash(v: View3D, rig: ReturnType<View3D['char']>, team: number) {
+  let skin: THREE.SkinnedMesh | null = null; rig.group.traverse((o) => { if (!skin && (o as THREE.SkinnedMesh).isSkinnedMesh) skin = o as THREE.SkinnedMesh; });
+  if (!skin) return;
+  const { geometry, skeleton } = skin as THREE.SkinnedMesh, hips = skeleton.bones.findIndex((b) => b.name === 'hips'), trunk = new Set(skeleton.bones.flatMap((b, i) => (['hips', 'chest', 'head'].includes(b.name) ? [i] : [])));
+  const P = geometry.attributes.position!, I = geometry.attributes.skinIndex!, S = geometry.attributes.skinWeight!, hipY = new THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[hips]!.clone().invert()).y;
+  const N = 40, HALF = 0.125, mid = hipY + 0.14, r = new Float32Array(N);
+  for (let i = 0; i < P.count; i++) {
+    if (Math.abs(P.getY(i) - mid) > HALF + 0.02) continue;
+    let w = 0; for (let k = 0; k < 4; k++) if (trunk.has(I.getComponent(i, k))) w += S.getComponent(i, k);
+    if (w < 0.9) continue;
+    const a = Math.atan2(P.getZ(i), P.getX(i)), d = Math.hypot(P.getX(i), P.getZ(i)), at = Math.round((a / TAU) * N + N) % N; r[at] = Math.max(r[at]!, d);
+  }
+  // Like a rubber band: nowhere deeper than the straight line between the points that stick out.
+  const out = Float32Array.from(r, (_, i) => { let best = r[i]!; for (let p = 1; p < 9; p++) for (let q = 1; q < 9; q++) { const a = (p / N) * TAU, b = (q / N) * TAU, x = r[(i - p + N) % N]!, y = r[(i + q) % N]!; if (x && y) best = Math.max(best, (x * y * Math.sin(a + b)) / (x * Math.sin(a) + y * Math.sin(b))); } return best; });
+  const pos: number[] = [], idx: number[] = [], rows: [number, number][] = [[0.0, -HALF], [0.065, -HALF * 0.72], [0.085, 0], [0.065, HALF * 0.72], [0.0, HALF]];
+  rows.forEach(([o, y], j) => { for (let i = 0; i < N; i++) { const a = (i / N) * TAU, d = out[i]! + o; pos.push(Math.cos(a) * d, mid + y, Math.sin(a) * d); if (j) { const k = (i + 1) % N, p = (j - 1) * N; idx.push(p + i, p + N + i, p + k, p + k, p + N + i, p + N + k); } } });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); geo.setIndex(idx); geo.applyMatrix4(skeleton.boneInverses[hips]!); geo.computeVertexNormals();
+  v.kit.mesh(geo, TEAM[team]!, { parent: skeleton.bones[hips]!, outline: 0.022, cast: false });
 }
 
 /** Chunky boots with a jet on each heel, fastened to the feet of a character. */

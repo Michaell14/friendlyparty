@@ -3,8 +3,8 @@ import { INK, keyed, ringGauge, Spring, sunburst, withAlpha } from '@/engine/dra
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, dampAngle, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { balloon, bolt, cloud, crown, drop, foam, gift, page, parachute, put, rosette, shark, waves } from './art';
-import { REACH, sizeFor, STORM_SEC, TALL, W, type Flyer, type State } from './logic';
+import { balloon, blower, bolt, cloud, crown, drop, foam, gift, page, parachute, put, rosette, shark, waves } from './art';
+import { REACH, sizeFor, TALL, W, WIND, windAt, type Flyer, type State } from './logic';
 
 /** Where each balloon sits in a bunch, by bunch size. */
 const BUNCH: [number, number][][] = [[], [[0, -4]], [[-27, 4], [27, -4]], [[-39, 12], [39, 10], [0, -26]], [[-46, 16], [46, 14], [-19, -28], [25, -32]]];
@@ -20,7 +20,7 @@ export default defineView2D<State>((v) => {
   const day = page(false), night = page(true), sea = SEA.map((s) => waves(s.color, s.len, s.wave));
   const balloons = new Map(v.players.map((p) => [p.id, balloon(p)])), chutes = new Map(v.players.map((p) => [p.id, parachute(p)]));
   const wild = [shark(false), shark(true)] as const, tame = new Map(v.players.map((p) => [p.id, [shark(false, p.color), shark(true, p.color)] as const]));
-  const calm = cloud('calm'), ouch = cloud('ouch'), storm = cloud('storm'), box = gift(), flash = bolt(720), prize = rosette(), hat = crown(), bead = drop(), froth = foam();
+  const calm = cloud('calm'), ouch = cloud('ouch'), storm = cloud('storm'), box = gift(), flash = bolt(720), prize = rosette(), hat = crown(), bead = drop(), froth = foam(), puffs = blower();
   for (const p of v.players) warmChar(p.char, { h: TALL * K, style: 'sticker', color: p.color }, ['climb', 'fall', 'hit', 'cheer', 'drive']);
 
   const actors = keyed((): Actor => ({ x: 0, y: 0, vx: 0, vy: 0, tp: -1, f: 0, flap: 0, hurt: 0, joy: 0, puff: new Spring(1, 4, 0.35), sway: new Spring(0, 1.6, 0.3), bunch: new Spring(1, 5, 0.3) }));
@@ -28,8 +28,26 @@ export default defineView2D<State>((v) => {
   const strikes: { x: number; t: number }[] = [], rags: { id: Pid; x: number; y: number; t: number }[] = [], splashes: { x: number; t: number }[] = [];
   let turn = 0, turning = false, champ: Pid | null = null, zoom = 0, prizeIn = 0, seaY = 948, chomped = -9, hatIn = 9, worn: Pid | null = null;
 
-  /** Anything near an edge is drawn on the other side as well: the page wraps around. */
-  const around = (x: number, reach: number, draw: (x: number) => void) => { draw(x); if (x < reach) draw(x + W); else if (x > W - reach) draw(x - W); };
+  /** One cloud per side. It slides to the height of whoever comes too close and blows until they are gone. */
+  const winds = [0, 1].map((side) => ({ side, y: side ? 420 : 360, power: 0 }));
+  function gusts(s: State, dt: number) {
+    for (const w of winds) {
+      let want = 0, y = w.y;
+      for (const f of s.flyers) { if (f.st === 'ride' || f.st === 'eaten') continue; const k = windAt(f.x) * (w.side ? -1 : 1); if (k > want) { want = k; y = f.y - 30; } }
+      w.power = damp(w.power, champ ? 0 : Math.min(1, want * 2.4), want > 0 ? 12 : 3, dt); w.y = damp(w.y, clamp(y, 250, seaY - 210), want > 0 ? 7 : 1, dt);
+      const p = w.power, dir = w.side ? -1 : 1, t = v.clock;
+      g.save(); g.translate(w.side ? W : 0, w.y); g.scale(dir, 1);
+      // Three strokes of white chalk that run away from the lips.
+      g.strokeStyle = '#ffffff'; g.lineCap = 'round'; g.lineWidth = 8; g.globalAlpha = 0.25 + 0.65 * p;
+      for (let i = -1; i <= 1; i++) {
+        const u = (t * (0.7 + p * 0.9) + i * 0.37 + 2) % 1, x0 = 166 + u * (WIND - 60), len = (40 + 90 * p) * Math.sin(u * Math.PI), yy = 32 + i * (22 + u * 46);
+        g.beginPath(); g.moveTo(x0, yy); g.quadraticCurveTo(x0 + len * 0.5, yy - 14 * Math.sin(t * 5 + i), x0 + len, yy + i * 8); g.stroke();
+      }
+      g.globalAlpha = 1;
+      put(g, puffs, 22 + p * 18 + Math.sin(t * 1.1 + w.side * 2) * 5, 0, 0.94 * (1 + p * 0.05 * Math.sin(t * 15)), Math.sin(t * 0.8 + w.side) * 0.03, 0.94 * (1 + p * 0.1));
+      g.restore();
+    }
+  }
 
   function backdrop() {
     if (turn >= 1) { g.drawImage(night, 0, 0, 1920, 1080); return; }
@@ -46,7 +64,7 @@ export default defineView2D<State>((v) => {
 
   const row = (i: number) => { const s = SEA[i]!, off = (((v.clock * s.speed) % s.len) + s.len) % s.len; g.drawImage(sea[i]!, off - s.len, seaY + s.dy - 20 + Math.sin(v.clock * 1.3 + i * 1.7) * 5); };
 
-  /** Strings, bunch and character. x is passed in because of the wrap-around copies. */
+  /** Strings, bunch and character. */
   function drawFlyer(f: Flyer, a: Actor, x: number, y: number) {
     const p = v.player(f.id), art = balloons.get(f.id)!, sway = a.sway.x, top = y - UP;
     const won = champ === f.id, big = won ? 1 + zoom * 0.12 : 1;
@@ -71,7 +89,7 @@ export default defineView2D<State>((v) => {
     v.char(f.id, { x, y: y + FEET * big, h: TALL * K * big, pose, mood, face: f.face, spin, legs: a.flap > 0 && pose === 'climb' ? 'run' : undefined, lean: clamp(a.vx / 1500, -0.3, 0.3), squash: a.puff.x, alpha: f.safe && !won && !blink(v.clock) ? 0.5 : 1, look: a.vy > 170 ? { x: 0, y: 1 } : undefined });
     // The crown sits on the head, right where everybody wants to land.
     if (worn === f.id) { const k = hatIn < 0.35 ? lerp(1.8, 0.8, ease.outCubic(hatIn / 0.35)) : 0.8; put(g, hat, x + clamp(a.vx / 1500, -0.3, 0.3) * TALL * K, y - 62 * K, k * K, clamp(a.vx / 1500, -0.3, 0.3) + Math.sin(v.clock * 2.6) * 0.06); }
-    if (!champ) v.tag(f.id, x, y + FEET + 46, { size: many ? 24 : 27 });
+    if (!champ) v.tag(f.id, x, y + FEET + 46, { size: many ? 30 : 32 });
   }
 
   return {
@@ -86,16 +104,15 @@ export default defineView2D<State>((v) => {
       }
       backdrop();
       if (target) { g.globalAlpha = zoom * 0.3; sunburst(g, target.x, target.y - 60 * K, 1500, 14, turn > 0.5 ? '#c9b8ff' : '#ffffff', v.clock * 0.08); g.globalAlpha = 1; }
-      row(0);
+      row(0); gusts(s, dt);
 
       // Warning column first, so nobody misses where the bolt will land.
       for (const q of s.storms) {
         // It fills from the cloud down: when the colour touches the water, it strikes.
         const hot = clamp01(q.prog);
-        around(q.x, 90, (x) => {
+        const x = q.x;
           g.fillStyle = withAlpha('#fff3b0', 0.22); g.fillRect(x - 58, STORM_Y, 116, seaY - STORM_Y); g.fillStyle = withAlpha('#ffe25e', 0.62); g.fillRect(x - 58, STORM_Y, 116, (seaY - STORM_Y) * hot);
           g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.setLineDash([24, 18]); g.lineDashOffset = -v.clock * 160; g.beginPath(); g.moveTo(x - 58, STORM_Y); g.lineTo(x - 58, seaY); g.moveTo(x + 58, STORM_Y); g.lineTo(x + 58, seaY); g.stroke(); g.setLineDash([]);
-        });
       }
 
       for (const c of s.clouds) {
@@ -115,7 +132,7 @@ export default defineView2D<State>((v) => {
         a.puff.step(1, dt); a.sway.step(clamp(-a.vx * 0.07, -26, 26), dt); a.bunch.step(1, dt);
       }
       fx.draw('back');
-      for (const f of s.flyers) if (f.st === 'chute' || f.st === 'drop' || f.st === 'fly') if (f.id !== champ) around(f.x, 150, (x) => drawFlyer(f, actors(f.id), x, f.y + (v.time <= 0 ? Math.sin(v.clock * 2 + v.player(f.id).slot) * 9 : 0)));
+      for (const f of s.flyers) if (f.st === 'chute' || f.st === 'drop' || f.st === 'fly') if (f.id !== champ) drawFlyer(f, actors(f.id), f.x, f.y + (v.time <= 0 ? Math.sin(v.clock * 2 + v.player(f.id).slot) * 9 : 0));
 
       row(1);
       for (const q of s.sharks) {
@@ -124,15 +141,13 @@ export default defineView2D<State>((v) => {
         a.rot = dampAngle(a.rot, up ? clamp(-vy / 700, -1.15, 1.15) : q.st === 'warn' ? -0.3 : 0, up ? 16 : 7, dt);
         const riding = rider?.st === 'ride', set = q.pid ? tame.get(q.pid)! : wild, shake = q.st === 'warn' ? Math.sin(v.clock * 60) * 5 : 0;
         const y = seaY - q.lift + (riding ? 18 : 58) + Math.sin(v.clock * 2.6 + q.x * 0.004) * 6, k = q.pid ? 0.86 : 0.9;
-        around(q.x, 170, (x) => {
-          g.save(); g.translate(x + shake, y); g.scale(q.dir, 1); g.rotate(a.rot);
+          g.save(); g.translate(q.x + shake, y); g.scale(q.dir, 1); g.rotate(a.rot);
           // The rider sits on the neck, in front of the fin, with the feet tucked behind the body.
           if (riding) v.char(q.pid!, { x: 52, y: -26, h: TALL * K, pose: up ? 'cheer' : 'drive', mood: champ ? 'happy' : up ? 'angry' : 'smug' });
           if (riding && worn === q.pid) put(g, hat, 52, -26 - TALL * K + 6, K * 0.8);
           const art = set[up || q.st === 'warn' ? 1 : 0]; g.drawImage(art.c, (-art.w * k) / 2, (-art.h * k) / 2, art.w * k, art.h * k);
           g.restore();
-          if (riding && !champ) v.tag(q.pid!, x + q.dir * 40, y - 158 * K - (worn === q.pid ? 52 : 12), { size: many ? 24 : 27 });
-        });
+          if (riding && !champ) v.tag(q.pid!, q.x + q.dir * 40, y - 158 * K - (worn === q.pid ? 52 : 12), { size: many ? 30 : 32 });
         if (q.st === 'warn') fx.burst({ x: q.x, y: seaY + 6, n: 34 * dt, kind: 'bubble', color: '#dff6ff', size: 26, speed: 260, dir: -Math.PI / 2, spread: 0.7, gravity: -120, life: 0.6 });
       }
 
@@ -148,8 +163,8 @@ export default defineView2D<State>((v) => {
       row(2);
       if (target) drawFlyer(target, actors(target.id), target.x, target.y);
 
-      for (const q of s.storms) { const a = slaps(q.id); a.t += dt; const k = a.t < 0.2 ? lerp(2, 1, ease.outCubic(a.t / 0.2)) : 1 + clamp01((q.prog - 0.7) / 0.3) * 0.1; around(q.x, 170, (x) => put(g, storm, x + (q.prog > 0.66 ? Math.sin(v.clock * 55) * 5 : 0), STORM_Y, 0.86 * k, (1 - Math.min(1, a.t * 5)) * 0.3)); }
-      for (let i = strikes.length - 1; i >= 0; i--) { const b = strikes[i]!; b.t += dt; if (b.t > 0.32) { strikes.splice(i, 1); continue; } const k = 1 - clamp01((b.t - 0.16) / 0.16); around(b.x, 170, (x) => { put(g, flash, x, STORM_Y + 400, 1.06, 0, k * (b.t < 0.06 ? 1.7 : 1)); put(g, storm, x, STORM_Y, 0.95); }); }
+      for (const q of s.storms) { const a = slaps(q.id); a.t += dt; const k = a.t < 0.2 ? lerp(2, 1, ease.outCubic(a.t / 0.2)) : 1 + clamp01((q.prog - 0.7) / 0.3) * 0.1; put(g, storm, q.x + (q.prog > 0.66 ? Math.sin(v.clock * 55) * 5 : 0), STORM_Y, 0.86 * k, (1 - Math.min(1, a.t * 5)) * 0.3); }
+      for (let i = strikes.length - 1; i >= 0; i--) { const b = strikes[i]!; b.t += dt; if (b.t > 0.32) { strikes.splice(i, 1); continue; } const k = 1 - clamp01((b.t - 0.16) / 0.16); put(g, flash, b.x, STORM_Y + 400, 1.06, 0, k * (b.t < 0.06 ? 1.7 : 1)); put(g, storm, b.x, STORM_Y, 0.95); }
 
       if (target && prizeIn > 0.5) { const u = clamp01((prizeIn - 0.5) / 0.28); put(g, prize, target.x + 215, target.y - 40, lerp(2.4, 0.62, ease.outCubic(u)), 0.18 + (1 - u) * 0.5); }
       if (target) v.tag(target.id, target.x, target.y + FEET * 1.12 + 56, { size: 34 });
@@ -166,7 +181,7 @@ export default defineView2D<State>((v) => {
       else if (name === 'bonk') { fx.burst({ x: d.x, y: d.y, n: 6, kind: 'star', color: '#ffd23f', speed: 330, size: 28, life: 0.45 }); for (const id of [d.a, d.b]) at(id).puff.kick(-3.5); }
       else if (name === 'boing') { const c = clouds(d.c); c.squash.kick(-5); c.ouch = 0.34; at(d.id).puff.kick(4); }
       else if (name === 'cut') { rags.push({ id: d.id, x: d.x, y: d.y, t: 0 }); at(d.id).hurt = 0.3; fx.burst({ x: d.x, y: d.y - 40, n: 8, kind: 'confetti', color: ['#ffffff', v.player(d.id).color], speed: 380 }); }
-      else if (name === 'chomp') { splash(d.x); fx.shake(0.3, 0.25); if (v.clock - chomped > 0.7) fx.text(d.x, seaY - 170, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); chomped = v.clock; }
+      else if (name === 'chomp') { splash(d.x); fx.shake(0.3, 0.25); if (v.clock - chomped > 0.7) fx.text(clamp(d.x, 260, W - 260), seaY - 290, 'CHOMP!', { color: '#ffffff', size: 84, rise: 40 }); chomped = v.clock; }
       else if (name === 'crown') { const f = s.flyers.find((q) => q.id === d.id)!; hatIn = 0; fx.ring(f.x, f.y - UP, { color: '#ffd23f', to: 170, width: 16 }); }
       else if (name === 'spit') { splash(d.x); at(d.id).bunch.kick(9); at(d.id).puff.kick(6); fx.burst({ x: d.x, y: seaY - 40, n: 14, kind: 'bubble', color: '#dff6ff', speed: 420, dir: -Math.PI / 2, spread: 0.8 }); }
       else if (name === 'dunk' || name === 'plunge' || name === 'leap') splash(d.x);

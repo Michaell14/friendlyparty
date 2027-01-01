@@ -1,5 +1,5 @@
 /** The pirates' mark: a television that died and came back as a skull. Cut out with kitchen scissors, no two sides alike. */
-export const ACID = '#c6ff1a';
+const ACID = '#c6ff1a';
 const BLACK = '#17122b';
 
 export const Skull = ({ class: cls = '', talking }: { class?: string; talking?: boolean }) => (

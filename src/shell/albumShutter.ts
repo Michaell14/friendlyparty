@@ -12,7 +12,7 @@ import { addPhotos, developing, toldLines, type Photo } from './album';
 import { callMoment, captionFor, choose, momentOf, soundMoment, type Facts, type Moment } from './albumWords';
 import { nameOf } from './lib';
 
-export const PHOTO_W = 960, PHOTO_H = 540;
+const PHOTO_W = 960, PHOTO_H = 540;
 /** Seconds: the least between two pictures, and after how long a picture of the same thing is welcome again. */
 const GAP = 1, REST = 14;
 const KEEP = 3, PER_GAME = 2;

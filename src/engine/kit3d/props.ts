@@ -1,10 +1,11 @@
 /** Ready-made set dressing. Every prop is one fused mesh (one draw call for all copies together), about character scale, standing on y = 0. */
 import * as THREE from 'three';
+import { BARS } from '@/ui/color';
 import type { PropName } from '../kit3d';
 import { ballGeo, bladeGeo, coneGeo, extrudeGeo, facet, floorGeo, fuse, lathe, pillGeo, roundedBox, sweepGeo, torusGeo, tubeGeo, discGeo, type Part } from './geo';
 import { tone } from './textures';
 
-const INK = '#241b3a', GOLD = '#ffc61a', WOOD = '#b9763f', BARS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'];
+const INK = '#241b3a', GOLD = '#ffc61a', WOOD = '#b9763f';
 const box = (w: number, h: number, d: number, r = 0.05, s = 1) => roundedBox(w, h, d, r, s);
 
 /** Pleasantly irregular stone: a squashed icosahedron with its corners pushed about, cut into facets. */

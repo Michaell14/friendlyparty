@@ -25,7 +25,7 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-uniform float uTime, uBite, uLane[${LANES}], uFine; uniform vec4 uL[${LIGHTS}], uSweep, uCover[${COVERS}]; uniform vec3 uLC[${LIGHTS}], uTint;
+uniform float uTime, uBite, uLane[${LANES}], uFine; uniform vec4 uL[${LIGHTS}], uSpot, uSweep, uCover[${COVERS}]; uniform vec3 uLC[${LIGHTS}], uTint;
 varying vec3 vW;
 float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.3); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
@@ -38,6 +38,9 @@ void main() {
   float edge = smoothstep(0.47, 0.515, n) * (1.0 - pud);
   vec3 c = mix(dry, vec3(0.006, 0.030, 0.060), pud); c += vec3(0.018, 0.045, 0.062) * edge;
   c *= mix(vec3(0.36, 0.42, 0.55), vec3(1.0), getShadowMask());
+  // The pool of light the crew stands in
+  float sp = length((p - uSpot.xy) * vec2(1.0, 1.25)) / uSpot.z, pool = (1.0 - smoothstep(0.45, 1.0, sp)) * uSpot.w * mix(0.45, 1.0, getShadowMask());
+  c += (vec3(0.185, 0.118, 0.058) * (1.0 - 0.45 * pud) + c * 0.6) * pool * (0.9 + 0.2 * grit);
   // Mirror images, drawn out toward the viewer.
   vec3 V = cameraPosition; vec3 refl = vec3(0.0);
   for (int i = 0; i < ${LIGHTS}; i++) {
@@ -84,12 +87,13 @@ export class WetGround {
   constructor() {
     this.u = {
       ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog]), uTime: { value: 0 }, uBite: { value: 0 }, uFine: { value: 1 }, uLane: { value: new Array(LANES).fill(0) }, uTint: { value: new THREE.Color() },
-      uL: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) }, uLC: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) }, uSweep: { value: new THREE.Vector4() }, uCover: { value: Array.from({ length: COVERS }, () => new THREE.Vector4()) },
+      uL: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) }, uLC: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) }, uSpot: { value: new THREE.Vector4(0, 0, 1, 0) }, uSweep: { value: new THREE.Vector4() }, uCover: { value: Array.from({ length: COVERS }, () => new THREE.Vector4()) },
     };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 60).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, lights: true, fog: true, uniforms: this.u }));
     this.mesh.receiveShadow = true; this.mesh.position.set(0, 0, -6);
   }
   light(i: number, x: number, y: number, z: number, power: number, color: THREE.Color) { this.u.uL!.value[i].set(x, y, z, power); this.u.uLC!.value[i].copy(color); }
+  spot(x: number, z: number, r: number, power: number) { this.u.uSpot!.value.set(x, z, r, power); }
   lane(i: number, v: number) { this.u.uLane!.value[i] = v; }
   sweep(ang: number, mode: number, live: number, dir: number) { this.u.uSweep!.value.set(ang, mode, live, dir); }
   cover(i: number, x: number, z: number, on: boolean) { this.u.uCover!.value[i].set(x, z, on ? 1 : 0, 0); }

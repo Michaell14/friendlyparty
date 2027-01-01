@@ -12,7 +12,7 @@ export interface Garden {
   /** Lamps swing when somebody hits them. */
   lamps: { hang: THREE.Group; on: THREE.Mesh; off: THREE.Mesh; glow: THREE.Mesh }[];
   band: { g: THREE.Group; x: number; y: number; z: number }[];
-  bulb: THREE.Mesh; photographer: THREE.Group; ducks: THREE.Group[]; cake: THREE.Mesh[][]; cakeAt: THREE.Group; stand: THREE.Group;
+  bulb: THREE.Mesh; photographer: THREE.Group; ducks: THREE.Group[]; cake: THREE.Mesh[][]; cakeAt: THREE.Group; stand: THREE.Group; /** The words over the stalls. */ boards: THREE.Group;
 }
 
 export function buildGarden(kit: Kit3D, scene: THREE.Scene): Garden {
@@ -94,8 +94,10 @@ export function buildGarden(kit: Kit3D, scene: THREE.Scene): Garden {
   kit.bake(set);
 
   /* ---- boards with the word to shout ---- */
-  board(kit, scene, 'lamp', -7.5, 4.55, -3.1, 0, 1); board(kit, scene, 'pond', 2.75, 1.0, 4.25, 0.85, 0.8); board(kit, scene, 'hat', HATS.x, 3.85, HATS.z - 0.1, 0, 0.8);
-  board(kit, scene, 'photo', CARPET.x, 4.75, AZ + 0.5, 0, 1); board(kit, scene, 'honk', 0, 5.35, BZ + 1.3, 0, 1.1); board(kit, scene, 'bump', 9.1, 1.25, 1.75, 0.95, 0.85);
+  // Above the heads of whoever has fun there, never between them.
+  const boards = group();
+  board(kit, boards, 'lamp', -7.5, 5.35, -3.1, 0, 1.05); board(kit, boards, 'pond', 2.75, 1.0, 4.25, 0.85, 0.8); board(kit, boards, 'hat', HATS.x, 4.15, HATS.z - 0.1, 0, 0.85);
+  board(kit, boards, 'photo', CARPET.x, 5.05, AZ + 0.5, 0, 1.05); board(kit, boards, 'honk', 0, 5.6, BZ + 1.3, 0, 1.15); board(kit, boards, 'bump', 9.1, 1.25, 1.75, 0.95, 0.85);
 
   /* ---- lamps on a rope between the blossom trees ---- */
   const lamps = LAMPS.map((l, i) => {
@@ -134,10 +136,11 @@ export function buildGarden(kit: Kit3D, scene: THREE.Scene): Garden {
   for (let i = 0; i < 4; i++) piece((i & 1 ? 1 : -1) * 0.2, 1.5, (i & 2 ? 1 : -1) * 0.2, 0.38, 0.42);
   if (cake.length !== BITES) throw new Error('cake');
 
-  const stand = group(0, -2, ROW_FRONT); box(2, 0.9, 1.6, '#f2505d', 0, 0.45, 0, stand); box(0.36, 0.94, 1.64, GOLD, 0, 0.47, 0, stand); box(2.04, 0.94, 0.3, GOLD, 0, 0.47, 0, stand); kit.bake(stand); stand.visible = false;
-  return { lamps, band, bulb, photographer, ducks, cake, cakeAt, stand };
+  // A present as high as a guest: whoever won stands on it.
+  const H = STAND, stand = group(0, -2, ROW_FRONT); box(2.6, H, 1.7, '#8f5bd6', 0, H / 2, 0, stand); box(2.8, 0.34, 1.9, '#a474e6', 0, H - 0.17, 0, stand); box(0.44, H + 0.02, 1.94, GOLD, 0, H / 2, 0, stand); box(2.84, H + 0.02, 0.3, GOLD, 0, H / 2, 0, stand); kit.bake(stand); stand.visible = false;
+  return { lamps, band, bulb, photographer, ducks, cake, cakeAt, stand, boards };
 }
-export const ROW_FRONT = 5.4;
+export const ROW_FRONT = 5.4, STAND = 1.8;
 
 function gnome(kit: Kit3D, g: THREE.Group, coat: string, cap: string) {
   const b = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => kit.box(w, h, d, c, { x, y, z, round: 0, parent: g });
@@ -160,12 +163,12 @@ export function hat(kit: Kit3D, k: number): THREE.Group {
 }
 
 /** A wooden board with picture and word, on a post if it stands on the lawn. */
-function board(kit: Kit3D, scene: THREE.Scene, a: Act, x: number, y: number, z: number, post: number, size: number) {
+function board(kit: Kit3D, parent: THREE.Object3D, a: Act, x: number, y: number, z: number, post: number, size: number) {
   const word = WORD[a], W = 150 + word.length * 62, H = 150, c = paint(W, H, (g) => {
     g.fillStyle = INK; g.fillRect(0, 0, W, H); g.fillStyle = '#fff4dc'; g.fillRect(9, 9, W - 18, H - 18); g.fillStyle = '#ffe3ad'; g.fillRect(9, H - 30, W - 18, 21);
     g.drawImage(picture(a), 20, 16, 112, 112); g.fillStyle = INK; g.font = font(88); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(word, 128 + (W - 140) / 2, 78);
   }), map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const h = 0.95 * size, w = (h * W) / H, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
-  m.position.set(x, y, z); m.rotation.x = -0.35; scene.add(m);
-  if (post) kit.box(0.16, y, 0.16, WOOD2, { x, y: y / 2, z: z - 0.14, round: 0 });
+  m.position.set(x, y, z); m.rotation.x = -0.35; parent.add(m);
+  if (post) kit.box(0.16, y, 0.16, WOOD2, { x, y: y / 2, z: z - 0.14, round: 0, parent });
 }

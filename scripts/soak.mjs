@@ -2,7 +2,7 @@
 /**
  * Plays every minigame the way it will be played: a real server process, a real TV page, one real phone page that is tapped and swiped
  * on, and bots for the other seats, all over the network. Says what broke, what leaked and what the phones had to wait for.
- *   node scripts/soak.mjs --games all --players 4 --fast 2 --out .shots/soak        about 45 s a game, half of that with --parallel 2
+ *   node scripts/soak.mjs --games all --players 4 --fast 2 --out .shots/soak        everything: about half an hour
  *   node scripts/soak.mjs --games hot-spud,pin-drop
  * --games a,b | all      --skip a,b leaves some out         --players 4..8 (one phone page, the rest are bots)
  * --parallel N           independent parties, each with its own browser; 2 is plenty for 4 cores
@@ -46,7 +46,8 @@ const LIMITS = {
   /** MB a game may hold more every time it is played again. */
   rematchMb: 0.7,
   /** What a TV may keep per game in the long run, and the smallest total worth mentioning. */
-  leak: { nodes: [6, 150], dom: [1, 12], listeners: [1, 15], windowListeners: [0.2, 3], intervals: [0.08, 2], timeouts: [0.5, 8], rafs: [0.08, 2], canvases: [1.5, 25], canvasMb: [1.5, 40], contexts: [0.02, 1], textures: [0.3, 6], buffers: [0.5, 10], programs: [0.6, 12], shapes: [0.3, 8], materials: [0.3, 8], audioNodes: [0.5, 10], audioMb: [1, 90], bitmaps: [0.3, 5], heapMb: [1, 20] },
+  // (Programs: the first game with a new kind of material adds one for good. All games together need fewer than 40.)
+  leak: { nodes: [6, 150], dom: [1, 12], listeners: [1, 15], windowListeners: [0.2, 3], intervals: [0.08, 2], timeouts: [0.5, 8], rafs: [0.08, 2], canvases: [1.5, 25], canvasMb: [1.5, 40], contexts: [0.02, 1], textures: [0.3, 6], buffers: [0.5, 10], programs: [0.6, 45], shapes: [0.3, 8], materials: [0.3, 8], audioNodes: [0.5, 10], audioMb: [1, 90], bitmaps: [0.3, 5], heapMb: [1, 20] },
 };
 /** Said by the browser about this machine, not by us. */
 const NOISE = /GPU stall due to ReadPixels|GroupMarkerNotSet|software WebGL|SwiftShader|Automatic fallback/i;
@@ -240,7 +241,7 @@ function probe(k) {
 function lookAtTv() {
   const st = window.stage, dom = document;
   return {
-    size: `${innerWidth}x${innerHeight}`, at: window.soak.now(), frames: window.soak.frames, phase: dom.querySelector('.tv')?.dataset.phase ?? null, stages: dom.querySelectorAll('.stage').length, screens: dom.querySelectorAll('.gamescreen').length,
+    size: `${innerWidth}x${innerHeight}`, hook: 'stage' in window, at: window.soak.now(), frames: window.soak.frames, phase: dom.querySelector('.tv')?.dataset.phase ?? null, stages: dom.querySelectorAll('.stage').length, screens: dom.querySelectorAll('.gamescreen').length,
     lost: /Lost the picture/.test(dom.querySelector('.gamescreen')?.textContent ?? ''), paused: !!dom.querySelector('.paused'),
     stage: st && !st.dead ? { id: st.opts.meta.id, clock: st.clock, time: st.buffer.time, draws: st.stats.drawCalls, triangles: st.stats.triangles, quality: st.stats.quality, scale: st.stats.scale, ms: st.stats.frameMs } : null,
   };
@@ -638,6 +639,8 @@ class Party {
       if (!await until(() => this.shell.phase === 'lobby', 20_000)) { this.find('error', 'party', `Still in "${this.shell.phase}" before the game`); this.screen.ui({ a: 'endParty' }); await until(() => this.shell.phase === 'lobby', 10_000); }
       this.screen.ui({ a: 'playGame', id });
       if (!await until(() => this.shell.phase === 'intro' && this.shell.game?.id === id, 10_000)) { this.find('error', 'never starts', `No instructions; the party is in "${this.shell.phase}"`); return; }
+      // The instructions are a picture too, and nobody looks at them more closely than somebody who does not know the game.
+      await until(() => this.shell.phase !== 'intro', 1300 / FAST); if (this.shell.phase === 'intro') await this.keep('card');
       // Everybody presses ready, so the clock of the instructions should not be needed.
       await until(() => this.shell.phase !== 'intro', 100_000 / FAST);
       if (this.shell.phase !== 'play') { this.find('error', 'never starts', `The instructions led to "${this.shell.phase}"`); return; }
@@ -655,6 +658,9 @@ class Party {
         if (v.lost) this.find('error', 'TV', 'The game could not be shown: "Lost the picture"');
         if (v.stages > 1 || v.screens > 1) this.find('error', 'TV leftovers', `${v.stages} stages and ${v.screens} game screens at once`);
         if (v.stage?.id === id && v.stage.clock > 0 && !first) { first = now; rec.tv.firstFrameSec = round((now - began) / 1000); }
+        // A finished build (--url) has no window.stage to ask. Then a game screen that draws has to do, and nobody can say who made a canvas.
+        this.nameless = !v.hook && !v.stage && v.screens > 0;
+        if (!first && this.nameless && v.frames > 5 && now - began > 3000) first = now;
         if (!first && now - began > LIMITS.firstFrameSec * 1000) { this.find('error', 'no picture', `Nothing drawn ${LIMITS.firstFrameSec} s after the start`); first = now; }
         if (before && v.stage) fps.push(((v.frames - before.frames) * 1000) / (v.at - before.at));
         before = v;
@@ -664,7 +670,7 @@ class Party {
         if (first && this.time > 0.5 && !this.over) {
           const t = this.time;
           if (!mid && t > Math.min(meta.duration * 0.45, 40)) { mid = true; await this.keep('mid'); await this.keep('phone', this.phone); }
-          else if (!mid && !rec.pictures.mid && t > 7) { await this.keep('mid'); await this.keep('phone', this.phone); }
+          else if (!mid && !rec.pictures.mid && t > 3) { await this.keep('mid'); await this.keep('phone', this.phone); }
           const g = await this.glance().catch((err) => { this.find('error', 'TV picture', err.message); return null; });
           if (g) {
             stds.push(g.std);
@@ -680,7 +686,7 @@ class Party {
       await this.ending;
       for (const p of Object.values(rec.waits)) p.stop(rec.length ?? this.time);
       this.wait?.stop(rec.length ?? this.time);
-      rec.tv.fps = round(fps.reduce((a, b) => a + b, 0) / Math.max(1, fps.length)); rec.tv.std = round(median(stds)); rec.tv.minStd = round(Math.min(...stds));
+      rec.tv.fps = fps.length ? round(fps.reduce((a, b) => a + b, 0) / fps.length) : null; rec.tv.std = round(median(stds)); rec.tv.minStd = round(Math.min(...stds));
       if (this.shell.phase === 'results') { await nap(2600); this.screen.ui({ a: 'skip' }); }
       await until(() => this.shell.phase === 'lobby', 20_000);
       rec.wireKb = round((this.screen.wire() - wire0) / 1024);
@@ -694,6 +700,7 @@ class Party {
         if (!held) continue;
         if (held.stages) this.find('error', `${who.who} leftovers`, `${held.stages} game screens are still there in the lobby`);
         if (before && held.outside !== before.outside) this.find('error', `${who.who} leftovers`, `Beside the app there is now: ${held.outside} (before: ${before.outside})`);
+        if (this.nameless) { held.nameless = true; list.push({ id, ...held }); continue; }
         if (held.poolMb > LIMITS.poolMb) this.find('error', `${who.who} memory`, `${held.poolMb} MB of sprites kept for the next game`);
         if (held.ownMb > LIMITS.ownMb) this.find('error', `${who.who} memory`, `The game is over and still holds ${held.ownMb} MB in ${held.own} canvases, most of them from ${held.ownBy}`);
         list.push({ id, ...held });
@@ -742,6 +749,7 @@ function trend(list, who, n) {
   if (list.length < 6) return [];
   const out = [], at = (from, k) => median(list.slice(from, from + 3).map((w) => w[k] ?? 0)), half = list.length >> 1;
   for (const [k, [perGame, least]] of Object.entries(LIMITS.leak)) {
+    if (list.at(-1).nameless && ['canvases', 'canvasMb', 'buffers', 'shapes', 'materials'].includes(k)) continue;
     const a = at(1, k), b = at(half, k), c = at(list.length - 3, k), total = (c - a) / (list.length - 4), late = (c - b) / Math.max(1, list.length - 3 - half);
     if (c - a < least || total < perGame || late < perGame * 0.7) continue;
     // Steps that never came down again point at the games to look at.
@@ -753,7 +761,7 @@ function trend(list, who, n) {
 
 /** With --repeat: a game that holds more after every round has a store that nobody empties. */
 function rematch(list, who, n) {
-  return [...new Set(list.map((w) => w.id))].flatMap((id) => {
+  return list.at(-1)?.nameless ? [] : [...new Set(list.map((w) => w.id))].flatMap((id) => {
     const mb = list.filter((w) => w.id === id).map((w) => w.perGame[id] ?? 0), each = (mb.at(-1) - mb[0]) / (mb.length - 1);
     return mb.length > 1 && each > LIMITS.rematchMb ? [{ party: n, who, what: `MB of canvases made in ${id}`, from: round(mb[0]), to: round(mb.at(-1)), perGame: round(each, 2), steps: mb.map((x) => round(x)).join(' -> '), why: list.at(-1).why }] : [];
   });

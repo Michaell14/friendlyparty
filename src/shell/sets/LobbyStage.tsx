@@ -7,11 +7,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import { paintChar, type Mood, type Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
 import { onStream } from '@/engine/net';
-import { INK, shapePath } from '@/engine/tag';
+import { shapePath } from '@/engine/tag';
 import { PLAYER_COLORS, type RoomPlayer } from '@/shared/protocol';
 import { clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { calm, mix, useLoop, useSpill } from '../lib';
+import { calm, INK, mix, useLoop, useSpill } from '../lib';
 import { setHeight, STAGE, type LineUp } from './lineup';
 
 export interface LobbyStageProps { players: RoomPlayer[]; line: LineUp; class?: string }

@@ -246,7 +246,7 @@ export class Flat {
 
   /** `at` = how far up the picture the camera looks. Only what can be seen is drawn. */
   update(at: number, exit: { found: boolean; real: number; tried: number }, clock: number, dt: number) {
-    for (const r of this.rooms) r.g.visible = r.y1 > at - 7.5 && r.y0 < at + 15;
+    for (const r of this.rooms) r.g.visible = r.y1 > at - 7 && r.y0 < at + (this.fell < 0 ? 11 : 15);
     this.shook = Math.max(0, this.shook - dt * 1.4);
     this.door.rotation.z = Math.sin(clock * 34) * 0.05 * this.shook; this.door.position.z = this.shook > 0.7 ? -0.05 : 0;
     this.exits.forEach((x, i) => {

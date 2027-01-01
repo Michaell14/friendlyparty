@@ -4,7 +4,7 @@ import { displayText } from '@/engine/draw2d';
 import { clamp, clamp01, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { buildRoom, INK, Picture, PLASTER, StatueModel } from './gallery';
-import { CELL, DROP, levelFor, LOB, unpackGrid } from './level';
+import { DROP, levelFor, LOB, unpackGrid } from './level';
 import type { State } from './logic';
 import { WetPaint } from './wetpaint';
 

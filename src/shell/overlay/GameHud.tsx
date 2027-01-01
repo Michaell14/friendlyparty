@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { paintBust } from '@/characters/paint';
 import { audio } from '@/engine/audio';
 import { luminance, textWidth } from '@/engine/draw2d';
+import { clockText } from '@/shared/between';
+import { nameOf } from '@/shared/text';
 import type { GameMeta, HudState, Pid, PlayerInfo } from '@/shared/types';
 import { Shape } from '@/ui/bits';
 import { isPips, leaders, PIPS, show, worth } from './scores';
@@ -80,7 +82,7 @@ const Plate = memo(function Plate({ p, i, hud, top, seam = false }: { p: HudPlay
   const cut = useSignal('');
   const root = useRef<HTMLDivElement>(null), face = useRef<HTMLCanvasElement>(null), score = useRef<HTMLSpanElement>(null), name = useRef<HTMLSpanElement>(null);
   const mem = useRef({ v: undefined as number | string | undefined, out: false, popped: 0, changed: 0, room: 100, pop: 1.36 });
-  const label = p.name || `Player ${p.slot + 1}`, away = p.connected === false && !p.bot;
+  const label = nameOf(p), away = p.connected === false && !p.bot;
 
   const fitScore = () => {
     const v = mem.current.v;
@@ -165,8 +167,6 @@ const Plate = memo(function Plate({ p, i, hud, top, seam = false }: { p: HudPlay
 
 /* ------------------------------------------------------------ scoreboard */
 
-const clockText = (s: number) => (s < 100 ? String(s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-
 function Timer({ hud, sounds }: { hud: Hud; sounds: boolean }) {
   const box = useRef<HTMLDivElement>(null), digits = useRef<HTMLDivElement>(null), gone = useRef<HTMLDivElement>(null);
   const mem = useRef({ sec: -1, last: -1, total: 1 });
@@ -181,7 +181,7 @@ function Timer({ hud, sounds }: { hud: Hud; sounds: boolean }) {
     if (sec === m.sec) return;
     const running = m.sec >= 0 && sec < m.sec;
     m.sec = sec;
-    digits.current.textContent = clockText(sec);
+    digits.current.textContent = sec < 100 ? String(sec) : clockText(sec);
     digits.current.classList.toggle('long', sec >= 100);
     const low = sec <= 5;
     box.current!.classList.toggle('is-low', low);

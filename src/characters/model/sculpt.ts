@@ -3,10 +3,11 @@
  * a few springy secondary bones. The cast files fill a Sculpt; bake.ts turns it into geometry for each art style.
  */
 import type { CharStyle3D } from '@/shared/types';
+import { INK } from '@/ui/color';
 import type { CharDef } from '../roster';
 import { atLeast, ball, circleO, heartO, insetO, join, loopO, patch, pillow, roundO, Shape, Surface, tube, type P2, type V3 } from './geo';
 
-export const INK = '#17122b';
+export { INK };
 
 /** Finish of a part. The shader treats each differently per style. */
 export type Finish = 'vinyl' | 'gloss' | 'cloth' | 'matte' | 'metal' | 'face' | 'glow' | 'fur' | 'marble' | 'glass';

@@ -1,8 +1,8 @@
 /** One party: players, phases, the running minigame. Knows nothing about sockets beyond the Conn interface. */
 import { randomBytes, randomInt } from 'node:crypto';
-import { AWARD_POINTS } from '../src/shared/between';
+import { AWARD_POINTS, PICK_CUES, tally } from '../src/shared/between';
 import { BREAK_SEC, breathers } from '../src/shared/breaks';
-import { cues, DEAF, resultSeconds, skipTo } from '../src/shared/night';
+import { cues, DEAF, DUEL_CUES, resultSeconds, skipTo } from '../src/shared/night';
 import { gameKeys } from '../src/shared/gameKeys';
 import { DeltaEncoder } from '../src/shared/pack';
 import {
@@ -12,7 +12,7 @@ import {
 import { COUNTDOWN_SEC, GameRunner, STEP } from '../src/shared/runner';
 import { createRng } from '../src/shared/rng';
 import { offer } from '../src/shared/lineup';
-import { awardPoints, lastGameFactor, makeTeams, publicSides, type RoundPoints } from '../src/shared/scoring';
+import { awardPoints, lastGameFactor, makeTeams, publicSides, rankByScore, type RoundPoints } from '../src/shared/scoring';
 import {
   allInChange, canPirate, dealMissions, drawKind, duelPoints, fitsGame, missionDone, schedule, WORTH,
   type Duel, type DuelChoice, type Mission, type PrivateNote, type RoundBonus, type SurpriseKind, type Twist, type TwistKind,
@@ -48,7 +48,7 @@ export const TIMINGS = {
   /** Everybody but one has voted: that one gets this much longer. */
   oneMissing: 5,
   /** Time to enjoy which channel won. */
-  reveal: 2.8,
+  reveal: PICK_CUES.total,
   /** Instructions wait for everyone to press ready, but not forever. */
   intro: 45, introAlone: 6,
   /** ... shorter for a game this room has played before, and nobody waits longer than this once most are ready. */
@@ -64,7 +64,7 @@ export const TIMINGS = {
   /** Pirate broadcast: the hijacked picture instead of instructions. */
   pirate: 6.5,
   /** Split or Steal: time to talk each other into it, a beat of silence, and the outcome. */
-  duel: 24, duelHush: 1.4, duelOutcome: 7,
+  duel: 24, duelHush: 1.4, duelOutcome: DUEL_CUES.total,
   /** How long the golden antenna is there for the taking. */
   antenna: 6,
   /** The finale ignores presses this long: at the start, while the winner is up, and right after any other moment began. */
@@ -80,7 +80,7 @@ export const TIMINGS = {
   /** No ping for this long means the phone is locked or the laptop lid is shut, whatever the socket says. */
   quiet: 12,
 };
-export type RoomTimings = typeof TIMINGS;
+export type RoomTimings = Record<keyof typeof TIMINGS, number>;
 
 export interface RoomDeps {
   games: GameMeta[];
@@ -618,8 +618,6 @@ export class Room {
         if (conn.isTv) this.welcome(conn, undefined);
         return;
       }
-      // The board game mode has no rules yet; a party in that mode runs as a tour.
-      case 'board': return;
     }
   }
 
@@ -725,9 +723,7 @@ export class Room {
   private settleGuide() {
     const g = this.guide!;
     if (g.picked) { this.toIntro(g.picked); return; }
-    const tally = g.options.map((id) => Object.values(g.votes).filter((v) => v === id).length);
-    const top = Math.max(...tally);
-    this.pickGame(this.rng.pick(g.options.filter((_, i) => tally[i] === top)));
+    this.pickGame(this.rng.pick(tally(g).top));
   }
 
   private pickGame(id: string) {
@@ -860,8 +856,8 @@ export class Room {
 
   /** Equal scores share a place. */
   private rankSeats() {
-    const sorted = this.seats.slice().sort((a, b) => b.score - a.score);
-    sorted.forEach((s, i) => { s.rank = i > 0 && sorted[i - 1]!.score === s.score ? sorted[i - 1]!.rank : i + 1; });
+    const place = rankByScore(this.seats.map((s) => s.id), Object.fromEntries(this.seats.map((s) => [s.id, s.score])));
+    for (const s of this.seats) s.rank = place[s.id]!;
   }
 
   /* ------------------------------------------------------------- surprises (rules: shared/surprises.ts) */
@@ -1248,7 +1244,7 @@ const botName = (char: string) => (ROSTER.find((c) => c.id === char)?.name.split
 function mergeSettings(old: PartySettings, patch: Partial<PartySettings>): PartySettings {
   const s = structuredClone(old);
   if (!patch || typeof patch !== 'object') return s;
-  if (patch.mode === 'tour' || patch.mode === 'free' || patch.mode === 'board') s.mode = patch.mode;
+  if (patch.mode === 'tour' || patch.mode === 'free') s.mode = patch.mode;
   if (Number.isInteger(patch.rounds)) s.rounds = Math.min(30, Math.max(3, patch.rounds!));
   if (patch.pick === 'vote' || patch.pick === 'shuffle' || patch.pick === 'vip') s.pick = patch.pick;
   if (patch.bots === 'easy' || patch.bots === 'normal' || patch.bots === 'hard') s.bots = patch.bots;

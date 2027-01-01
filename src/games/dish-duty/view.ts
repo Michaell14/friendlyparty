@@ -3,18 +3,18 @@ import { displayText } from '@/engine/draw2d';
 import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, clamp01, damp, dampAngle, ease, lerp, smoothstep } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { BACK, BLOW, FALL, GOAL, GUST, LANDS, R, type Crew, type State } from './logic';
+import { BACK, BLOW, FALL, GOAL, GUST, LANDS, R, ringOf, type Crew, type State } from './logic';
 import * as M from './models';
 import { Programme } from './programme';
 
 /** Lean of a full-weight dish, in radians. */
-const TILT = 0.5, SKY = { x: 12.6, y: 7.9, z: 6 }, RING = 2.05, FLOCK = 7;
-interface Actor { id: Pid; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; face: number; shove: number; push: number; from: THREE.Vector3; foot: THREE.Mesh; glow: number; tp: number; wet: boolean }
+const TILT = 0.5, SKY = { x: 12.6, y: 7.7, z: 6 }, FLOCK = 7;
+interface Actor { id: Pid; /** seconds without a step */ still: number; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; face: number; shove: number; push: number; from: THREE.Vector3; foot: THREE.Mesh; glow: number; tp: number; wet: boolean }
 
 export default defineView3D<State>((v) => {
-  const { kit, scene } = v, toon = { kind: 'toon' } as const, glow = { kind: 'glow' } as const;
+  const { kit, scene } = v, RING = ringOf(v.players.length), toon = { kind: 'toon' } as const, glow = { kind: 'glow' } as const;
   kit.env('sunset', { top: '#40509e', bottom: '#ffb27a', low: '#d987a8', fog: '#f2a58e', fogNear: 46, fogFar: 150, horizon: 'mountains', below: 'none', clouds: false, sun: [-0.72, 0.8, 0.52], sunColor: '#ffe0ae', sunPower: 1.22, ambient: 1.14, shadowArea: 10, ground: -30 });
-  const shot: [[number, number, number], [number, number, number], number] = [[0, 11.4, 21.2], [0, 3.45, -1.2], 33.5];
+  const shot: [[number, number, number], [number, number, number], number] = [[0, 15.4, 21.5], [0, 3.3, -1.5], 33.5];
   kit.cam.set(...shot); kit.cam.drift(0.25);
 
   /* ---------------------------------------------------------------- set */
@@ -47,18 +47,18 @@ export default defineView3D<State>((v) => {
   const sock = new THREE.Group(); sock.position.set(M.TV.w / 2 + 1.6, 5.6, M.TV.z + 0.4); scene.add(sock); kit.mesh(M.sockGeo(), '#ffffff', { ...toon, parent: sock, cast: false }); kit.tube(0.1, 0.14, 11, '#f4dcc4', { ...toon, x: M.TV.w / 2 + 1.6, y: 0.2, z: M.TV.z + 0.4, cast: false });
 
   /* ---------------------------------------------------------------- cast */
-  const tall = v.players.length > 6 ? 2.85 : v.players.length > 4 ? 2.95 : 3.1, wings = M.wingGeo(), birdG = M.birdGeo();
+  const tall = v.players.length > 6 ? 3.15 : v.players.length > 4 ? 3.25 : 3.4, wings = M.wingGeo(), birdG = M.birdGeo();
   const actors = new Map<Pid, Actor>(v.players.map((p) => {
-    const root = new THREE.Group(), rig = v.char(p.id), size = Math.min(1.9, tall / rig.height); rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
+    const root = new THREE.Group(), rig = v.char(p.id), size = Math.min(2.1, tall / rig.height); rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
     const foot = kit.mesh(new THREE.RingGeometry(0.5, 0.72, 24).rotateX(-Math.PI / 2), p.color, { ...glow, parent: dish });
-    return [p.id, { id: p.id, root, rig, size, face: 0, shove: 0, push: 9, from: new THREE.Vector3(), foot, glow: 0, tp: 0, wet: false }];
+    return [p.id, { id: p.id, still: 0, root, rig, size, face: 0, shove: 0, push: 9, from: new THREE.Vector3(), foot, glow: 0, tp: 0, wet: false }];
   }));
   const flock = Array.from({ length: FLOCK }, () => { const g = new THREE.Group(); scene.add(g); g.visible = false; kit.mesh(birdG, '#ffffff', { ...toon, parent: g }); const w = [-1, 1].map((s) => { const q = new THREE.Group(); q.position.set(s * 0.6, 0.9, 0); if (s < 0) q.rotation.y = Math.PI; g.add(q); kit.mesh(wings, '#ffffff', { ...toon, parent: q }); return q; }); return { g, w, mark: kit.fx.marker({ r: 1.1, color: '#ff3b2f' }), shown: false, at: new THREE.Vector3() }; });
   const goat = new THREE.Group(); scene.add(goat); goat.visible = false; kit.mesh(M.goatGeo(), '#ffffff', { ...toon, parent: goat });
   const gusts = kit.pool(new THREE.PlaneGeometry(3.4, 0.07), '#ffffff', 16, { ...glow, opacity: 0.5 });
   const crown = kit.prop('crown', { scale: 0.75 }); crown.visible = false;
 
-  let won: boolean | null = null, endAt = 99, lx = 0, lz = 0, pop = 9, sockY = 0.4, gale = 0, shine = 0, flow = 0, bump = 0, seen = 0, hey = 0, heyAt = -9;
+  let won: boolean | null = null, endAt = 99, lx = 0, lz = 0, pop = 9, sockY = 0.4, gale = 0, shine = 0, rest = 1, flow = 0, bump = 0, seen = 0, hey = 0, heyAt = -9;
   const P = new THREE.Vector3(), Q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), quat = new THREE.Quaternion(), dir = new THREE.Vector3(), W = new THREE.Vector3(), flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2), spun = new THREE.Quaternion(), turn = new THREE.Euler(), put3 = { rx: 0, ry: 0, rz: 0, s: 1 };
   /** A spot on the plan of the dish, in the world. */
   const on = (x: number, z: number, y = 0, out = P) => dish.localToWorld(out.set(x, M.bowl(Math.hypot(x, z)) + y, z));
@@ -75,7 +75,9 @@ export default defineView3D<State>((v) => {
   function drawCrew(c: Crew, a: Actor, i: number, s: State, dt: number) {
     const { rig, root } = a, t = v.time - c.at, steep = Math.hypot(lx, lz);
     if (c.shove !== a.shove) { a.shove = c.shove; a.push = 0; }
-    a.push += dt; a.face = dampAngle(a.face, won !== null ? 0 : c.f, 16, dt);
+    a.push += dt; a.still = c.go > 0.16 || c.st !== 'on' ? 0 : a.still + dt;
+    // Whoever stands still turns round to the room after a moment: faces, not backs.
+    a.face = dampAngle(a.face, won !== null ? 0 : a.still > 0.25 && a.push > 0.5 ? (i % 2 ? 0.45 : -0.45) : c.f, a.still > 0.25 ? 9 : 16, dt);
     root.visible = true; root.rotation.set(lz * TILT * 0.45, 0, -lx * TILT * 0.45); rig.group.rotation.set(0, a.face, 0);
     let lift = 0;
     if (c.st === 'fall') {
@@ -91,8 +93,8 @@ export default defineView3D<State>((v) => {
     }
     if (c.st === 'up') { if (a.tp !== c.tp) { a.tp = c.tp; pop = 0; a.face = 0; rig.squash(0.7); } const q = clamp01(t / 0.45); lift = Math.sin(q * Math.PI) * 2.4 - (1 - q) * 1.2; on(c.x * q, c.z * q, 0, P); rig.play('jump'); rig.mood('happy'); } else on(c.x, c.z, 0, P);
     if (won !== null) {
-      // Everybody into the family picture, in front of the screen.
-      const n = v.players.length, k = ease.inOutQuad(clamp01((v.time - endAt) / 0.9)), q = n > 1 ? (i / (n - 1)) * 2 - 1 : 0, gap = n > 6 ? 4.7 : n > 4 ? 4.2 : 3.3; on(lerp(c.x, q * gap, k), lerp(c.z, n > 5 ? (i % 2 ? 1.2 : 3.1) : 2.4, k), 0, P);
+      // Everybody into the family picture, in front of the screen, the best one in the middle of the front row.
+      const n = v.players.length, k = ease.inOutQuad(clamp01((v.time - endAt) / 0.9)), mid = n > 5 ? (n >> 2) * 2 : (n - 1) >> 1, top = s.crew.findIndex((o) => o.id === s.best), j = i === top ? mid : i === mid && top >= 0 ? top : i, q = n > 1 ? (j / (n - 1)) * 2 - 1 : 0, gap = n > 6 ? 4.7 : n > 4 ? 4.2 : 3.3; on(lerp(c.x, q * gap, k), lerp(c.z, n > 5 ? (j % 2 ? 1.2 : 3.1) : 2.4, k), 0, P);
       if (k > 0.02 && k < 1) lift = Math.sin(k * Math.PI) * 1.1;
     }
     root.position.set(P.x, P.y + lift, P.z);
@@ -107,7 +109,8 @@ export default defineView3D<State>((v) => {
       if (v.quality !== 'low' && steep > 0.42 && c.go > 0.3 && Math.random() < dt * 7) kit.fx.dust(P, { n: 1, color: '#fff3df', size: 0.3 });
     }
     const best = won !== null && s.best === c.id;
-    v.tag3(c.id, { x: root.position.x, y: root.position.y + rig.height * a.size + 0.16 + (v.time < 3 && v.players.length > 5 ? (i % 2) * 0.5 : 0) + (best ? 0.35 : 0), z: root.position.z }, best ? { size: 34, fixed: true } : { size: 30 });
+    // The line below the picture names the best one: no tag in front of the crown.
+    if (!best) v.tag3(c.id, { x: root.position.x, y: root.position.y + rig.height * a.size + 0.16 + (v.time < 3 && v.players.length > 5 ? (i % 2) * 0.5 : 0) , z: root.position.z }, { size: 30 });
   }
 
   function drawBirds(s: State) {
@@ -143,7 +146,7 @@ export default defineView3D<State>((v) => {
   }
   function drawSignal(s: State, dt: number) {
     const live = s.now.st === 'air', showing = won === null && s.now.st !== 'over', locked = s.pic > 0.75 && live;
-    shine = damp(shine, live ? s.pic : 0, 8, dt);
+    shine = damp(shine, live ? s.pic : 0, 8, dt); rest = damp(rest, live ? 0 : 1, 4, dt); // between shows the satellite keeps clear of the writing on the screen
     for (const m of [ring, fill, fence, dot, core]) { m.visible = showing; m.frustumCulled = false; }
     const sx = s.sat.x * R, sz = s.sat.z * R, bx = lx * R, bz = lz * R, far = Math.hypot(sx - bx, sz - bz);
     drape(ring, sx, sz, 0.11, 1 + (locked ? 0.04 * Math.sin(v.clock * 8) : 0.08 * Math.max(0, Math.sin(v.clock * 4)))); drape(fill, sx, sz, 0.08); drape(fence, sx, sz, 0.45); lie(dot, bx, bz, 0.13); lie(core, bx, bz, 0.15);
@@ -153,10 +156,10 @@ export default defineView3D<State>((v) => {
     for (let i = 0; i < 8; i++) { const q = RING + 0.35 + i * 0.5 + ((v.clock * 0.9) % 0.5), x = sx + (nx / (nd || 1)) * q, z = sz + (nz / (nd || 1)) * q; if (!showing || q > nd || i > 4) ahead.hide(i); else ahead.set(i, x, M.bowl(Math.hypot(x, z)) + 0.1, z, { ry: Math.atan2(nx, nz) - Math.PI / 2, s: 1.15 - i * 0.16 }); } ahead.commit();
     // The same two things in the sky: the satellite, and where the beam points.
     const gone = s.now.st === 'over' ? smoothstep((v.time - s.now.at) / 1.4) : 0, arrive = s.now.st === 'lead' || s.now.st === 'break' ? 1 - ease.outCubic(clamp01((v.time - s.now.at) / 1.6)) : 0;
-    sat.position.set(s.sat.x * SKY.x - arrive * 16 + gone * 18, SKY.y + Math.sin(v.clock * 1.7) * 0.12 + (arrive + gone) * 3, s.sat.z * SKY.z); sat.rotation.set(0.1, Math.sin(v.clock * 0.6) * 0.3, Math.sin(v.clock * 1.3) * 0.08 - s.sat.x * 0.2); sat.scale.setScalar(0.66 + 0.06 * shine); aura.visible = shine > 0.3; aura.scale.setScalar(0.6 + shine * 0.5);
+    sat.position.set(s.sat.x * SKY.x - arrive * 16 + gone * 18, SKY.y + Math.sin(v.clock * 1.7) * 0.12 + (arrive + gone) * 3 + rest * 1.5, s.sat.z * SKY.z); sat.rotation.set(0.1, Math.sin(v.clock * 0.6) * 0.3, Math.sin(v.clock * 1.3) * 0.08 - s.sat.x * 0.2); sat.scale.setScalar(0.66 + 0.06 * shine); aura.visible = shine > 0.3; aura.scale.setScalar(0.6 + shine * 0.5);
     on(M.HORN.x, M.HORN.z, 0, Q); dish.localToWorld(Q.set(M.HORN.x, M.HORN.y + 0.8, M.HORN.z)); P.set(lx * SKY.x, SKY.y, lz * SKY.z);
     const len = Q.distanceTo(P); dir.copy(P).sub(Q).normalize(); quat.setFromUnitVectors(up, dir); turn.setFromQuaternion(spun.copy(quat).multiply(flat)); put3.rx = turn.x; put3.ry = turn.y; put3.rz = turn.z; put3.s = 0.5 + shine * 0.5;
-    for (const m of [beam, heart]) { m.visible = showing; m.position.copy(Q).addScaledVector(dir, len / 2); m.quaternion.copy(quat); const w = (m === beam ? 0.6 + shine * 0.9 : 0.5 + shine * 0.7); m.scale.set(w, len, w); }
+    for (const m of [beam, heart]) { m.visible = showing && live; m.position.copy(Q).addScaledVector(dir, len / 2); m.quaternion.copy(quat); const w = (m === beam ? 0.6 + shine * 0.9 : 0.5 + shine * 0.7); m.scale.set(w, len, w); }
     flow += dt * (0.5 + shine);
     for (let i = 0; i < 5; i++) { const q = 1 - ((flow + i / 5) % 1); if (!showing || shine < 0.35) waves.hide(i); else { W.copy(Q).addScaledVector(dir, len * q); waves.set(i, W.x, W.y, W.z, put3); } } waves.commit();
   }
@@ -193,10 +196,10 @@ export default defineView3D<State>((v) => {
       if (won === null) drawBars(s, dt);
       drawSignal(s, dt); drawBirds(s); drawGoat(s); drawAir(s, dt);
       s.crew.forEach((c, i) => drawCrew(c, actors.get(c.id)!, i, s, dt));
-      // Names for the two marks on the dish, until everybody has seen them once.
+      // A name for the ring, until everybody has seen it once.
       if (s.now.no === 0 && v.time > 0.4 && v.time < 6.5) {
-        const a = Math.min(1, (v.time - 0.4) * 3, (6.5 - v.time) * 3), o = v.project(on(s.sat.x * R, s.sat.z * R + RING, 0.1)), q = v.project(on(lx * R, lz * R, 0.1)); v.g.globalAlpha = a;
-        displayText(v.g, 'Stand here', o.x, o.y + 32, { size: 46, fill: '#ffffff', outline: '#c9281c', depth: 4 }); if (Math.hypot(o.x - q.x, o.y - q.y) > 130) displayText(v.g, 'Your weight', q.x, q.y + 46, { size: 36, fill: '#ffffff', outline: '#2a46c8', depth: 4 }); v.g.globalAlpha = 1;
+        const a = clamp01(Math.min((v.time - 0.4) * 3, (6.5 - v.time) * 3)), o = v.project(on(s.sat.x * R, s.sat.z * R + RING, 0.1)); v.g.globalAlpha = a;
+        displayText(v.g, 'Stand here', o.x, o.y + 32, { size: 46, fill: '#ffffff', outline: '#c9281c', depth: 4 }); v.g.globalAlpha = 1;
       }
       // How close it was, then who did most for it.
       if (won !== null) { const k = v.time - endAt, q = ease.outBack(clamp01((k - 0.5) / 0.3)) * (1 - clamp01((k - 2.4) / 0.15)); if (q > 0.01) displayText(v.g, `Signal ${Math.floor(s.signal)}%, goal ${GOAL}%`, 960, 1018, { size: 58, fill: won ? '#8ff0c0' : '#ffffff', outline: '#1f1740', outlineW: 12, depth: 6, scale: q }); }
@@ -205,10 +208,11 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       if (name === 'finish') {
         won = !!d.success; endAt = v.time; if (s.best) { crown.visible = true; actors.get(s.best)!.rig.wear(crown); }
-        kit.cam.to([0, 9.6, won ? 18.6 : 19.6], [0, won ? 3.5 : 3.1, -2.5], 1.6, shot[2]);
+        kit.cam.to([0, 10.4, won ? 19 : 20], [0, won ? 3.2 : 2.9, -2.5], 1.6, shot[2]);
         if (won) for (let i = 0; i < 5; i++) kit.fx.burst({ x: (i - 2) * 3.4, y: 7.5, z: -5 }, { n: 22, kind: 'confetti', color: ['#ffd34d', '#ff6ab0', '#5ce0e0', '#8ff0a0', '#ffffff'], speed: 6, size: 0.26, life: 3, up: 5 }); else kit.dim(0.72, 1.2, '#8f86c8');
         return;
       }
+      if (name === 'call') { tv.call(d.text, d.sub, d.sec); return; }
       if (name === 'bonk') { on(d.x, d.z, 1, P); kit.fx.burst(P, { n: 7, kind: 'chunk', color: ['#6b7ed6', '#ffe9d2', '#ffffff'], speed: 4, size: 0.18, life: 0.7 }); return; }
       if (name === 'off') { on(d.x, d.z, 1, P); kit.fx.burst(P, { n: d.big ? 22 : 13, kind: 'chunk', color: ['#6b7ed6', '#ffe9d2', '#ffffff'], speed: 6, size: 0.22, life: 1 }); kit.cam.shake(d.big ? 0.3 : 0.18); if (d.by) { const o = v.project(P); v.fx.text(o.x, o.y - 50, d.big ? '+5' : '+3', { color: v.player(d.by).color, size: 62 }); } return; }
       if (name === 'goat') { on(d.x, d.z, 1, P); const o = v.project(P); v.fx.text(clamp(o.x, 260, 1660), o.y - 70, 'Meh.', { color: '#ffffff', size: 70 }); return; }

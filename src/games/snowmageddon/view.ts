@@ -2,23 +2,24 @@ import * as THREE from 'three';
 import { defineView3D, W, type View3D } from '@/engine/view';
 import { clamp, clamp01, damp, dampAngle, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { arrowGeo, buildSled, buildSnowman, buildVillage, courseGeo, lump, SNOW } from './art';
-import { BLOCKS, CHEST, HAND, HX, HZ, laneX, lob, GRAVITY, ROLL_FROM, ROLL_R, ROLL_TO, WALL_H } from './field';
+import { arrowGeo, buildSled, buildSnowman, buildVillage, courseGeo, fitScarf, lump, SNOW } from './art';
+import { BLOCKS, CHEST, HAND, HZ, laneX, lob, GRAVITY, ROLL_R, ROLL_TO, WALL_H } from './field';
 import type { State } from './logic';
 
-const CAM: [number, number, number] = [0, 17.5, 18.9], LOOK: [number, number, number] = [0, 0.2, -0.75], FOV = 32.6;
+/** From far away with a long lens: the back row is hardly smaller than the front row, and all four corners of the square are in the picture. */
+const CAM: [number, number, number] = [0, 29.1, 33.2], LOOK: [number, number, number] = [0, 0.2, -1.3], FOV = 18.5;
 const DOTS = 11;
 
 interface Actor {
-  id: Pid; team: number; root: THREE.Group; rig: ReturnType<View3D['char']>; cap: THREE.Group; man: THREE.Group; ball: THREE.Object3D; load: THREE.Object3D; ring: THREE.Mesh;
+  id: Pid; team: number; root: THREE.Group; rig: ReturnType<View3D['char']>; cap: THREE.Group; man: THREE.Group; ball: THREE.Object3D; load: THREE.Object3D; ring: THREE.Mesh; scarf: THREE.Mesh | null;
   x: number; z: number; yaw: number; speed: number; st: string; since: number; throwing: number; hurt: number; joy: number; breath: number; shake: number; warm: number; /** a wriggle, 1..0 */ wob: number; side: number;
 }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v;
-  const SIZE = v.players.length > 6 ? 1.34 : 1.42;
+  const SIZE = v.players.length > 6 ? 1.5 : 1.58;
   const TEAM = [v.meta.color, v.meta.color2] as const, LIGHT = ['#ff8fa0', '#8fb6ff'] as const;
-  kit.env('sunset', { top: '#6c5fb8', bottom: '#ffc59a', low: '#cfc6ee', horizon: 'mountains', below: 'none', fog: '#f3c3b4', fogNear: 34, fogFar: 92, sun: [-0.86, 0.62, 0.34], sunColor: '#ffe9b8', sunPower: 1.42, ambient: 1.0, shadowArea: 19, clouds: true });
+  kit.env('sunset', { top: '#6c5fb8', bottom: '#ffc59a', low: '#cfc6ee', horizon: 'mountains', below: 'none', fog: '#f3c3b4', fogNear: 53, fogFar: 112, sun: [-0.86, 0.62, 0.34], sunColor: '#ffe9b8', sunPower: 1.42, ambient: 1.0, shadowArea: 19, clouds: true });
   const village = buildVillage(kit, scene, v.rng, TEAM);
 
   // Walls: three courses per block, each block standing in the tint of its team.
@@ -39,7 +40,7 @@ export default defineView3D<State>((v) => {
       else kit.box(0.5, 0.34, 0.5, '#d97b5d', { parent: q, y: 0.05, ry: i, round: 0.02, outline: 0.04 });
     }
     kit.bake(g);
-    return { g, id: 0, x: 0, z: 0, mark: kit.fx.marker({ r: ROLL_R, color: '#ff4438' }), landed: false };
+    return { g, id: 0, x: 0, z: 0, mark: kit.fx.marker({ r: ROLL_R, color: '#ff4438' }), landed: false, puff: 0 };
   });
   const lane = kit.pool(arrowGeo(), '#ff4438', 4 * 14, { kind: 'flat', cast: false });
 
@@ -52,13 +53,14 @@ export default defineView3D<State>((v) => {
     const team = v.teams[1]!.includes(p.id) ? 1 : 0, root = new THREE.Group(), rig = v.char(p.id), h = rig.height;
     scene.add(root); root.add(rig.group); rig.group.scale.setScalar(SIZE);
     const ring = kit.mesh(kit.geo.ring(0.66, 0.085, 22), TEAM[team]!, { kind: 'flat', cast: false, parent: root, y: 0.05, rx: Math.PI / 2 });
+    const scarf = fitScarf(kit, rig.group, TEAM[team]!);
     // Snow that piles up on the head with every hit.
     const cap = new THREE.Group(); cap.position.y = h * SIZE * 0.96; root.add(cap);
     kit.mesh(lump(0.4, 1, 0.1, v.rng).scale(1, 0.5, 1), SNOW, { parent: cap, outline: 0.04 }); cap.visible = false;
     const man = buildSnowman(kit, v.rng, TEAM[team]!); man.scale.setScalar(h * SIZE * 0.97); root.add(man);
     const ball = kit.mesh(flake, SNOW, { outline: 0.04 }), load = kit.mesh(boulder, '#eaf3ff', { outline: 0.05, parent: root, y: h * SIZE + 0.45 });
     rig.hold(ball); ball.visible = load.visible = false;
-    return { id: p.id, team, root, rig, cap, man, ball, load, ring, x: 0, z: 0, yaw: 0, speed: 0, st: '', since: 0, throwing: 0, hurt: 0, joy: 0, breath: v.rng.range(0.5, 2), shake: 0, warm: 0, wob: 0, side: 1 };
+    return { id: p.id, team, root, rig, cap, man, ball, load, ring, scarf, x: 0, z: 0, yaw: 0, speed: 0, st: '', since: 0, throwing: 0, hurt: 0, joy: 0, breath: v.rng.range(0.5, 2), shake: 0, warm: 0, wob: 0, side: 1 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   const puffs = new Map<number, number>();
@@ -87,7 +89,7 @@ export default defineView3D<State>((v) => {
             const on = +s.walls[i]! > k, c = course[i]!;
             c[k] = on ? Math.min(1, c[k]! + dt * 6) : 0;
             const e = c[k]! >= 1 ? 1 : ease.outBack(c[k]!);
-            courses[k]!.set(i, b.x, k * 0.47, b.z, { ry: (k + i) % 2 ? Math.PI : 0, s: on ? [e, e, e] : 0, color: b.team ? '#c4d6ff' : '#ffccd2' });
+            courses[k]!.set(i, b.x, k * 0.47, b.z, { ry: (k + i) % 2 ? Math.PI : 0, s: on ? [e, e, e] : 0, color: b.team ? '#dbe6ff' : '#ffe0e2' });
           }
         });
         courses.forEach((c) => c.commit());
@@ -119,7 +121,7 @@ export default defineView3D<State>((v) => {
           if (a.wob === 1) a.side = -a.side;
           a.wob = Math.max(0, a.wob - dt * 4.5); root.rotation.z = ice ? Math.sin(a.wob * Math.PI) * 0.15 * a.side : 0;
         }
-        a.man.visible = ice;
+        a.man.visible = ice; if (a.scarf) a.scarf.visible = !ice;
         if (ice) { const k = ease.outBack(Math.min(1, a.since / 0.28)), melt = 0.86 + 0.14 * q.prog; a.man.scale.set(rig.height * SIZE * k * (2 - melt), rig.height * SIZE * k * melt, rig.height * SIZE * k * (2 - melt)); }
         const snow = ice || stuck ? 0 : q.snow; a.cap.visible = snow > 0 || ice;
         if (a.cap.visible) { const k = ice ? 1.05 : 0.55 + snow * 0.22; a.cap.scale.setScalar(damp(a.cap.scale.x, k, 14, dt)); a.cap.position.y = rig.height * SIZE * (q.du ? 0.62 : 0.96); }
@@ -189,7 +191,7 @@ export default defineView3D<State>((v) => {
         }
         if (rolling) {
           if (!g.landed && r.z > -6.7) { g.landed = true; kit.fx.dust({ x: r.x, y: 0.2, z: r.z }, { n: 22, color: '#ffffff', size: 1 }); kit.fx.ring({ x: r.x, y: 0.08, z: r.z }, { color: '#ffffff', to: 5, width: 0.6 }); kit.cheer(1, 1.5); }
-          kit.fx.burst({ x: r.x, y: y - ROLL_R + 0.3, z: r.z - 0.6 }, { n: v.quality === 'low' ? 1 : 3, kind: 'smoke', color: '#ffffff', speed: 3, size: 0.6, life: 0.7 });
+          if (t >= g.puff) { g.puff = t + (v.quality === 'low' ? 0.1 : 0.05); kit.fx.burst({ x: r.x, y: y - ROLL_R + 0.25, z: r.z - 0.9 }, { n: 1, kind: 'smoke', color: '#c9d3f7', speed: 2.4, size: 0.35, life: 0.35 }); }
         }
       });
       if (!sign) for (let i = 0; i < 56; i++) lane.hide(i);
@@ -263,7 +265,7 @@ export default defineView3D<State>((v) => {
         a!.st = 'roll'; kit.cam.punch(0.5); say(a!.x, 3, a!.z, 'rolled up!', '#ffffff', 72);
       } else if (name === 'crash') {
         kit.cam.shake(0.7, 0.5); kit.cheer(1, 2);
-        kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 60, kind: 'chunk', color: ['#ffffff', '#dbe6ff'], speed: 12, size: 0.42 }); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 11, kind: 'smoke', color: '#ffffff', speed: 7, size: 0.75, life: 0.7 });
+        kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 60, kind: 'chunk', color: ['#ffffff', '#dbe6ff'], speed: 12, size: 0.42 }); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 6, kind: 'smoke', color: '#c9d3f7', speed: 6, size: 0.5, life: 0.45 });
       } else if (name === 'finish') {
         over = true; for (let i = 0; i < streaks.length; i++) gusts.hide(i); gusts.commit();
         const winner = s.p.some((q) => q.st === 'ice') ? 1 - byId.get(s.p.find((q) => q.st === 'ice')!.id)!.team : -1;

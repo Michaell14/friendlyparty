@@ -61,8 +61,8 @@ const rect = (x: number, y: number, w: number, h: number) => shape((p) => p.rect
 export const bakeStage = () => bake(1920, 1080, (g) => {
   g.fillStyle = PAPER; g.fillRect(0, 0, 1920, 1080);
   const moon = { x: 960, y: 262 };
-  // Night sky: strokes circle around the moon and get lighter toward it.
-  chalk(g, rect(0, 0, 1920, 620), [0, 0, 1920, 620], { base: '#4f6ba3', rub: 0.82, tones: ['#c9dcf0', '#9dbfe2', '#7ba2d2', '#5d83bb', '#4a68a5', '#3d5592', '#354a85'], n: 2600, len: 92, w: 15, alpha: 0.5, tooth: 0.42, dir: (x, y) => Math.atan2(y - moon.y, x - moon.x) + Math.PI / 2, tone: (x, y) => Math.hypot(x - moon.x, (y - moon.y) * 1.25) / 900 });
+  // Night sky: strokes circle around the moon and get lighter toward it. Quiet ones: in front of it somebody has to be recognised.
+  chalk(g, rect(0, 0, 1920, 620), [0, 0, 1920, 620], { base: '#4c66a0', rub: 1, tones: ['#a9c6e6', '#84aad8', '#6a90c6', '#557ab2', '#4865a2', '#405996', '#3b518e'], n: 1900, len: 130, w: 22, alpha: 0.34, tooth: 0.16, dir: (x, y) => Math.atan2(y - moon.y, x - moon.x) + Math.PI / 2, tone: (x, y) => Math.hypot(x - moon.x, (y - moon.y) * 1.25) / 900 });
   for (const [x, y, w, s] of [[430, 300, 420, 1], [1500, 250, 460, 2], [1160, 424, 300, 3], [640, 440, 300, 4]] as const) chalk(g, shape((p) => p.ellipse(x, y, w / 2, 30, 0, 0, TAU)), [x - w / 2, y - 34, w, 68], { tones: ['#f6d9d6', '#e9b9c4', '#cfd4ec'], n: 70, len: 130, w: 13, alpha: 0.4, tooth: 0.55, dir: 0.02, seed: s * 9 });
   // Moon
   chalk(g, shape((p) => p.arc(moon.x, moon.y, 126, 0, TAU)), [moon.x - 130, moon.y - 130, 260, 260], { base: '#fdf1cb', rub: 1, tones: ['#fffbe9', '#fdeebd', '#f6dca0', '#fff6da'], n: 260, len: 60, w: 13, alpha: 0.6, tooth: 0.16, dir: (x, y) => Math.atan2(y - moon.y, x - moon.x) + Math.PI / 2 });
@@ -133,7 +133,7 @@ export const bakeLamp = () => bake(84, 56, (g) => {
 /** Scribbled patch of colour behind a dancer: the same dance, the same colour. */
 export const bakeScribble = (color: string, light: string, seed: number) => bake(330, 380, (g) => {
   const p = shape((q) => { for (let i = 0; i <= 40; i++) { const a = (i / 40) * TAU, r = 1 + noise1(i / 3.3, seed) * 0.06; q.lineTo(165 + Math.cos(a) * 146 * r, 190 + Math.sin(a) * 172 * r); } q.closePath(); });
-  chalk(g, p, [0, 0, 330, 380], { base: color, rub: 0.55, tones: [light, color, color, light], n: 130, len: 190, w: 19, alpha: 0.75, tooth: 0.5, dir: -0.95, seed });
+  chalk(g, p, [0, 0, 330, 380], { base: color, rub: 0.85, tones: [light, color, color, light], n: 90, len: 210, w: 24, alpha: 0.42, tooth: 0.24, dir: -0.95, seed });
 }, 0.8);
 
 /** The beam, lamp at the bottom middle, cream chalk. 300 wide at the top. */

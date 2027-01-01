@@ -25,7 +25,7 @@ export default defineView3D<State>((v) => {
   const room = buildRoom(v), spuds = Array.from({ length: clamp(n - 1, 1, 3) }, () => buildPotato(v));
   const pillows = kit.pool(kit.geo.box(2.5, 1.35, 1.35, 0.39), '#ffffff', 64, { kind: 'cloth', outline: 0.05 });
   /** From baked to furious. The colour only ever climbs: no flicker. */
-  const skins = Array.from({ length: 9 }, (_, k) => kit.mat(`#${new THREE.Color('#c98f52').lerp(new THREE.Color('#ff4a30'), k / 8).getHexString()}`, { kind: 'clay' })), gold = kit.mat('#e9b22e', { kind: 'metal' });
+  const skins = Array.from({ length: 9 }, (_, k) => kit.mat(`#${new THREE.Color('#edbb6c').lerp(new THREE.Color('#ff3a24'), k / 8).getHexString()}`, { kind: 'clay' })), gold = kit.mat('#e9b22e', { kind: 'metal' });
 
   // Scorch marks where somebody went off stay for the rest of the game. The mash stays until the vacuum has been.
   const mess = Array.from({ length: n + 1 }, (_, k) => buildMess(v, k)), HEAPS = 4;
@@ -34,9 +34,11 @@ export default defineView3D<State>((v) => {
   let messAt = 0;
 
   const actors: Actor[] = v.players.map((p, i) => {
-    const rig = v.char(p.id, { castShadow: true }), size = Math.min(2, 3.95 / rig.height);
+    const rig = v.char(p.id, { castShadow: true }), size = Math.min(2, 3.95 / rig.height) * (n > 6 ? 0.9 : 1);
     rig.group.scale.setScalar(size); scene.add(rig.group);
-    const ring = kit.ringMesh(1.3, 0.13, '#ff4438', { rx: Math.PI / 2, y: 0.2, kind: 'glow', segments: 26 });
+    // Whoever holds a potato stands on a yellow plate: it does not blink, so it is found at a glance.
+    const ring = kit.ringMesh(1.62, 0.17, '#ffd633', { rx: Math.PI / 2, y: 0.2, kind: 'glow', segments: 30 });
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(1.6, 30), new THREE.MeshBasicMaterial({ color: '#ffd633', transparent: true, opacity: 0.34, depthWrite: false })); plate.rotation.y = Math.PI; plate.position.z = 0.08; ring.add(plate);
     ring.visible = false;
     const aim = new THREE.Group();
     scene.add(aim); aim.visible = false; aim.position.y = 0.22;
@@ -53,7 +55,8 @@ export default defineView3D<State>((v) => {
   vignette.width = 480; vignette.height = 270;
   { const c = vignette.getContext('2d')!, q = c.createRadialGradient(240, 135, 130, 240, 135, 290); q.addColorStop(0, 'rgba(255,48,28,0)'); q.addColorStop(1, 'rgba(255,48,28,.85)'); c.fillStyle = q; c.fillRect(0, 0, 480, 270); }
 
-  const PITCH = (57 * Math.PI) / 180;
+  /** Low enough to see faces under the hats. */
+  const PITCH = (47 * Math.PI) / 180;
   kit.cam.set([0, 27 * Math.sin(PITCH), 27 * Math.cos(PITCH)], [0, 0, -1], 40);
   kit.cam.drift(0.2);
   const points = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0 }));
@@ -63,7 +66,9 @@ export default defineView3D<State>((v) => {
   const freeSeat = (pid: Pid) => { const k = seats.indexOf(null); seats[k] = pid; return k; };
   let sofaZ = -99, wobble = 0, over = false, party = 0, lift = 0, stage = 0, winner: Actor | null = null;
   const tip = new THREE.Vector3();
-  const say = (a: Actor, text: string, color: string, size: number) => { const q = v.project({ x: a.px, y: 5.6, z: a.pz }); v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 940), text, { color, size }); };
+  /** When the last word was said: the next one waits for silence, so two never lie on top of each other. */
+  let said = -9;
+  const say = (a: Actor, text: string, color: string, size: number) => { said = v.clock; const q = v.project({ x: a.px, y: 5.6, z: a.pz }); v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 940), text, { color, size }); };
 
   const spot = { x: 0, y: SEAT_Y, z: 0 };
   /** Where somebody sits. One shared object: read it before asking for the next one. */
@@ -86,6 +91,10 @@ export default defineView3D<State>((v) => {
 
       // Off it goes, straight up past the lamp.
       if (!s.table && lift < 1) { lift = Math.min(1, lift + dt / 1.1); room.table.position.y = lift * lift * 26; room.table.rotation.set(lift * 0.25, 0, lift * 0.35); room.table.visible = lift < 1; }
+
+      // Glass is only in the way while somebody is behind it, seen from here.
+      const under = s.table && s.toys.some((q) => q.st === 'in' && Math.abs(q.x) < 4.8 && q.z > -7.4 && q.z < 1.6);
+      room.glass(damp(room.clear, under ? 0.25 : 1, 7, dt));
 
       if (winner) stage = Math.min(1.6, stage + dt);
       s.blocks.forEach((b, i) => {
@@ -159,7 +168,7 @@ export default defineView3D<State>((v) => {
         rig.group.rotation.set(damp(rig.group.rotation.x, a.dash > 0 ? 0.55 : clamp(speed * 0.025, 0, 0.2), 12, dt), a.face, 0);
         a.blob.position.set(a.px, 0.18, a.pz);
         a.ring.visible = has && !over;
-        if (has) { a.ring.position.set(q.x, 0.24, q.z); a.ring.scale.setScalar(1.04 + own.beat * 0.16); }
+        if (has) a.ring.position.set(q.x, 0.24, q.z);
         rig.tint('#ff3a1e', has ? 0.06 + heat * 0.16 + own.beat * heat * 0.2 : 0);
         // Closest danger decides the face.
         let near = 99;
@@ -243,7 +252,7 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined;
       if (name === 'dash' && a) { a.dash = 0.24; a.rig.squash(1.3); kit.fx.dust({ x: a.px, y: 0.2, z: a.pz }, { n: 7, color: '#e9dcc0', size: 0.5 }); }
-      else if (name === 'catch' && a) { a.rig.squash(0.65); kit.fx.ring({ x: a.px, y: 0.2, z: a.pz }, { color: '#ff4438', to: 3.4, width: 0.5 }); say(a, "IT'S LIT!", '#ff8a5c', 54); }
+      else if (name === 'catch' && a) { a.rig.squash(0.65); kit.fx.ring({ x: a.px, y: 0.2, z: a.pz }, { color: '#ff4438', to: 3.4, width: 0.5 }); if (v.clock - said > 0.8) say(a, "IT'S LIT!", '#ff8a5c', 54); }
       else if (name === 'pass') {
         const from = byId.get(d.from)!, to = byId.get(d.to)!;
         for (const l of life) if (l.id >= 0 && s.spuds.some((p) => p.id === l.id && p.by === d.to)) l.hop = 0.26;
@@ -262,8 +271,9 @@ export default defineView3D<State>((v) => {
           heaps[h] = { x: d.x + Math.cos(an) * q, z: d.z + Math.sin(an) * q, s: 0.74 + ((i * 3 + messAt) % 4) * 0.14, left: 1 };
         }
         kit.cam.shake(0.6, 0.5); v.fx.hitstop(0.08); if (last) v.fx.flash('#fff3d0', 0.25, 0.4);
-        const q = v.project({ x: d.x, y: 2.6, z: d.z });
-        if (!last) v.fx.text(clamp(q.x, 240, 1680), clamp(q.y, 200, 940), 'MASHED!', { color: '#ffe066', size: 110 });
+        // Above the smoke, and small enough to leave the next one to run in the picture.
+        const q = v.project({ x: d.x, y: 6.6, z: d.z });
+        if (!last && v.clock - said > 0.8) v.fx.text(clamp(q.x, 200, 1720), clamp(q.y, 150, 900), 'MASHED!', { color: '#ffe066', size: 58 });
       } else if (name === 'swap' && a) { a.home = SWAP_FLY; a.rig.tint('#ffffff', 0); a.px = d.x; a.pz = d.z; a.blob.visible = true; }
       else if (name === 'shrink') wobble = 1.8;
       else if (name === 'bonk' && a) { a.rig.squash(0.75); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 6, kind: 'star', color: '#ffffff', speed: 5, size: 0.26 }); }

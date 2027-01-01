@@ -11,6 +11,7 @@ import { Bust } from '@/ui/Portrait';
 import './arrive.css';
 import { autoFull } from './device';
 import { Motif, press } from './parts';
+import { plural } from './words';
 
 /** Seats of people whose phone has gone. In the lobby there is nothing to lose yet, and nobody is held up with questions. */
 export const lostSeats = (s: ShellState | null): RoomPlayer[] => (s && s.phase !== 'lobby' ? s.players.filter((p) => !p.bot && p.entered && !p.connected) : []);
@@ -41,9 +42,9 @@ export function WereYou({ lost, fresh }: { lost: RoomPlayer[]; fresh: () => void
       <ul class={lost.length > 3 ? 'is-many' : ''}>
         {lost.map((p) => (
           <li key={p.id}>
-            <button type="button" style={{ '--p': p.color }} aria-label={`That’s me: ${p.name}, ${p.score} ${p.score === 1 ? 'point' : 'points'}`} aria-disabled={!!asked} onClick={press(() => back(p.id), 'ui_confirm')}>
+            <button type="button" style={{ '--p': p.color }} aria-label={`That’s me: ${p.name}, ${plural(p.score, 'point')}`} aria-disabled={!!asked} onClick={press(() => back(p.id), 'ui_confirm')}>
               <span class="rm-back-face"><Bust char={p.char} color={p.color} /><Shape shape={p.shape} color={p.color} class="rm-who-shape" /></span>
-              <span class="rm-back-who"><b>{p.name}</b><small>{p.score} {p.score === 1 ? 'point' : 'points'}</small></span>
+              <span class="rm-back-who"><b>{p.name}</b><small>{plural(p.score, 'point')}</small></span>
               <span class="rm-back-me display">{asked === p.id ? '…' : 'That’s me'}</span>
             </button>
           </li>

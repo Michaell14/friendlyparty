@@ -1,9 +1,11 @@
 /** Map with one pin. First tap places it roughly and zooms in; further taps, drags or arrow keys make it exact. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { Tap } from '@/engine/device';
+import { clamp } from '@/shared/math';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
-import { calm, capture, clamp, feel, send, Tap, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, send, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done } from './forms';
 import { Icon } from './icons';
 

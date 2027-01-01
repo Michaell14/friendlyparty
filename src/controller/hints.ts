@@ -1,6 +1,6 @@
 /** Which keys work for which controller. One source for the key caps on the widgets and for the laptop's help line. */
+import { padShape, type PadShape } from '@/shared/pads';
 import type { ControllerSpec } from '@/shared/types';
-import { padShape, type PadShape } from './padcore';
 import { worded } from './words';
 
 /** Labels for the pad: arrows when the keys sit left, right and on top; letters otherwise. */

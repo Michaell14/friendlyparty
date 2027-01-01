@@ -8,14 +8,15 @@
  *   teach(controls, hand, field)                          (teach.ts) which of these belong to which line of the instructions
  */
 import { useId } from 'preact/hooks';
-import type { PadButton } from '@/shared/types';
+import { clamp } from '@/shared/math';
 import type { Stick } from '@/shared/pads';
-import { accents, clamp, fit, INK, PHOSPHOR, textOn } from './core';
+import type { PadButton } from '@/shared/types';
+import { INK, PHOSPHOR, rgb, textOn } from '@/ui/color';
 import { iconPath } from './icons';
 import './look.css';
 
 /** Silhouettes in a 100×100 box. A, B, C and D never share one, so they can be told apart without colour. */
-export const KEY_SHAPES = {
+const KEY_SHAPES = {
   a: 'M50 4a46 46 0 1 0 0 92a46 46 0 1 0 0-92z',
   b: 'M31 5H69Q95 5 95 31V69Q95 95 69 95H31Q5 95 5 69V31Q5 5 31 5z',
   c: 'M32 7H68Q74 7 77 12L95 44Q98 50 95 56L77 88Q74 93 68 93H32Q26 93 23 88L5 56Q2 50 5 44L23 12Q26 7 32 7z',
@@ -23,14 +24,25 @@ export const KEY_SHAPES = {
 } as const;
 export type KeyShape = keyof typeof KEY_SHAPES;
 
+/** The network colours that stand out from the field, best first. */
+export function accents(field: string): string[] {
+  const f = rgb(field);
+  const far = (c: string) => { const [r, g, b] = rgb(c); return Math.abs(r - f[0]) + Math.abs(g - f[1]) + Math.abs(b - f[2]); };
+  return ['#ffd60a', '#12d6df', '#f53d9b', '#35d07f', '#ff8b2b', '#ff4438'].filter((c) => far(c) > 150);
+}
 /** Colours for the keys: the game's own wish, else network colours that stand out from the field. */
 export function keyColors(buttons: Pick<PadButton, 'color'>[], field: string): string[] {
   const free = accents(field);
   return buttons.map((b, i) => b.color ?? free[i % free.length]!);
 }
 
+/** Width of a word in Bagel Fat One, in em; a close guess that needs no canvas and works before the font has arrived. */
+export const wide = (w: string) => { let n = 0; for (const c of w) n += /[MWÄ@%]/.test(c) ? 0.98 : /[mw]/.test(c) ? 0.9 : /[IJil1!.,:;'’|]/.test(c) ? 0.4 : /[A-Z0-9?&]/.test(c) ? 0.72 : c === ' ' ? 0.3 : 0.6; return Math.max(0.5, n); };
+/** Font size at which every line fits into `width` px. */
+export const fit = (lines: string[], width: number, max: number, min = 12) => clamp(width / Math.max(...lines.map(wide)), min, max);
+
 /** How far the shadow sticks out below, in units of the key's width. */
-export const KEY_DROP = 9;
+const KEY_DROP = 9;
 const ROOM: Record<KeyShape, number> = { a: 78, b: 78, c: 74, d: 68 };
 
 interface KeyLook {

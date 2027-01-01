@@ -177,7 +177,7 @@ describe('strangers', () => {
     const junk: unknown[] = [null, 1, 'x', [], {}, true, -1e308, '__proto__', { toString: 1, valueOf: 1 }, { length: 1e9 }, Array(2000).fill({}), 'ä'.repeat(5000), { __proto__: null, constructor: 'x' }, '\u0000', NaN];
     const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)]!;
     const kinds = ['hello', 'create', 'view', 'sit', 'ui', 'p', 'act', 'ping', '__proto__', 'constructor', 7];
-    const uis = ['profile', 'settings', 'addBot', 'kick', 'vote', 'ready', 'react', 'playGame', 'board', 'toString', '__proto__'];
+    const uis = ['profile', 'settings', 'addBot', 'kick', 'vote', 'ready', 'react', 'playGame', 'toString', '__proto__'];
     const acts = ['choice', 'text', 'draw', 'stroke', 'undo', 'slide', 'swipe', 'aim', 'sling', 'cut', 'pin', 'order', 'lane', 'shake', 'hasOwnProperty'];
     const fields = ['code', 'token', 'as', 'view', 'on', 'x', 'y', 'b', 'at', 'c', 'u', 'act'];
     const obj = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, pick(junk)]));

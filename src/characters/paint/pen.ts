@@ -3,6 +3,8 @@
  * (100 = standing height, feet at y 0, y down, facing right); every render style then interprets that same list.
  */
 
+import { INK } from '@/ui/color';
+
 /** Path commands: 0 x y = move, 1 x y = line, 2 x1 y1 x2 y2 x y = cubic, 3 = close. */
 export type D = number[];
 
@@ -28,8 +30,7 @@ export interface Sh {
 
 /** Add to an x coordinate to turn that spline point into a hard corner. */
 export const K = 1000;
-export const INK = '#17122b';
-const TAU = Math.PI * 2;
+export { INK };
 
 /* ---------------------------------------------------------------- colour */
 
@@ -65,7 +66,7 @@ export const shadeOf = (c: string) => sat(mix(c, '#2a1458', lum(c) > 0.85 ? 0.2 
 
 /* ---------------------------------------------------------------- paths */
 
-export function trace(g: { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): void; closePath(): void }, d: D) {
+function trace(g: { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): void; closePath(): void }, d: D) {
   for (let i = 0; i < d.length; ) {
     const op = d[i];
     if (op === 2) { g.bezierCurveTo(d[i + 1]!, d[i + 2]!, d[i + 3]!, d[i + 4]!, d[i + 5]!, d[i + 6]!); i += 7; }
@@ -276,4 +277,3 @@ export class Pen {
   into(s: Sh) { this.cur = s; }
   private add(list: Sh[], s: Sh, cur = false) { list.push(s); if (cur) this.cur = s; return s; }
 }
-export { TAU };

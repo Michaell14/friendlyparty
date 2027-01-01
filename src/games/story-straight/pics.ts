@@ -134,6 +134,7 @@ const D: Record<AlibiPic, (k: Pen, g: G) => void> = {
 
 const SIZE = 260, BOX = 100, PAD = 6;
 const cache = new Map<string, HTMLCanvasElement>();
+export const forgetPics = () => cache.clear();
 /** A finished picture. Shade in the lower right is printed as dots, like everything else in this paper. */
 export function pic(name: AlibiPic): HTMLCanvasElement {
   let c = cache.get(name);

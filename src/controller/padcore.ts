@@ -7,8 +7,6 @@ import { bitOf, padShape, type PadShape } from '@/shared/pads';
 import type { ControllerSpec, KeyPress } from '@/shared/types';
 import { HABIT_MS, MASH_RATE, pressOf, TREMBLE_MS } from './easy';
 
-export { bitOf, padShape, type PadShape, type Stick } from '@/shared/pads';
-
 const DIRS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
 };

@@ -102,7 +102,7 @@ export class GlassBridge {
   dispose() { this.tex.dispose(); }
 }
 
-/** Decks at both ends, the steel plate, the golden gate, and row numbers, so that "row 5" on a phone can be found on the glass. */
+/** Decks at both ends, the steel plate, the golden door, and row numbers, so that "row 5" on a phone can be found on the glass. */
 export function buildDecks(kit: Kit3D, scene: THREE.Object3D, lanes: number) {
   const all = new THREE.Group(); scene.add(all);
   const set = new THREE.Group(); all.add(set);
@@ -112,7 +112,10 @@ export function buildDecks(kit: Kit3D, scene: THREE.Object3D, lanes: number) {
     kit.box(w - 0.4, 0.06, z - 0.4, top, { parent: set, x, y: 0 });
     for (const s of [-1, 1]) { kit.box(0.1, 0.1, z + 0.05, rim, { parent: set, x: x + s * w / 2, y: 0.02, kind: 'flat' }); kit.box(w, 0.1, 0.1, rim, { parent: set, x, y: 0.02, z: s * z / 2, kind: 'flat' }); }
   };
-  slab(START_X, DECK_W, d, '#0d2f78', '#1b55b4', ICE); slab(GOAL_X, DECK_W, d, '#5a3a12', '#a86a18', GOLD);
+  slab(START_X, DECK_W, d, '#0d2f78', '#1b55b4', ICE); slab(GOAL_X, DECK_W, d, '#8a4f0e', '#ffc23a', '#fff0b0');
+  // A carpet of two golds leads to the door.
+  const tw = (DECK_W - 0.5) / 3, rows = Math.round((d - 0.5) / tw), td = (d - 0.5) / rows;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < 3; c++) if ((r + c) % 2) kit.box(tw, 0.06, td, '#f09c1a', { parent: set, x: GOAL_X + (c - 1) * tw, y: 0.012, z: (r - (rows - 1) / 2) * td, cast: false });
   // Steel: grey, riveted, and the only thing out here that does not hum.
   slab(rowX(PLATE), PANE_W, d, '#4d5c86', '#8fa0c9', '#e6eeff');
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) kit.tube(0.09, 0.09, 0.08, '#dfe8ff', { parent: set, x: rowX(PLATE) + s * (PANE_W / 2 - 0.3), y: 0.05, z: (i - 2) * (d - 1) / 4, segments: 8 });
@@ -121,12 +124,26 @@ export function buildDecks(kit: Kit3D, scene: THREE.Object3D, lanes: number) {
   // Rails along both edges carry the light.
   for (const s of [-1, 1]) kit.box(rowX(ROWS - 1) - rowX(0) + PANE_W + 0.3, 0.09, 0.09, '#1f7fd0', { parent: set, z: s * (front + 0.06), y: -0.2, kind: 'flat' });
   kit.bake(set);
-  for (let r = 0; r < ROWS; r++) if (r !== PLATE) kit.sign(String(rowName(r)), { size: 0.95, color: '#ffffff', x: rowX(r), y: -0.35, z: front + 0.75, parent: all, outline: ABYSS });
-  // The prize hangs in a golden hoop at the back, where nobody stands in front of it.
-  const gate = kit.ringMesh(1.85, 0.17, GOLD, { parent: all, x: GOAL_X + 0.1, y: 1.9, z: -front - 0.5, kind: 'glow' }), halo = kit.halo(3.6, GOLD, { parent: all, x: GOAL_X + 0.1, y: 1.9, z: -front - 0.7 });
+  for (let r = 0; r < ROWS; r++) if (r !== PLATE) kit.sign(String(rowName(r)), { size: 0.95, color: '#ffffff', x: rowX(r), y: -0.3, z: front + 0.62, parent: all, outline: ABYSS });
+  // The door stands at the far end and looks at whoever comes along the glass, and at the sofa.
+  const door = new THREE.Group(); door.position.set(DOOR.x, 0, DOOR.z); door.rotation.y = -0.62; all.add(door);
+  const frame = new THREE.Group(), w = 1.45, h = 2.3; door.add(frame);
+  const arch = (r: number, top: number): [number, number][] => [[-r, 0], ...Array.from({ length: 13 }, (_, i): [number, number] => [-Math.cos((i / 12) * Math.PI) * r, top + Math.sin((i / 12) * Math.PI) * r]), [r, 0]];
+  kit.extrude([...arch(w + 0.42, h), [w, 0], ...arch(w, h).reverse().slice(1, -1), [-w, 0]], 0.5, GOLD, { parent: frame, bevel: 0.08, outline: true });
+  for (const s of [-1, 1]) { kit.box(0.86, 0.36, 0.9, '#f09c1a', { parent: frame, x: s * (w + 0.21), y: 0.18, round: 0.08, outline: true }); kit.box(1.16, h + 0.9, 0.14, '#ffdf7a', { parent: frame, x: s * (w + 0.32), y: h / 2 + 0.45, z: 0.52, ry: -s * 1.05, round: 0.05, outline: true }); }
+  kit.bake(frame);
+  // Plain light: brightest at the threshold, gold at the top.
+  const glow = new THREE.ShapeGeometry(new THREE.Shape(arch(w, h).map(([x, y]) => new THREE.Vector2(x, y)))), at = glow.getAttribute('position'), lo = new THREE.Color('#fffbe6'), hi = new THREE.Color('#ffcf4a'), tint = new THREE.Color(), cols = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) tint.copy(lo).lerp(hi, at.getY(i) / (h + w)).toArray(cols, i * 3);
+  glow.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const light = new THREE.Mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); light.position.z = 0.02; door.add(light);
+  const halo = kit.halo(3.6, '#8a5a10', { parent: door, y: 1.8, z: 0.4 });
+  const gate = new THREE.Group(); gate.position.set(0, h + w + 0.95, 0.3); door.add(gate);
   kit.prop('flag', { color: SAFE, x: rowX(PLATE), z: -front + 0.35, scale: 1.05, parent: all });
   return { all, gate, halo };
 }
+/** Where the door stands on the far deck. */
+export const DOOR = { x: GOAL_X + DECK_W / 2 + 0.55, z: -1.6 } as const;
 
 /** Where a swipe goes, written on the first row until the first feet land there. */
 export function laneHints(kit: Kit3D, scene: THREE.Object3D, lanes: number) {

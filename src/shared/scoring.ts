@@ -83,10 +83,9 @@ export function makeTeams(mode: GameMeta['mode'], ids: Pid[], pick: { shuffle<T>
     const solo = mixed.find((id) => (soloHistory[id] ?? 0) === fewest)!;
     return { teams: [[solo], ids.filter((id) => id !== solo)], solo };
   }
-  // Snake draft by score so the leaders do not end up together; ties are random because `mixed` is shuffled.
+  // Snake draft by score so the leaders do not end up together, and never more than one player apart; ties are random because `mixed` is shuffled.
   const order = mixed.slice().sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
   const teams: Pid[][] = [[], []];
   order.forEach((id, i) => teams[[0, 1, 1, 0][i % 4]!]!.push(id));
-  if (teams[0]!.length > teams[1]!.length + 1) teams[1]!.push(teams[0]!.pop()!);
   return { teams: pick.shuffle(teams), solo: null };
 }

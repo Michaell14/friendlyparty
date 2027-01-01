@@ -344,7 +344,7 @@ export default defineLogic<State>({
     function tickClock(dt: number) {
       if (state.golden) {
         more += dt;
-        if (more > 5 && state.balls.length < 5) { more = 0; drop(rng.range(-3, 3), rng.range(-3, 3), true); ctx.sfx('powerup'); ctx.banner('Another ball!', { color: '#ffd23f', sec: 0.9 }); }
+        if (more > 5 && state.balls.length < 5) { more = 0; drop(rng.range(-3, 3), rng.range(-3, 3), true); ctx.sfx('powerup'); ctx.emit('call', { text: 'Another ball!', color: '#ffd23f' }); }
         if (ctx.time - phaseAt > 28) end();
         return;
       }
@@ -353,12 +353,12 @@ export default defineLogic<State>({
       if (sec !== shown) { shown = sec; hud(); if (sec <= 5 && sec > 0) ctx.sfx('time_low'); }
       if (!rushed && clock <= RUSH) {
         rushed = true; drop(0, 0, true); ctx.sfx('powerup'); ctx.emit('rush');
-        ctx.banner('Golden ball!', { sub: 'Counts double', color: '#ffd23f', sec: 1.4 });
+        ctx.emit('call', { text: 'Golden ball counts double!', color: '#ffd23f' });
       }
       dry += dt;
       if (!rushed && dry > DRY && state.balls.length < 2 && clock > RUSH + 5) {
         drop(rng.range(-2, 2), rng.range(-2, 2)); ctx.sfx('powerup'); ctx.emit('extra');
-        ctx.banner('Second ball!', { sub: 'Nobody was scoring', color: '#ffffff', sec: 1.3 });
+        ctx.emit('call', { text: 'Nobody scored? Have a second ball!', color: '#ffffff' });
       }
       if (clock <= 0) {
         if (state.score[0] !== state.score[1]) { end(); return; }

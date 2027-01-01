@@ -11,15 +11,15 @@ export const NAME_MAX = 12;
 /** The album: how many photos a party keeps, and how long one may be as a data URL (about 110 KB of JPEG). */
 export const ALBUM_MAX = 8, PHOTO_CHARS = 150_000;
 
-export const PLAYER_COLORS: { color: string; dark: string; name: string; shape: PlayerShape; glyph: string }[] = [
-  { color: '#f92b41', dark: '#ad1730', name: 'Red', shape: 'circle', glyph: '●' },
-  { color: '#5ba8fc', dark: '#1c60bd', name: 'Blue', shape: 'triangle', glyph: '▲' },
-  { color: '#ffce0a', dark: '#b88500', name: 'Yellow', shape: 'square', glyph: '■' },
-  { color: '#16ce7c', dark: '#0b8250', name: 'Green', shape: 'star', glyph: '★' },
-  { color: '#9363fa', dark: '#5a2dc0', name: 'Purple', shape: 'diamond', glyph: '◆' },
-  { color: '#ff820a', dark: '#b34d00', name: 'Orange', shape: 'cross', glyph: '✚' },
-  { color: '#14ebf4', dark: '#0a8792', name: 'Cyan', shape: 'heart', glyph: '♥' },
-  { color: '#fa8ec4', dark: '#b33a7d', name: 'Pink', shape: 'hex', glyph: '⬢' },
+export const PLAYER_COLORS: { color: string; dark: string; name: string; shape: PlayerShape }[] = [
+  { color: '#f92b41', dark: '#ad1730', name: 'Red', shape: 'circle' },
+  { color: '#5ba8fc', dark: '#1c60bd', name: 'Blue', shape: 'triangle' },
+  { color: '#ffce0a', dark: '#b88500', name: 'Yellow', shape: 'square' },
+  { color: '#16ce7c', dark: '#0b8250', name: 'Green', shape: 'star' },
+  { color: '#9363fa', dark: '#5a2dc0', name: 'Purple', shape: 'diamond' },
+  { color: '#ff820a', dark: '#b34d00', name: 'Orange', shape: 'cross' },
+  { color: '#14ebf4', dark: '#0a8792', name: 'Cyan', shape: 'heart' },
+  { color: '#fa8ec4', dark: '#b33a7d', name: 'Pink', shape: 'hex' },
 ];
 
 /** Which games may come up. Every GameCategory belongs to exactly one pack. */
@@ -32,8 +32,8 @@ export const PACKS = {
 export type PackId = keyof typeof PACKS;
 
 export interface PartySettings {
-  /** tour = a run of minigames for points; board = dice, spaces and stars; free = pick any game, no party. */
-  mode: 'tour' | 'board' | 'free';
+  /** tour = a run of minigames for points; free = pick any game, no party. */
+  mode: 'tour' | 'free';
   rounds: number;
   pick: 'vote' | 'shuffle' | 'vip';
   packs: Record<PackId, boolean>;
@@ -73,7 +73,7 @@ export interface RoomPlayer {
   gained: number;
 }
 
-export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'duel' | 'break' | 'board' | 'finale';
+export type RoomPhase = 'lobby' | 'guide' | 'intro' | 'play' | 'results' | 'standings' | 'duel' | 'break' | 'finale';
 
 export interface FinaleAward { id: string; title: string; blurb: string; pid: Pid; points: number }
 
@@ -125,7 +125,6 @@ export interface ShellState {
     album: (string | null)[];
     /** "That's it for tonight": at which second of the finale the goodbye began. */
     bye: number | null };
-  board?: unknown;
   /** Ids of games already played this party. */
   played: string[];
 }
@@ -161,8 +160,7 @@ export type UiAction =
   | { a: 'goodnight' }
   | { a: 'playGame'; id: string }
   | { a: 'react'; emoji: string }
-  | { a: 'leave' }
-  | { a: 'board'; act: unknown };
+  | { a: 'leave' };
 
 export type ClientMsg =
   /** First message on every connection. `view`: this device also draws the big picture (TVs and laptops). */

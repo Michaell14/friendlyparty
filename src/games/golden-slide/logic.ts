@@ -1,6 +1,6 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { clamp, clamp01, separateCircles } from '@/shared/math';
-import { BACK, carry, CM, FOOT, HALF, pull, PUDDLE_R, RINGS, ROUNDS, SLIDE, START, TOWER_R, TROLLEY, trolleyZ, worth, X0, X1, type Setup } from './bar';
+import { BACK, carry, CM, FOOT, HALF, LEAN, pull, PUDDLE_R, RINGS, ROUNDS, SLIDE, START, TOWER_R, TROLLEY, trolleyZ, worth, X0, X1, type Setup } from './bar';
 
 export interface Statue {
   id: Pid;
@@ -29,16 +29,16 @@ interface Body { vx: number; vz: number; vy: number; w: number; total: number; t
 const AIM: ControllerSpec = { kind: 'sling', label: 'Pull back, let go' };
 const AGAIN: ControllerSpec = { kind: 'sling', label: 'Locked in. Pull again to change it' };
 const HOLD: ControllerSpec = { kind: 'info', icon: '🏆', title: 'Hold that pose', body: 'You are a statue. Statues do not steer.', tone: 'calm' };
-const AIM_SEC = [8.5, 7, 7, 7], WIND = 0.6, STAGGER = 0.45, COUNT = 3.1, r2 = (v: number) => Math.round(v * 1000) / 1000;
+const AIM_SEC = [8.5, 7, 7, 7], WIND = 0.6, STAGGER = 0.45, COUNT = 3.1, COS = Math.cos(LEAN), SIN = Math.sin(LEAN), r2 = (v: number) => Math.round(v * 1000) / 1000;
 
 export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, n = ctx.players.length, flip = rng.sign();
     const setups: Setup[] = [
-      { x: 8.4, z: 0, tower: null, trolley: false, name: 'Mind the edge' },
-      { x: 8.6, z: 1.5 * flip, tower: { x: 1.6, z: 0.3 * flip }, trolley: false, name: 'Champagne tower' },
-      { x: 7.4, z: -1.5 * flip, tower: null, trolley: true, name: 'Dinner is served' },
-      { x: 9.3, z: 0, tower: { x: 5.6, z: 0 }, trolley: true, name: 'Points count double' },
+      { x: 7.4, z: 0, tower: null, trolley: false, name: 'Mind the edge' },
+      { x: 7.6, z: 1.5 * flip, tower: { x: 1.8, z: 0.3 * flip }, trolley: false, name: 'Champagne tower' },
+      { x: 6.6, z: -1.5 * flip, tower: null, trolley: true, name: 'Dinner is served' },
+      { x: 8.2, z: 0, tower: { x: 4.7, z: 0 }, trolley: true, name: 'Everything counts double' },
     ];
     const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { vx: 0, vz: 0, vy: 0, w: 0, total: 0, ten: 0, off: 0, bumps: 0, last: 0, cm: 999, hold: 0, gx: 0, gz: 0, wait: 0, k: 0 }]));
     const state: State = { round: 0, phase: 'aim', goal: setups[0]!, tower: 0, cart: null, s: ctx.ids.map((id) => ({ id, x: START, y: 0, z: 0, ang: 0, st: 'aim', ax: 0, az: 0, set: false, tip: false, tp: 0 })) };
@@ -56,7 +56,7 @@ export default defineLogic<State>({
       state.phase = 'aim'; clock = 0; allSet = 0; puddle = null;
       state.goal = setups[state.round]!; state.tower = state.goal.tower ? 1 : 0; cvx = cvz = cvy = cw = 0;
       state.cart = state.goal.trolley ? { x: TROLLEY.x, y: 0, z: r2(trolleyZ(ctx.time)), ang: 0, free: false, tp: state.round } : null;
-      const gap = Math.min(3, (HALF * 2 - 1.7) / Math.max(1, n - 1)), slots = Array.from({ length: n }, (_, i) => ({ x: START - (n > 3 && i % 2 ? BACK : 0), z: (i - (n - 1) / 2) * gap })).sort((a, b) => a.x - b.x || +blocked(a.x, a.z) - +blocked(b.x, b.z) || Math.abs(a.z) - Math.abs(b.z));
+      const gap = Math.min(3, (HALF * 2 - 1.7) / Math.max(1, n - 1)), slots = Array.from({ length: n }, (_, i) => ({ x: START - (n > 3 && i % 2 ? BACK : 0), z: (i - (n - 1) / 2) * gap })).sort((a, b) => +blocked(a.x, a.z) - +blocked(b.x, b.z) || Math.abs(a.z) - Math.abs(b.z));
       const line = rng.shuffle(ctx.ids).sort((a, b) => bodies.get(a)!.total - bodies.get(b)!.total);
       turn = line.slice().reverse();
       line.forEach((id, i) => {
@@ -66,7 +66,7 @@ export default defineLogic<State>({
         ctx.control(id, AIM);
       });
       ctx.ids.forEach(plan);
-      if (state.round) { ctx.banner(state.goal.name, { color: '#ffd23f', sec: 1.3 }); ctx.sfx('gong', { vol: 0.5 }); ctx.emit('round', { n: state.round }); }
+      if (state.round) { ctx.sfx('gong', { vol: 0.5 }); ctx.emit('round', { n: state.round }); }
       hud();
     }
 
@@ -253,7 +253,7 @@ export default defineLogic<State>({
         const q = statue(pid), p = Math.hypot(a.v.x, a.v.y);
         // The phone sends a slack string right after letting go; a pull that is locked in stays.
         if (p < 0.17) { if (!q.set) q.ax = q.az = 0; return; }
-        q.ax = r2(a.v.x); q.az = r2(a.v.y);
+        q.ax = r2(a.v.x * COS - a.v.y * SIN); q.az = r2(a.v.x * SIN + a.v.y * COS);
         const was = q.set; q.set = a.k === 'sling';
         if (q.set) { ctx.sfx('ui_lock', { vol: 0.6 }); ctx.buzz(pid, 'tick'); ctx.emit('set', { id: pid }); if (!was) ctx.control(pid, AGAIN); }
       },
@@ -263,7 +263,8 @@ export default defineLogic<State>({
         if (state.phase !== 'aim' || q.set || (b.wait -= dt) > 0) return;
         b.k += dt / (1.1 + (1 - ctx.skill(pid)) * 1.2);
         const e = clamp01(b.k * 1.25), wob = (1 - e) * 0.35 * Math.sin(b.k * 9 + q.z), x = (b.gx - b.gz * wob) * (0.25 + 0.75 * e), y = (b.gz + b.gx * wob) * (0.25 + 0.75 * e);
-        pad.act(b.k >= 1 ? { k: 'sling', v: { x: b.gx, y: b.gz } } : { k: 'aim', v: { x, y } });
+        const pulled = b.k >= 1, gx = pulled ? b.gx : x, gz = pulled ? b.gz : y;
+        pad.act({ k: pulled ? 'sling' : 'aim', v: { x: gx * COS + gz * SIN, y: gz * COS - gx * SIN } });
       },
 
       timeout: () => ({ scores: final() }),

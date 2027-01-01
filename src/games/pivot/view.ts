@@ -8,8 +8,10 @@ import { Flat, paintPapers } from './house';
 import { FLY, type Mover, type Sofa, type State } from './logic';
 import { makeSofa, SEAT, type SofaRig } from './sofa';
 
-/** The middle of each flat, the lens, and how steeply the camera looks into the house. */
-const SIDE = HALF + WALL + 0.12, FOV = 24, PITCH = 0.84, DIST = 25.4, CARRY = 0.42, START = 2.9, LOOK = 0.75;
+/** The middle of each flat, the lens, and how steeply the camera looks into the house. A long lens: both outer walls stay in the picture from top to bottom. */
+const SIDE = HALF + WALL + 0.12, FOV = 15, PITCH = 0.84, DIST = 42, CARRY = 0.42, START = 2.9, LOOK = 0.75;
+/** Nobody has anything to say while people find out who pushes where. */
+const QUIET = 8;
 /** Nobody turns further from the audience than this. */
 const SHY = 0.55;
 
@@ -17,33 +19,35 @@ const LINES = {
   gate: ['Pivot!', 'Pivot! PIVOT!', 'Mind the paint!', 'Left! Other left!', 'Up! No, your up!', 'Who packed this?', 'Lift with your knees!', 'Almost there. Probably.'],
   crash: ['It was like that.', 'Ugly vase anyway.', 'Nobody saw that.', 'That was a gift.', 'We can glue it.'],
   behind: ['They are ahead!', 'Faster! Politely!', 'We can still do this.', 'I can hear them winning.'],
-  bricks: ['That is a wall.', 'Lovely view.'], nofit: ['Who measured this?', 'It fitted in the shop.'], kick: ['Special delivery!', 'Yours now!', 'Mind your heads!'], heave: ['Heave!', 'And up!'],
+  kick: ['Special delivery!', 'Yours now!', 'Mind your heads!'], heave: ['Heave!', 'And up!'],
 };
 
 interface Actor { id: Pid; t: 0 | 1; rig: ReturnType<View3D['char']>; root: THREE.Group; size: number; face: number; arrow: THREE.Object3D; ring: THREE.Object3D; push: number; x: number; y: number; sp: number; hop: number; kicked: number }
-interface Side { flat: Flat; sofa: SofaRig; at: number; high: number; upset: number; hopCat: number; tilt: number; say: { who: Pid; text: string; t: number; /** above the head, decided once */ low?: boolean } | null; quiet: number; dust: number }
+interface Side { flat: Flat; sofa: SofaRig; at: number; high: number; upset: number; hopCat: number; tilt: number; say: { who: Pid; text: string; t: number } | null; quiet: number; /** a short word at a window, waiting for its turn */ word: { text: string; color: string; x: number } | null; dust: number }
 
 export default defineView3D<State>((v) => {
   const { kit, scene } = v, colors = [v.meta.color, v.meta.color2] as const;
   kit.env('studio', { top: '#5b3a6e', bottom: '#8f5a7c', low: '#4a2f57', fog: '#8f5a7c', fogNear: 60, fogFar: 160, horizon: 'none', below: 'none', clouds: false, stars: false, ground: -999, shadowArea: 13, sun: [-0.38, 1, 0.42], sunColor: '#fff0d2', sunPower: 1.12, ambient: 1.5 });
 
   const sides: Side[] = [], actors: Actor[] = [], boxes = new Map<number, THREE.Group>(), flights = new Map<number, { from: THREE.Vector3; to: THREE.Vector3 | null; at: number }>();
-  let papers: ReturnType<typeof paintPapers> | null = null, over = -1, overAt = 0, party = Infinity, done = false;
+  let papers: ReturnType<typeof paintPapers> | null = null, over = -1, overAt = 0, party = Infinity, done = false, /** how far the picture leans after the sofas */ pan = 0, /** until when the big line has the picture to itself */ hush = 0;
 
   const camera = (x: number, y: number, z: number, dist: number, pitch: number): [[number, number, number], [number, number, number]] => [[x, y + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist], [x, y, z]];
-  kit.cam.set(...camera(0, 0.3, -1.75, DIST, PITCH), FOV);
+  kit.cam.set(...camera(0, 0.3, -1.9, DIST, PITCH), FOV);
 
   function build(s: State) {
     papers = paintPapers(s.course);
     for (const t of [0, 1] as const) {
       const flat = new Flat(kit, s.course, papers), sofa = makeSofa(kit, colors[t], t ? '#8a8fa8' : '#f0a04b'), o = s.sofas[t];
       scene.add(flat.root); flat.root.position.x = (t ? 1 : -1) * SIDE; flat.root.add(sofa.root);
-      sides.push({ flat, sofa, at: START, high: floorAt(s.course, o.x, o.y), upset: 0, hopCat: 0, tilt: 0, say: null, quiet: 0, dust: 0 });
+      sides.push({ flat, sofa, at: START, high: floorAt(s.course, o.x, o.y), upset: 0, hopCat: 0, tilt: 0, say: null, quiet: 0, word: null, dust: 0 });
     }
     for (const c of s.crew) {
-      const p = v.player(c.id), rig = v.char(c.id), root = new THREE.Group(), size = Math.min(1.25, 2.12 / rig.height) * (p.char === 'crabonara' ? 0.88 : 1);
+      const p = v.player(c.id), rig = v.char(c.id, { castShadow: s.crew.length < 7 }), root = new THREE.Group(), size = Math.min(1.25, 2.12 / rig.height) * (p.char === 'crabonara' ? 0.88 : 1);
       rig.group.scale.setScalar(size); root.add(rig.group); sides[c.t]!.flat.root.add(root);
-      const ring = kit.ringMesh(0.5, 0.05, p.color, { rx: Math.PI / 2, kind: 'flat', cast: false, parent: root, y: 0.05 });
+      // A full house gets soft round shadows: half the cost, and the rings show the place anyway.
+      if (s.crew.length > 6) { const blob = kit.blob(0.72); blob.position.y = 0.03; root.add(blob); }
+      const ring = kit.ringMesh(0.6, 0.1, p.color, { rx: Math.PI / 2, kind: 'flat', cast: false, parent: root, y: 0.05 });
       const arrow = kit.extrude([[0.62, -0.16], [0.95, -0.16], [0.95, -0.36], [1.45, 0], [0.95, 0.36], [0.95, 0.16], [0.62, 0.16]], 0.07, p.color, { flat: true, y: 0.05, outline: 0.045, cast: false, parent: root });
       actors.push({ id: c.id, t: c.t, rig, root, size, face: 0, arrow, ring, push: 0, x: 0, y: 0, sp: 0, hop: 0, kicked: 9 });
     }
@@ -64,9 +68,9 @@ export default defineView3D<State>((v) => {
   /** A line that neither side has used lately. */
   const fresh = (lines: string[]) => { const left = lines.filter((l) => !said.includes(l)), text = v.rng.pick(left.length ? left : lines); said.push(text); if (said.length > 6) said.shift(); return text; };
   const shout = (t: number, kind: keyof typeof LINES, who?: Pid) => {
-    const S = sides[t]!; if (S.quiet > 0 && kind !== 'nofit' && kind !== 'bricks') return;
+    const S = sides[t]!; if (S.quiet > 0 || v.time < QUIET || v.clock < hush || S.word) return;
     // First the crash, then the remark.
-    S.say = { who: who ?? v.rng.pick(v.teams[t]!), text: fresh(LINES[kind]), t: kind === 'crash' ? -0.8 : 0 }; S.quiet = 4.5;
+    S.say = { who: who ?? v.rng.pick(v.teams[t]!), text: fresh(LINES[kind]), t: kind === 'crash' ? -1 : 0 }; S.quiet = 5;
   };
 
   const M = new THREE.Vector3();
@@ -138,11 +142,13 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       if (!papers) build(s);
+      // Both flats are the same, so both sofas are mostly on the same side: the picture goes along, and nobody is cut off by its edge.
+      pan = damp(pan, done ? 0 : clamp((s.sofas[0].x + s.sofas[1].x) * 0.2, -1, 1), 1.6, dt);
       for (const t of [0, 1] as const) {
         const S = sides[t]!, o = s.sofas[t]; S.quiet = Math.max(0, S.quiet - dt);
         // The house slides past, the camera stands still.
         S.at = damp(S.at, Math.max(o.y + (done ? 0 : LOOK), START), 3.4, dt); S.high = damp(S.high, floorAt(s.course, o.x, o.y), 2.6, dt);
-        S.flat.root.position.set((t ? 1 : -1) * SIDE, -S.high, S.at);
+        S.flat.root.position.set((t ? 1 : -1) * SIDE - pan, -S.high, S.at);
         S.flat.update(S.at, { found: s.exit.found, real: s.exit.real, tried: s.exit.tried[t] }, v.clock, dt);
         drawSofa(s, o, dt);
       }
@@ -161,13 +167,13 @@ export default defineView3D<State>((v) => {
         const to = f.to ?? M.set(f.from.x * 2.6, f.from.y + 2, f.from.z - 8);
         g.visible = true; g.position.lerpVectors(f.from, to, k); g.position.y += Math.sin(k * Math.PI) * 3.4; g.rotation.set(k * 7, k * 5, 0);
       }
-      // What people say to each other while carrying a sofa.
-      for (const S of sides) {
+      // What people say to each other while carrying a sofa: at the top of their half, where nobody is carrying anything.
+      for (const [t, S] of sides.entries()) {
+        if (S.word && v.clock > hush) { v.fx.text(clamp(v.project({ x: S.flat.root.position.x + S.word.x, y: 0, z: 0 }).x, 290, 1630), 200, S.word.text, { color: S.word.color, size: 80, life: 1.5 }); S.word = null; S.say = null; S.quiet = 2; }
         const q = S.say; if (!q) continue;
-        q.t += dt; if (q.t > 1.7) { S.say = null; continue; } if (q.t < 0) continue;
-        // Below the speaker: that part of the house is done with, the way ahead stays in sight.
-        const a = actor(q.who), r = S.flat.root.position, x = r.x + a.root.position.x, y = r.y + a.root.position.y, z = r.z + a.root.position.z, left = a.t === 0, foot = v.project({ x, y: y - 0.1, z: z + 0.3 }), low = (q.low ??= foot.y > 880), tip = low ? v.project({ x, y: y + a.rig.height * a.size + 0.5, z }) : foot;
-        speech(v.g, q.text, clamp(tip.x, 60, 1860), clamp(tip.y, 190, 1000), { size: 46, maxW: 520, pop: q.t < 0.2 ? ease.outBack(q.t / 0.2) : q.t > 1.55 ? 1 - (q.t - 1.55) / 0.15 : 1, stroke: INK, fill: shade(colors[a.t], 0.82), kind: q.text.endsWith('!') ? 'shout' : 'say', bounds: { x: left ? 14 : 974, y: low ? 104 : clamp(tip.y, 190, 1000) - 20, w: 930, h: low ? 940 : 1060 - clamp(tip.y, 190, 1000) } });
+        q.t += dt; if (q.t > 1.7 || v.clock < hush || done) { S.say = null; continue; } if (q.t < 0) continue;
+        const a = actor(q.who), x = v.project(M.setFromMatrixPosition(a.root.matrixWorld)).x, left = t === 0;
+        speech(v.g, q.text, clamp(x, left ? 150 : 1110, left ? 810 : 1770), 232, { size: 46, maxW: 620, pop: q.t < 0.2 ? ease.outBack(q.t / 0.2) : q.t > 1.55 ? 1 - (q.t - 1.55) / 0.15 : 1, stroke: INK, fill: shade(v.player(q.who).color, 0.82), kind: 'say', bounds: { x: left ? 24 : 984, y: 104, w: 912, h: 940 } });
       }
     },
 
@@ -178,7 +184,7 @@ export default defineView3D<State>((v) => {
         case 'crash': {
           const S = sides[d.t]!, q = place(s, d.t, d.x, d.y, 0.5); S.flat.crash(d.i); S.upset = 1.6; S.hopCat = 1;
           kit.fx.burst(q, { n: 16, kind: 'chunk', color: ['#ffffff', '#4f8fd6', '#e0567c', '#f6c64a'], speed: 5.5, size: 0.2, up: 1.1 }); kit.cam.shake(0.35);
-          const at = v.project(q); v.fx.text(clamp(at.x, 220, 1700), clamp(at.y - 60, 170, 960), d.cost ? 'CRASH! 1 s' : 'CRASH!', { color: '#ffffff', size: 74, life: 1 });
+          const at = v.project(q); if (v.clock > hush) v.fx.text(clamp(at.x, 180, 1740), clamp(at.y - 50, 170, 960), 'CRASH!', { color: '#ffffff', size: 60, life: 0.8 });
           shout(d.t, 'crash'); break;
         }
         case 'gate': if (d.behind) shout(d.t, 'behind'); else if (d.room % 2 || d.room > 3) shout(d.t, 'gate'); break;
@@ -191,11 +197,12 @@ export default defineView3D<State>((v) => {
           flights.set(d.box, { from, to: d.to ? place(s, d.to.t, d.to.x, d.to.y) : null, at: v.clock });
           kit.fx.burst({ x: from.x, y: from.y + 0.5, z: from.z }, { n: 8, kind: 'star', color: ['#ffe08a', '#ffffff'], speed: 5, size: 0.3 }); shout(d.id ? a.t : 0, 'kick', d.id); break;
         }
-        case 'nofit': { const S = sides[d.t]!; S.flat.knock(); S.hopCat = 1; S.upset = 2; kit.cam.shake(0.5); const q = place(s, d.t, 0, S.flat.far - 0.3, 1.4); kit.fx.burst(q, { n: 14, kind: 'star', color: ['#ffe08a', '#ffffff'], speed: 5, size: 0.34 }); S.quiet = 0; shout(d.t, 'nofit'); break; }
+        case 'nofit': { const S = sides[d.t]!; S.flat.knock(); S.hopCat = 1; S.upset = 2; kit.cam.shake(0.5); const q = place(s, d.t, 0, S.flat.far - 0.3, 1.4); kit.fx.burst(q, { n: 14, kind: 'star', color: ['#ffe08a', '#ffffff'], speed: 5, size: 0.34 }); hush = v.clock + 2.05; break; }
         case 'curtain': {
-          const q = place(s, d.t, WINDOW_X * (d.i ? 1 : -1), sides[d.t]!.flat.far - 0.4, 1.2), at = v.project(q);
-          v.fx.text(clamp(at.x, 260, 1660), clamp(at.y - 70, 180, 960), d.ok ? 'HEAVE it out!' : 'Bricks!', { color: d.ok ? '#ffe08a' : '#ff9f7a', size: 80, life: 1.5 });
-          if (d.ok) kit.fx.burst(q, { n: 18, kind: 'spark', color: ['#ffe08a', '#ffffff'], speed: 5, size: 0.3 }); else { sides[d.t]!.quiet = 0; shout(d.t, 'bricks'); }
+          const x = WINDOW_X * (d.i ? 1 : -1), q = place(s, d.t, x, sides[d.t]!.flat.far - 0.4, 1.2);
+          // While the banner stands the word waits: one thing to read at a time.
+          sides[d.t]!.word = { text: d.ok ? 'HEAVE it out!' : 'Bricks!', color: d.ok ? '#ffe08a' : '#ff9f7a', x };
+          if (d.ok) kit.fx.burst(q, { n: 18, kind: 'spark', color: ['#ffe08a', '#ffffff'], speed: 5, size: 0.3 });
           break;
         }
         case 'finish': {

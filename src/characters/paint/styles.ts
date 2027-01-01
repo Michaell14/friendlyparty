@@ -22,7 +22,7 @@ export interface Env {
 }
 
 /** Outline weight in design units at a drawing height of 190 px. */
-export const LW = 2.4;
+const LW = 2.4;
 /** Lines thin out a little on big drawings, the way an illustrator would switch nibs. */
 const nib = (k: number) => LW * Math.min(1.3, Math.max(0.72, Math.pow(1.9 / k, 0.3)));
 
@@ -429,7 +429,7 @@ export function sprite(list: Sh[], w: number, h: number, ox: number, oy: number,
 
 /* ---------------------------------------------------------------- dispatch */
 
-export function setup(g: G, e: Env) { g.setTransform(e.k, 0, 0, e.k, e.ox, e.oy); g.lineJoin = 'round'; g.lineCap = 'round'; }
+function setup(g: G, e: Env) { g.setTransform(e.k, 0, 0, e.k, e.ox, e.oy); g.lineJoin = 'round'; g.lineCap = 'round'; }
 
 /** Room a style needs around the figure, in design units. */
 export const PAD: Record<CharStyle2D, number> = { toon: 2, flat: 1, pixel: 4, gameboy: 4, paper: 7, neon: 7, ghost: 12, chalk: 3, shadow: 2, blueprint: 4, comic: 4, sticker: 11, sketch: 3, stitch: 6, glass: 4, print: 4 };

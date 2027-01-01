@@ -16,8 +16,9 @@ const PICK = [5.5, 5, 4.6, 4.2], COPIES = 3, LOOT_CARDS = 5, LAST_LOOT = 8;
 const GRACE = 0.2;
 /** Until the first monster shows up there is nothing to decide: everybody can hop, and one coin jumps out of the chest for the quickest.
  *  Seconds since the lid went up; `take` is how long a close finish stays open. */
-export const LOOSE = { from: 0.42, to: 1.3, show: 1.45, take: 0.1 } as const;
-export const HOP = 0.42;
+export const LOOSE = { from: 0.46, to: 1.3, show: 1.45, take: 0.1, late: 0.45 } as const;
+/** A hop is shorter than the time before the coin, so whoever keeps hammering always lands in between. */
+export const HOP = 0.34;
 
 export interface Goblin {
   id: Pid;
@@ -148,8 +149,10 @@ export default defineLogic<State>({
       const m = minds.get(c.id)!;
       if (ctx.time < m.air) return;
       if (key !== 'laugh' && c.at === 'in') {
-        m.air = ctx.time + HOP; ctx.emit('hop', { id: c.id }); noisy('jump', c.id, 0.22);
-        const t = ctx.time - loose; if (loose >= 0 && t >= LOOSE.from && t < LOOSE.to) grabs.push({ id: c.id, at: ctx.pad(c.id).aAt });
+        // Hopping before the coin does means being in the air when it counts: watching the chest beats hammering the key.
+        const t = ctx.time - loose, early = loose >= 0 && t < LOOSE.from;
+        m.air = early ? loose + LOOSE.from + LOOSE.late : ctx.time + HOP; ctx.emit('hop', { id: c.id, early }); noisy('jump', c.id, 0.22);
+        if (loose >= 0 && t >= LOOSE.from && t < LOOSE.to) grabs.push({ id: c.id, at: ctx.pad(c.id).aAt });
       } else if (c.at === 'home') { m.air = ctx.time + 0.3; const sigh = key === 'sigh'; ctx.emit('ha', { id: c.id, t: sigh ? 'AW' : 'HA' }); noisy(sigh ? 'aww' : 'laugh', c.id, 0.3); }
     }
     /** The quickest hop gets the loose coin. Nobody? Then it lies there for whoever runs home first. */

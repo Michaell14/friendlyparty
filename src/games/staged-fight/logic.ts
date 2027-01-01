@@ -114,27 +114,25 @@ export default defineLogic<State>({
 
     function give(id: Pid, pts: number) { const b = mind(id); b.score += pts; b.stunts++; }
 
-    /** The FLY that belongs to these punches: everybody involved gets paid and the flyer takes off. */
+    /** The FLY that belongs to these punches: everybody involved gets the same and the flyer takes off. It takes two to fake a fight. */
     function sell(m: Fighter, landed: Hit[], at: number) {
       let top = 0, wx = 0, wz = 0, dbl = false;
-      const paid: { id: Pid; p: number }[] = [], again = landed.every((h) => h.again);
+      const paid: { id: Pid; p: number }[] = [], again = landed.every((h) => h.again), cast = landed.filter((h) => h.by !== 'ref' && h.by !== 'hammer');
+      for (const h of landed) { const err = Math.abs(at - h.at); top = Math.max(top, err <= PERFECT ? 3 : err <= GOOD ? 2 : 1); dbl ||= h.by !== 'hammer' && h.by !== 'ref' && (man(h.by).chair > 0 || inLight(m)); }
+      const each = Math.max(1, Math.floor(((top + 1) * (dbl ? 2 : 1)) / (again ? 2 : 1))) + Math.max(0, cast.length - 1) * 2;
       for (const h of landed) {
-        const err = Math.abs(at - h.at), q = err <= PERFECT ? 3 : err <= GOOD ? 2 : 1;
-        top = Math.max(top, q);
         const from = h.by === 'ref' ? ref : man(h.by === 'hammer' ? state.hammer!.by : h.by), d = Math.hypot(m.x - from.x, m.z - from.z) || 1;
         wx += (m.x - from.x) / d; wz += (m.z - from.z) / d;
         if (h.by === 'ref') { ref.st = 'pose'; ref.left = 0.6; ref.target = null; continue; }
         if (h.by === 'hammer') { give(state.hammer!.by, HAMMER_PAY); paid.push({ id: state.hammer!.by, p: HAMMER_PAY }); continue; }
-        const p = man(h.by), pb = mind(p.id), two = p.chair > 0 || inLight(m);
-        dbl ||= two;
-        const pts = Math.max(1, Math.floor((q * (two ? 2 : 1)) / (h.again ? 2 : 1)));
-        give(p.id, pts); paid.push({ id: p.id, p: pts });
+        const p = man(h.by), pb = mind(p.id);
+        give(p.id, each); paid.push({ id: p.id, p: each });
         pb.last = m.id; mind(m.id).last = p.id; busy(p);
         if (p.chair > 0 && --p.chair === 0) { ctx.emit('chairgone', { id: p.id }); ctx.sfx('crumble', { vol: 0.5 }); }
         set(p, 'pose', 0.42); ctx.buzz(p.id, 'hit');
       }
       const b = mind(m.id), hammered = landed[0]!.by === 'hammer';
-      const mine = hammered ? top : Math.max(1, Math.floor(((top + 1) * (dbl ? 2 : 1)) / (again ? 2 : 1))) + (landed.length - 1) * 2;
+      const mine = hammered ? top : each;
       give(m.id, mine); paid.push({ id: m.id, p: mine });
       if (top === 3) b.perfect++;
       b.link = 1; if (hammered) flown++;

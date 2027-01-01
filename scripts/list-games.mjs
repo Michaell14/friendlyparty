@@ -29,14 +29,14 @@ const old = readFileSync(DOC, 'utf8'), [OPEN, CLOSE] = ['<!-- table: npm run gam
 const top = old.slice(0, old.indexOf(OPEN)), tail = old.slice(old.indexOf(CLOSE) + CLOSE.length, old.indexOf('\n### '));
 if (!old.includes(OPEN) || !old.includes(CLOSE)) { console.error(`${DOC} has lost the two comments around its table.`); process.exit(1); }
 /** What people wrote below each heading, without the generated line in italics. */
-const notes = new Map([...old.matchAll(/^### \d+ · ([\w-]+) — .*\n([\s\S]*?)(?=^### |(?![\s\S]))/gm)].map(([, id, text]) => [id, text.replace(/^\*.*\*\n/, '').trim()]));
+const notes = new Map([...old.matchAll(/^### \d+ · ([\w-]+): .*\n([\s\S]*?)(?=^### |(?![\s\S]))/gm)].map(([, id, text]) => [id, text.replace(/^\*.*\*\n/, '').trim()]));
 
 const table = [
   `${GAMES.length} games: ${Object.keys(MODES).map((m) => `${count(m)} ${MODES[m]}`).join(', ')}.`, '',
   '| CH | Game | Folder | Who plays | Players | Kind | Controls | Length |', '| ---: | --- | --- | --- | --- | --- | --- | ---: |',
   ...GAMES.map((g) => `| ${g.channel} | ${g.title} | \`${g.id}\` | ${MODES[g.mode]} | ${players(g)} | ${g.category} | ${controls(g)} | ${g.duration} s |`),
 ].join('\n');
-const section = (g) => `### ${g.channel} · ${g.id} — "${g.title}"\n*${g.look}. ${g.view.toUpperCase()}, characters: ${g.charStyle}, music: ${g.music}.*\n${notes.get(g.id) || 'No note yet.'}\n`;
+const section = (g) => `### ${g.channel} · ${g.id}: "${g.title}"\n*${g.look}. ${g.view.toUpperCase()}, characters: ${g.charStyle}, music: ${g.music}.*\n${notes.get(g.id) || 'No note yet.'}\n`;
 const now = `${top}${OPEN}\n${table}\n${CLOSE}${tail}\n${GAMES.map(section).join('\n')}`;
 
 const gone = [...notes.keys()].filter((id) => !GAMES.some((g) => g.id === id)), bare = GAMES.filter((g) => !notes.get(g.id) || notes.get(g.id) === 'No note yet.').map((g) => g.id);

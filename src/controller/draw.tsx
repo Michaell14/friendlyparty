@@ -1,9 +1,11 @@
 /** Sketch pad. The canvas is only touched when something changes, and only where the pen is while drawing. */
 import type { CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { hasKeys } from '@/engine/device';
 import type { Stroke } from '@/shared/types';
 import { Button } from '@/ui/Button';
-import { capture, feel, hasKeys, isLight, onScreen, send, textOn, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { luminance, textOn } from '@/ui/color';
+import { capture, feel, keepDraft, onScreen, readDraft, send, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done } from './forms';
 import { Icon } from './icons';
 import { paintStrokes, thin } from './ink';
@@ -27,13 +29,14 @@ export function Draw(p: WidgetProps<'draw'>) {
   useTouchBlock(paper);
   const [color, setColor] = useState(colors[0]!);
   const [width, setWidth] = useState(SIZES[1]!);
-  const [count, setCount] = useState(0);
   const [ask, setAsk] = useState(false);
   const [sent, mark] = useSent(spec.submitted);
   const skip = !spec.live && spec.skip, [passed, setPassed] = useState(false); // passed: nothing to draw
   const max = spec.maxStrokes ?? 160;
   // Finished strokes with the number of pieces each was streamed in, so undo can take all of them back.
-  const done = useRef<{ s: Stroke; parts: number }[]>([]).current;
+  const [done] = useState<{ s: Stroke; parts: number }[]>(() => (readDraft<Stroke[]>(p) ?? []).map((s) => ({ s, parts: 0 })));
+  const [count, setCount] = useState(done.length);
+  useEffect(() => keepDraft(p, !spec.live && !spec.submitted && count > 0 && done.map((d) => d.s)), [count, spec.submitted]); // what is live is sent already
   const pen = useRef({ id: -1, raw: [] as number[], sentTo: 0, parts: 0, at: 0, left: 0, top: 0, k: 1, c: '', w: 0 }).current;
   const back = useRef<HTMLCanvasElement | null>(null); // everything finished, to redraw without re-tracing it all
 
@@ -45,7 +48,7 @@ export function Draw(p: WidgetProps<'draw'>) {
   const roomy = colors.length <= 5 || h - head - toolsFor(4, 0.75) >= w, perRow = colors.length <= 5 ? colors.length : roomy ? 4 : 8;
   const tools = wide ? 0 : toolsFor(perRow, roomy ? 0.75 : 0.35);
   const size = Math.max(120, Math.floor(wide ? Math.min(h - 4, w * 0.62) : Math.min(w, h - tools - head)));
-  const dark = isLight(colors[0]!); // chalk colours need a dark sheet
+  const dark = luminance(colors[0]!) > 0.45; // chalk colours need a dark sheet
   const res = Math.round(size * Math.min(2, window.devicePixelRatio || 1));
 
   /** Rebuilds the sheet of finished strokes and shows it. */

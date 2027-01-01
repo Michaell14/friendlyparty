@@ -5,6 +5,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { pictureHere } from '@/controller';
+import { KEYBOARD } from '@/engine/device';
 import { controller, me, shell } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { PLAYER_COLORS } from '@/shared/protocol';
@@ -74,7 +75,7 @@ function Float({ mirror, children }: { mirror: (on: boolean) => void; children?:
 }
 
 export default function LaptopApp() {
-  const root = useDevice(), picture = usePicture(), tall = useMedia('(max-aspect-ratio: 1/1)'), keys = useMedia('(any-pointer: fine) and (any-hover: hover)');
+  const root = useDevice(), picture = usePicture(), tall = useMedia('(max-aspect-ratio: 1/1)'), keys = useMedia(KEYBOARD);
   const s = shell.value, m = me.value, spec = controller.value.spec;
   const mirror = useState(false), [editing, edit] = mirror, [away, setAway] = useState(false);
   // Every sound key and slider agrees with every other.

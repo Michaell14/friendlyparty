@@ -5,13 +5,16 @@
 import type { CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
+import { hasKeys } from '@/engine/device';
 import { act, vibrate } from '@/engine/net';
+import { clamp } from '@/shared/math';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
 import { easy } from './comfort';
-import { accents, calm, capture, clamp, feel, hasKeys, send, useKeys, useLastCall, useNeutral, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, send, useKeys, useLastCall, useNeutral, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done, promptSize } from './forms';
 import { Icon } from './icons';
+import { accents } from './look';
 
 /* ------------------------------------------------------------------ sling */
 

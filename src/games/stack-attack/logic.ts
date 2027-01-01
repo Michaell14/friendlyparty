@@ -184,10 +184,17 @@ export default defineLogic<State>({
         const b = B(t.id);
         // Same height: more perfect drops, then the wider roof.
         scores[t.id] = t.n + b.perfect / 100 + t.w / 1000;
-        display[t.id] = t.n === 1 ? '1 floor' : `${t.n} floors`;
+        const level = state.towers.some((q) => q !== t && q.n === t.n);
+        display[t.id] = `${t.n} floor${t.n === 1 ? '' : 's'}${level && b.perfect ? `, ${b.perfect} perfect` : ''}`;
         stats[t.id] = { correct: b.perfect, falls: b.missed, hits: b.hits };
       }
       return { scores, display, stats };
+    }
+
+    /** Two towers of the same height on top: say what decided it. */
+    function photo() {
+      const top = [...state.towers].sort((a, b) => b.n - a.n || B(b.id).perfect - B(a.id).perfect || b.w - a.w), [a, b] = [top[0]!, top[1]!], x = B(a.id).perfect, y = B(b.id).perfect;
+      if (a.n === b.n) ctx.emit('tie', { text: x > y ? `Level at ${a.n}. ${x} perfect floors beat ${y}.` : a.w - b.w > 0.0005 ? `Level at ${a.n}. The wider roof wins.` : `Level at ${a.n}. Two champions.` });
     }
 
     ctx.after(GOLD_AT, () => { state.gold = true; ctx.emit('gold', {}); ctx.sfx('fanfare_small'); });
@@ -219,7 +226,7 @@ export default defineLogic<State>({
         if (state.ball && now >= state.ball.hit) crash();
         swingBall();
         ctx.hud({ timer: Math.max(0, Math.ceil(LENGTH - now)) });
-        if (over && state.towers.every((t) => t.st === 'done')) { ctx.sfx('cheer_big'); ctx.finish(result(), { outro: 4 }); }
+        if (over && state.towers.every((t) => t.st === 'done')) { ctx.sfx('cheer_big'); photo(); ctx.finish(result(), { outro: 4 }); }
       },
       bot(pid, p) {
         const t = state.towers.find((q) => q.id === pid)!, b = B(pid), skill = ctx.skill(pid);

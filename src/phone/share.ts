@@ -5,9 +5,10 @@ import { placeOf } from '@/shared/night';
 import { PLAYER_COLORS, type ShellState } from '@/shared/protocol';
 import type { Pid } from '@/shared/types';
 import { splitCaption } from '@/shell/albumPrint';
+import { BARS, INK, PHOSPHOR } from '@/ui/color';
 import { ordinal } from './words';
 
-const W = 1080, H = 1350, INK = '#17122b', PHOSPHOR = '#f6f7ff', BARS = ['#ffd60a', '#12d6df', '#35d07f', '#f53d9b', '#ff4438', '#3d5bff'];
+const W = 1080, H = 1350;
 
 export async function drawCard(s: ShellState, pid: Pid): Promise<File> {
   const m = s.players.find((p) => p.id === pid)!, order = s.finale!.order, place = placeOf(s.finale!, pid);

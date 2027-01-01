@@ -1,5 +1,5 @@
 /* A station with a paint pot and no rules: nothing here is straight, and nothing uses the network's cards or pills. */
-.pirate { --acid: #c6ff1a; --shift: 0s; color: var(--phosphor); }
+.pirate { --acid: #c6ff1a; color: var(--phosphor); }
 .pi-static { position: absolute; inset: calc(var(--u) * -600); opacity: 0.5; background:
   repeating-linear-gradient(0deg, transparent 0 calc(var(--u) * 11), #2a2347 calc(var(--u) * 11) calc(var(--u) * 14)),
   repeating-linear-gradient(93deg, transparent 0 calc(var(--u) * 170), #231c3d calc(var(--u) * 170) calc(var(--u) * 260), transparent calc(var(--u) * 260) calc(var(--u) * 420)); animation: pi-roll 2s steps(5) infinite; }

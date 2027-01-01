@@ -50,6 +50,7 @@ export function button(g: G, x: number, y: number, r: number, color: string, thr
 }
 
 const words = new Map<string, Sprite>();
+export const forgetWords = () => words.clear();
 /** Letters cut out of felt with a running stitch inside the edge. */
 export function feltText(g: G, text: string, x: number, y: number, size: number, color: string, o: { scale?: number; rot?: number; sy?: number; alpha?: number; plain?: boolean } = {}) {
   const key = `${text}|${size}|${color}|${o.plain ?? false}`;

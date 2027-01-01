@@ -1,15 +1,16 @@
 /** Laptop strip for everything that behaves like a gamepad. Other kinds only list their keys. */
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { bitOf, padShape } from '@/shared/pads';
 import type { ControllerSpec } from '@/shared/types';
 import { easy } from './comfort';
-import { capture, fit, type WidgetProps } from './core';
+import { capture, type WidgetProps } from './core';
 import { easyWords } from './easy';
 import { keyHints, padKeyCaps } from './hints';
 import { Icon } from './icons';
-import { keyColors } from './look';
+import { fit, keyColors } from './look';
 import { usePadCore } from './pad';
-import { bitOf, padShape, type PadCore } from './padcore';
+import type { PadCore } from './padcore';
 
 const isPad = (k: ControllerSpec['kind']) => k === 'pad' || k === 'tap' || k === 'alternate' || k === 'tilt';
 

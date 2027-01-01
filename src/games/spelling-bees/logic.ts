@@ -1,8 +1,8 @@
 import { SPELLING, type SpellingWord } from '@/content/spelling';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 
-/** Seconds. Reading and thinking get longer when the party asked for more time. */
-/** A slip is cheap. Guessing on is not: from the third wrong letter in a word on, the guesser sticks in honey and has to pull this often to get out. */
+/** Seconds; reading and thinking get longer when the party asked for more time. A slip is cheap. Guessing on is not: from the third wrong letter
+ *  in a word on, the guesser sticks in honey and has to pull this often (PULLS) to get out. */
 const SLIP = 1.2, PULLS = [16, 24, 32, 40, 48], PACE = 7, HINT = 9, HINTS = 2.2, GIVE_UP = 26, WON = 3, SWARM = 1.5, FLY = 0.55, LAST_AT = 58, SLEEPY = 13;
 
 export interface Tile { id: string; t: 0 | 1; by: Pid; ch: string; /** place in the word, or -1 while a bee still holds it */ at: number }
@@ -36,7 +36,7 @@ export default defineLogic<State>({
     const { rng } = ctx, size = [ctx.teams[0]!.length, ctx.teams[1]!.length] as const, few = Math.min(...size), many = Math.max(...size), used = new Set<string>();
     const bees: Bee[] = ctx.ids.map((id) => ({ id, t: ctx.teamOf(id) as 0 | 1, lock: false, stuck: 0, nap: false }));
     const state: State = { no: 0, clue: '', len: 0, worth: 1, last: false, back: false, stage: 'play', hint: [], tiles: [], bees, cells: [0, 0], answer: null, by: -1 };
-    const locked = new Map<Pid, number>(), glue = new Map<Pid, Glue>(), poked = new Map<Pid, number>(), tapped = new Map<Pid, number>(ctx.ids.map((id) => [id, 0])), good = new Map<Pid, number>(), bad = new Map<Pid, number>(), slips = [0, 0];
+    const locked = new Map<Pid, number>(), glue = new Map<Pid, Glue>(), poked = new Map<Pid, number>(), nudged = new Map<Pid, number>(), tapped = new Map<Pid, number>(ctx.ids.map((id) => [id, 0])), good = new Map<Pid, number>(), bad = new Map<Pid, number>(), slips = [0, 0];
     const minds = new Map<Pid, Mind>(ctx.ids.map((id) => [id, { knows: 0, act: 0, blurt: 0, poke: 0, push: 0, deaf: 0 }]));
     /** `word` as it reads, `line` in the order it is spelled. */
     let word = '', line = '', sheet = 0, from = 0, hints = 0, swarmAt = Infinity, waiting = [0, 0], told = [false, false], tie = false;
@@ -115,7 +115,10 @@ export default defineLogic<State>({
       if (ctx.time - (poked.get(id) ?? -9) < 0.45) return; poked.set(id, ctx.time);
       const g = glue.get(to), m = minds.get(to)!; if (g) g.left -= 2;
       if (ctx.time > m.deaf && state.tiles.some((q) => q.by === to && q.at < 0 && q.ch === line[placed(b.t)])) { m.deaf = ctx.time + 2.6; m.push = ctx.time + rng.range(0.35, 0.7); }
-      ctx.emit('point', { id, to }); ctx.buzz(to, 'tick'); ctx.sfx('pop', { vol: 0.35, rate: 1.3, pan: b.t ? 0.45 : -0.45 });
+      ctx.emit('point', { id, to });
+      // However many friends point: one shove at a time is enough for a phone.
+      if (ctx.time - (nudged.get(to) ?? -9) < 1.2) return; nudged.set(to, ctx.time);
+      ctx.buzz(to, 'tick'); ctx.sfx('pop', { vol: 0.35, rate: 1.3, pan: b.t ? 0.45 : -0.45 });
     }
     /** One pull after the other, and a little by itself. */
     function wriggle(b: Bee, dt: number) {
