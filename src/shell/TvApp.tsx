@@ -10,7 +10,7 @@ import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
 import { useDesk } from './beside';
 import { needsTap, useTvDevice } from './device';
-import { boss, byId, metaOf, tone } from './lib';
+import { boss, byId, metaOf, rehearsing, tone } from './lib';
 import { Back } from './parts/Back';
 import { CodePlate, showsCode } from './parts/CodePlate';
 import { CoverBack } from './parts/Cover';
@@ -47,7 +47,7 @@ const hijacked = (s: ShellState) => s.phase === 'intro' && s.twist?.k === 'pirat
 /** Undefined leaves it to the screen, null is silence: when both cards of the duel are on the table, nobody plays. */
 function tune(s: ShellState): TrackName | null | undefined {
   if (hijacked(s)) return 'sneaky';
-  if (s.practice) return undefined; // the game brings its own
+  if (rehearsing(s)) return undefined; // the game brings its own
   if (s.duel && s.phase === 'duel' && (s.duel.outcome || s.duel.decided.length > 1)) return null;
   return MUSIC[s.phase];
 }
@@ -76,7 +76,7 @@ function Screen({ s }: { s: ShellState }) {
   switch (s.phase) {
     case 'lobby': return <Lobby s={s} />;
     case 'guide': return <Guide s={s} />;
-    case 'intro': return hijacked(s) ? <Pirate s={s} /> : s.practice ? <Practice s={s} picture={<GameScreen key={s.practice.run} practice />} /> : <Intro s={s} />;
+    case 'intro': return hijacked(s) ? <Pirate s={s} /> : rehearsing(s) ? <Practice s={s} picture={<GameScreen key={s.practice!.run} practice />} /> : <Intro s={s} />;
     case 'play': return <GameScreen key={s.game!.run} />;
     case 'results': return <Results s={s} />;
     case 'standings': return <Standings s={s} />;
@@ -109,7 +109,7 @@ export default function TvApp() {
     <main class="tv" style={{ background: f.color }} data-phase={s?.phase ?? 'off'}>
       {'motif' in f && f.motif && <Motif key={s!.phase} kind={f.motif} color={tone(f.color, 0.09)} x={f.x} y={f.y} />}
       {s?.phase === 'intro' && !hijacked(s) && <div class="cover tv-cover"><CoverBack meta={metaOf(s.game!.id)} /></div>}
-      <div class={`tv-frame${s?.phase === 'play' ? '' : ' tv-open'}${s?.practice ? ' is-practice' : ''}${hint ? ' has-tap' : ''}`}>
+      <div class={`tv-frame${s?.phase === 'play' ? '' : ' tv-open'}${s && rehearsing(s) ? ' is-practice' : ''}${hint ? ' has-tap' : ''}`}>
         {s && <Suspense fallback={null}><div class="tv-screen" key={s.phaseId}><Screen s={s} /></div></Suspense>}
         {s && !s.paused && showsCode(s) && <CodePlate code={s.code} />}
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>

@@ -4,7 +4,8 @@
 .gd-words { flex: 1; min-width: 0; }
 .gd-title { font-size: calc(var(--u) * 96); font-weight: 400; }
 .gd-sub { display: flex; align-items: center; gap: 0.5em; height: calc(var(--u) * 62); margin-top: calc(var(--u) * 18); font-size: calc(var(--u) * 50); font-weight: 700; line-height: 1; white-space: nowrap; }
-.gd-sub .pill { font-size: calc(var(--u) * 40); }
+.gd-sub .pill { flex: none; font-size: calc(var(--u) * 40); }
+.gd-say { flex: 1; min-width: 0; display: flex; } .gd-say > span { flex: 1; min-width: 0; }
 .gd-clock { flex: none; display: grid; place-items: center; width: calc(var(--u) * 170); height: calc(var(--u) * 150); padding-bottom: 0.04em; background: var(--phosphor); border: calc(var(--u) * 6) solid var(--ink); border-radius: calc(var(--u) * 48); font-size: calc(var(--u) * 104); box-shadow: 0 calc(var(--u) * 8) 0 var(--ink); }
 .gd-clock.is-low { background: var(--red); animation: in-pop 260ms var(--out-back); }
 .gd-clock.is-done { padding: 0; background: var(--green); animation: in-pop 260ms var(--out-back); } .gd-clock.is-done .tvi { stroke-width: 4; }

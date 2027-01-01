@@ -223,6 +223,7 @@ button.rm-chair:active { transform: scale(0.95); }
 .rm-ready-ok > .rm-ic { flex: none; width: 2.2rem; height: 2.2rem; color: var(--green); }
 .rm-ready-ok b { display: block; font-size: 1.5rem; }
 .rm-ready-ok .rm-face { border-color: var(--phosphor); } .rm-ready-ok .rm-face:nth-child(n + 5) { display: none; }
+.rm-two > .rm-slow { flex: 1; min-width: 0; display: grid; place-items: center; padding: 0.2rem 0.7rem; border-radius: 1.2rem; font-size: 1rem; line-height: 1.1; text-align: center; text-wrap: balance; }
 .rm-two > .rm-still { flex: 1; min-width: 0; line-height: 1.1; } .rm-two > .rm-try:only-child { flex: 1; }
 .rm-still { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-weight: 700; } .rm-still .rm-face:nth-child(n + 4) { display: none; }
 /* Whatever room is left above the button belongs to the character, waiting on top of it. */
@@ -234,7 +235,7 @@ button.rm-chair:active { transform: scale(0.95); }
 /* Somebody who wants to read more does not look at the keys, and a small phone has no room for both. */
 @container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .is-open ~ :is(.rm-ctl, .rm-wait) { display: none; } }
 /* Ready is two lines taller than its button: on a short phone the keys leave that room from the start, so nothing jumps. */
-@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-intro { gap: 0.6rem; } .rm-ctl { --art: 4.4rem; height: 7.6rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; line-height: 1.05; } }
+@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-intro { gap: 0.55rem; } .rm-ctl { --art: 4.2rem; height: 6.8rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; line-height: 1.05; } .rm-two > .rm-try .btn-face { padding-block: 0.3rem; } }
 @container rm (max-height: 31rem) and (max-aspect-ratio: 5/4) {
   .rm-intro { gap: 0.5rem; } .rm-intro .rm-head h1 { font-size: 1.5rem; } .rm-intro .rm-head { min-height: 0; }
   .rm-goal { font-size: 1.25rem; } .rm-brief-text { padding: 0.5rem 0.8rem; gap: 0.3rem; } .rm-role { font-size: 1.1rem; } .rm-more { min-height: 2.75rem; }

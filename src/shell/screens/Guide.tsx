@@ -83,7 +83,7 @@ export function Guide({ s }: { s: ShellState }) {
       <header class="gd-head">
         <div class="gd-words">
           <Fit as="h1" text={title} class="display gd-title in" />
-          <p class="gd-sub in" style={{ '--i': 1 }}>{s.rounds > 1 && !over && stage !== 'draw' && (s.finaleRound ? <b class="pill gd-factor">{factorLabel(s.finaleFactor)}</b> : <span class="pill">Game {s.round} of {s.rounds}</span>)}<span aria-live="polite">{sub}</span></p>
+          <p class="gd-sub in" style={{ '--i': 1 }}>{s.rounds > 1 && !over && stage !== 'draw' && (s.finaleRound ? <b class="pill gd-factor">{factorLabel(s.finaleFactor)}</b> : <span class="pill">Game {s.round} of {s.rounds}</span>)}<span class="gd-say" aria-live="polite"><Fit text={sub} /></span></p>
         </div>
         {left !== null ? <b class={`gd-clock display in${left <= 3 ? ' is-low' : ''}`} key={left <= 3 ? left : 'c'} aria-hidden="true">{left}</b> : done && !g.picked && <b class="gd-clock is-done"><Icon name="check" /></b>}
       </header>

@@ -47,6 +47,11 @@
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-intro.has-more { gap: 0.4rem 0.8rem; } .has-more .rm-ready .rm-fate b { font-size: 1.25rem; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 21rem) { .has-more .rm-mission-in b, .has-more .rm-mission-cover small span, .has-more .rm-ready :is(.rm-slow, .rm-still, .rm-fate-note) { display: none; } .has-more :is(.rm-mission, .rm-mission-in) { min-height: 3.2rem; } }
 
+/* Who is ready has read the keys: on a phone the mission, and who is missing, need that room more. The call is on the television, in the clock and in the button's wobble as well. */
+@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .rm-intro.is-told .rm-ctl { display: none; } }
+@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .has-more .rm-ready { gap: 0.4rem; } .has-more .rm-ctl { height: 4.9rem; } }
+@container rm (max-height: 42rem) and (max-aspect-ratio: 5/4) { .has-more .rm-ready > .rm-slow { display: none; } }
+
 /* All in, where the ready key would be. */
 .rm-ready .rm-fate-note { margin-top: 0.45rem; }
 .rm-ready .rm-fate { min-height: 6.6rem; }
@@ -54,6 +59,7 @@
   .rm-ready .rm-fate { min-height: 4.9rem; }
   .rm-ready .rm-fate .rm-art { display: none; }
 }
+@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-ready .rm-fate-note { margin-top: 0; } }
 @container rm (max-height: 44rem) { .rm-ready .rm-fate-face { padding-block: 0.45rem 0.5rem; } .rm-ready .rm-fate b { font-size: 1.6rem; } }
 @container rm (max-width: 22.39rem) { .rm-fate b { font-size: 1.5rem; } .rm-fate-face > span { font-size: 0.95rem; } }
 

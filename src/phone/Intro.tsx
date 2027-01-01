@@ -104,10 +104,11 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
   const missing = unready(s), slow = useCalled(s, m, cast);
 
   const react = useReacting(), cheer = useJust(m.ready, 1300), fidget = useMoments([2.2]) < 1;
+  const call = slow && <p class="rm-slow" role="status">{missing.length > 1 ? 'Some are ready. You too?' : 'Everybody else is ready.'}</p>;
   // Nothing counts in there, and it changes nothing about being ready.
   const practice = <Button class="rm-try" color="phosphor" onPress={() => ui({ a: 'practice', on: true })}><Icon name="play" />Practice</Button>;
   return (
-    <div class={`rm-intro${mission || bets ? ' has-more' : ''}`}>
+    <div class={`rm-intro${mission || bets ? ' has-more' : ''}${mission && m.ready ? ' is-told' : ''}`}>
       <Motif kind="quarters" />
       <div class="rm-head">
         <div><h1 class="display">{meta.title}</h1><p>{company(meta, side, mates, rivals)}{factor && <b class="rm-factor">{factor}</b>}</p></div>
@@ -120,9 +121,9 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
       {cast && mission && <Suspense fallback={<div class="rm-mission" />}><MissionCard m={mission} /></Suspense>}
       <div class="rm-wait"><Figure char={m.char} color={m.color} pose={react || cheer ? 'cheer' : 'idle'} mood={react ? 'love' : m.ready ? 'happy' : 'normal'} live={fidget || react || cheer} /></div>
       <div class="rm-ready">
-        {slow && <p class="rm-slow" role="status">{missing.length > 1 ? 'Some are ready. You too?' : 'Everybody else is ready.'}</p>}
+        {!bets && call}
         {!cast ? <Reactions /> : bets
-          ? <><div class="rm-two">{practice}{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</div><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense></>
+          ? <><div class="rm-two">{practice}{call}{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</div><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense></>
           : !m.ready ? <div class="rm-two">{practice}<Button wide size="l" color="yellow" sound={null} class={slow ? 'is-slow' : ''} onPress={getReady}>Ready</Button></div>
           : <>
             <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{missing.length ? `Waiting for ${namesOr(missing, 14, String(missing.length))}` : 'Here we go.'}</span>{missing.length > 0 && <Faces list={missing} />}</p>

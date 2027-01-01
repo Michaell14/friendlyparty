@@ -36,3 +36,28 @@ describe('styles of the screens', () => {
     expect(loose).toEqual([]);
   });
 });
+
+describe('a picture while somebody practises', () => {
+  const look = async (page: 'tv' | 'join', as: string | null, pids: string[]) => {
+    const { rehearsing } = await import('@/shell/lib'), { shell, you } = await import('@/engine/net'), { route } = await import('@/route');
+    const player = (id: string) => ({ id, name: id, bot: false, connected: true, entered: true, ready: false });
+    route.value = { page, code: 'ABCD' }; you.value = as;
+    shell.value = { phase: 'intro', players: [player('a'), player('b')], practice: { run: 2, goAt: 0, pids, teams: [], solo: null } } as never;
+    const shown = rehearsing(shell.value!);
+    shell.value = null; you.value = null; route.value = { page: 'home' };
+    return shown;
+  };
+  it('shows the game on the screen of the room, whoever started it', async () => {
+    expect(await look('tv', null, ['a'])).toBe(true);
+    expect(await look('tv', 'b', ['a']), 'a laptop that is the television as well').toBe(true);
+  });
+  it('leaves the rules on somebody’s own screen until they try the game themselves', async () => {
+    expect(await look('join', 'b', ['a'])).toBe(false);
+    expect(await look('join', 'b', ['a', 'b'])).toBe(true);
+  });
+  it('starts on a laptop with a key that no game and no mission uses', () => {
+    const controllers = Object.values(import.meta.glob('../src/controller/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n');
+    const strip = Object.values(import.meta.glob('../src/phone/Strip.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)[0];
+    expect(strip).toContain("code === 'KeyT'"); expect(controllers).toContain("'KeyP'"); expect(controllers).not.toMatch(/\bKeyT\b/);
+  });
+});

@@ -5,6 +5,7 @@ import { calm } from '@/engine/calm';
 import { isVip, me, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
+import { practising } from '@/shared/intro';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { listNames } from '@/shared/text';
 import type { CharStyle2D, GameCategory, GameMeta, GameMode, Pid } from '@/shared/types';
@@ -28,6 +29,8 @@ export const reader = (s: ShellState): RoomPlayer | null => {
   const m = me.value;
   return m && (route.value.page !== 'tv' || !s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.entered)) ? m : null;
 };
+/** The picture shows the practice round: always on the screen of a room, on somebody's own only once they take part themselves. Until then it keeps the rules they are reading. */
+export const rehearsing = (s: ShellState): boolean => { const own = reader(s); return !!s.practice && (!own || practising(s, own.id)); };
 /** The same for a line that comes with a game. */
 export const forRemote = (text: string) => text.replace(/\bphone(?=s?\b)/g, remoteWord());
 

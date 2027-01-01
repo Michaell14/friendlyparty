@@ -121,9 +121,20 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 /* Practice has the keys of the game and two of its own. */
 @media (min-width: 960px) { .lap-strip.is-trying .rm-react { display: none; } }
 @media (min-width: 960px) and (max-width: 1239px) { .lap-strip.is-trying :is(.lap-you > b, .lap-next span, .lap-ready kbd) { display: none; } }
-/* A part to play and up to three keys: that line is for learning. */
+/* The rules with the keys of this keyboard: that line is for learning. What is small or said elsewhere goes first. */
+@media (min-width: 960px) { .lap-strip.is-learning .rm-react { display: none; } }
+@media (min-width: 960px) and (max-width: 1599px) {
+  .lap-strip.is-learning :is(.lap-ready kbd, .lap-say span, .lap-score), .lap-strip.is-learning.has-mission .lap-say { display: none; }
+  .lap-strip.is-learning .ct-secret-cover { padding-inline: 0.8rem 0.4rem; }
+}
 @media (min-width: 960px) and (max-width: 1439px) {
-  .lap-strip[data-phase=intro]:has(.lap-say + .lap-learn) .rm-react { display: none; }
+  .lap-strip.is-learning .lap-learn { column-gap: 0.9rem; } .lap-strip.is-learning .lap-learn li { gap: 0.35rem; }
+  .lap-strip.is-learning .lap-learn .ct-cap { font-size: 1rem; }
+}
+@media (min-width: 960px) and (max-width: 1319px) { .lap-strip.is-learning :is(.lap-you > b, .lap-say) { display: none; } .lap-strip.is-learning .lap-learn li > span:last-child { max-width: 6.2rem; } }
+@media (min-width: 960px) and (max-width: 1239px) { .lap-strip.has-mission .btn-face { padding-inline: 0.7em; } }
+/* A part to play and up to three keys. */
+@media (min-width: 960px) and (max-width: 1439px) {
   .lap-say + .lap-learn:has(li:nth-child(3)) { column-gap: 0.9rem; }
   .lap-say + .lap-learn:has(li:nth-child(3)) li > span:last-child { max-width: 6.2rem; }
 }

@@ -35,7 +35,7 @@ function useShortcut(fn: (code: string) => boolean | void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const at = e.target instanceof Element ? e.target : null;
-      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || at?.closest('input, textarea, [role=dialog]') || ((e.code === 'Enter' || e.code === 'Space') && at?.closest('button, a'))) return;
+      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || at?.closest('input, textarea, [role=dialog]') || (e.code === 'Enter' && at?.closest('button, a'))) return;
       if (latest.current(e.code.replace('Numpad', 'Digit').replace('DigitEnter', 'Enter'))) e.preventDefault();
     };
     addEventListener('keydown', key);
@@ -87,11 +87,11 @@ function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
   const cast = game.teams.some((t) => t.includes(m.id));
   const solo = game.solo === m.id, role = !meta?.secretRoles && meta?.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
   // All in is answered with 1 and 2, so a game that uses them as well would only confuse.
-  const keys = !meta || (reader(s) && !s.practice) ? [] : teach(role?.controls ?? meta.controls, solo ? game.keys?.solo : game.keys?.crew, m.color).filter((t) => t.caps.length && !(bets && t.caps.includes('1')));
+  const keys = !meta || reader(s) ? [] : teach(role?.controls ?? meta.controls, solo ? game.keys?.solo : game.keys?.crew, m.color).filter((t) => t.caps.length && !(bets && t.caps.includes('1')));
   const practise = () => ui({ a: 'practice', on: true });
   useShortcut((code) => {
     if (!cast || pirate || s.paused) return false;
-    if (code === 'Space') { press(practise)(); return true; }
+    if (code === 'KeyT') { press(practise)(); return true; } // T for try. The space bar is a key of most games, and P turns a secret mission over
     if (code !== 'Enter' || m.ready || bets) return false;
     audio.unlock(); getReady(); return true;
   });
@@ -102,7 +102,7 @@ function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
     {role && <Say title={role.name}>{solo ? 'That is you.' : 'You are one of them.'}</Say>}
     {keys.length > 0 && <ul class="lap-learn" aria-label="Your keys">{keys.map((t) => <li key={t.icon + t.label}><Caps keys={t.caps} /><span>{fits(t.label, { keys: true, picture: false }, t.icon !== 'choose')}</span></li>)}</ul>}
     {mission && <div class="cs lap-secret"><Secret label={`Secret mission, +${mission.points}`} text={mission.text} /></div>}
-    <Button class="lap-ready lap-try" color="phosphor" onPress={practise}>Practice<kbd class="ct-cap">Space</kbd></Button>
+    <Button class="lap-ready lap-try" color="phosphor" onPress={practise}>Practice<kbd class="ct-cap">T</kbd></Button>
     {bets ? <Picks label="Play safe or go all in" open={!s.paused} value={note.value.bet} pick={(v) => ui({ a: 'bet', v: v as 'safe' | 'all' })} list={[{ id: 'safe', name: 'Play safe', color: 'var(--cyan)' }, { id: 'all', name: 'All in', color: 'var(--magenta)' }]} /> : m.ready ? <p class="lap-ok display" role="status"><Icon name="check" />Ready</p>
       : <Button class="lap-ready" color="yellow" sound={null} onPress={getReady}>Ready<kbd class="ct-cap">Enter</kbd></Button>}
   </>;
@@ -186,7 +186,7 @@ export function Strip({ edit }: { edit: () => void }) {
   const s = shell.value!, m = me.value!, { score, rank } = useStanding(m, s);
   return (
     // A click never takes the focus: afterwards the space bar would press that button again instead of jumping.
-    <section class={`lap-strip${BUSY.has(s.phase) ? ' is-busy' : ''}${practising(s, m.id) ? ' is-trying' : ''}`} data-phase={s.phase} data-paused={s.paused ? '' : undefined} style={{ '--me': m.color }} aria-label="Your controls" onMouseDown={(e) => e.preventDefault()}>
+    <section class={`lap-strip${BUSY.has(s.phase) ? ' is-busy' : ''}${practising(s, m.id) ? ' is-trying' : s.phase === 'intro' && !reader(s) ? ` is-learning${s.twist?.k === 'mission' && note.value.mission ? ' has-mission' : ''}` : ''}`} data-phase={s.phase} data-paused={s.paused ? '' : undefined} style={{ '--me': m.color }} aria-label="Your controls" onMouseDown={(e) => e.preventDefault()}>
       <p class="lap-you"><Bust char={m.char} color={m.color} /><b>{m.name}</b><Shape shape={m.shape} color={m.color} />{SCORED.has(s.phase) && s.round > 0 && rank !== null && <span class="lap-score"><b class="display">{score}</b><i>{ordinal(rank)}</i></span>}</p>
       <div class="lap-now" key={s.phaseId}><Now s={s} m={m} edit={edit} /></div>
       <Reactions row />
