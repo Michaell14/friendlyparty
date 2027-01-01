@@ -251,7 +251,7 @@ export default defineView3D<State>((v) => {
           rig.tint('#000000', 0); rig.squash(1.3);
           if (d.st === 'roof') { a.z = -0.3; kit.fx.dust({ x: d.x, y: ROOF, z: -0.2 }, { n: 6, color: '#f4e7cf', size: 0.4 }); }
         }
-        if (a.st !== d.st) { a.st = d.st; a.since = 0; a.tier = 0; }
+        if (a.st !== d.st) { a.st = d.st; a.since = 0; a.tier = 0; if (d.st === 'in' && !board.vals[d.k]) rig.tint('#2a1030', 0.5); } // soot until the next dive
         a.since += dt;
         const vx = (d.x - a.px) / Math.max(dt, 1e-3), vy = (d.y - a.py) / Math.max(dt, 1e-3);
         a.vx = damp(a.vx, vx, 14, dt); a.vy = damp(a.vy, vy, 14, dt); a.px = d.x; a.py = d.y;
@@ -328,7 +328,7 @@ export default defineView3D<State>((v) => {
         say(0, r.y, 1, `ROW! +${d.v}`, col, 84);
       } else if (name === 'pay') { const p = plates[d.k]!; p.pop = 1; const big = d.v >= 50; fly(clamp(Math.round(d.v / 4), 2, 16), { x: pocketX(d.k), y: 0.2, z: 1 }, { x: pocketX(d.k), y: 0.6, z: 0.8 }, big ? 3.4 : 1.9); say(pocketX(d.k), 3.95, 1, `+${d.v}`, big ? GOLD : '#ffffff', big ? 86 : 56); a!.rig.squash(0.55); if (big) kit.cam.punch(0.35); }
       else if (name === 'bust') {
-        plates[d.k]!.pop = 1; a!.rig.squash(0.35); a!.rig.tint('#2a1030', 0.5);
+        plates[d.k]!.pop = 1; a!.rig.squash(0.35);
         kit.fx.burst({ x: pocketX(d.k), y: 0.8, z: 0.8 }, { n: 14, kind: 'smoke', color: ['#5a2440', '#2a1030'], speed: 3, size: 0.6, life: 0.8 });
         say(pocketX(d.k), 3.95, 1, d.v ? `-${d.v}` : 'NOTHING TO LOSE', d.v ? '#ff8fa0' : '#ffffff', d.v ? 76 : 40);
         if (d.v) { fly(clamp(Math.round(d.v / 3), 3, 22), { x: pocketX(d.k), y: 1.2, z: 1 }, { x: s.truck.x, y: 1, z: TRUCK_Z }, 3.5); potPop = 1; }

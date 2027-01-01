@@ -53,17 +53,25 @@ export class SnapshotBuffer {
     const due: GameEvent[] = [];
     if (this.events.length) {
       const keep: typeof this.events = [];
-      for (const e of this.events) if (e.time <= this.time + 0.001 || newest.time === 0) due.push(e.ev); else keep.push(e);
+      // What happened between two snapshots is told when the second one is on screen, so that an event never speaks of something
+      // the state does not know yet. Sounds and banners do not look at the state and come on time.
+      const shown = Math.min(this.time, this.snaps[this.at()]!.time);
+      for (const e of this.events) if (e.time <= (e.ev.e === 'fx' ? shown : this.time) + 0.001 || newest.time === 0) due.push(e.ev); else keep.push(e);
       this.events = keep;
     }
     return due;
   }
 
+  /** Index of the snapshot the playhead has reached. */
+  private at() {
+    let i = this.snaps.length - 1;
+    while (i > 0 && this.snaps[i]!.time > this.time) i--;
+    return i;
+  }
+
   /** Interpolated state at the playhead. */
   sample(): any {
-    const s = this.snaps;
-    let i = s.length - 1;
-    while (i > 0 && s[i]!.time > this.time) i--;
+    const s = this.snaps, i = this.at();
     const a = s[i]!, b = s[i + 1];
     if (i > 2) s.splice(0, i - 1);
     if (!b) return a.state;

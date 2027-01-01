@@ -10,9 +10,9 @@
 /* In a tall window the lobby sinks, so that the desk stands on the lower edge and no dark hole opens under it. */
 .lap[data-phase='lobby'] .lap-picture .tv-frame { top: calc(50% + (100% - var(--pic) * 1080) * 0.4); }
 /* Names, scores and the clock of a game never get smaller than 14 px, however small the picture is. */
-.lap-picture .ov .hud-row, .lap-picture .ov .hud-row * { --u: max(calc(100cqw / 1920), 0.4667px); }
+.lap-picture .ov .hud-row, .lap-picture .ov .hud-row * { --u: max(var(--pic), 0.4667px); --u: max(calc(100cqw / 1920), 0.4667px); }
 /* What the plates are taller than drawn sticks out at the top, into the free room above the picture, and covers nothing of the game. */
-.lap-picture .ov .hud-row { top: calc(100cqw / 1920 * 85 - var(--u) * 78); }
+.lap-picture .ov .hud-row { top: calc(var(--pic) * 85 - var(--u) * 78); top: calc(100cqw / 1920 * 85 - var(--u) * 78); }
 .lap-picture .ov.hud, .lap-picture .tv-frame { overflow: visible; }
 /* Next to the picture a tablet's panel is as narrow as a phone, so it gets phone sizes. */
 html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }

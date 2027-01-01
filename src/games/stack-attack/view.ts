@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { textWidth } from '@/engine/draw2d';
 import { defineView3D } from '@/engine/view';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
@@ -116,6 +117,23 @@ export default defineView3D<State>((v) => {
   }
   const shield = kit.ball(1, '#bff4ff', { kind: 'flat', opacity: 0.42, cast: false, receive: false });
   shield.visible = false;
+
+  /** What is being called out right now, as boxes: w half the width, h the height with the way it rises, till where it begins to fade. */
+  let calls: { x: number; y: number; w: number; h: number; till: number }[] = [];
+  /** Next line down that nobody talks across, else the next one up. */
+  function room(x: number, y: number, w: number, h: number, life: number) {
+    calls = calls.filter((c) => c.till > v.clock);
+    const dy = [0, 45, 90, 135, -45, -90, -135, -180, -225].find((d) => y + d <= 1015 && calls.every((c) => Math.abs(c.x - x) > c.w + w + 16 || Math.abs(c.y - y - d) > (c.h + h) / 2)) ?? 0;
+    calls.push({ x, y: y + dy, w, h, till: v.clock + life - 0.3 });
+    return y + dy;
+  }
+  /** Calls are wider than a tower: they hang below the captions of every tower they reach across. They pop up a third larger than they stay, hence the room at the edge. */
+  function shout(lane: number, text: string, color: string, size: number, life: number) {
+    const wide = textWidth(text, size, 'Bagel Fat One') / 2, edge = wide * 1.35 + 24, x = clamp(v.project({ x: lane, y: 0, z: 1 }).x, edge, 1920 - edge);
+    let y = 0;
+    for (const a of actors) { const q = v.project({ x: a.lane, y: a.roof - STOREY * 3, z: 1 }); if (Math.abs(q.x - x) < wide + 90) y = Math.max(y, q.y); }
+    v.fx.text(x, room(x, clamp(y + 100, 200, 1015), wide, size + 30, life), text, { color, size, life, rise: 30, tilt: 0 });
+  }
 
   /* ---- camera ---- */
   const tan = Math.tan((FOV * Math.PI) / 360), dWide = ((n - 1) * gap + far * 2 + WIDE * 0.75 + 0.7) / (2 * tan * (16 / 9));
@@ -280,7 +298,9 @@ export default defineView3D<State>((v) => {
           const hot = d.p >= 5 ? '#ff5b9a' : d.p >= 3 ? '#ffd94a' : '#ffffff';
           kit.fx.ring({ x, y: y - STOREY, z }, { color: hot, to: 1.7 + Math.min(5, d.p) * 0.24, width: 0.3, life: 0.4 });
           for (const k of [-1, 1]) kit.fx.burst({ x: x + (k * d.w) / 2, y: y - STOREY / 2, z: z + 0.9 }, { n: 4 + Math.min(5, d.p) * 2, kind: d.p >= 3 ? 'star' : 'spark', color: [hot, '#ffffff'], speed: 5, size: 0.24, life: 0.5 });
-          v.fx.text(q.x, q.y, d.g ? '+2' : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : (n > 6 ? 32 : 36) + Math.min(5, d.p) * 3, life: 0.6 });
+          // From six towers on the row only counts: the word with a number is wider than the way to the next tower.
+          const count = n > 5 && d.p > 1;
+          v.fx.text(q.x, q.y, d.g ? '+2' : count ? `x${d.p}` : d.p > 1 ? `Perfect x${d.p}` : 'Perfect', { color: d.g ? '#ffd94a' : hot, size: d.g ? 60 : (count ? 44 : n > 6 ? 32 : 36) + Math.min(5, d.p) * 3, life: 0.6 });
           if (d.grow) kit.fx.burst(face, { n: 8, kind: 'smoke', color: '#fff6d8', speed: 3, size: 0.35 });
         } else {
           const from = Math.sign(d.cx - d.x);
@@ -292,15 +312,12 @@ export default defineView3D<State>((v) => {
         const q = v.project({ x: a.lane + d.x, y: a.roof - 0.4, z: 1 });
         v.fx.text(q.x, q.y, 'Whoops', { color: '#ffffff', size: 40, life: 0.8 });
       } else if (name === 'fixed' && a) { a.bounce = 1; kit.fx.dust({ x: a.lane, y: a.roof, z: 0.6 }, { n: 10, color: '#ffe0a0', size: 0.4 }); } else if (name === 'call' && a) {
-        const q = v.project({ x: a.x, y: a.y + size + 0.8, z: 0 });
-        v.fx.text(clamp(q.x, 250, 1670), Math.max(q.y, 170), 'STACK ATTACK!', { color: a.color, size: 58, life: 1.2 });
+        shout(a.lane, 'STACK ATTACK!', a.color, 58, 1.2);
         kit.fx.burst({ x: a.x, y: a.y + 1, z: 0.4 }, { n: 22, kind: 'star', color: [a.color, '#ffffff'], speed: 9, size: 0.34 });
       } else if (name === 'incoming') {
-        const q = byId.get(d.to)!.a, p = v.project({ x: q.lane, y: q.roof - 3.5, z: 1 });
-        v.fx.text(clamp(p.x, 230, 1690), Math.min(p.y, 990), d.n ? 'It’s coming back!' : 'A perfect sends it back', { color: '#ffffff', size: 40, life: 1.3 });
+        shout(byId.get(d.to)!.a.lane, d.n ? 'It’s coming back!' : 'A perfect sends it back', '#ffffff', 40, 1.3);
       } else if (name === 'safe' && a) { kit.fx.ring({ x: a.lane, y: a.roof + STOREY, z: a.z }, { color: '#bff4ff', to: 2.8, width: 0.6, life: 0.45 }); a.happy = 0.8; } else if (name === 'block' && a) {
-        const p = v.project({ x: a.lane, y: a.roof - 2.7, z: 1 });
-        v.fx.text(clamp(p.x, d.again && d.n < 2 ? 350 : 260, d.again && d.n < 2 ? 1570 : 1660), clamp(p.y, 200, 960), !d.again ? 'BLOCKED!' : d.n > 1 ? `RALLY x${d.n + 1}!` : 'RETURN TO SENDER', { color: a.color, size: 58 + d.n * 8, life: 1.1 });
+        shout(a.lane, !d.again ? 'BLOCKED!' : d.n > 1 ? `RALLY x${d.n + 1}!` : 'RETURN TO SENDER', a.color, 58 + d.n * 8, 1.1);
         kit.fx.burst({ x: a.lane, y: a.roof + 0.4, z: 0.6 }, { n: 26, kind: 'star', color: ['#ffffff', a.color, '#ffd94a'], speed: 10, size: 0.36 });
         kit.fx.ring({ x: a.lane, y: a.roof, z: a.z }, { color: '#ffffff', to: 3.4, width: 0.5, life: 0.4 });
         kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.06); a.happy = 1;
@@ -316,8 +333,9 @@ export default defineView3D<State>((v) => {
         v.fx.text(p.x, p.y, `-${d.n}`, { color: '#ff4438', size: 90 });
       } else if (name === 'gold') { // low in the picture, so nobody loses sight of their floor
         kit.dim(1, 4, '#fff0da');
-        v.fx.text(960, 880, 'GOLDEN HOUR', { color: '#ffd94a', size: 110, life: 2.4, rise: 20, tilt: 0 });
-        v.fx.text(960, 970, 'Perfect floors count double', { color: '#ffffff', size: 52, life: 2.4, rise: 20, tilt: 0 });
+        const y = room(960, 915, 390, 190, 2.4);
+        v.fx.text(960, y - 35, 'GOLDEN HOUR', { color: '#ffd94a', size: 110, life: 2.4, rise: 20, tilt: 0 });
+        v.fx.text(960, y + 55, 'Perfect floors count double', { color: '#ffffff', size: 52, life: 2.4, rise: 20, tilt: 0 });
       } else if (name === 'tie') tie = d.text;
       else if (name === 'finish') {
         over = true; ball.visible = false;

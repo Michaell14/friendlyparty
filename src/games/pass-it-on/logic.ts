@@ -135,7 +135,7 @@ export default defineLogic<State>({
     }
     const tops = new Map<Pid, { hearts: number; c: Chain; i: number }>();
     function link(i: number, t?: string) {
-      const c = now!; state.trip!.links.push(t === undefined ? { by: c.crew[i]!, hearts: 0 } : { by: c.crew[i]!, hearts: 0, t });
+      const c = now!; state.trip!.links.push(t === undefined ? { by: c.crew[i]!, hearts: [] } : { by: c.crew[i]!, hearts: [], t });
       for (const id of ids) ballot(id);
     }
     const left = (id: Pid) => { const k = purse.get(id)!; return k === 1 ? '1 heart left' : `${k} hearts left`; };
@@ -150,7 +150,7 @@ export default defineLogic<State>({
       const k = purse.get(id) ?? 0; if (k < 1) return;
       if (state.now.st === 'wall') { const c = state.wall[i]; if (!c) return; c.hearts++; state.wall = [...state.wall]; for (const by of c.crew) { state.hearts[by]!++; tally.get(by)!.hearts++; } } else {
         const c = now, l = state.trip?.links[i]; if (!c || state.now.st !== 'show' || !l || l.by === id) return;
-        l.hearts++; c.hearts[i]!++; state.hearts[l.by]!++; tally.get(l.by)!.hearts++; ctx.buzz(l.by, 'tick');
+        l.hearts.push(id); c.hearts[i]!++; state.hearts[l.by]!++; tally.get(l.by)!.hearts++; ctx.buzz(l.by, 'tick');
       }
       state.hearts = { ...state.hearts }; scores(); purse.set(id, k - 1); ctx.emit('heart', { from: id, i }); ctx.sfx('pop', { vol: 0.5, rate: 0.9 + rng.range(0, 0.4) }); ballot(id);
     }

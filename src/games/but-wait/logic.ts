@@ -16,6 +16,8 @@ export interface State {
   ph: 'open' | 'sell' | 'over' | 'end';
   /** The things in the order they landed. Under a cloth only their bulges. */
   heap: string;
+  /** Geese from a sofa: their place in the heap, and whose they were. */
+  gifts: Record<number, Pid>;
   total: number | null;
   left: number;
   mallet: boolean;
@@ -41,7 +43,7 @@ const keys = (label: 'BUY' | 'HONK', off: boolean, goose: 0 | 1, throws: boolean
 export default defineLogic<State>({
   create(ctx) {
     const n = ctx.ids.length;
-    const state: State = { offer: 0, ph: 'open', heap: '', total: 0, left: n - 1, mallet: false, end: '', next: '', homes: Object.fromEntries(ctx.ids.map((id) => [id, { st: 0, got: null, all: '', goose: 0 }])) };
+    const state: State = { offer: 0, ph: 'open', heap: '', gifts: {}, total: 0, left: n - 1, mallet: false, end: '', next: '', homes: Object.fromEntries(ctx.ids.map((id) => [id, { st: 0, got: null, all: '', goose: 0 }])) };
     const books = new Map(ctx.ids.map((id) => [id, { points: 0, best: 0, heaps: 0, quick: 0, geese: 0, boughtAt: -9, throwAt: Infinity, honkAt: -9, hidden: '', mood: ctx.rng.next(), want: ctx.rng.next(), decided: -1, buyAt: Infinity }]));
     /** What really lies there, also under the cloth, and what lay there before the last landing. */
     let real = '', count = 0, nextAt = 0, phaseEnd = OPEN, gongAt = Infinity, bad = 0;
@@ -91,7 +93,7 @@ export default defineLogic<State>({
 
     function open() {
       const o = offer();
-      state.ph = 'open'; state.heap = ''; state.total = 0; state.left = o.one ? 1 : n - 1; state.mallet = false; state.end = ''; state.next = '';
+      state.ph = 'open'; state.heap = ''; state.gifts = {}; state.total = 0; state.left = o.one ? 1 : n - 1; state.mallet = false; state.end = ''; state.next = '';
       real = ''; log = []; air = []; count = bad = 0; gongAt = Infinity; claims = []; claimEnd = Infinity; phaseEnd = ctx.time + OPEN;
       for (const id of ctx.ids) { const h = state.homes[id]!, b = books.get(id)!; h.st = 0; h.got = null; b.decided = -1; b.buyAt = b.throwAt = Infinity; b.hidden = ''; b.want = b.mood * 0.5 + ctx.rng.next() * 0.5; }
       for (const id of ctx.ids) pad(id, state.homes[id]!.goose ? 'Buy first. Then the goose.' : undefined);
@@ -216,7 +218,7 @@ export default defineLogic<State>({
               } else { ctx.sfx('swing', { vol: 0.4 }); ctx.emit('phew'); }
             }
           }
-          if (air.length && t >= air[0]!.at) { air.shift(); land('G', false); }
+          if (air.length && t >= air[0]!.at) { state.gifts = { ...state.gifts, [count]: air.shift()!.id }; land('G', false); }
           else if (t >= nextAt) { const one = draw(); land(offer().twins ? one + draw() : one); }
         } else if (state.ph === 'over' && t >= phaseEnd) {
           if (state.offer + 1 < OFFERS.length) { state.offer++; open(); }

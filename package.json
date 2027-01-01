@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "shot": "node scripts/shot.mjs",
+    "late": "node scripts/late.mjs",
     "sim": "node scripts/sim.mjs",
     "load": "node scripts/load.mjs",
     "soak": "node scripts/soak.mjs",

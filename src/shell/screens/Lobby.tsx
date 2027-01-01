@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { Tap } from '@/engine/device';
-import { isVip, sit, ui, you } from '@/engine/net';
+import { sit, ui, you } from '@/engine/net';
 import { charById } from '@/characters/roster';
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer, type ShellState } from '@/shared/protocol';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
-import { useBeside } from '../beside';
+import { useBeside, useDesk } from '../beside';
 import { canFull, isFull, joinHost, joinUrl, needsTap, toggleFull } from '../device';
 import { boss, byId, listNames, minutes, nameOf } from '../lib';
 import { line, type Line } from '../lines';
@@ -50,7 +50,7 @@ export function Lobby({ s }: { s: ShellState }) {
   const missing = Math.max(0, MIN_PLAYERS - n);
   // The computer that shows the picture may play as well; its button takes the last empty set.
   // A tablet's remote brings settings and start along; a computer's keys have sound and full screen in their menu.
-  const beside = useBeside(), runs = boss.value && !(beside === 'panel' && isVip.value);
+  const beside = useBeside(), runs = useDesk();
   const canSit = boss.value && !you.value && n < MAX_PLAYERS;
   const row = lineUp(s.players.map((p) => p.slot), canSit ? 2 : 1);
   const free = row.spots.filter((x) => !s.players.some((p) => p.slot === x.slot)), sitAt = canSit ? free.at(-1)?.slot : undefined;

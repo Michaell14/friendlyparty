@@ -104,7 +104,7 @@ export default defineLogic<State>({
       ctx.sfx('ding', { vol: 0.75, rate: 0.85 + i * 0.07, pan: q.t ? 0.45 : -0.45 }); ctx.buzz(q.by, 'tick'); ctx.emit('ok', { id: q.by, t: q.t, i: spot(i) });
       if (i + 1 === word.length) { won(q.t); return; }
       // One to go: everybody can see who has it.
-      const last = i + 2 === word.length ? state.tiles.find((o) => o.t === q.t && o.at < 0)!.by : null; if (last) { ctx.sfx('heartbeat', { vol: 0.8, pan: q.t ? 0.45 : -0.45 }); ctx.buzz(last, 'tick'); ctx.emit('nearly', { t: q.t, id: last }); }
+      const last = i + 2 === word.length ? state.tiles.find((o) => o.t === q.t && o.at < 0)!.by : null; if (last) { ctx.sfx('heartbeat', { vol: 0.8, pan: q.t ? 0.45 : -0.45 }); ctx.buzz(last, 'tick'); }
       // Whoever points needs to know who still holds something.
       pads(bees.filter((b) => b.id === q.by || b.id === last || (b.t === q.t && !holding(q.by) && !holding(b.id))));
     }

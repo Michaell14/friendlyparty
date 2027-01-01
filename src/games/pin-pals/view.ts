@@ -53,7 +53,7 @@ export default defineView3D<State>((v) => {
   const balls = [0, 1].map(() => { const g = stuffedBall(kit, hero.color); g.scale.setScalar(BALL_R); scene.add(g); return { g, x: 0, z: START }; });
   const darts = Array.from({ length: 8 }, () => { const m = kit.disc(0.4, HONEY, { segments: 3, kind: 'flat', cast: false }); m.visible = false; return m; });
 
-  let no = 0, shot: Shot = 'far', since = 0, sweepAt = -9, pop = 0, mood: 'happy' | 'sad' | 'focus' | 'shock' = 'focus', thrown = 9, word: { text: string; sub: string; t: number; good: boolean } | null = null, over: { at: number; won: number } | null = null, strike = false, felled = false;
+  let no = 0, shot: Shot = 'far', since = 0, sweepAt = -9, /** the throw the bar has last cleaned up after */ cleaned = 0, pop = 0, mood: 'happy' | 'sad' | 'focus' | 'shock' = 'focus', thrown = 9, word: { text: string; sub: string; t: number; good: boolean } | null = null, over: { at: number; won: number } | null = null, strike = false, felled = false;
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), axis = new THREE.Vector3(), lay = (o: THREE.Object3D, dir: number, tilt: number, yaw: number) => { axis.set(Math.cos(dir), 0, -Math.sin(dir)); o.quaternion.setFromAxisAngle(axis, tilt).multiply(q2.setFromAxisAngle(UP, yaw)); };
   const glide = (to: Shot) => { if (shot === to) return; shot = to; const { at, fov, sec } = SHOTS[to]; kit.cam.to(at[0], at[1], sec, fov); };
   kit.cam.set(FAR[0], FAR[1], FOV); kit.cam.drift(0.2);
@@ -78,6 +78,13 @@ export default defineView3D<State>((v) => {
       const a = byId.get(p.who)!; a.down = a.armed = false; a.seat = -1; a.arc = arcTo(a.rig.group, p.x, 0, p.z, 0.75, 2.2, 0.1 + (i % 4) * 0.08);
     });
     s.bench.forEach((id, i) => { const a = byId.get(id)!, [x, y, z] = seat(i); a.down = false; a.seat = i; a.armed = true; a.side = sofaOf(i); a.rig.group.position.set(clamp(a.rig.group.position.x, -4, 4), -1.5, -5.4); a.arc = arcTo(a.rig.group, x, y, z, 0.95, 4.6, i * 0.12); });
+  }
+
+  /** A screen that comes on in the middle of a throw finds everybody where they are, not on their way there. */
+  function arrive(s: State) {
+    for (const d of decoys) d.arc = null;
+    for (const a of actors) { if (a.arc && a.seat >= 0) { fly(a.rig.group, a.arc, 99); a.yaw = -a.side * 0.95; } a.arc = null; }
+    if (s.ph === 'roll' || s.ph === 'crash') { shot = s.ph === 'crash' && s.balls.every((k) => k.z < 3.2) ? 'crash' : 'near'; const { at, fov } = SHOTS[shot]; kit.cam.set(at[0], at[1], fov); }
   }
 
   function drawPin(p: Pin, i: number, s: State, dt: number, bar: number) {
@@ -201,11 +208,11 @@ export default defineView3D<State>((v) => {
 
   return {
     frame(s, dt) {
-      if (s.no !== no) { no = s.no; since = 0; line(s); }
+      if (s.no !== no) { const late = !no && s.ph !== 'set'; no = s.no; since = 0; line(s); if (late) arrive(s); }
       since += dt; pop = damp(pop, 0, 5, dt);
       alley.sheet(s.sheet, s.got, s.need, s.no, pop); alley.wall(over ? null : s.wall?.x ?? null, dt);
       if (over) { alley.sweep(0); decoys.forEach((d) => { d.g.visible = false; }); for (const a of actors) a.pillow.visible = false; finale(dt); return; }
-      const swept = (v.clock - sweepAt) / 0.85, bar = swept >= 1 && s.ph === 'crash' ? -6.3 : alley.sweep(clamp01(swept));
+      const swept = (v.clock - sweepAt) / 0.85, bar = swept >= 1 && s.ph === 'crash' && cleaned === s.no ? -6.3 : alley.sweep(clamp01(swept));
       s.pins.forEach((p, i) => drawPin(p, i, s, dt, bar));
       for (const id of s.bench) benchPal(byId.get(id)!, s, dt);
       for (const a of actors) drawPillow(a, s, dt);
@@ -246,7 +253,7 @@ export default defineView3D<State>((v) => {
       }
       else if (name === 'bumper') { alley.bump(); kit.fx.burst({ x: d.x, y: 0.9, z: d.z }, { n: 10, kind: 'smoke', color: ['#ffffff', '#a8efe4'], speed: 4, size: 0.3 }); kit.cam.shake(0.25, 0.2); }
       else if (name === 'tally') {
-        const n = d.n as number; strike = n === 10; mood = n > 5 ? 'happy' : 'sad'; sweepAt = v.clock + 0.5; pop = 1;
+        const n = d.n as number; strike = n === 10; mood = n > 5 ? 'happy' : 'sad'; sweepAt = v.clock + 0.5; cleaned = s.no; pop = 1;
         const left = s.need - s.got;
         word = { text: strike ? 'Strike!' : n === 0 ? 'Not one!' : `${n} down`, sub: left <= 0 ? 'That is enough!' : n === 0 ? 'Tidy work, pins' : `${left} to go`, t: 0, good: n > 7 };
         if (strike) { kit.cam.shake(0.7, 0.5); for (const x of [-3, 0, 3]) kit.fx.burst({ x, y: 1, z: 0 }, { n: 26, kind: 'confetti', speed: 10, up: 1.4, size: 0.3 }); }

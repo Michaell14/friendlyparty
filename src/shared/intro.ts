@@ -37,6 +37,6 @@ const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').
 export const caption = (label: string, keys: readonly { label: string }[]): string => (letters(keys.map((k) => k.label).join(' ')) === letters(label) ? '' : label);
 /** The second line of the rules without what already stands under a control: "Pull back, let go." next to a control called just that. Whatever refers back to it keeps it. */
 export function beyond(rule: string, controls: readonly { label: string }[]): string {
-  const said = new Set(controls.map((c) => letters(c.label))), parts = rule.split(/(?<=[.!?])\s+/);
+  const said = new Set(controls.map((c) => letters(c.label))), parts = rule.replace(/([.!?])\s+/g, '$1\n').split('\n');
   return parts.filter((p, i) => !said.has(letters(p)) || /^(it|they|this|that|these|those|\w+ ones?)\b/i.test(parts[i + 1] ?? '')).join(' ');
 }

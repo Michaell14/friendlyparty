@@ -54,16 +54,29 @@ export default defineView3D<State>((v) => {
   shoot(); kit.cam.drift(0.3);
 
   const heatFrom = new Float32Array(ROWS * lanes), heatEnd = new Float32Array(ROWS * lanes), cracking = new Uint8Array(ROWS * lanes);
-  let now = 0, final = false, winners: Pid[] = [], over = false, since = 0, began = 0, gatePop = 0, dash = 1, hint = 1, plateGlow = 0;
+  let now = 0, bridge = 1, lit = true, final = false, winners: Pid[] = [], over = false, since = 0, began = 0, gatePop = 0, dash = 1, hint = 1, plateGlow = 0;
   const at = new THREE.Vector3(), where = (i: number) => ({ x: rowX(Math.floor(i / lanes)), y: 0, z: laneZ(i % lanes, lanes) });
   const heat = (i: number) => (cracking[i] ? 1 : heatEnd[i]! > 0 ? clamp01((now - heatFrom[i]!) / (heatEnd[i]! - heatFrom[i]!)) : 0);
   const steel = kit.floor(2, laneZ(lanes - 1, lanes) * 2 + 2.6, SAFE, { x: rowX(PLATE), y: 0.05, kind: 'flat' }); steel.visible = false;
 
   function mood(n: number) { const m = MOODS[n - 1]!; glass.shade(m.glass); kit.dim(m.light, 0.8, m.tint); }
+  /** The last act. Whoever has gone down before this screen came on has no pane any more. */
+  function reveal(s: State) {
+    final = true; kit.dim(0.8, 0.1, '#ffffff'); glass.hide(); decks.all.visible = false; podium.group.visible = true; v.fx.flash(ABYSS, 0.4, 1);
+    for (const q of s.p) if (q.st === 'fall') podium.drop(byId.get(q.id)!.n);
+    const far = many ? 14.8 : count > 4 ? 12.8 : 10.6;
+    kit.cam.set([0, 6.6, far + 2.4], [0, 1.2, 0], 38); kit.cam.to([0, 4.2, far], [0, 1.15, 0], 3, 38);
+  }
 
   return {
     frame(s, dt) {
       const t = v.clock; now = v.time;
+      // Light, sign and glass follow the state, so a screen that comes on late stands on the right bridge.
+      if (bridge !== s.bridge) { bridge = s.bridge; mood(bridge); }
+      if (lit !== (s.phase === 'play')) { lit = !lit; glass.power(lit); }
+      if (s.phase === 'podium' && !final) reveal(s);
+      let across = 0; for (const q of s.p) if (q.st === 'goal') across++;
+      prize.setText(across < count ? `+${PRIZE[across]! * s.bridge}` : '');
       heatEnd.fill(0); for (const h of s.hot) { heatFrom[h.id] = h.from; heatEnd[h.id] = h.end; }
       glass.load.fill(0); for (const q of s.p) if (q.st === 'stand' && q.row >= 0 && q.row < ROWS) glass.load[q.row * lanes + q.lane]!++;
       glass.update(dt, t, s.panes, heat);
@@ -73,7 +86,8 @@ export default defineView3D<State>((v) => {
       decks.gate.scale.setScalar(1 + gatePop * 0.18 + Math.sin(t * 2.2) * 0.015); decks.halo.scale.setScalar(1 + gatePop * 0.6 + Math.sin(t * 2.2) * 0.05);
       hint = damp(hint, s.phase === 'play' && !s.p.some((q) => q.row >= 0 && q.st !== 'hop') ? 1 : 0, 9, dt); hints.visible = hint > 0.6 && !final;
       since += dt; began += dt;
-      // The whole way first, then down to the people on it.
+      // The whole way first, then down to the people on it. Whoever comes on later is with them at once.
+      if (began === dt && now > 2) { began = 1; since = 9; for (const a of actors) a.home = 9; if (!final) follow(s, 9); }
       if (!final && began > 0.9) follow(s, dt);
       shine.power(0.5 + gatePop * 0.5 + Math.sin(t * 2.2) * 0.06);
       let steelers = 0; for (const q of s.p) if (q.st === 'stand' && q.row === PLATE) steelers++;
@@ -135,18 +149,13 @@ export default defineView3D<State>((v) => {
       else if (name === 'nope' || name === 'push') a!.rig.squash(0.75);
       else if (name === 'arrive') {
         gatePop = 1; dash = 3; a!.rig.squash(0.6);
-        const q = s.p.find((x) => x.id === e.id)!, next = PRIZE[e.place];
-        prize.setText(next && e.place < count ? `+${next * s.bridge}` : '');
+        const q = s.p.find((x) => x.id === e.id)!;
         kit.fx.burst({ x: q.x, y: 2, z: q.z }, e.place === 1 ? { n: 44, kind: 'confetti', color: [GOLD, '#ffffff', a!.color], speed: 9, up: 1.4, size: 0.3 } : { n: 12, kind: 'star', color: [GOLD, '#ffffff'], speed: 7, up: 1.2, size: 0.34 });
         const p = v.project(at.set(q.x, 4.4, q.z)); v.fx.text(Math.min(p.x, 1780), Math.max(p.y, 170), `+${e.pts}`, { color: GOLD, size: e.place === 1 ? 110 : 64, life: e.place === 1 ? 1.3 : 0.8 });
       } else if (name === 'dance') { a!.pose = 1.6; a!.move = e.v; a!.rig.squash(1.2); }
-      else if (name === 'offline') { glass.power(false); since = 0; dash = 7; if (e.lost) kit.cam.shake(0.5, 0.4); }
-      else if (name === 'bridge') { cracking.fill(0); glass.power(true); mood(e.n); prize.setText(`+${PRIZE[0] * e.n}`); v.fx.flash(ICE, 0.25, 0.35); }
-      else if (name === 'podium') {
-        final = true; kit.dim(0.8, 0.1, '#ffffff'); glass.hide(); decks.all.visible = false; podium.group.visible = true; v.fx.flash(ABYSS, 0.4, 1);
-        const far = many ? 14.8 : count > 4 ? 12.8 : 10.6;
-        kit.cam.set([0, 6.6, far + 2.4], [0, 1.2, 0], 38); kit.cam.to([0, 4.2, far], [0, 1.15, 0], 3, 38);
-      } else if (name === 'wobble') podium.wobble(a!.n);
+      else if (name === 'offline') { since = 0; dash = 7; if (e.lost) kit.cam.shake(0.5, 0.4); }
+      else if (name === 'bridge') { cracking.fill(0); v.fx.flash(ICE, 0.25, 0.35); }
+      else if (name === 'wobble') podium.wobble(a!.n);
       else if (name === 'drop') {
         podium.drop(a!.n); a!.rig.flash(0.1); kit.cam.shake(0.3, 0.25);
         kit.fx.burst({ x: podiumX(a!.n, count), y: 0, z: 0 }, { n: 26, kind: 'chunk', color: [ICE, '#ffffff', a!.color], speed: 7, size: 0.4, up: 0.9, life: 1.2 });

@@ -42,21 +42,19 @@
 @keyframes warm { to { transform: translateY(calc(var(--u) * -18)) rotate(3deg); } }
 .lost { position: absolute; left: 50%; bottom: calc(var(--u) * 40); transform: translateX(-50%); display: flex; align-items: center; gap: 0.6em; padding: 0.5em 1.1em 0.55em; border-radius: 99em; background: var(--ink); color: var(--phosphor); border: calc(var(--u) * 4) solid var(--yellow); font-size: calc(var(--u) * 36); white-space: nowrap; }
 .lost i { width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--yellow); animation: warm 400ms ease-in-out infinite alternate; }
-.tv-tap { position: absolute; left: 50%; translate: -50%; bottom: calc(var(--u) * 24); display: flex; align-items: center; gap: 0.5em; padding: 0.4em 1em 0.46em; border-radius: 99em; background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 30); animation: in-pop 340ms 1.2s var(--out-back) both; pointer-events: none; }
+.tv-tap { position: absolute; left: 0; right: 0; width: fit-content; margin: 0 auto; bottom: calc(var(--u) * 24); display: flex; align-items: center; gap: 0.5em; padding: 0.4em 1em 0.46em; border-radius: 99em; background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 30); animation: in-pop 340ms 1.2s var(--out-back) both; pointer-events: none; }
 
 .tv[data-phase='finale'] .tv-tap { bottom: auto; top: calc(var(--u) * 12); }
-.tv[data-phase='results'] .tv-tap { left: auto; right: calc(var(--u) * 40); translate: none; bottom: auto; top: calc(var(--u) * 36); }
+.tv[data-phase='results'] .tv-tap { left: auto; right: calc(var(--u) * 40); bottom: auto; top: calc(var(--u) * 36); }
 /* Straddles the top edge of the how-to card, above its text. */
-.tv[data-phase='intro'] .tv-tap { left: auto; right: calc(var(--u) * 120); translate: none; bottom: auto; top: calc(var(--u) * 12); border: calc(var(--u) * 4) solid var(--phosphor); }
+.tv[data-phase='intro'] .tv-tap { left: auto; right: calc(var(--u) * 120); bottom: auto; top: calc(var(--u) * 12); border: calc(var(--u) * 4) solid var(--phosphor); }
 /* Between the faces that have not voted yet and Cathy's shoes. */
-.tv[data-phase='guide'] .tv-tap { left: auto; right: calc(var(--u) * 262); translate: none; }
-.tv[data-phase='standings'] .tv-tap { left: auto; right: calc(var(--u) * 80); translate: none; }
+.tv[data-phase='guide'] .tv-tap { left: auto; right: calc(var(--u) * 262); }
+.tv[data-phase='standings'] .tv-tap { left: auto; right: calc(var(--u) * 80); }
 /* Over a running game nothing may stay, nor over the heads that watch a duel: it says it once, then the picture belongs to the players. */
 .tv:is([data-phase='play'], [data-phase='duel']) .tv-tap { animation: in-pop 340ms 1.2s var(--out-back) both, tv-tap-off 200ms 6s var(--in) forwards; }
 @keyframes tv-tap-off { to { opacity: 0; } }
-/* The lobby says it on its own sound key; a guest's laptop has none. */
-.tv[data-phase='lobby']:has(.lb-keys) .tv-tap { display: none; }
-.tv[data-phase='lobby'] .tv-tap { left: calc(var(--u) * 60); translate: none; bottom: auto; top: calc(var(--u) * 12); }
+.tv[data-phase='lobby'] .tv-tap { left: calc(var(--u) * 60); right: auto; bottom: auto; top: calc(var(--u) * 12); }
 
 /* Host controls */
 .hm { position: absolute; left: 50%; bottom: calc(var(--u) * 26); display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 10); background: var(--ink); border: calc(var(--u) * 4) solid var(--phosphor); border-radius: calc(var(--u) * 34); color: var(--phosphor); font-size: calc(var(--u) * 30); transform: translate(-50%, 180%); opacity: 0; transition: transform 200ms var(--in), opacity 160ms; pointer-events: none; white-space: nowrap; }

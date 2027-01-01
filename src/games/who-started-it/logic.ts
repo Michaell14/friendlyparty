@@ -19,7 +19,7 @@ export default defineLogic<State>({
     const places = () => rng.shuffle(cast.map((_, i) => i));
     const first = places();
     const state: State = {
-      phase: 'show', swans: cast.map((c, i) => ({ ...c, slot: first[i]!, d: BALLET, ok: false })), light: { x: 960, on: -1 },
+      phase: 'show', swans: cast.map((c, i) => ({ ...c, slot: first[i]!, d: BALLET, ok: false, bare: false })), light: { x: 960, on: -1 },
       beat: 0, count: 0, marks: [], sum: 0, need: Math.ceil(size * CYMBALS * GOAL), hits: 0, misses: 0, pair: false,
     };
     const find = (id: string) => state.swans.find((s) => s.id === id)!;
@@ -138,7 +138,7 @@ export default defineLogic<State>({
           if (state.misses >= MISSES) { over(1, 'The critic is shown out!'); return; }
           state.phase = 'show'; state.count = held; left = Math.max(left, 0.6); lamp(); return;
         }
-        state.hits++; retired = s.id;
+        state.hits++; retired = s.id; s.bare = true;
         ctx.sfx('correct'); ctx.sfx('gasp', { vol: 0.8 }); ctx.buzz(solo, 'win'); ctx.emit('caught', { id: s.id, n: state.hits });
         if (state.hits >= HITS) { state.phase = 'done'; ctx.after(1.1, () => over(0, 'The critic unmasked them!')); return; }
         state.phase = 'curtain'; ctx.after(1.1, () => fall());

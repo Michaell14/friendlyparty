@@ -43,9 +43,6 @@ export default defineView3D<State>((v) => {
 
   const hop = (a: Actor, x: number, y: number, z: number, high = 1.8) => { a.high = high; a.fx = a.rig.group.position.x; a.fy = a.rig.group.position.y; a.fz = a.rig.group.position.z; a.tx = x; a.ty = y; a.tz = z; a.leap = 0; };
 
-  /** First ring in the tray that nobody sits on. */
-  const freeSeat = (me: Actor) => { let i = 0; while (actors.some((q) => q !== me && q.tray === i)) i++; return i; };
-
   function drawClaw(s: State, dt: number) {
     const c = s.claw;
     // At the end the hand moves out of the winner's face.
@@ -80,7 +77,7 @@ export default defineView3D<State>((v) => {
   function drawToy(a: Actor, c: Toy, s: State, dt: number) {
     const { rig } = a, g = rig.group; let y = c.alt, yaw = a.yaw;
     a.kick = Math.max(0, a.kick - dt * 4); a.knock = Math.max(0, a.knock - dt); a.glee -= dt;
-    if (c.st === 'out' && a.st !== 'out') { a.tray = freeSeat(a); g.position.set(-6.3, TRAY.y + 2.2, TRAY.z); hop(a, TRAY.x + a.tray * TRAY.gap, TRAY.y, TRAY.z); }
+    if (c.st === 'out' && a.st !== 'out') { a.tray = Math.max(0, s.tray.indexOf(c.id)); g.position.set(-6.3, TRAY.y + 2.2, TRAY.z); hop(a, TRAY.x + a.tray * TRAY.gap, TRAY.y, TRAY.z); }
     if (c.st !== 'fall') a.tray = c.st === 'out' ? a.tray : -1;
     a.st = c.st;
     const vx = dt ? (c.x - a.px) / Math.max(dt, 0.008) : 0, vz = dt ? (c.z - a.pz) / Math.max(dt, 0.008) : 0, fast = Math.hypot(vx, vz); a.px = c.x; a.pz = c.z;

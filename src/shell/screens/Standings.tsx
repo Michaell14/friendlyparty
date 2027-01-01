@@ -24,10 +24,10 @@ export function Standings({ s }: { s: ShellState }) {
   const { before, after } = useMemo(() => {
     const prev = (p: RoomPlayer) => p.score - p.gained;
     return {
-      before: s.players.slice().sort((a, b) => prev(b) - prev(a) || a.prevRank - b.prevRank || a.slot - b.slot).map((p) => p.id),
+      before: s.players.slice().sort((a, b) => a.prevRank - b.prevRank || prev(b) - prev(a) || a.slot - b.slot).map((p) => p.id),
       after: s.players.slice().sort((a, b) => b.score - a.score || a.rank - b.rank || prev(b) - prev(a) || a.slot - b.slot).map((p) => p.id),
     };
-  }, [s.phaseId]);
+  }, [s.phaseId, s.players.map((p) => p.id).join()]); // people still come and go while the table is up
   const leader = s.players.find((p) => p.id === after[0])!, tied = s.players.filter((p) => p.rank === 1).length > 1;
   const newLeader = s.round > 1 && !tied && leader.prevRank !== 1;
   const climber = s.players.slice().sort((a, b) => b.prevRank - b.rank - (a.prevRank - a.rank))[0]!;

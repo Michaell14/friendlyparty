@@ -18,7 +18,7 @@ const POSES = [['armsup', 0.2], ['star', 0.3], ['point', 0.5], ['balance', 0.4],
 
 interface Actor {
   id: Pid; /** statue and base */ body: THREE.Group; base2: THREE.Group; /** 0 = name beside the lane, 1 = over the head */ up: number; /** width of the name */ wide: number; rig: ReturnType<View3D['char']>; mirror: THREE.Group; pose: (typeof POSES)[number];
-  x: number; z: number; vx: number; vz: number; leanX: number; leanZ: number; hop: number; hit: number; joy: number; tp: number; st: string; pull: number; /** how far the string went last time */ last: number;
+  x: number; z: number; vx: number; vz: number; leanX: number; leanZ: number; hop: number; hit: number; joy: number; tp: number; st: string; pull: number;
   trail: { add(x: number, y: number, z: number): void; stop(): void };
 }
 
@@ -41,7 +41,7 @@ export default defineView3D<State>((v) => {
       if (many) m.castShadow = false;
       const c = new THREE.SkinnedMesh(m.geometry, m.material); c.bindMode = THREE.DetachedBindMode; c.bind(m.skeleton, new THREE.Matrix4()); c.frustumCulled = false; mirror.add(c);
     });
-    return { id: p.id, body, base2, up: 0, wide: 60 + textWidth(p.name, 30, 'Gabarito', 800), rig, mirror, pose: POSES[(i * 3 + 1) % POSES.length]!, x: 0, z: 0, vx: 0, vz: 0, leanX: 0, leanZ: 0, hop: 0, hit: 0, joy: 0, tp: -1, st: '', pull: 0, last: 0, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.75, opacity: 0.55 }) };
+    return { id: p.id, body, base2, up: 0, wide: 60 + textWidth(p.name, 30, 'Gabarito', 800), rig, mirror, pose: POSES[(i * 3 + 1) % POSES.length]!, x: 0, z: 0, vx: 0, vz: 0, leanX: 0, leanZ: 0, hop: 0, hit: 0, joy: 0, tp: -1, st: '', pull: 0, trail: kit.fx.trail({ color: p.color, width: 0.8, life: 0.75, opacity: 0.55 }) };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
 
@@ -71,6 +71,9 @@ export default defineView3D<State>((v) => {
   kit.cam.set([-17, 4.4, 11.5], [-7.4, 1.1, -0.2], 38); kit.cam.drift(0.12);
   const home = (sec: number) => kit.cam.to(CAM, LOOK, sec, FOV);
   const closer = (x: number, z: number, far: number, sec: number) => { const look: V3 = [x, 0, z]; kit.cam.to(from(look, far, 0.76), look, sec, FOV); };
+
+  /** Champagne on the bar, `since` seconds after it was spilled. */
+  function spill(x: number, z: number, since: number) { broken = since; puddle.visible = true; puddle.position.set(x + 0.6, 0.02, z); puddle.scale.set(0.01, 1, 0.01); }
 
   /** The end of the evening: one light looks for a winner. */
   function ceremony(dt: number) {
@@ -108,7 +111,9 @@ export default defineView3D<State>((v) => {
       if (phase === 'slide' && !chased && s.s.every((q) => q.st !== 'aim')) { chased = true; closer(s.goal.x - 2.4, s.goal.z + 0.3, 20.5, 1.7); }
 
       // ---- Round dressing ----
-      if (shown !== s.round) { shown = s.round; titleFor = 3.2; gala.worth(s.round === ROUNDS - 1 ? 2 : 1); targetIn = 0; tower = 0; broken = 0; puddle.visible = false; fly.forEach((f) => { f.on = false; }); lid.on = false; for (const c of [cart, cart2]) if (c) { c.lid.visible = true; c.lid.position.set(0, 0.9, 0); c.lid.rotation.set(0, 0, 0); c.lid.scale.setScalar(1); } }
+      if (shown !== s.round) { shown = s.round; titleFor = 3.2; gala.worth(s.round === ROUNDS - 1 ? 2 : 1); kit.dim(s.round === ROUNDS - 1 ? 0.8 : 1, 0.5); targetIn = 0; tower = 0; broken = 0; puddle.visible = false; fly.forEach((f) => { f.on = false; }); lid.on = false; for (const c of [cart, cart2]) if (c) { c.lid.visible = !s.cart?.free; c.lid.position.set(0, 0.9, 0); c.lid.rotation.set(0, 0, 0); c.lid.scale.setScalar(1); } }
+      // The glasses were broken before this screen came on: the wet patch is what matters now.
+      if (s.goal.tower && !s.tower && !broken) spill(s.goal.tower.x, s.goal.tower.z, 0.8);
       targetIn = Math.min(1, targetIn + dt / 0.7);
       const e = ease.outBack(targetIn); gala.target.position.x = s.goal.x; gala.target.position.z = s.goal.z; gala.target.rotation.y = (1 - targetIn) * -2.4; gala.target.scale.setScalar(Math.max(0.01, e));
       const c = s.cart; cartIn = damp(cartIn, c ? 1 : 0, 5, dt);
@@ -159,7 +164,8 @@ export default defineView3D<State>((v) => {
           const len = 1.1 + a.pull * 8, count = Math.max(1, Math.round(a.pull * STEPS)), ang = Math.atan2(q.ax || 1, q.az), dx = Math.sin(ang), dz = Math.cos(ang);
           for (let j = 0; j < count; j++) { const d = 1.15 + ((j + (q.set ? 0 : (t * 2) % 1) * 0.6) / STEPS) * (len / a.pull) * 0.92, pop = 0.95 + (j === count - 1 ? 0.45 : 0) + Math.max(0, Math.sin(t * 10 - j * 0.9)) * (q.set ? 0.12 : 0.25); arrows.set(k++, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, s: pop, color }); }
           // Where the string stopped last time: something to correct by.
-          if (a.last > 0) { const d = 1.15 + (1.1 + a.last * 8) * 0.92; marks.set(i, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, color }); } else marks.hide(i);
+          const last = s.last[s.s.indexOf(q)]!;
+          if (last > 0) { const d = 1.15 + (1.1 + last * 8) * 0.92; marks.set(i, q.x + dx * d, 0.05, q.z + dz * d, { ry: ang, color }); } else marks.hide(i);
         } else marks.hide(i);
         if (g.visible && q.st !== 'fall' && drop < 1) pads.set(i, q.x, 0.04, q.z, { rx: Math.PI / 2, s: q.set ? 1.08 + Math.sin(t * 8) * 0.05 : 1, color }); else pads.hide(i);
         // The name waits beside the lane, on the edge of the bar, and goes along over the head.
@@ -221,19 +227,19 @@ export default defineView3D<State>((v) => {
 
     event(name, d, s) {
       const a = byId.get(d?.id);
-      if (name === 'round') { home(1); kit.dim(d.n === ROUNDS - 1 ? 0.8 : 1, 0.5); if (d.n === ROUNDS - 1) gala.crowd.wave(); }
+      if (name === 'round') { home(1); if (d.n === ROUNDS - 1) gala.crowd.wave(); }
       else if (name === 'set') { a!.rig.squash(0.25); kit.fx.ring({ x: a!.x, y: 0.05, z: a!.z }, { color: v.player(d.id).color, to: 1.7, width: 0.2 }); }
       else if (name === 'launch') {
         kit.cam.punch(0.6);
       } else if (name === 'go') {
-        a!.rig.squash(0.45); a!.pull = 0; a!.last = d.p; kit.fx.burst({ x: a!.x - 0.5, y: 0.15, z: a!.z }, { n: 7, kind: 'spark', color: '#ffe28a', speed: 5, size: 0.2, life: 0.45 }); kit.fx.ring({ x: a!.x, y: 0.05, z: a!.z }, { color: v.player(d.id).color, to: 2, width: 0.2 });
+        a!.rig.squash(0.45); a!.pull = 0; kit.fx.burst({ x: a!.x - 0.5, y: 0.15, z: a!.z }, { n: 7, kind: 'spark', color: '#ffe28a', speed: 5, size: 0.2, life: 0.45 }); kit.fx.ring({ x: a!.x, y: 0.05, z: a!.z }, { color: v.player(d.id).color, to: 2, width: 0.2 });
       } else if (name === 'clank') {
         const p = d.p as number;
         kit.fx.burst({ x: d.x, y: 0.7, z: d.z }, { n: 5 + Math.round(p * 16), kind: 'spark', color: ['#ffe28a', '#ffffff'], speed: 6 + p * 9, size: 0.24, life: 0.45 });
         if (p > 0.22) { for (const id of [d.a, d.b]) { const q = byId.get(id); if (q) { q.hit = 0.32; q.rig.flash(0.08); q.rig.squash(0.2 + p * 0.3); } } kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 3, kind: 'star', color: '#fff3b0', speed: 5, size: 0.4 }); if (p > 0.5) kit.cam.shake(0.3, 0.25); }
         if (p > 0.6 && v.clock > clonk) { clonk = v.clock + 0.8; const q = v.project({ x: d.x, y: 2.2, z: d.z }); v.fx.text(q.x, q.y, 'CLONK', { color: '#ffe28a', size: 74, life: 0.7 }); v.fx.hitstop(0.05); }
       } else if (name === 'topple') {
-        broken = 0.001; puddle.visible = true; puddle.position.set(d.x + 0.6, 0.02, d.z); puddle.scale.set(0.01, 1, 0.01);
+        spill(d.x, d.z, 0.001);
         const at = s.goal.tower ?? { x: d.x, z: d.z };
         TOWER.forEach((p, i) => { const f = fly[i]!, up = p[1]; Object.assign(f, { on: true, x: at.x + p[0], y: up + 0.1, z: at.z + p[2], vx: d.vx * v.rng.range(0.15, 0.5) + p[0] * 2.5, vy: v.rng.range(3.5, 9) + up, vz: d.vz * 0.3 + p[2] * 3 + v.rng.range(-2, 2), rx: 0, rz: 0, wx: v.rng.range(-9, 9), wz: v.rng.range(-9, 9) }); });
         kit.fx.splash({ x: d.x, y: 0.4, z: d.z }, { size: 1.8, color: '#ffd873' }); kit.cam.shake(0.6, 0.5); gala.crowd.cheer(1, 1.6); a!.rig.flash(0.12); say(a!, 'cheers!', '#ffe9a8', 88);

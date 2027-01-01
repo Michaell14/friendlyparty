@@ -1,7 +1,7 @@
 /** The awards night: prizes, podium, final table, photos, and then the way into the next party or a proper goodbye. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
-import { isVip, ui } from '@/engine/net';
+import { ui } from '@/engine/net';
 import { aheadOf, beats, cues, DEAF, decidedBy } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { Bars, Shape } from '@/ui/bits';
@@ -9,8 +9,8 @@ import { Button } from '@/ui/Button';
 import { useHold, useSettled } from '@/ui/hold';
 import { handIn, shown, type Print } from '../album';
 import { splitCaption, TAPE, TILT } from '../albumPrint';
-import { useBeside } from '../beside';
-import { anotherSeason, boss, byId, calm, listNames, nameOf, remoteWord, someNames, useClock, useCues, useSpill } from '../lib';
+import { useDesk } from '../beside';
+import { anotherSeason, byId, calm, listNames, nameOf, remoteWord, someNames, useClock, useCues, useSpill } from '../lib';
 import { line, type Line } from '../lines';
 import { Fit } from '../parts/Fit';
 import { Host } from '../parts/Host';
@@ -74,7 +74,7 @@ export function Finale({ s }: { s: ShellState }) {
   }, [n, bye]);
 
   // A tablet's remote has these buttons itself.
-  const beside = useBeside(), runs = boss.value && !(beside === 'panel' && isVip.value) && !s.paused;
+  const runs = useDesk() && !s.paused;
   const awake = useCues(clock, [DEAF.start]) > 0, more = n < script.length - 1 && beat.k !== 'first';
   const prize = beat.k === 'prize' || beat.k === 'given' ? prizes[beat.i]! : null, given = beat.k === 'given';
   const table = beat.k === 'table' || beat.k === 'photo' || beat.k === 'wall', shot = beat.k === 'photo' ? beat.i : -1, wall = beat.k === 'wall';

@@ -97,6 +97,12 @@ function giveUp(sock: WebSocket) {
 }
 const patience = () => (Date.now() - wokeAt < 8000 ? WAKE_MS : DIAL_MS[Math.min(hung, DIAL_MS.length - 1)]!);
 
+/** A phone nobody looks at stays quiet: the server hung up because it slept, and would give it somebody's place over and over again. */
+function redialSeen() {
+  if (role.as === 'tv' || !document.hidden) open();
+  else { waiting.value = 0; retryTimer = window.setTimeout(redialSeen, LOOK_MS); }
+}
+
 function open() {
   clearTimeout(retryTimer); clearTimeout(dialTimer);
   status.value = tries ? 'retrying' : 'connecting';
@@ -127,7 +133,7 @@ function open() {
     waiting.value ||= performance.now();
     tries++;
     status.value = 'retrying';
-    retryTimer = window.setTimeout(open, Math.min(4000, 250 * 1.6 ** tries));
+    retryTimer = window.setTimeout(redialSeen, Math.min(4000, 250 * 1.6 ** tries));
   };
 }
 

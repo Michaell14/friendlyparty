@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isVip, me, shell, status, ui, you } from '@/engine/net';
+import { followBox } from '@/engine/older';
 import { PLAYER_COLORS } from '@/shared/protocol';
 import { Button } from '@/ui/Button';
 import { loadCast } from '@/ui/Portrait';
@@ -105,12 +106,14 @@ export function Remote({ tools, mirror }: { tools?: ComponentChildren; /** the l
   const s = shell.value, m = me.value, st = status.value;
   const own = useState(false), [editing, setEditing] = mirror ?? (own as Editing);
   useRemote(setEditing, editing);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => followBox(box.current!), []);
 
   const seated = !!s && !!m && st !== 'failed';
   const look = m ? PLAYER_COLORS[m.slot] : null;
   const screen = !seated ? 'join' : !m.entered || (editing && s.phase === 'lobby') ? 'profile' : s.phase;
   return (
-    <div class={`rm rm-is-${screen}`} style={look ? { '--me': look.color, '--me-dark': look.dark } : { '--me': 'var(--cyan)', '--me-dark': '#0a8792' }} data-screen={screen}>
+    <div class={`rm rm-is-${screen}`} ref={box} style={look ? { '--me': look.color, '--me-dark': look.dark } : { '--me': 'var(--cyan)', '--me-dark': '#0a8792' }} data-screen={screen}>
       <div class="rm-in" inert={!!sheet.value}>
         {seated && <TopBar slim={screen === 'play'} tools={tools} />}
         <main class="rm-main" tabIndex={-1} key={seated ? `${screen}${s.phaseId}` : 'join'}>

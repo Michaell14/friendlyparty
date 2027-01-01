@@ -183,6 +183,7 @@ export default defineView2D<State>((v) => {
       if (ended > 1.05) { ending(dt); stage.present(out); return; }
       const kick = jolt > 0 && !v.calm ? (Math.floor(jolt * 30) % 2 ? 1 : -1) : 0;
       g.translate(0, kick);
+      for (const r of s.runners) if (r.st === 'run') passed = Math.max(passed, Math.floor((cam + r.x) / FLAG));
       backdrop(s, cam); course(s, cam, t);
 
       for (const q of s.bugs) { const b = pests.get(q.by)![Math.floor(v.clock * 10) % 2]!; g.save(); g.translate(Math.round(q.x), Math.round(q.y)); if (q.g < 0) g.scale(1, -1); g.drawImage(b, -8, -7); g.restore(); }
@@ -216,7 +217,7 @@ export default defineView2D<State>((v) => {
         say(d.x, d.y - 22, d.left ? { spike: 'OUCH', hole: 'WRONG DOOR', edge: 'TOO SLOW' }[d.how as 'spike'] : 'GAME OVER', v.player(d.id).color);
         fx.burst({ x: d.x * U, y: d.y * U, n: 16, kind: 'pixel', color: [INKY, v.player(d.id).color, PALE], size: 24, speed: 620, life: 0.5 });
       } else if (name === 'pop' && r) { fx.burst({ x: r.x * U, y: r.y * U, n: 12, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 460, life: 0.35, gravity: 0 }); } else if (name === 'back' && r) say(r.x + 14, r.y - 34, 'CONTINUE!', v.player(r.id).color);
-      else if (name === 'flag' && r && a) { a.joy = 0.6; passed = Math.max(passed, Math.floor((scrollAt(v.time) + r.x + 12) / FLAG)); fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 5, kind: 'pixel', color: [PALE, INKY], size: 12, speed: 300, life: 0.4 }); } else if (name === 'boost' && r) { fx.burst({ x: r.x * U, y: (r.y + HH * r.g) * U, n: 9, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 560, dir: Math.PI, spread: 0.5, life: 0.4, gravity: 0 }); } else if (name === 'turbo') invert = 0.16;
+      else if (name === 'flag' && r && a) { a.joy = 0.6; fx.burst({ x: r.x * U, y: (r.y - HH * r.g) * U, n: 5, kind: 'pixel', color: [PALE, INKY], size: 12, speed: 300, life: 0.4 }); } else if (name === 'boost' && r) { fx.burst({ x: r.x * U, y: (r.y + HH * r.g) * U, n: 9, kind: 'pixel', color: [PALE, INKY], size: 18, speed: 560, dir: Math.PI, spread: 0.5, life: 0.4, gravity: 0 }); } else if (name === 'turbo') invert = 0.16;
       else if (name === 'finish') { champs = d.winners ?? []; results = [...s.runners].map((q) => q.id); ended = 0.001; }
     },
   };

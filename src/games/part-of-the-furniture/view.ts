@@ -160,7 +160,7 @@ export default defineView2D<State>((v) => {
     else pips(g, x, 520, s.now.night, NIGHTS, { r: 13, gap: 40, shape: 'dot', color: GLOW, empty: withK(dim), stroke: K });
 
     if (s.now.night === 1 && st === 'bow' && !counted && stage0(s) > 2.5) { counted = true; say([`${s.floor.length} pieces. Noted.`], 2); }
-    if (s.now.slide > slid) { slid = s.now.slide; say(['Who moved this?!'], 2.2); pose = 'hit'; mood = 'shock'; poseFor = 1.2; }
+    if (s.now.slide > slid) { slid = s.now.slide; if (v.time - slid < 1) { say(['Who moved this?!'], 2.2); pose = 'hit'; mood = 'shock'; poseFor = 1.2; } }
     poseFor -= dt;
     const q = v.player(solo), back = st === 'dark' && !over, lx = clamp((s.aim.x - 400) / 700, -1, 1), ly = clamp((s.aim.y - 760) / 500, -1, 1);
     if (poseFor <= 0) { pose = st === 'light' ? 'point' : back ? 'idle' : 'think'; mood = st === 'light' ? 'focus' : 'normal'; }

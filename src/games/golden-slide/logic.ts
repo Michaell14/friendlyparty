@@ -23,6 +23,8 @@ export interface State {
   tower: 0 | 1;
   /** `free` once somebody has hit it. */
   cart: { x: number; y: number; z: number; ang: number; free: boolean; tp: number } | null;
+  /** How far everybody pulled last time, in the order of `s`. */
+  last: number[];
 }
 interface Body { vx: number; vz: number; vy: number; w: number; total: number; ten: number; off: number; bumps: number; last: number; /** settles ties: the closest this statue ever stood to the middle, in centimetres */ cm: number; /** seconds until this one is let go */ hold: number; /** bot */ gx: number; gz: number; wait: number; k: number }
 
@@ -41,7 +43,7 @@ export default defineLogic<State>({
       { x: 8.2, z: 0, tower: { x: 4.7, z: 0 }, trolley: true, name: 'Everything counts double' },
     ];
     const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { vx: 0, vz: 0, vy: 0, w: 0, total: 0, ten: 0, off: 0, bumps: 0, last: 0, cm: 999, hold: 0, gx: 0, gz: 0, wait: 0, k: 0 }]));
-    const state: State = { round: 0, phase: 'aim', goal: setups[0]!, tower: 0, cart: null, s: ctx.ids.map((id) => ({ id, x: START, y: 0, z: 0, ang: 0, st: 'aim', ax: 0, az: 0, set: false, tip: false, tp: 0 })) };
+    const state: State = { round: 0, phase: 'aim', goal: setups[0]!, tower: 0, cart: null, last: ctx.ids.map(() => 0), s: ctx.ids.map((id) => ({ id, x: START, y: 0, z: 0, ang: 0, st: 'aim', ax: 0, az: 0, set: false, tip: false, tp: 0 })) };
     const one = { x: 0, y: 0 }, two = { x: 0, y: 0 };
     let clock = 0, allSet = 0, quiet = 0, puddle: { x: number; z: number } | null = null, order: Pid[] = [], turn: Pid[] = [], next = 0, over = false, nobody = 0, cvx = 0, cvz = 0, cvy = 0, cw = 0;
     const statue = (id: Pid) => state.s.find((q) => q.id === id)!;
@@ -101,7 +103,8 @@ export default defineLogic<State>({
       const v = Math.sqrt(2 * SLIDE * (carry(p || 0.22) + START - q.x));
       b.vx = p ? (q.ax / p) * v : v; b.vz = p ? (q.az / p) * v : 0; b.w = rng.range(-0.5, 0.5);
       q.st = 'go'; q.ax = q.az = 0; q.set = false;
-      ctx.emit('go', { id: q.id, p: r2(p) }); ctx.sfx('whoosh', { rate: 0.8 + turn.indexOf(q.id) * 0.07 }); ctx.sfx('slide', { vol: 0.6 }); ctx.buzz(q.id, 'tick');
+      state.last = state.last.map((was, i) => (state.s[i] === q ? r2(p) : was));
+      ctx.emit('go', { id: q.id }); ctx.sfx('whoosh', { rate: 0.8 + turn.indexOf(q.id) * 0.07 }); ctx.sfx('slide', { vol: 0.6 }); ctx.buzz(q.id, 'tick');
     }
 
     function topple(q: Statue, b: Body) {

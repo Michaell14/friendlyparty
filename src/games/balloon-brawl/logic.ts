@@ -22,6 +22,13 @@ const POP = 2, SNACK = 1, RIDE_SEC = 6, LEAP = 1060, FALL = 1750;
 /** At night the riders jump high enough to worry everybody. And how close two sharks swim. */
 const LEAP_LATE = 1300, BERTH = 165;
 
+/**
+ * Curtain call: places around the winner, by how many there are to place. In the air (distance from the middle, height) and on a shark (distance),
+ * from left to right, clear of the winner's bunch and of the rosette on the right, and inside what the camera still sees.
+ */
+const AIR: [number, number][][] = [[], [[450, 400]], [[-450, 400], [450, 400]], [[-510, 345], [-250, 400], [460, 370]], [[-515, 345], [-245, 375], [380, 425], [520, 345]], [[-520, 345], [-382, 425], [-240, 345], [380, 425], [520, 345]], [[-520, 345], [-450, 640], [-382, 425], [-240, 345], [380, 425], [520, 345]], [[-520, 345], [-450, 640], [-382, 425], [-240, 345], [380, 425], [450, 640], [520, 345]]];
+const SEA_SEATS = [[], [430], [-430, 430], [-500, -240, 440], [-515, -250, 375, 535], [-520, -355, -190, 375, 535], [-520, -355, -190, 190, 360, 530], [-520, -355, -190, 0, 190, 360, 530]];
+
 export interface Flyer {
   id: Pid;
   /** Middle of the body. */
@@ -77,7 +84,7 @@ export default defineLogic<State>({
     };
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vy: 0, safe: 0, held: 0, hitBy: null, hitAt: -99, wait: 0, ride: 0, high: 0, low: 0, pts: 0, pops: 0, eaten: 0, think: ctx.rng.range(0, 0.4), target: null, flap: 0, off: ctx.rng.range(-60, 60), want: 0, duck: 0, alt: 520, altIn: 0, bonked: 0 }]));
     const fish = new Map<string, Fish>(state.sharks.map((s) => [s.id, { vy: 0, vx: s.dir * 110, t: 0, cool: 3, bitten: [] }]));
-    const stormFor = new Map<number, Pid>();
+    const stormFor = new Map<number, Pid>(), places = new Map<Pid, { x: number; y: number }>();
     let ids = 1, giftIn = 6, stormIn = 3, over = 0;
     const flyer = (id: Pid) => state.flyers.find((f) => f.id === id)!;
     const airborne = () => state.flyers.filter((f) => f.st === 'fly' || f.st === 'chute' || f.st === 'drop');
@@ -97,8 +104,8 @@ export default defineLogic<State>({
 
     ctx.after(LATE, () => {
       state.late = true;
-      ctx.banner('Double pops!', { sub: 'Triple for whoever wears the crown', color: '#ffd23f', sec: 2 }); crown();
-      ctx.emit('page'); ctx.sfx('page'); ctx.sfx('siren', { vol: 0.5 });
+      ctx.banner('Double pops!', { sub: 'Triple for popping the crown', color: '#ffd23f', sec: 2 }); crown();
+      ctx.sfx('page'); ctx.sfx('siren', { vol: 0.5 });
       ctx.hud({ label: 'Pops ×2' });
     });
 
@@ -237,6 +244,8 @@ export default defineLogic<State>({
       const rider = s.pid ? flyer(s.pid) : null;
       k.cool = Math.max(0, k.cool - dt);
       const leap = (v: number) => { s.st = 'leap'; k.vy = v; k.bitten = []; ctx.sfx('dive', { vol: 0.7 }); ctx.emit('leap', { id: s.id, x: s.x }); };
+      const place = ctx.finished && s.pid ? places.get(s.pid) : undefined, off = place ? place.x - s.x : 0;
+      if (place) k.vx = clamp(off * 2.4, -640, 640);
       if (s.st === 'leap') {
         k.vy -= FALL * dt; s.lift += k.vy * dt;
         s.x += k.vx * dt;
@@ -254,10 +263,11 @@ export default defineLogic<State>({
       } else if (rider) {
         if (rider.st === 'ride') {
           const p = ctx.pad(rider.id), sx = stick({ x: p.x, y: 0 }).x;
-          k.vx = damp(k.vx, sx * 640, 6, dt); s.x += k.vx * dt;
-          if (Math.abs(sx) > 0.25) s.dir = sx > 0 ? 1 : -1;
-          // Curtain call: the riders jump for the winner, one after the other.
-          if (ctx.finished ? (k.t -= dt) <= 0 && k.cool <= 0 : p.aDown && k.cool <= 0) { k.t = 0.4; leap(ctx.finished ? 900 : state.late ? LEAP_LATE : LEAP); }
+          if (!place) k.vx = damp(k.vx, sx * 640, 6, dt);
+          s.x += k.vx * dt;
+          if (place) s.dir = (Math.abs(off) > 60 ? off : W / 2 - s.x) > 0 ? 1 : -1; else if (Math.abs(sx) > 0.25) s.dir = sx > 0 ? 1 : -1;
+          // Curtain call: the riders jump for the winner, one after the other, but not right behind the winner or the rosette.
+          if (place ? (k.t -= dt) <= 0 && k.cool <= 0 && Math.abs(off) < 90 && (place.x < W / 2 - 180 || place.x > W / 2 + 340) : p.aDown && k.cool <= 0) { k.t = 0.4; leap(ctx.finished ? 900 : state.late ? LEAP_LATE : LEAP); }
         }
       } else if (s.st === 'warn') {
         k.t -= dt; k.vx = damp(k.vx, 0, 9, dt); s.x += k.vx * dt;
@@ -271,8 +281,8 @@ export default defineLogic<State>({
         k.vx = damp(k.vx, want, 4, dt); s.x += k.vx * dt;
         if (prey && Math.abs(dx) > 20) s.dir = dx > 0 ? 1 : -1;
       }
-      // Nobody swims inside somebody else: sharks nudge each other along.
-      if (s.st !== 'leap') for (const q of state.sharks) {
+      // Nobody swims inside somebody else: sharks nudge each other along. At the curtain call everybody keeps their place.
+      if (s.st !== 'leap' && !ctx.finished) for (const q of state.sharks) {
         const d = s.x - q.x, by = BERTH - Math.abs(d); if (q === s || q.st === 'leap' || by <= 0) continue;
         const push = Math.min(by, 420 * dt) * (d > 0 || (d === 0 && s.id > q.id) ? 0.5 : -0.5); s.x += push; q.x -= push;
       }
@@ -340,12 +350,17 @@ export default defineLogic<State>({
       if (champ.st !== 'fly') spit(champ, FULL, -500);
       champ.safe = false; champ.n = Math.max(champ.n, FULL);
       state.storms = []; state.crown = null; ctx.hud({ timer: 0 });
+      const rest = state.flyers.filter((f) => f !== champ), wet = rest.filter((f) => f.st === 'ride' || f.st === 'eaten'), dry = rest.filter((f) => !wet.includes(f));
+      const seats = (list: Flyer[], at: [number, number][]) => {
+        // Somebody alone stays on their side, unless six in the air need the left one down to the water.
+        const side = list.length === 1 && list[0]!.x < W / 2 && dry.length < 6 ? -1 : 1;
+        list.sort((p, q) => p.x - q.x).forEach((f, i) => places.set(f.id, { x: W / 2 + at[i]![0] * side, y: at[i]![1] }));
+      };
+      seats(wet, SEA_SEATS[wet.length]!.map((x) => [x, 0])); seats(dry, AIR[dry.length]!); places.set(champ.id, { x: W / 2, y: 560 });
       let turn = 0; for (const s of state.sharks) if (s.pid) fish.get(s.id)!.t = 0.5 + turn++ * 0.22;
       ctx.sfx('cheer_big'); ctx.sfx('fanfare_small');
       ctx.finish(r, { outro: 3.4 });
-      star = champ;
     }
-    let star: Flyer | null = null;
 
     return {
       state,
@@ -354,10 +369,8 @@ export default defineLogic<State>({
           const b = bodies.get(f.id)!;
           if (f.safe && (b.safe -= dt) <= 0) f.safe = false;
           if (ctx.finished && (f.st === 'fly' || f.st === 'chute' || f.st === 'drop')) {
-            // Curtain call: the winner drifts into the middle and everybody else makes room.
-            const out = f.x - W / 2;
-            f.x = damp(f.x, f === star ? W / 2 : W / 2 + (out < 0 ? -1 : 1) * clamp(Math.abs(out), 460, 530), 2.6, dt);
-            if (f === star) f.y = damp(f.y, 560, 2.6, dt);
+            // Curtain call: the winner drifts into the middle and everybody else to a place of their own.
+            const to = places.get(f.id); if (to) { f.x = damp(f.x, to.x, 2.6, dt); f.y = damp(f.y, to.y, 2.6, dt); }
           } else if (f.st === 'fly') fly(f, b, dt);
           else if (f.st === 'chute' || f.st === 'drop') glide(f, b, dt);
           else if (f.st === 'eaten') { if ((b.wait -= dt) <= 0) { f.st = 'ride'; b.ride = RIDE_SEC; ctx.control(f.id, BITE); ctx.emit('ride', { id: f.id }); ctx.sfx('burp', { vol: 0.5, rate: 0.8 }); } }

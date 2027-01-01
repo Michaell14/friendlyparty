@@ -11,6 +11,8 @@ import { SETS } from './sets';
 const WEAR: Record<KindId, string> = { audience: '#fff6e0', street: '#e8c9a0', dark: '#ffe9b0', lineup: '#9fb0c0', tiny: '#f4ead0', pair: '#ffffff', rush: '#d8d2ff' };
 const NOPE = ['Nope.', 'Not me.', 'I have an alibi.', 'Rude.', 'Wrong guy!', 'Do I know you?', 'Try glasses.', 'Lawyer, please.', 'So close. No.', 'I am a lamp.'];
 const SEEN = 250, R = 56;
+/** The cast from the lowest face to the highest, for the last picture. The crab's eyes sit high, and its claws need the room behind. */
+const LOW = ['snackula', 'morel', 'toastmaster', 'nori', 'prickles', 'tina', 'betty', 'axl', 'zorp', 'finn', 'crabonara', 'honk'];
 
 export default defineView2D<State>((v) => {
   const { g, fx } = v;
@@ -24,6 +26,8 @@ export default defineView2D<State>((v) => {
   const torch = bake(256, 256, (c) => { const q = c.createRadialGradient(128, 128, 60, 128, 128, 128); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(0.75, 'rgba(0,0,0,.92)'); q.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = q; c.fillRect(0, 0, 256, 256); });
 
   let shown = -1, prints = 0, backdrop: HTMLCanvasElement | null = null, print: HTMLCanvasElement | null = null, crowd: Suspect[] = [], spots: Spot[] = [], line: number[] = [], stamped = 0, frozen = 0, revealAt = -1, over: string[] | null = null, overAt = 0;
+  /** Every "One more!" still in the air. */
+  let halves: { x: number; y: number; at: number }[] = [];
   let nope: { i: number; at: number; text: string } | null = null;
   const lens = keyed(() => ({ hurt: 0, pop: new Spring(1, 3, 0.4), side: 1, up: -1, air: 0 }));
 
@@ -182,19 +186,36 @@ export default defineView2D<State>((v) => {
     g.fillStyle = mix(win.color, INK, 0.38); g.fillRect(0, 0, 1920, 1080);
     g.globalAlpha = 0.18; sunburst(g, 960, 600, 1300, 24, '#ffffff', v.clock * 0.1); g.globalAlpha = 1;
     const others = v.players.filter((p) => !over!.includes(p.id));
-    others.forEach((p, i) => {
-      const side = i % 2 ? 1 : -1, k = Math.floor(i / 2), x = 960 + side * (445 + k * 128), q = ease.outBack(clamp01((age - 0.5 - i * 0.09) / 0.4));
-      v.char(p.id, { x, y: 1180 - 140 * q - (k % 2) * 30, h: 270, face: side > 0 ? -1 : 1, pose: k % 2 ? 'sad' : 'cheer', t: v.clock + i * 0.4, mood: k % 2 ? 'sad' : 'happy' });
+    // Two on a side stand next to each other. In a crowd every second one is a head higher behind the others: tall people and claws.
+    const crowded = others.length > 4, slots = others.map((_, i) => i).sort((a, b) => ((a >> 1) % 2) - ((b >> 1) % 2) || a - b);
+    if (crowded) others.sort((a, b) => LOW.indexOf(a.char) - LOW.indexOf(b.char));
+    // The last place of seven is at the very edge: too narrow for claws.
+    if (others.length === 7 && others[6]!.char === 'crabonara') others.splice(5, 0, others.pop()!);
+    others.map((p, j) => ({ p, i: crowded ? slots[j]! : j })).sort((a, b) => (crowded ? ((b.i >> 1) % 2) - ((a.i >> 1) % 2) : 0)).forEach(({ p, i }) => {
+      const side = i % 2 ? 1 : -1, k = i >> 1, x = 960 + side * (445 + k * (crowded ? 128 : 190)), q = ease.outBack(clamp01((age - 0.5 - i * 0.09) / 0.4));
+      v.char(p.id, { x, y: 1180 - 140 * q - (k % 2) * (crowded ? 125 : 30), h: 270, face: side > 0 ? -1 : 1, pose: k % 2 ? 'sad' : 'cheer', t: v.clock + i * 0.4, mood: k % 2 ? 'sad' : 'happy' });
     });
     g.save(); g.translate(960, 600 - (1 - u) * 900); g.rotate(-0.03 + Math.sin(v.clock * 1.6) * 0.012);
     const many = over!.length, w = 640 + (many - 1) * 220;
     panel(g, -w / 2, -440, w, 890, { fill: '#fff4d6', r: 34, lw: 13, shadow: 20 });
     displayText(g, 'MOST WANTED', 0, -346, { size: 128, fill: '#e23b36', outline: null, maxW: w - 70 });
     g.beginPath(); g.roundRect(-w / 2 + 42, -270, w - 84, 560, 22); g.fillStyle = '#ffd873'; g.fill();
-    g.save(); g.clip(); sunburst(g, 0, 60, 700, 20, '#ffe49a', -v.clock * 0.2); over!.forEach((id, i) => v.char(id, { x: (i - (many - 1) / 2) * 260, y: 276, h: 500 / Math.max(1, many * 0.7), pose: 'cheer', t: v.clock, mood: 'happy' })); g.restore();
+    g.save(); g.clip(); sunburst(g, 0, 60, 700, 20, '#ffe49a', -v.clock * 0.2); over!.forEach((id, i) => v.char(id, { x: (i - (many - 1) / 2) * 260, y: 276, h: (v.player(id).char === 'toastmaster' ? 415 : 460) / Math.max(1, many * 0.7), pose: 'cheer', t: v.clock, mood: 'happy' })); g.restore();
     g.beginPath(); g.roundRect(-w / 2 + 42, -270, w - 84, 560, 22); g.lineWidth = 9; g.strokeStyle = INK; g.stroke();
     textBox(g, over!.map((id) => v.player(id).name).join(' & '), -w / 2 + 40, 306, w - 80, 120, { size: 100, family: 'Bagel Fat One', color: INK, maxLines: 1 });
     pushPin(g, 0, -432, 24, '#19b8b0'); g.restore();
+  }
+
+  /**
+   * Two people on the same one at nearly the same moment: the later text goes on top of the earlier one, which is on its way up, or below it where there is no room.
+   * It tells everybody the same, so two in one place are enough: a tower of them would cover the crowd that is being searched.
+   */
+  function oneMore(x: number, y: number) {
+    const LIFE = 0.95, RISE = 70, LINE = 66, TOP = 180; x = clamp(x, 200, 1720); y = Math.max(y, TOP);
+    halves = halves.filter((h) => v.clock - h.at < LIFE);
+    const near = halves.filter((h) => Math.abs(h.x - x) < 300 && Math.abs(h.y - y) < 200), h = near[0]; if (near.length > 1) return;
+    if (h) { const up = h.y - RISE * ease.outCubic((v.clock - h.at) / LIFE); if (y > up - LINE && y < h.y + LINE) y = up - LINE < TOP - 20 ? h.y + LINE : up - LINE; }
+    halves.push({ x, y, at: v.clock }); fx.text(x, y, 'One more!', { color: '#ffe066', size: 64, life: LIFE, rise: RISE });
   }
 
   return {
@@ -238,7 +259,7 @@ export default defineView2D<State>((v) => {
         if (d.place) fx.text(clamp(l.x + (d.place % 2 ? 1 : -1) * (70 + d.place * 22), 90, 1830), clamp(l.y - 120, 170, 950), `+${d.v}`, { color: '#ffffff', size: 62 });
         else fx.text(clamp(l.x, 410, 1510), clamp(l.y - 150, 190, 930), `FIRST! +${d.v}`, { color: '#ffe066', size: 110 });
         if (!d.place) fx.shake(0.3);
-      } else if (name === 'half' && l) { lens(d.id).pop.kick(6); fx.text(l.x, l.y - 120, 'One more!', { color: '#ffe066', size: 64 }); fx.burst({ x: l.x, y: l.y, n: 10, kind: 'star', color: '#ffe066', speed: 420, size: 20 }); }
+      } else if (name === 'half' && l) { lens(d.id).pop.kick(6); oneMore(l.x, l.y - 120); fx.burst({ x: l.x, y: l.y, n: 10, kind: 'star', color: '#ffe066', speed: 420, size: 20 }); }
       else if (name === 'wrong' && l) { lens(d.id).hurt = 0.6; lens(d.id).pop.kick(-7); nope = { i: d.i, at: v.clock, text: NOPE[d.say % NOPE.length]! }; fx.burst({ x: l.x, y: l.y, n: 9, kind: 'bolt', color: ['#d9d6e6', '#8f8ba6'], speed: 380, size: 24 }); }
       else if (name === 'miss') lens(d.id).pop.kick(-3);
       else if (name === 'reveal') { revealAt = v.clock; frozen = d.t; }

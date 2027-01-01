@@ -40,7 +40,7 @@ export default defineView3D<State>((v) => {
     for (const t of [0, 1] as const) {
       const flat = new Flat(kit, s.course, papers), sofa = makeSofa(kit, colors[t], t ? '#8a8fa8' : '#f0a04b'), o = s.sofas[t];
       scene.add(flat.root); flat.root.position.x = (t ? 1 : -1) * SIDE; flat.root.add(sofa.root);
-      sides.push({ flat, sofa, at: START, high: floorAt(s.course, o.x, o.y), upset: 0, hopCat: 0, tilt: 0, say: null, quiet: 0, word: null, dust: 0 });
+      sides.push({ flat, sofa, at: Math.max(o.y + LOOK, START), high: floorAt(s.course, o.x, o.y), upset: 0, hopCat: 0, tilt: 0, say: null, quiet: 0, word: null, dust: 0 });
     }
     for (const c of s.crew) {
       const p = v.player(c.id), rig = v.char(c.id, { castShadow: s.crew.length < 7 }), root = new THREE.Group(), size = Math.min(1.25, 2.12 / rig.height) * (p.char === 'crabonara' ? 0.88 : 1);
@@ -151,6 +151,8 @@ export default defineView3D<State>((v) => {
         S.flat.root.position.set((t ? 1 : -1) * SIDE - pan, -S.high, S.at);
         S.flat.update(S.at, { found: s.exit.found, real: s.exit.real, tried: s.exit.tried[t] }, v.clock, dt);
         drawSofa(s, o, dt);
+        // From the list and not from the crash: a screen that comes on later finds the same shards.
+        for (const i of s.broken[t]) S.flat.crash(i);
       }
       for (const p of s.crew) drawMover(s, p, dt);
       if (v.clock > party) { party += 0.75; const r = sides[over]!.flat.root.position; for (const q of [-3, 3]) kit.fx.burst({ x: r.x + q, y: 0.6, z: r.z - s.sofas[over as 0].y - 0.8 }, { kind: 'confetti', n: 26, speed: 8, spread: 0.4, size: 0.2 }); }
@@ -182,7 +184,7 @@ export default defineView3D<State>((v) => {
       switch (name) {
         case 'bump': { const S = sides[d.t]!, q = place(s, d.t, d.x, d.y, 0.7); S.hopCat = 1; S.upset = Math.max(S.upset, 0.9); kit.fx.burst(q, { n: 4 + Math.round(d.p * 7), kind: 'chunk', color: ['#e9c999', '#b98a55'], speed: 2.5 + d.p * 3, size: 0.13 }); if (d.p > 0.6) kit.cam.shake(0.3 * d.p); for (const a of actors) if (a.t === d.t && s.crew.find((c) => c.id === a.id)!.st === 'hold') a.rig.squash(d.p * 0.4); break; }
         case 'crash': {
-          const S = sides[d.t]!, q = place(s, d.t, d.x, d.y, 0.5); S.flat.crash(d.i); S.upset = 1.6; S.hopCat = 1;
+          const S = sides[d.t]!, q = place(s, d.t, d.x, d.y, 0.5); S.upset = 1.6; S.hopCat = 1;
           kit.fx.burst(q, { n: 16, kind: 'chunk', color: ['#ffffff', '#4f8fd6', '#e0567c', '#f6c64a'], speed: 5.5, size: 0.2, up: 1.1 }); kit.cam.shake(0.35);
           const at = v.project(q); if (v.clock > hush) v.fx.text(clamp(at.x, 180, 1740), clamp(at.y - 50, 170, 960), 'CRASH!', { color: '#ffffff', size: 60, life: 0.8 });
           shout(d.t, 'crash'); break;

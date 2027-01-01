@@ -72,7 +72,7 @@
 .fn-prints figcaption { display: grid; align-content: center; justify-items: center; height: calc(var(--u) * 146); text-align: center; color: var(--ink); transition: opacity 400ms; }
 .fn-prints small { font-size: calc(var(--u) * 30); font-weight: 700; color: #5d5680; }
 .fn-prints .fn-words { width: calc(var(--u) * 900); max-height: calc(var(--u) * 96); justify-content: center; font-size: calc(var(--u) * 46); font-weight: 800; line-height: 1.02; text-wrap: balance; }
-.fn-prints figure > i { position: absolute; left: 50%; top: calc(var(--u) * -30); width: calc(var(--u) * 210); height: calc(var(--u) * 54); translate: -50%; rotate: -2deg; border: calc(var(--u) * 5) solid var(--ink); }
+.fn-prints figure > i { position: absolute; left: 50%; top: calc(var(--u) * -30); width: calc(var(--u) * 210); height: calc(var(--u) * 54); margin-left: calc(var(--u) * -105); rotate: -2deg; border: calc(var(--u) * 5) solid var(--ink); }
 /* Too small to read from the sofa once they hang on the wall, and everybody has read them by then. */
 .fn-prints.is-wall figcaption { opacity: 0; }
 /* What lies in the pile keeps its words to itself: the tilt would let half a line look out from under the next print. */

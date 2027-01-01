@@ -1,7 +1,7 @@
 /** Rules every round goes through: points, teams, and the runner's promises about input and timers. */
 import { describe, expect, it } from 'vitest';
 import { GameRunner, STEP, sanitizeAction, type RunnerHooks } from '@/shared/runner';
-import { awardPoints, makeTeams, rankByScore } from '@/shared/scoring';
+import { awardPoints, castOf, makeTeams, rankByScore } from '@/shared/scoring';
 import { createRng } from '@/shared/rng';
 import type { ControllerSpec, GameCtx, GameRun, HudState, PlayerInfo } from '@/shared/types';
 import { tinyMeta } from './serverKit';
@@ -105,6 +105,18 @@ describe('the runner', () => {
     expect(log.slice(log.indexOf('end') + 1)).toEqual([]);
     expect(r.result!.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
   });
+  it('does not care who else is in the room: only its own players are ever played by the computer', () => {
+    const played = new Set<string>();
+    const r = run((ctx) => ({ state: {}, tick() {}, bot(id) { played.add(id); } }));
+    r.begin();
+    r.setAuto('p2', true); r.setAuto('guest', true);
+    r.input('guest', 1, 0, 1); r.action('guest', { k: 'choice', v: ['a'] });
+    r.step();
+    r.setAuto('guest', false);
+    r.step();
+    expect([...played]).toEqual(['p2']);
+    expect(r.ctx.isBot('guest')).toBe(false);
+  });
   it('says "1 point", whatever the game wrote', () => {
     const r = run((ctx) => ({ state: {}, tick() { ctx.finish({ scores: { p1: 1 }, display: { p1: '1 points', p2: '11 pts', p3: '1 pts, 4 km off', p4: '0 points' } }); } }));
     r.begin(); r.step();
@@ -160,5 +172,13 @@ describe('the runner', () => {
     expect(sanitizeAction({ kind: 'draw', prompt: '' }, { k: 'draw', v: [{ c: 'red', w: 1, p: [1, 2] }, { c: '#fff', w: 999, p: [1, 2, 3] }, null as any] })).toEqual({ k: 'draw', v: [{ c: '#fff', w: 80, p: [1, 2] }] });
     expect(sanitizeAction({ kind: 'order', prompt: '', items: [{ id: 'a', label: '' }, { id: 'b', label: '' }] }, { k: 'order', v: ['a', 'a'] })).toBeNull();
     expect(sanitizeAction({ kind: 'sling' }, { k: 'sling', v: { x: 3, y: 4 } })).toEqual({ k: 'sling', v: { x: 0.6, y: 0.8 } });
+  });
+});
+
+describe('who is on the picture', () => {
+  it('is whoever plays this game, in the order of the room, and nobody who came too late for it', () => {
+    const room = ['a', 'b', 'late', 'c'].map((id) => ({ id }));
+    expect(castOf(room, [['c'], ['a', 'b']]).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(castOf(room, [])).toEqual([]);
   });
 });

@@ -190,7 +190,7 @@ export default defineView3D<State>((v) => {
 
   kit.cam.set(shots[0]!.pos, shots[0]!.look, FOV);
   kit.cam.drift(0.35);
-  let level = -1, warnAt = 0, snowIn = 0, over = false, overAt = 0, champ: Actor | null = null, zoom = 1, tipX = 0, tipZ = 0, shoutAt = -9, shouts = 0;
+  let level = -1, tipped = false, warnAt = 0, snowIn = 0, over = false, overAt = 0, champ: Actor | null = null, zoom = 1, tipX = 0, tipZ = 0, shoutAt = -9, shouts = 0;
   /** How much lower or higher the leaning shelf is at a place. */
   const lift = (x: number, z: number) => -(tipX * x + tipZ * z);
   const small = Math.min(1.24, 2.35 / Math.max(...actors.map((a) => a.rig.height)));
@@ -267,10 +267,12 @@ export default defineView3D<State>((v) => {
           m.material = t - warnAt > (0.25 + w.seed * 0.6) * WARN ? matB : matA; // one piece after the other gives up
         }
       }
+      const fresh = level < 0;
       if (s.ice.level !== level) {
         level = s.ice.level;
         if (!over && level) kit.cam.to(shots[level]!.pos, shots[level]!.look, 1.6);
       }
+      if (!tipped && !over && (s.tip.x || s.tip.z)) { tipped = true; const c = shot(RINGS[4]! + 1.2); kit.cam.to(c.pos, c.look, 2); }
       zoom = damp(zoom, (shots[level]!.dist / shots[0]!.dist) ** 0.85, 1.6, dt);
 
       if (star.visible !== s.star.on > 0) star.visible = s.star.on > 0;
@@ -298,7 +300,7 @@ export default defineView3D<State>((v) => {
         k++;
         if (g.st === 'out') {
           if (a === champ) { crown(a, t, dt); continue; }
-          if (!a.out) leave(a, a.px, a.pz);
+          if (!a.out) { leave(a, a.px, a.pz); if (fresh) { a.outAt = -9; float(a, t, 9); } } // out before this screen came on: up there already
           float(a, t, dt);
           if (a.lob) {
             // From the hand onto the ice.
@@ -424,7 +426,7 @@ export default defineView3D<State>((v) => {
         v.fx.text(clamp(q.x, 200, 1720), Math.max(190, q.y), 'HUGE!', { color: v.player(d.id).color, size: 96, life: 1.1 }); kit.cam.punch(0.5);
       } else if (name === 'shrink') {
         const a = byId.get(d.id)!; a.rig.squash(0.5); powder({ x: a.px, y: 0.3, z: a.pz }, 8);
-      } else if (name === 'tip') { const c = shot(RINGS[4]! + 1.2); kit.cam.shake(0.7, 0.5); kit.cam.to(c.pos, c.look, 2); }
+      } else if (name === 'tip') kit.cam.shake(0.7, 0.5); // the camera steps back as soon as the ice leans
       else if (name === 'finish') {
         over = true; overAt = v.clock; star.visible = false;
         champ = byId.get(d.winners[0]) ?? null;

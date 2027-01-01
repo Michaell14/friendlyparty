@@ -97,7 +97,9 @@ export function homes(n: number, a: number, b: number): { x: number; z: number }
 
 export default defineLogic<State>({
   create(ctx) {
-    const n = ctx.players.length, { a: A, b: B } = tub(n), rng = ctx.rng, spots = homes(n, A, B);
+    const n = ctx.players.length, { a: A, b: B } = tub(n), rng = ctx.rng;
+    // No tub is equally good all the way round, so chance deals the places.
+    const spots = rng.shuffle(homes(n, A, B));
     const state: State = {
       swim: ctx.players.map((p, i) => ({ id: p.id, x: spots[i]!.x * 0.74, y: 0, z: spots[i]!.z * 0.66, st: 'in', line: [], rdy: true, safe: true, tp: 0 })),
       free: [],
@@ -108,6 +110,12 @@ export default defineLogic<State>({
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vy: 0, vz: 0, cd: 0, spare: 3.5, back: 0, steals: 0, glugs: 0, best: 0, greed: rng.range(3, 7), mean: rng.next(), think: 0, aim: null, prey: null, home: false, phase: rng.range(0, 9) }]));
     const ducks = new Map<number, Duck>(), row: Duck[] = [];
     let serial = 0, golds = 0, hatch = 1.5;
+    /** Two reach the same duckling on the same tick: now one is asked first, now the other. */
+    const there = [...state.swim];
+    /** The ends of a long tub are far from everything, so a few more ducklings come up there. A small tub has nobody at its ends. */
+    const ends = n > 4 ? 0.7 : 1;
+    /** Where the golden one surfaces: far enough from the tap that its neighbours have no head start, and with five, far enough from the one who lives opposite. */
+    const [far, rush] = n === 5 ? [0.8, 1] : [0.5, 4];
     const CROWD = Math.round(7 + n * 2.1);
     ctx.control('all', READY);
 
@@ -117,7 +125,7 @@ export default defineLogic<State>({
       if (x === undefined || z === undefined) {
         let best = -1, bx = 0, bz = 0;
         for (let t = 0; t < 7; t++) {
-          const qx = rng.range(-1, 1) * (A - 1.6), qz = rng.range(-1, 1) * (B - 1.4);
+          const u = rng.range(-1, 1), qx = Math.sign(u) * Math.abs(u) ** ends * (A - 1.6), qz = rng.range(-1, 1) * (B - 1.4);
           if (edge(qx, qz, A - 1.1, B - 1.1) > 1) continue;
           let near = 9;
           for (const s of state.nests) near = Math.min(near, Math.hypot(s.x - qx, s.z - qz) - 1.2);
@@ -139,8 +147,8 @@ export default defineLogic<State>({
       // In the foam there is one for every four swimmers.
       for (let k = 0; k < (i === 2 && n > 5 ? 2 : 1); k++) {
         const id = GOLD + golds++;
-        surface(id, 0, -B + 1.1);
-        Object.assign(ducks.get(id)!, { vx: rng.range(-4, 4), vz: 5, turn: Math.PI / 2 });
+        surface(id, 0, -B * far);
+        Object.assign(ducks.get(id)!, { vx: rng.range(-4, 4), vz: rush, turn: Math.PI / 2 });
       }
       ctx.sfx('sparkle'); ctx.sfx('duck', { rate: 1.5 }); ctx.emit('gold');
     }));
@@ -296,7 +304,8 @@ export default defineLogic<State>({
           if (hit > 4) { ctx.sfx('boing', { vol: 0.3, rate: 0.8 + hit * 0.04 }); ctx.emit('bump', { a: p.id, b: q.id }); }
         }
 
-        for (const s of state.swim) {
+        there.reverse();
+        for (const s of there) {
           const b = bodies.get(s.id)!;
           if (s.st !== 'in') continue;
           // Picking up

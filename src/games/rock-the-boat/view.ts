@@ -34,7 +34,7 @@ export default defineView3D<State>((v) => {
   kit.extrude([[-0.78, 0], [0.78, 0], [0.5, 0.44], [0, 0.6], [-0.5, 0.44]], 0.5, '#2e2a63', { ...CARD, bevel: 0.05, outline: 0.03, parent: hat }); kit.box(1.5, 0.12, 0.56, GOLD, { ...CARD, y: 0.05, outline: 0.02, parent: hat }); kit.ball(0.13, GOLD, { ...CARD, y: 0.3, z: 0.28, segments: 8, parent: hat }); kit.bake(hat); hat.scale.setScalar(0.78);
   const spot = kit.beam({ from: [0, 9, 6], to: [0, -5, 0], r: 2.1, width: 0.4, color: '#ffe9b8', power: 0 });
 
-  let end: { at: number; ok: boolean; best: Pid } | null = null, fogIn = 0, pulse = 0, captain = ids[0]!, out = LIGHTS, pale = 0, rocket = 0, bestDeg = 0;
+  let end: { at: number; ok: boolean; best: Pid } | null = null, fogIn = 0, pulse = 0, captain = ids[0]!, out = LIGHTS, pale = 0, rocket = 0, shown = 0;
   /** What the pier has to say, on a board at the lower edge, where no ship ever swings. */
   const say = { text: '', sub: '', color: GOLD, at: -9 };
   /** The hippo's way out. */
@@ -45,7 +45,6 @@ export default defineView3D<State>((v) => {
     event(name, d, s) {
       if (name === 'bell') { pier.ring(d.mark, d.side, v.clock); pier.cheer(0.4, 0.8); }
       else if (name === 'turn') {
-        bestDeg = Math.max(bestDeg, d.deg);
         if (s.fog || d.deg < 30) return;
         // How high, written on the dial where the keel points.
         const a = (d.deg * Math.PI) / 180, close = d.deg >= 150, p = v.project(close ? A.set(-5.6 * d.side, 3.5, 0) : A.set(Math.sin(a) * 9.9 * d.side, -Math.cos(a) * 9.9, 0));
@@ -57,7 +56,7 @@ export default defineView3D<State>((v) => {
         // On the side the ship has just left there is always room.
         const a = s.rad - Math.round(s.rad / TAU) * TAU, p = v.project(A.set(-Math.sign(a) * 5.4, 0.9, 1)), many = s.combo > 1;
         v.fx.text(p.x, p.y, many ? `HEAVE! ×${s.combo}` : 'HEAVE!', { color: GOLD, size: d.all ? 92 : 72, life: 0.9, tilt: 0 });
-      } else if (name === 'loop') { bestDeg = 360; const at = pier.earn(d.n, v.clock); if (at) kit.fx.burst({ x: at.x, y: at.y, z: at.z + 0.6 }, { kind: 'star', n: 16, color: [GOLD, '#fff6d8'], speed: 7, size: 0.36 }); pier.cheer(1, 3); kit.cam.shake(0.3, 0.3); ship.tally.setText(String(d.n)); for (const x of [-4, 0, 4]) kit.fx.burst({ x, y: 6.4, z: 1 }, { kind: 'star', n: 9, color: [GOLD, '#ffffff'], speed: 6, size: 0.34 }); }
+      } else if (name === 'loop') { pier.cheer(1, 3); kit.cam.shake(0.3, 0.3); for (const x of [-4, 0, 4]) kit.fx.burst({ x, y: 6.4, z: 1 }, { kind: 'star', n: 9, color: [GOLD, '#ffffff'], speed: 6, size: 0.34 }); }
       else if (name === 'wash') { pulse = 1; kit.cam.shake(0.3, 0.3); for (const x of [-4.5, -1.5, 1.5, 4.5]) kit.fx.splash({ x, y: SEA + 0.6, z: 2.2 }, { color: '#58b8dc', size: 2 }); }
       else if (name === 'say') { say.text = d.text; say.sub = d.sub; say.color = d.color; say.at = v.clock; }
       else if (name === 'captain') captain = d.id;
@@ -69,6 +68,8 @@ export default defineView3D<State>((v) => {
     frame(s, dt) {
       const clock = v.clock, t = v.time, loc = s.rad - Math.round(s.rad / TAU) * TAU, deg = (Math.abs(loc) * 180) / Math.PI, going = Math.sign(s.om) || 1, over = end ? clock - end.at : 0;
       ship.root.rotation.z = s.rad;
+      // Stars and counter go by the state: a screen that comes on late has missed the loops, not the fame.
+      while (shown < s.loops) { const at = pier.earn(++shown, clock); if (at) kit.fx.burst({ x: at.x, y: at.y, z: at.z + 0.6 }, { kind: 'star', n: 16, color: [GOLD, '#fff6d8'], speed: 7, size: 0.36 }); ship.tally.setText(String(shown)); }
       if (!end) {
         // How high this swing will go, from its energy: changes slowly, so the picture opens and closes without a jerk.
         const reach = Math.acos(clamp(Math.cos(loc) - (s.om * s.om) / (2 * K), -1, 1));
@@ -119,7 +120,7 @@ export default defineView3D<State>((v) => {
       if (k >= 1 && !end) ship.hip.quaternion.multiply(Q.setFromAxisAngle(B.set(0, 0, 1), going * 0.36)); else if (!k) ship.hip.quaternion.multiply(Q.setFromAxisAngle(B.set(0, 1, 0), 0.5 + Math.sin(clock * 0.8) * 0.1));
       if (s.off) {
         // Out at the very top, down with a splash, and much better at once.
-        if (!fell.on) { fell.on = true; fell.from.copy(ship.hip.position); fell.turn = s.rad; fell.x = fell.from.x > 0 ? 9.6 : -9.6; }
+        if (!fell.on) { fell.on = true; fell.from.copy(ship.hip.position); fell.turn = s.rad; fell.x = 9.6; } // upside down its seat is always on the right
         const u = t - s.off, d = clamp(u / 1.15, 0, 1), sea = SEA - 0.15 + Math.sin(clock * 1.9) * 0.22, hip = ship.hip;
         hip.position.set(lerp(fell.from.x, fell.x, d), lerp(fell.from.y, sea, d * d) + Math.sin(d * Math.PI) * 1.2, lerp(fell.from.z, 3.2, clamp(d * 2, 0, 1)));
         if (d < 1) hip.quaternion.setFromAxisAngle(B.set(0, 0, 1), fell.turn + (Math.round(fell.turn / TAU) * TAU + TAU * Math.sign(fell.x) - fell.turn) * d);
@@ -159,8 +160,8 @@ export default defineView3D<State>((v) => {
         g.font = font(58, 'Bagel Fat One'); g.textAlign = 'center'; g.fillStyle = INK; g.fillText('LEAN', x - going * 42, y + 58 * capMiddle('Bagel Fat One')); g.restore();
       }
       if (end && over > 1.4) {
-        const w = v.player(end.best), text = end.ok ? `Captain ${w.name}` : bestDeg >= 150 ? `${bestDeg}° of 180. So close.` : `${bestDeg}° of 180`, k2 = ease.outBack(clamp((over - 1.4) / 0.35, 0, 1)), W = textWidth(text, 76) + 110;
-        g.save(); g.translate(960, 968); g.scale(k2, k2); g.fillStyle = INK; g.beginPath(); g.roundRect(-W / 2, -62, W, 124, 62); g.fill(); g.fillStyle = end.ok ? w.color : CREAM; g.beginPath(); g.roundRect(-W / 2 + 10, 40, W - 20, 10, 5); g.fill();
+        const w = v.player(end.best), bestDeg = Math.max(...s.marks), text = end.ok ? `Captain ${w.name}` : bestDeg >= 150 ? `${bestDeg}° of 180. So close.` : `${bestDeg}° of 180`, k2 = ease.outBack(clamp((over - 1.4) / 0.35, 0, 1)), W = textWidth(text, 76) + 110;
+        g.save(); g.translate(960, 1000); g.scale(k2, k2); g.fillStyle = INK; g.beginPath(); g.roundRect(-W / 2, -62, W, 124, 62); g.fill(); g.fillStyle = end.ok ? w.color : CREAM; g.beginPath(); g.roundRect(-W / 2 + 10, 40, W - 20, 10, 5); g.fill();
         g.font = font(76); g.textAlign = 'center'; g.fillStyle = CREAM; g.fillText(text, 0, 76 * capMiddle() - 4); g.restore();
       }
     },

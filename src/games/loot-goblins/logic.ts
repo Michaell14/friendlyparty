@@ -112,7 +112,7 @@ export default defineLogic<State>({
         for (const c of crew) { c.sack += each; c.bank += c.sack; note(c); }
         ctx.sfx('fanfare_big'); ctx.sfx('coin_many');
         ctx.emit('loot', { each, v }); ctx.buzz(crew.map((c) => c.id), 'win');
-        key = 'sigh'; ctx.control(crew.map((c) => c.id), { kind: 'tap', label: 'HOP', title: 'You found the hoard', note: 'All of it is yours' });
+        key = 'sigh'; ctx.control(crew.map((c) => c.id), { kind: 'tap', label: 'HOP', title: 'You found the hoard', note: 'Your share is safe' });
         ctx.control(state.crew.filter((c) => c.at === 'home').map((c) => c.id), { kind: 'tap', label: 'SIGH', title: 'They found the hoard' });
         hud(); go('show', SEC.hoard);
         return;

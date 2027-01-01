@@ -35,6 +35,8 @@ export interface State {
   cast: Pid[];
   /** The signal is worth twice as much right now. */
   twice: boolean;
+  /** The latest news for the crew: when it went up, and for how long. */
+  news: { at: number; sec: number; text: string; sub: string } | null;
   won: boolean | null;
   best: Pid | null;
 }
@@ -47,7 +49,7 @@ export default defineLogic<State>({
     const state: State = {
       now: { st: 'lead', at: 0, no: 0 }, lean: { x: 0, z: 0 }, sat: { x: 0, z: 0, tx: 0, tz: 0 }, pic: 0, signal: 0,
       crew: ids.map((id, i) => { const a = (i / n) * Math.PI * 2 + 0.5; return { id, x: r2(Math.cos(a) * 4), z: r2(Math.sin(a) * 3.3), f: 0, st: 'on', at: 0, tp: 0, go: 0, tee: 0, shove: 0, hit: -9, help: false }; }),
-      birds: [], goat: null, gust: null, cast: rng.shuffle(ids), twice: false, won: null, best: null,
+      birds: [], goat: null, gust: null, cast: rng.shuffle(ids), twice: false, news: null, won: null, best: null,
     };
     const minds = new Map<Pid, Mind>(ids.map((id) => [id, { vx: 0, vz: 0, cool: 0, use: 0, birds: 0, hits: 0, falls: 0, rim: 0, think: 0, gx: 0, gz: 0, job: -1, off: 0, ox: 0, oz: 0, tap: 0, grudge: null }]));
     const mind = (id: Pid) => minds.get(id)!;
@@ -92,7 +94,7 @@ export default defineLogic<State>({
       if (no) ctx.sfx('channel_flip');
     }
     /** Everything there is to say goes on the big screen behind the dish: nothing covers the people on it. */
-    const call = (text: string, sub: string, sec: number) => ctx.emit('call', { text, sub, sec });
+    const call = (text: string, sub: string, sec: number) => { state.news = { at: now(), sec, text, sub }; };
     function opposite(near = 0) {
       // Trouble prefers the side nobody is on.
       const { x, z } = state.sat, d = Math.hypot(x, z) || 1, a = Math.atan2(-z / d, -x / d) + rng.range(-1.1, 1.1) + near;

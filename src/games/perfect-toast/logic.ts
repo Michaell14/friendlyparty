@@ -8,6 +8,8 @@ export const CLOCK = 2;
 /** Real seconds: this close, on either side, is golden. A little more than that is dark but still food; beyond it burns. */
 const GOLDEN = 0.15, EDIBLE = 0.4, DARK_PTS = 3;
 const CROWN = 3, PUSH_BY = 3.4, CINDER = 2.6, DINGS = 3, ROUNDS = 6;
+/** Seconds into the round at which the lights go, in the round that has them go. */
+export const POWER_CUT = 1.3;
 const READ: Record<Twist, number> = { plain: 1.3, shade: 2.3, dings: 1.5, slow: 2.1, dark: 1.6 };
 
 /** Seconds into the serving: first slice lands, gap between slices, the best one is crowned, done. */
@@ -83,7 +85,7 @@ export default defineLogic<State>({
       ctx.sfx('whistle', { vol: 0.5 });
       const real = state.goal * pace(), here = state.round, during = (t: number, fn: () => void) => ctx.after(t, () => { if (state.round === here && state.phase === 'toast') fn(); });
       if (state.twist === 'dings') for (const k of [0.38, 0.62, 0.8, 1.02]) during(real * k + rng.range(0.1, 0.7), () => { ctx.sfx('ding'); ctx.emit('false', { n: rng.int(0, 3) }); startle(0.55); });
-      if (state.twist === 'dark') during(1.3, () => { ctx.sfx('powerdown'); ctx.emit('dark'); });
+      if (state.twist === 'dark') during(POWER_CUT, () => ctx.sfx('powerdown'));
     }
 
     /** A bell makes nervous cooks let go. */

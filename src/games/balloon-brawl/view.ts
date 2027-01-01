@@ -26,7 +26,7 @@ export default defineView2D<State>((v) => {
   const actors = keyed((): Actor => ({ x: 0, y: 0, vx: 0, vy: 0, tp: -1, f: 0, flap: 0, hurt: 0, joy: 0, puff: new Spring(1, 4, 0.35), sway: new Spring(0, 1.6, 0.3), bunch: new Spring(1, 5, 0.3) }));
   const clouds = keyed(() => ({ squash: new Spring(1, 3.4, 0.28), ouch: 0 })), fins = keyed(() => ({ lift: 0, rot: 0 })), slaps = keyed(() => ({ t: 0 }));
   const strikes: { x: number; t: number }[] = [], rags: { id: Pid; x: number; y: number; t: number }[] = [], splashes: { x: number; t: number }[] = [];
-  let turn = 0, turning = false, champ: Pid | null = null, zoom = 0, prizeIn = 0, seaY = 948, chomped = -9, hatIn = 9, worn: Pid | null = null;
+  let turn = 0, first = true, champ: Pid | null = null, zoom = 0, prizeIn = 0, seaY = 948, chomped = -9, hatIn = 9, worn: Pid | null = null;
 
   /** One cloud per side. It slides to the height of whoever comes too close and blows until they are gone. */
   const winds = [0, 1].map((side) => ({ side, y: side ? 420 : 360, power: 0 }));
@@ -95,7 +95,9 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       seaY = s.sea.y; worn = s.crown; hatIn += dt;
-      if (turning) turn = Math.min(1, turn + dt / 1.15);
+      // A screen that comes on at night finds the page already turned.
+      if (s.late) turn = first ? 1 : Math.min(1, turn + dt / 1.15);
+      first = false;
       const target = champ ? s.flyers.find((f) => f.id === champ) : null;
       if (target) {
         zoom = damp(zoom, 1, 2.4, dt); prizeIn += dt;
@@ -188,7 +190,6 @@ export default defineView2D<State>((v) => {
       else if (name === 'pumped') { const a = at(d.id), f = s.flyers.find((q) => q.id === d.id)!; a.bunch.kick(8); a.joy = 1; fx.ring(f.x, f.y - UP, { color: '#ffffff', to: 130 }); fx.burst({ x: f.x, y: f.y - UP, n: 8, kind: 'heart', color: '#ff6f91' }); }
       else if (name === 'gift') { at(d.id).bunch.kick(8); at(d.id).joy = 1; fx.burst({ x: d.x, y: d.y, n: 16, kind: 'confetti', color: ['#ff6f91', '#ffd23f', '#ffffff'], speed: 520 }); fx.text(d.x, clamp(d.y - 60, 170, 900), 'Spare balloon', { color: '#ffffff', size: 46 }); }
       else if (name === 'zap') { strikes.push({ x: d.x, t: 0 }); fx.flash('#fff6c8', 0.3, 0.3); fx.shake(0.4, 0.3); splash(d.x); fx.burst({ x: d.x, y: seaY - 20, n: 14, kind: 'bolt', color: '#ffd23f', speed: 560, dir: -Math.PI / 2, spread: 1.1 }); }
-      else if (name === 'page') turning = true;
       else if (name === 'finish') { champ = d.winners[0] ?? null; for (let i = 0; i < 3; i++) fx.burst({ x: 400 + i * 560, y: 120, n: 34, kind: 'confetti', color: ['#ff6f91', '#ffd23f', '#8fe0c0', '#ffffff'], speed: 700, size: 34, life: 2.8, area: 260 }); }
       function splash(x: number) { splashes.push({ x, t: 0 }); fx.burst({ x, y: seaY, n: 12, kind: 'drop', color: ['#7fd3ec', '#3fb1dc'], speed: 620, dir: -Math.PI / 2, spread: 0.75, size: 26 }); }
     },

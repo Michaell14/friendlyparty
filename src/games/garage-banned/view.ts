@@ -335,7 +335,8 @@ export default defineView2D<State>((v) => {
         shout[d.band] = { text: TIGHT, at: v.clock }; fx.burst({ x, y: 640, n: 16, kind: 'note', color: [colors[d.band]!, '#ffffff'], area: 300, speed: 260, gravity: -200, size: 40, life: 1 });
       } else if (name === 'solo') shout[byId.get(d.id)?.band ?? 0] = { text: `Solo: ${v.player(d.id).name}!`, at: v.clock };
       else if (name === 'tomato') { flying.push({ by: d.by, to: d.to, at: v.time }); const o = byId.get(d.by); if (o) o.thrown = 0; } else if (name === 'splat') {
-        const o = byId.get(d.id)!; fx.burst({ x: o.x, y: TOP + 170, n: 22, kind: 'drop', color: ['#ff5340', '#ffb39a'], speed: 560, size: 26, life: 0.7 }); fx.shake(0.25);
+        const o = byId.get(d.id); if (!o) return;
+        fx.burst({ x: o.x, y: TOP + 170, n: 22, kind: 'drop', color: ['#ff5340', '#ffb39a'], speed: 560, size: 26, life: 0.7 }); fx.shake(0.25);
       } else if (name === 'finish') {
         over = { at: v.clock, band: d.winner ?? 0 };
         level = Math.round(s.fans) === 50;

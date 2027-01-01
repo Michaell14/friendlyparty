@@ -64,7 +64,7 @@ export default defineLogic<State>({
     /** The hippo waits for a quiet moment, not for a ship that is about to go over, and then needs somebody to throw it off again. */
     function board() {
       if (state.hippo || ctx.time < HIPPO_AT || state.over || (Math.max(...state.marks) > 115 && ctx.time < HIPPO_LATEST)) return;
-      state.hippo = ctx.time; ctx.sfx('monster', { vol: 0.5, rate: 0.8 }); ctx.emit('say', { text: 'A HIPPO!', sub: 'Leans the wrong way. Shake it off!', color: '#d9b8ff' });
+      state.hippo = ctx.time; ctx.sfx('monster', { vol: 0.5, rate: 0.8 }); ctx.emit('say', { text: 'A HIPPO!', sub: 'Leans the wrong way. Loop it off!', color: '#d9b8ff' });
     }
     for (let i = 0; i < LIGHTS; i++) ctx.after(LENGTH - LIGHTS + i, () => { if (ctx.finished) return; state.lights = LIGHTS - 1 - i; ctx.sfx('time_low', { vol: 0.5 }); });
 

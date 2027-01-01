@@ -65,10 +65,10 @@ export default defineView3D<State>((v) => {
   kit.cam.set([0, top + 27 * Math.sin(PITCH), 27 * Math.cos(PITCH)], [0, top, 0], 40);
   kit.cam.drift(0.25);
   const points = Array.from({ length: 6 + n }, () => ({ x: 0, y: 0, z: 0 }));
-  let focus = 0, live = rings, over = false, outs = 0, netFall = 0, party = 0, winner: Actor | null = null;
+  let focus = 0, live = rings, over = false, netFall = 0, party = 0, winner: Actor | null = null;
   const crash = [0, 0, 0], cancelledAt = [false, false, false];
   const lift = buildLift(v, n - 1), from = new THREE.Vector3();
-  let since = 0, deckY = 0;
+  let since = 0, deckY = 0, fresh = true;
 
   const deckBelow = (s: State, x: number, y: number, z: number) => {
     const at = G.at(x, z);
@@ -76,21 +76,22 @@ export default defineView3D<State>((v) => {
     return null;
   };
 
-  function takeSeat(a: Actor) {
-    a.out = true; a.outAt = v.clock; a.seat = outs++;
+  /** The stands fill in the order people went, which is also the order of the spotlights. */
+  function takeSeat(a: Actor, s: State) {
+    a.out = true; a.outAt = fresh ? -9 : v.clock; a.seat = s.spots.findIndex((q) => q.id === a.id);
     const at = studio.seats[a.seat % studio.seats.length]!;
     a.rig.group.position.copy(at); a.rig.group.rotation.set(0, at.x < 0 ? 0.7 : -0.7, 0);
     a.rig.setAlpha(1); a.rig.press(0); a.blob.visible = false;
-    kit.fx.dust(at, { n: 12, color: '#cfc6ee', size: 0.6 });
+    if (!fresh) kit.fx.dust(at, { n: 12, color: '#cfc6ee', size: 0.6 });
   }
 
   /** Everybody else comes up on the crew lift behind the winner and takes it their own way. */
-  function curtain(a: Actor) {
-    // The middle stays free, so that nobody grows out of the winner's head.
-    const side = a.seat % 2 ? 1 : -1, row = side > 0 ? Math.floor((n - 1) / 2) : Math.ceil((n - 1) / 2), x = side * (lift.inner + (lift.outer - lift.inner) * (row > 1 ? Math.floor(a.seat / 2) / (row - 1) : 0.5)), late = since - 1.1 - a.seat * 0.12;
-    a.rig.group.position.set(x, lift.group.position.y + 0.3, lift.group.position.z);
-    a.rig.play(late < 0 ? 'idle' : a.seat === 0 ? 'shrug' : (['cheer', 'point', 'sad', 'cheer'] as const)[a.seat % 4]!);
-    a.rig.mood(late < 0 ? 'normal' : a.seat === 0 ? 'smug' : a.seat % 4 === 2 ? 'sad' : 'happy');
+  function curtain(a: Actor, s: State) {
+    // Runner-up next to the winner, then outwards in the order they went. The middle stays free, so that nobody grows out of the winner's head.
+    const k = Math.max(0, s.spots.length - 1 - a.seat), side = k % 2 ? 1 : -1, row = side > 0 ? Math.floor((n - 1) / 2) : Math.ceil((n - 1) / 2), x = side * (lift.inner + (lift.outer - lift.inner) * (row > 1 ? Math.floor(k / 2) / (row - 1) : 0.5)), late = since - 1.1 - k * 0.12;
+    a.rig.group.position.set(x, lift.group.position.y + 0.3, lift.group.position.z); a.rig.group.rotation.set(0, 0, 0);
+    a.rig.play(late < 0 ? 'idle' : k === 0 ? 'shrug' : (['cheer', 'point', 'sad', 'cheer'] as const)[k % 4]!);
+    a.rig.mood(late < 0 ? 'normal' : k === 0 ? 'smug' : k % 4 === 2 ? 'sad' : 'happy');
   }
 
   return {
@@ -102,6 +103,8 @@ export default defineView3D<State>((v) => {
       for (const r of s.runners) if (r.st !== 'out') hi = Math.min(hi, r.deck);
       if (hi > 2) hi = 2;
       if (!over) focus = Math.max(hi, s.act.deck);
+      // What is gone before this screen came on is gone: no second crash.
+      if (fresh) { decks.forEach((row, d) => { for (let i = 0; i < count; i++) code[d * count + i] = row[i]!; if (d < s.act.deck) crash[d] = 9; shade[d] = clamp((d - focus) * 4, 0, STEPS - 1); }); if (!s.act.net) netFall = 9; }
       for (let i = 0; i < count; i++) if (decks[focus]![i] !== '0' || focus < 2) liveRing = Math.max(liveRing, G.cells[i]!.ring);
       live = damp(live, Math.max(2, liveRing), 1.2, dt);
       for (let d = 0; d < 3; d++) shade[d] = damp(shade[d]!, clamp((d - focus) * 4, 0, STEPS - 1), 3, dt);
@@ -211,8 +214,8 @@ export default defineView3D<State>((v) => {
       for (const r of s.runners) {
         const a = byId.get(r.id)!, rig = a.rig;
         if (r.st === 'out') {
-          if (!a.out) takeSeat(a);
-          if (over && winner) { curtain(a); continue; }
+          if (!a.out) takeSeat(a, s);
+          if (over && winner) { curtain(a, s); continue; }
           const ago = t - a.outAt, job = t - a.cutAt < 0.7;
           rig.play(over ? 'cheer' : ago < 1.6 ? 'dizzy' : job ? 'point' : Math.floor(t / 2.6 + a.seat * 1.7) % 4 ? 'sit' : 'cheer');
           rig.mood(over ? 'happy' : ago < 1.6 ? 'dead' : 'smug');
@@ -252,6 +255,8 @@ export default defineView3D<State>((v) => {
         const q = points[p]!; p++;
         q.x = r.x; q.z = r.z; q.y = Math.max(r.y + 1.4, DECK_Y[Math.min(2, r.deck)]! + 3.3); // room for the head and the name, steady while hopping
       }
+
+      fresh = false;
 
       // Followspots of the players who are crew now.
       for (let i = 0; i < beams.length; i++) {
@@ -316,9 +321,6 @@ export default defineView3D<State>((v) => {
         winner = byId.get(r.id)!;
         deckY = DECK_Y[clamp(r.deck, 0, 2)]!; from.set(winner.px, Math.max(winner.py, deckY - 1), winner.pz);
         lift.group.visible = true;
-        // Runner-up next to the winner, then outwards in the order they went.
-        const crew = actors.filter((x) => x.out).sort((x, y) => y.seat - x.seat);
-        crew.forEach((x, i) => { x.seat = i; x.blob.visible = false; x.rig.group.rotation.set(0, 0, 0); });
         kit.cam.to([0, deckY + 4.5, 9.6], [0, deckY + 2.35, 0], 1.2, 38);
         kit.dim(0.72, 0.8);
       }

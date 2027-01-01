@@ -1,13 +1,14 @@
 /** During a game the whole remote belongs to the controller. Between inputs: eyes up. */
 import type { ComponentChildren } from 'preact';
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useContext } from 'preact/hooks';
 import { controller, me, shell } from '@/engine/net';
+import { load } from '@/screen';
 import { HasPicture, Motif, Reactions, Star, Strap, useReacting, useWatch } from './parts';
 
 // Fetched while people pick a character, so joining itself stays light.
 const loadController = () => import('@/controller');
-const Controller = lazy(() => loadController().then((m) => ({ default: m.Controller })));
+const { Screen: Controller } = load('controller', () => loadController().then((m) => ({ default: m.Controller })));
 export const preloadController = () => void loadController().catch(() => { /* asked for again when a game starts */ });
 
 export function Play() {

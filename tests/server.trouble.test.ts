@@ -192,6 +192,27 @@ describe('what happens in a game', () => {
     expect(shown.filter(([n, told]) => n !== told)).toEqual([]); // no picture shows what has not been said yet
     expect(heard.lastIndexOf('ev')).toBeLessThan(heard.indexOf('results'));
   });
+  it('and how it ended is told again to a screen that comes on during the last scene', async () => {
+    const logic = defineLogic({ create: (ctx) => ({ state: { level: 'static' }, tick() { if (ctx.time > 0.1) ctx.finish({ scores: Object.fromEntries(ctx.ids.map((id, i) => [id, i])) }, { outro: 1 }); } }) });
+    await start({ loadLogic: async () => logic });
+    const { screen, people } = await gather(4);
+    const hears = (c: Client) => { const heard: string[] = []; c.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()) as ServerMsg; if (m.t === 'snap' && m.full) heard.push('picture'); if (m.t === 'ev' && m.ev.e === 'fx') heard.push(`${m.ev.name} ${(m.ev.data as { winners: string[] }).winners}`); }); return heard; };
+    const first = hears(screen), end = `finish ${people[3]!.you}`;
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'playGame', id: 'ffa' });
+    await screen.until(() => first.includes(end), 'the end');
+    const late = await Client.open(h.port), heard = hears(late); clients.push(late);
+    late.send({ t: 'hello', as: 'tv', code: screen.code, view: true });
+    await late.until(() => heard.length === 2, 'the picture and the winner');
+    expect(heard).toEqual(['picture', end]);
+    await screen.inPhase('results');
+    expect(first).toEqual(['picture', end]);
+    // The next game starts with a clean slate.
+    await screen.inPhase('lobby');
+    screen.ui({ a: 'playGame', id: 'ffa' });
+    await screen.until(() => first.length > 2, 'the next one');
+    expect(first[2]).toBe('picture');
+  });
 });
 
 describe('strangers', () => {

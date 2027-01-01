@@ -85,7 +85,7 @@ export function costume(v: View2D, side: 0 | 1, riders: readonly PlayerInfo[]) {
   const art = tailor(side ? v.meta.color2 : v.meta.color, side ? '#ffc9d8' : '#6b3a2a', riders);
   const bodies: Body[] = riders.map(() => ({ pull: new Spring(0, 2.3, 0.3), tilt: new Spring(0, 2.6, 0.35), ride: new Spring(0, 3.4, 0.45), x: 0, y: 0, shock: 0, joy: 0 }));
   const head = { x: new Spring(0, 2.2, 0.4), y: new Spring(0, 2.4, 0.4), r: new Spring(0, 2.2, 0.38), open: 0, stretch: new Spring(0, 1.7, 0.35), look: 0 };
-  let phase = side * 1.3, speed = 0, last = 0, rosettes = 0;
+  let phase = side * 1.3, speed = 0, last = 0;
   const step = (x: number, y: number, hx: number, hy: number, k: number, near: boolean) => {
     // Hip, knee, hoof.
     const kx = (hx + x) / 2 + 9, ky = (hy + y - 22) / 2;
@@ -103,7 +103,7 @@ export function costume(v: View2D, side: 0 | 1, riders: readonly PlayerInfo[]) {
     drag(k: number, dir: number) { bodies.forEach((b, i) => { const d = Math.abs(i - k); b.pull.kick(dir * [3100, 850, 260, 90][d]!); if (!d) { b.tilt.kick(dir * 11); b.ride.kick(-420); b.shock = 0.9; } }); head.r.kick(5); head.open = 1; },
     joy(k: number) { bodies[k]!.joy = 0.45; },
     fright(k: number) { bodies[k]!.shock = 1.4; },
-    launch(sec: number) { head.stretch.kick(1.2); head.open = 0.8; bodies.forEach((b) => (b.joy = sec)); rosettes = Math.min(4, rosettes + 1); },
+    launch(sec: number) { head.stretch.kick(1.2); head.open = 0.8; bodies.forEach((b) => (b.joy = sec)); },
     land() { head.stretch.kick(-2.4); bodies.forEach((b) => b.ride.kick(-300)); head.y.kick(300); },
     neigh() { head.r.kick(-7); head.open = 1; },
     /** `front` = place of the front pair on the screen, `way` = distance the ground has moved, `mood` for the finish. */
@@ -200,7 +200,7 @@ export function costume(v: View2D, side: 0 | 1, riders: readonly PlayerInfo[]) {
     g.beginPath(); g.moveTo(b.x + 58, b.y - HALF + 2); g.quadraticCurveTo(b.x + 88, b.y - 92, hx - 30, hy - 40); g.lineTo(hx + 40, hy + 26); g.quadraticCurveTo(b.x + 146, b.y - 20, b.x + 102, b.y + 36); g.quadraticCurveTo(b.x + 74, b.y + 10, b.x + 58, b.y - HALF + 2); g.closePath();
     g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = pattern(g, texture('felt', { color: art.color }), { scale: 0.6, x: hx, y: hy }); g.fill();
     // Rosettes for the ditches.
-    for (let i = 0; i < rosettes; i++) { g.save(); g.translate(b.x + 94 + (i % 2) * 34, b.y - 26 + Math.floor(i / 2) * 38 - (i % 2) * 30); g.rotate(0.1 + Math.sin(t * 5 + i) * 0.08 * (0.4 + amp)); g.scale(0.72, 0.72); put(g, art.rosette, 0, 0); g.restore(); }
+    for (let i = 0; i < Math.min(4, h.dry); i++) { g.save(); g.translate(b.x + 94 + (i % 2) * 34, b.y - 26 + Math.floor(i / 2) * 38 - (i % 2) * 30); g.rotate(0.1 + Math.sin(t * 5 + i) * 0.08 * (0.4 + amp)); g.scale(0.72, 0.72); put(g, art.rosette, 0, 0); g.restore(); }
     // Mane: thick wool, from the ears down the neck.
     g.lineCap = 'round';
     for (const [c, w] of [[SEAM, 21], [art.mane, 14]] as const) for (let i = 0; i < 6; i++) {

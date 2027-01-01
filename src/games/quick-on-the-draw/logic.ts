@@ -33,16 +33,28 @@ export interface State {
   /** The word with '_' for every letter nobody knows yet. The server never sends the word itself before the reveal. */
   hint: string;
   solved: { id: Pid; pts: number }[];
+  /** The latest wrong answer of everybody, for their slates; empty for one that was close. */
+  said: Record<Pid, string>;
   /** What each artist has earned so far. */
   fee: number;
   /** Only at the reveal. */
   grade: Grade | null;
   wrongs: { by: Pid; t: string }[];
+  /** How the class decided a duel. */
+  prize: { best: Pid[]; votes: Record<Pid, Pid>; pay: number } | null;
   /** The drawings, eight strokes to a page: ink<artist>_<page>. */
   [page: `ink${number}_${number}`]: Stroke[];
+  /** One drawing of every lesson for the last page, coarse enough for a small frame. */
+  [work: `work${number}`]: { word: string; ink: Stroke[] };
 }
 
 const five = (v: number) => Math.round(v / 5) * 5;
+/** Leaves out points that lie close together: on a stamp nobody sees them. */
+function coarse({ c, w, p }: Stroke): Stroke {
+  const q = p.slice(0, 2);
+  for (let i = 2; i < p.length; i += 2) if (i === p.length - 2 || Math.hypot(p[i]! - q.at(-2)!, p[i + 1]! - q.at(-1)!) > 14) q.push(p[i]!, p[i + 1]!);
+  return { c, w, p: q };
+}
 const isLetter = (c: string) => /[a-z0-9]/i.test(c);
 
 export default defineLogic<State>({
@@ -50,7 +62,7 @@ export default defineLogic<State>({
     const { rng } = ctx, T = (s: number) => s * ctx.patience;
     const score = new Map<Pid, number>(ctx.ids.map((id) => [id, 0]));
     const tally = new Map(ctx.ids.map((id) => [id, { right: 0, first: 0 }]));
-    const state: State = { phase: 'pick', round: 0, artists: [ctx.ids[0]!], level: 0, pot: 0, hint: '', solved: [], fee: 0, grade: null, wrongs: [] };
+    const state: State = { phase: 'pick', round: 0, artists: [ctx.ids[0]!], level: 0, pot: 0, hint: '', solved: [], said: {}, fee: 0, grade: null, wrongs: [], prize: null };
     const drawn = new Set<Pid>(), used = new Set<string>();
     let word: DrawWord = DRAW_WORDS[0]!, choices: DrawWord[] = [], started = 0, ends = 0, closing = false, jury = false;
     const inks: Stroke[][] = [[], []], pages = [0, 0];
@@ -78,6 +90,7 @@ export default defineLogic<State>({
       if (ctx.time > scratchAt) { scratchAt = ctx.time + rng.range(0.45, 0.8); ctx.sfx('pencil', { vol: 0.32, rate: rng.range(0.85, 1.15) }); }
     }
     function page(k: number, i: number) { state[`ink${k}_${i}`] = inks[k]!.slice(i * PAGE, (i + 1) * PAGE); pages[k] = Math.max(pages[k]!, i + 1); }
+    function keep(k: number) { state[`work${state.round}`] = { word: word.word, ink: inks[k]!.map(coarse) }; }
     function wipe() { for (const k of [0, 1]) { inks[k] = []; for (let i = 0; i < pages[k]!; i++) state[`ink${k}_${i}`] = []; } }
 
     /* --------------------------------------------------------------- lessons */
@@ -89,7 +102,7 @@ export default defineLogic<State>({
       const artists = queue.slice(0, isDuel(state.round, ctx.ids.length) ? 2 : 1), artist = artists[0]!;
       for (const id of artists) drawn.add(id);
       wipe();
-      Object.assign(state, { phase: 'pick', artists, level: 0, pot: 0, hint: '', solved: [], fee: 0, grade: null, wrongs: [] });
+      Object.assign(state, { phase: 'pick', artists, level: 0, pot: 0, hint: '', solved: [], said: {}, fee: 0, grade: null, wrongs: [], prize: null });
       tries = []; grades = new Map(); votes = new Map(); acts = []; insisted = [false, false]; closing = jury = false;
       // A computer artist needs a word it can draw, so its brave word is a second tricky one.
       const cpu = artists.some((id) => ctx.isBot(id)), taken = new Set(used);
@@ -139,10 +152,10 @@ export default defineLogic<State>({
       if (verdict === 'right') { solve(id); return; }
       if (verdict === 'close') {
         // The class learns that somebody is warm, not what was typed.
-        guessPad(id, 'So close!'); ctx.emit('close', { id }); ctx.sfx('ooh', { vol: 0.6 }); ctx.buzz(id, 'tick');
+        state.said = { ...state.said, [id]: '' }; guessPad(id, 'So close!'); ctx.emit('close', { id }); ctx.sfx('ooh', { vol: 0.6 }); ctx.buzz(id, 'tick');
         return;
       }
-      tries.push({ by: id, t }); guessPad(id, 'Nope');
+      tries.push({ by: id, t }); state.said = { ...state.said, [id]: t }; guessPad(id, 'Nope');
       ctx.emit('say', { id, t }); ctx.sfx('pop', { vol: 0.35, rate: rng.range(0.85, 1.2) });
     }
 
@@ -188,6 +201,7 @@ export default defineLogic<State>({
         ctx.after(T(JURY), award);
         return;
       }
+      keep(0);
       ctx.after(1.5, () => { ctx.emit('grade', {}); if (state.grade !== null) ctx.sfx('stamp'); });
       debrief([]);
       ctx.after(REVEAL, next);
@@ -208,7 +222,7 @@ export default defineLogic<State>({
       const count = state.artists.map((a) => [...votes.values()].filter((v) => v === a).length), top = Math.max(...count);
       const best = top ? state.artists.filter((_, i) => count[i] === top) : [];
       for (const id of best) { add(id, (PRIZE * stake()) / best.length); ctx.buzz(id, 'win'); }
-      ctx.emit('prize', { best, votes: Object.fromEntries(votes), pay: best.length ? (PRIZE * stake()) / best.length : 0 }); ctx.sfx('drumroll', { vol: 0.5 });
+      state.prize = { best, votes: Object.fromEntries(votes), pay: best.length ? (PRIZE * stake()) / best.length : 0 }; keep(best.length ? state.artists.indexOf(best[0]!) : 0); ctx.sfx('drumroll', { vol: 0.5 });
       ctx.after(1, () => { showScores(); ctx.sfx('stamp'); ctx.sfx(best.length === 1 ? 'applause' : 'ooh', { vol: 0.8 }); debrief(best); });
       ctx.after(VERDICT_SEC, next);
     }

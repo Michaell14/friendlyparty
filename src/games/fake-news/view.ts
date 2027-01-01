@@ -4,7 +4,7 @@ import type { PaintOpts } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { createHall, DESK, TOP, type Seat } from './hall';
-import type { State } from './logic';
+import type { Card, State } from './logic';
 import { banner, clipping, extraPage, frontPage, hole, INKY, note, PAGE_H, PAGE_W, paperBall, PHOTO, SHEET, SPOT, titlePage, TRUE, winnerPage } from './page';
 import { LETTERS, readers, ROUNDS } from './press';
 
@@ -26,9 +26,28 @@ export default defineView2D<State>((v) => {
   let clips: Clip[] = [], board = '', strip: HTMLCanvasElement | null = null, stripAt = 0, printAt = -9, n0 = 1, line = '', opened = -1, votes: Pid[] = [], verdict: Verdict | null = null, over = 0, winners: Pid[] = [], /** the clippings are out of sight */ covered = false;
   /** Front pages of this round, painted one by one while people vote. */
   let ready: (HTMLCanvasElement | null)[] = [], nextBake = 0, speed = 60, night = 0, done: Record<Pid, number> = {}, source = '', sourceAt = 0;
-  const flyers: Flyer[] = [], balls: Ball[] = [], threwAt: Record<Pid, number> = {}, bonkAt: Record<Pid, number> = {}; let fame = '';
+  const flyers: Flyer[] = [], balls: Ball[] = [], threwAt: Record<Pid, number> = {}, bonkAt: Record<Pid, number> = {}; let fame = '', met = false;
 
   const turn = (c: HTMLCanvasElement) => { leaving = shown ? { c: page, at: v.clock, stamp: verdict } : null; page = c; pageAt = v.clock; shown = true; verdict = null; v.sfx('whoosh', { vol: 0.5 }); };
+
+  /** What the office thinks of a page once it is stamped. */
+  function judge(c: Pick<Card, 'real' | 'by' | 'votes' | 'gain' | 'laughs'>, at: number) {
+    const all = n > 2 && c.votes.length === n - c.by.length;
+    verdict = { at, shout: c.real ? (c.votes.length === n ? 'Everybody knew!' : c.votes.length ? '' : 'Nobody believed the truth!') : all ? 'Everybody fell for it!' : '', real: c.real, by: c.by, votes: c.votes, gain: c.gain, laughs: c.laughs };
+    return all;
+  }
+  /** For a screen that comes on in the middle of an edition: the page, the clippings and the verdict as they are now. */
+  function catchUp(s: State, t: number) {
+    met = true; n0 = s.n; line = s.line; night = n0 === ROUNDS ? 1 : 0; for (const p of s.p) if (p.done) done[p.id] = -9;
+    if (s.phase === 'intro') { if (n0 > 1) page = extraPage(); return; }
+    page = frontPage(n0, line, null);
+    if (s.phase === 'print') printAt = t - 0.5;
+    if (s.phase !== 'vote' && s.phase !== 'reveal') return;
+    strip = banner(line); stripAt = -9; shown = false;
+    s.cards.forEach((c, i) => { if (c.open) clips[i]!.gone = -9; });
+    const top = s.page === null ? undefined : s.cards[s.page]; if (!top) return;
+    opened = s.page!; covered = shown = true; votes = top.votes; page = frontPage(n0, line, top.text, top.real); pageAt = t - 1; if (top.open) judge(top, t - 1);
+  }
 
   /** Where the clippings hang: two or three columns, the last row centred. */
   function hang(s: State) {
@@ -160,6 +179,7 @@ export default defineView2D<State>((v) => {
       const t = v.clock, since = t - printAt, printing = since < 2.05;
       if (!pageAt) pageAt = t;
       if (s.cards.length && s.cards[0]!.id !== board) hang(s);
+      if (!met) catchUp(s, t);
       if (s.phase === 'vote' && t > nextBake) { const i = ready.indexOf(null); if (i >= 0 && s.cards[i]) { ready[i] = frontPage(s.n, s.line, s.cards[i]!.text); nextBake = t + 0.3; } }
       if (s.source && s.source !== source) { source = s.source; sourceAt = t; }
       const last = n0 === ROUNDS; speed = damp(speed, printing ? 1500 : last ? 260 : 90, printing ? 6 : 2.5, dt); night = clamp(night + (last ? dt : -dt) * 1.4, 0, 1);
@@ -192,7 +212,7 @@ export default defineView2D<State>((v) => {
       else if (name === 'open') { covered = opened >= 0; opened = d.i; votes = d.votes; turn(ready[d.i] ?? frontPage(n0, line, d.text)); }
       else if (name === 'mark') {
         if (d.real) page = frontPage(n0, line, d.text, true);
-        verdict = { at: t, shout: d.real ? (d.votes.length === n ? 'Everybody knew!' : d.votes.length ? '' : 'Nobody believed the truth!') : d.all ? 'Everybody fell for it!' : '', real: d.real, by: d.by, votes: d.votes, gain: d.gain, laughs: d.laughs }; fx.shake(d.all ? 0.6 : 0.3); fx.hitstop(0.05);
+        fx.shake(judge(d, t) ? 0.6 : 0.3); fx.hitstop(0.05);
         if (d.real) { fx.ring(PICX, PICY, { color: TRUE, to: 330, width: 16 }); for (const id of d.votes as Pid[]) { const q = seatOf(id); fx.burst({ x: q.x, y: FEET - q.h * 0.7, n: 12, kind: 'confetti', color: [SHEET, SPOT, TRUE], speed: 480 }); } }
         else { fx.burst({ x: PICX, y: PICY, n: 26, kind: 'shard', color: [SHEET, SPOT, INKY], speed: 760, size: 30 }); v.sfx('punch', { vol: 0.5 }); }
       } else if (name === 'finish') {

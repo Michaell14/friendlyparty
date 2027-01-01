@@ -136,7 +136,7 @@ export default defineLogic<State>({
         scores[id] = m.pts + m.quick / 100; display[id] = `${m.pts} points`; stats[id] = { correct: m.found, falls: m.wrong };
       }
       ctx.sfx('fanfare_big');
-      ctx.finish({ scores, display, stats, unit: 'points' }, { outro: 4 });
+      ctx.finish({ scores, display, stats, unit: 'points' }, { outro: 4, banner: '' });
     }
 
     begin(0);

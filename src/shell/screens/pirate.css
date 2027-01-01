@@ -18,7 +18,7 @@
 .pi-title { position: absolute; left: calc(var(--u) * 760); top: calc(var(--u) * 58); display: grid; gap: calc(var(--u) * 20); font-weight: 400; }
 .pi-word { display: flex; gap: calc(var(--u) * 5); }
 .pi-word + .pi-word { margin-left: calc(var(--u) * -6); }
-.pi-word i { display: grid; place-items: center; width: calc(var(--u) * 113); height: calc(var(--u) * 134); padding-bottom: 0.05em; font: 400 calc(var(--u) * 112) / 1 var(--display); color: var(--ink); background: var(--paper); translate: 0 calc(var(--u) * var(--y)); rotate: var(--r); clip-path: polygon(3% 4%, 97% 0, 100% 95%, 52% 98%, 0 100%); animation: pi-stick 200ms calc(1.15s + var(--i) * 45ms) var(--out) both; }
+.pi-word i { display: grid; place-items: center; width: calc(var(--u) * 113); height: calc(var(--u) * 134); padding-bottom: 0.05em; font: 400 calc(var(--u) * 112) / 1 var(--display); color: var(--ink); background: var(--paper); position: relative; top: calc(var(--u) * var(--y)); rotate: var(--r); clip-path: polygon(3% 4%, 97% 0, 100% 95%, 52% 98%, 0 100%); animation: pi-stick 200ms calc(1.15s + var(--i) * 45ms) var(--out) both; }
 .pi-word i:nth-child(2n) { clip-path: polygon(0 0, 60% 3%, 100% 2%, 96% 100%, 4% 96%); }
 .pi-word i.is-text { font: 900 calc(var(--u) * 122) / 1 var(--text); background: var(--ink-3); color: var(--phosphor); }
 @keyframes pi-stick { from { scale: 1.9; opacity: 0; } 40% { opacity: 1; } }
@@ -37,7 +37,7 @@
 .tv .tv-frame:has(.pirate) .tv-tap { right: calc(var(--u) * 84); top: calc(var(--u) * 664); }
 .pirate .it-slab { color: var(--ink); }
 
-.pi-side { position: absolute; left: 50%; top: calc(var(--u) * 690); translate: -50% 0; font-size: calc(var(--u) * 32); white-space: nowrap; animation: in-up 320ms 1.6s var(--out) both; background: var(--ink-3); }
+.pi-side { position: absolute; left: 0; right: 0; width: fit-content; margin: 0 auto; top: calc(var(--u) * 690); font-size: calc(var(--u) * 32); white-space: nowrap; animation: in-up 320ms 1.6s var(--out) both; background: var(--ink-3); }
 .is-late .pi-side { animation: none; }
 
 /* The show that was on: one card, torn along a line nobody drew. */

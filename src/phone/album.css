@@ -10,7 +10,7 @@
 .al-print figcaption { display: grid; align-content: center; justify-items: center; gap: 0.1rem; min-height: 4.6rem; padding: 0.4rem 0.2rem 0.55rem; text-align: center; }
 .al-print small { font-size: 0.95rem; font-weight: 700; color: #5d5680; }
 .al-print b { font-size: 1.15rem; line-height: 1.15; font-weight: 800; text-wrap: balance; }
-.al-print > i { position: absolute; left: 50%; top: -0.75rem; width: 5.2rem; height: 1.35rem; translate: -50%; rotate: -2deg; border: 0.14rem solid var(--ink); }
+.al-print > i { position: absolute; left: 50%; top: -0.75rem; width: 5.2rem; height: 1.35rem; margin-left: -2.6rem; rotate: -2deg; border: 0.14rem solid var(--ink); }
 .al-foot { display: grid; gap: 0.55rem; }
 .al-turn { display: flex; align-items: center; justify-content: center; gap: 1.1rem; font-size: 1.15rem; font-weight: 800; }
 .al-turn p { min-width: 4.5rem; text-align: center; }

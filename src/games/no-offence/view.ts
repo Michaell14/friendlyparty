@@ -6,14 +6,14 @@ import { clamp, damp, dampAngle, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bowGeo, buildFarm, legGeo, maskGeo, pigGeo, skunkGeo } from './farm';
 import { knot, type Spot } from './fence';
-import { PIGS, POST, SKUNK, SOW, SOW_WORTH, YARD, type State } from './logic';
+import { BALE, PIGS, POST, SKUNK, SOW, SOW_WORTH, YARD, type State } from './logic';
 import { Mud, PUDDLES } from './mud';
 
 const plate = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 const NAMED = { size: 30 }, BADGE = { compact: true, fixed: true };
 const INK = '#2a1a22', LOW = 0.6, HIGH = 1.1, SEG = 8;
 
-interface Actor { id: Pid; team: 0 | 1; n: number; root: THREE.Group; rig: ReturnType<View3D['char']>; tall: number; px: number; pz: number; speed: number; blow: number; wet: number }
+interface Actor { id: Pid; team: 0 | 1; n: number; root: THREE.Group; rig: ReturnType<View3D['char']>; tall: number; px: number; pz: number; speed: number; blow: number; wet: number; lift: number; lean: number }
 interface Animal { x: number; z: number; ang: number; speed: number; gait: number; hop: number; nod: number; own: string; pop: number }
 
 export default defineView3D<State>((v) => {
@@ -27,7 +27,7 @@ export default defineView3D<State>((v) => {
   const actors: Actor[] = v.players.map((p) => {
     const root = new THREE.Group(), rig = v.char(p.id), team = (v.teams[0]!.includes(p.id) ? 0 : 1) as 0 | 1, size = Math.min(TALL / rig.height, TALL / 1.7);
     rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root);
-    return { id: p.id, team, n: v.teams[team]!.indexOf(p.id), root, rig, tall: rig.height * size, px: 0, pz: 0, speed: 0, blow: 0, wet: 0 };
+    return { id: p.id, team, n: v.teams[team]!.indexOf(p.id), root, rig, tall: rig.height * size, px: 0, pz: 0, speed: 0, blow: 0, wet: 0, lift: 0, lean: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a]));
   // In the order of the elastic, which is the order of the teams and not of the seats.
@@ -78,6 +78,11 @@ export default defineView3D<State>((v) => {
   };
   const heaps = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); kit.mesh(heapGeo(), '#ffffff', { outline: 0.035, cast: false, parent: g }); g.visible = false; scene.add(g); return { g, at: -9, x: 0, z: 0, landed: true }; });
 
+  // What the losers stand on in the end, so that the back row can be seen over the front one
+  const straw = new THREE.Group(); straw.visible = false; scene.add(straw);
+  kit.box(2.9, BALE.top, 1.1, '#efc255', { outline: true, parent: straw, y: BALE.top / 2, kind: 'soft', round: 0.12 });
+  for (const x of [-0.8, 0.8]) kit.box(0.09, BALE.top + 0.05, 1.16, '#b98250', { parent: straw, x, y: BALE.top / 2, kind: 'soft', round: 0.02, cast: false });
+
   // ---- Camera: high and still ----------------------------------------------------------------------------------------
   const FOV = 24, eye = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 200), probe = new THREE.Vector3();
   function shot(wide: number, back: number, front: number, pitch: number): { pos: [number, number, number]; look: [number, number, number] } {
@@ -93,7 +98,7 @@ export default defineView3D<State>((v) => {
 
   // ---- The bell and its count ------------------------------------------------------------------------------------------
   const due: { at: number; fn: () => void }[] = [], later = (sec: number, fn: () => void) => { due.push({ at: v.clock + sec, fn }); };
-  let rang = -9, got: [number, number] = [0, 0], bad: number[] = [0, 0], nose = -1, swing = 0, fweet = -9, tock = { i: 0, at: -9 }, popped = 0, overAt = 0, dusk = 0, last = false;
+  let rang = -9, got: [number, number] = [0, 0], bad: number[] = [0, 0], nose = -1, swing = 0, fweet = -9, tock = { i: 0, at: -9 }, popped = 0, overAt = 0, dusk = 0, last = false, served = false;
   let order: { i: number; at: number; t: number }[] = [];
   const bump = [0, 0], was = [0, 0], mid = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
   const tmp = new THREE.Vector3(), screen = (x: number, y: number, z: number) => v.project(tmp.set(x, y, z));
@@ -103,7 +108,7 @@ export default defineView3D<State>((v) => {
 
   function board(t: 0 | 1, s: State, dt: number) {
     const { g } = v, l = s.loops[t], c = screen((t ? 1 : -1) * POST, 3.35, 0), x = clamp(c.x, 128, 1792), y = c.y, wrong = foul(t, s), early = wrong !== l.bad;
-    const n = early ? was[t]! : s.phase === 'bell' ? Math.min(got[t] / (last ? 2 : 1), popped === 0 ? 0 : order.filter((o) => o.t === t && v.clock > o.at).reduce((k, o) => k + (o.i === SOW ? 5 : 1), 0)) : l.n;
+    const n = early ? was[t]! : s.phase === 'bell' && rang >= 0 ? Math.min(got[t] / (last ? 2 : 1), popped === 0 ? 0 : order.filter((o) => o.t === t && v.clock > o.at).reduce((k, o) => k + (o.i === SOW ? 5 : 1), 0)) : l.n;
     if (n !== was[t]) { was[t] = n; bump[t] = 1; }
     bump[t] = Math.max(0, bump[t]! - dt * 5);
     g.save(); g.translate(x, y); g.scale(1 + bump[t]! * 0.12, 1 + bump[t]! * 0.12);
@@ -115,9 +120,8 @@ export default defineView3D<State>((v) => {
   }
 
   /** What is new this time hangs on a plank at the near fence. The middle belongs to the pigs. */
-  let news = { title: '', sub: '', at: -99 };
-  function plank() {
-    const t = v.clock - news.at; if (t > 3.4) return;
+  function plank({ news }: State) {
+    const t = v.time - news.at; if (t > 3.4) return;
     const { g } = v, up = t < 3.1 ? ease.outBack(clamp(t / 0.3, 0, 1)) : clamp((3.4 - t) / 0.3, 0, 1), a = textWidth(news.title, 58, 'Bagel Fat One'), b = textWidth(news.sub, 40, 'Gabarito'), w = a + b + 120;
     g.save(); g.translate(960, 1150 - up * 138); g.rotate(-0.008);
     g.fillStyle = INK; plate(g, -w / 2 - 7, -51, w + 14, 102, 20); g.fillStyle = '#9a6238'; plate(g, -w / 2, -44, w, 88, 14); g.fillStyle = '#b0764a'; plate(g, -w / 2, -44, w, 30, 14);
@@ -129,14 +133,26 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, over = s.phase === 'over', frozen = s.phase === 'bell', since = t - rang;
+      if (!served) {
+        // A screen that comes on in the middle of a round finds dinner on the grass, and the count as it stands.
+        served = true;
+        if (v.time > 1 && !over) s.feed.forEach((f, i) => { const h = heaps[i]!; h.x = f.x; h.z = f.z; h.g.rotation.y = rnd() * TAU; h.g.visible = true; });
+        if (frozen && rang < 0) got = [s.loops[0].n, s.loops[1].n];
+      }
       for (let i = due.length - 1; i >= 0; i--) if (t >= due[i]!.at) due.splice(i, 1)[0]!.fn();
       farm.update(t, dt);
       swing = damp(swing, 0, 1.3, dt); farm.bell.rotation.x = Math.sin(t * 9) * swing * 0.8; farm.bell.rotation.z = Math.sin(t * 7.3) * swing * 0.35;
       dusk = damp(dusk, over || s.round === 7 ? 0.6 : s.round >= 5 ? 0.22 : 0, 0.8, dt); mud.update(t, dusk);
 
+      const lost = over && s.won !== null && s.won >= 0 ? 1 - s.won : -1, hay = lost < 0 ? 0 : (lost ? 1 : -1) * BALE.x(crew[s.won as 0 | 1].length);
+      straw.visible = lost >= 0 && crew[lost as 0 | 1].length > BALE.front && t - overAt > 0.25;
+      if (straw.visible) straw.position.set(hay, (1 - clamp((t - overAt - 0.25) / 0.5, 0, 1) ** 2) * 11, BALE.z);
       for (const h of s.hands) {
         const a = byId.get(h.id)!, d = Math.hypot(h.x - a.px, h.z - a.pz); a.speed = damp(a.speed, d > 2 ? 0 : d / Math.max(dt, 1e-3), 12, dt); a.px = h.x; a.pz = h.z;
-        a.root.position.set(h.x, 0, h.z); a.root.rotation.y = h.ang; a.blow = Math.max(0, a.blow - dt);
+        a.lift = damp(a.lift, a.team === lost && a.n >= BALE.front && t - overAt > 0.75 && Math.abs(h.x - hay) < 1.4 && Math.abs(h.z - BALE.z) < 0.5 ? BALE.top : 0, 11, dt);
+        a.root.position.set(h.x, a.lift, h.z); a.root.rotation.y = h.ang;
+        // Tied up, they lean back against each other: from up here a wide brim would hide the face.
+        a.lean = damp(a.lean, a.team === lost && t - overAt > 1.1 ? (a.lift > 0.1 ? 0.16 : 0.34) : 0, 5, dt); a.root.rotation.x = -a.lean; a.blow = Math.max(0, a.blow - dt);
         const won = over && (s.won === a.team || s.won === -1), wrong = foul(a.team, s), rig = a.rig;
         if (over) { if (a.speed > 0.9) { rig.play('run', { speed: 1 }); rig.mood(won ? 'happy' : 'shock'); } else if (won) { rig.play(s.won === -1 ? 'cheer' : 'armsup'); rig.mood('happy'); } else { rig.play('dizzy', { speed: 0.6 }); rig.mood('sad'); } }
         else if (frozen) {
@@ -159,8 +175,8 @@ export default defineView3D<State>((v) => {
         if (!loose) elastic(k, ring, l.pull, l.bad, t, dt);
         else if (s.won === 1 - k) {
           // Wrapped up in their own fence, three times round.
-          const w = clamp((t - overAt - 0.9) / 0.6, 0, 1), cx = crew[k].reduce((q, a) => q + a.px, 0) / crew[k].length, cz = crew[k].reduce((q, a) => q + a.pz, 0) / crew[k].length, r = lerp(3, 1.2, ease.outCubic(w));
-          for (let i = 0; i < 72; i++) for (const [j, p] of [[i, p0], [i + 1, p1]] as const) { const a = (j / 24) * TAU; p.set(cx + Math.cos(a) * r, 0.45 + (j / 72) * 1.05, cz + Math.sin(a) * r * 0.92); if (p === p1 && t - overAt > 0.7) piece(p0, p1, 0.085, tone[k]!); }
+          const w = clamp((t - overAt - 0.9) / 0.6, 0, 1), cx = crew[k].reduce((q, a) => q + a.px, 0) / crew[k].length, cz = crew[k].reduce((q, a) => q + a.pz, 0) / crew[k].length, r = lerp(3, crew[k].length > BALE.front ? 1.56 : 1.2, ease.outCubic(w));
+          for (let i = 0; i < 72; i++) for (const [j, p] of [[i, p0], [i + 1, p1]] as const) { const a = (j / 24) * TAU; p.set(cx + Math.cos(a) * r, 0.3 + (j / 72) * 0.62, cz + Math.sin(a) * r * 0.92); if (p === p1 && t - overAt > 0.7) piece(p0, p1, 0.085, tone[k]!); }
         }
         if (l.bad === 1 && !over) { const x = knot(ring); if (x) { const c = screen(x.x, 0.9, x.z), { g } = v; g.save(); g.translate(c.x, c.y); g.rotate(t * 2.2); g.strokeStyle = INK; g.lineWidth = 26; g.lineCap = 'round'; for (const [w, c2] of [[26, INK], [13, '#ff5a4f']] as const) { g.lineWidth = w; g.strokeStyle = c2; g.beginPath(); g.moveTo(-24, -24); g.lineTo(24, 24); g.moveTo(24, -24); g.lineTo(-24, 24); g.stroke(); } g.restore(); } }
         const m = ring.reduce((q, p) => ({ x: q.x + p.x / ring.length, z: q.z + p.z / ring.length }), { x: 0, z: 0 }), c = screen(m.x, 0.8, m.z); mid[k]!.x = c.x; mid[k]!.y = c.y;
@@ -219,9 +235,9 @@ export default defineView3D<State>((v) => {
         v.tag(a.id, c.x, y, BADGE);
       }
       if (!over) { board(0, s, dt); board(1, s, dt); }
-      else if (t - overAt > 1.6) for (const a of actors) { const w = s.won === a.team || s.won === -1; v.tag3(a.id, w ? { x: a.px, y: -0.2, z: a.pz + 0.9 } : { x: a.px, y: a.tall + 0.1, z: a.pz }, { size: w ? 46 : 34 }); }
+      else if (t - overAt > 1.6) for (const a of actors) { const w = s.won === a.team || s.won === -1; v.tag3(a.id, w || (straw.visible && !a.lift) ? { x: a.px, y: -0.2, z: a.pz + 0.9 } : { x: a.px, y: a.lift + a.tall + 0.1, z: a.pz }, { size: w ? 46 : 34 }); }
 
-      if (!over) plank();
+      if (!over) plank(s);
       const left = t - tock.at;
       if (tock.i && left < 0.95 && s.phase === 'run') { const { g } = v, k = ease.outBack(clamp(left / 0.22, 0, 1)); g.save(); g.globalAlpha = clamp((0.95 - left) * 5, 0, 1); displayText(g, `${tock.i}`, 960, 186, { size: 160, scale: 0.1 + k * 0.9, fill: tock.i === 1 ? '#ff6b57' : '#ffffff', outline: INK, outlineW: 20 }); g.restore(); }
     },
@@ -255,11 +271,12 @@ export default defineView3D<State>((v) => {
         if (t - fweet > 0.45) { fweet = t; v.fx.text(clamp(q.x, 160, 1760), clamp(q.y, 170, 940), 'FWEEET!', { color: '#ffffff', size: 46, life: 0.6 }); }
         for (const b of herd) if (Math.hypot(b.x - a.px, b.z - a.pz) < d.r) b.hop = Math.max(b.hop, 0.4 + rnd() * 0.4);
       } else if (name === 'feed') { const h = heaps[d.i]!; h.at = t; h.x = d.x; h.z = d.z; h.landed = false; h.g.visible = true; h.g.rotation.y = rnd() * TAU; heaps.forEach((o, i) => { if (i >= d.of) o.g.visible = false; }); }
-      else if (name === 'news') news = { title: d.title, sub: d.sub, at: t };
       else if (name === 'stampede') { kit.cam.shake(0.6, 0.8); farm.flutter(); }
       else if (name === 'finish') {
         overAt = t; heaps.forEach((h) => { h.g.visible = false; });
-        kit.cam.to([0, 7, 15.8], [0, 1.35, -0.2], 1.7, 27);
+        // Four in the front row need a step back.
+        const wide = d.winner >= 0 && crew[d.winner as 0 | 1].length > 3; kit.cam.to(wide ? [0, 7.4, 17] : [0, 7, 15.8], [0, 1.35, -0.2], 1.7, 27);
+        if (d.winner >= 0 && crew[(1 - d.winner) as 0 | 1].length > BALE.front) later(0.75, () => { const x = (d.winner ? -1 : 1) * BALE.x(crew[d.winner as 0 | 1].length); kit.fx.dust({ x, y: 0.1, z: BALE.z + 0.6 }, { n: 10, color: '#efc255', size: 0.5 }); v.sfx('thud', { vol: 0.6 }); });
         later(1.5, () => { for (let i = 0; i < 4; i++) later(i * 0.22, () => kit.fx.burst({ x: (i - 1.5) * 3.4, y: 4.6, z: 1 }, { n: 26, kind: 'confetti', color: d.winner >= 0 ? [colors[d.winner as 0 | 1], '#ffffff', '#ffb3bf'] : [...colors, '#ffb3bf'], speed: 6, size: 0.2, life: 2.2 })); v.sfx('cheer_big', { vol: 0.8 }); v.sfx('burp', { vol: 0.4, rate: 2.2 }); });
       }
     },

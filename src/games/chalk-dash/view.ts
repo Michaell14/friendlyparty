@@ -31,7 +31,7 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) warmChar(p.char, { h: H, style: 'chalk', color: p.color, view: 'side' }, ['run', 'jump', 'hit']);
   const looks = new Map<Pid, Look>(ids.map((id) => [id, { v: 0, stride: rand(ids.indexOf(id), 2), px: 0, dust: 0, fell: -9, why: '', soaked: -9, landed: -9, side: 0, seen: 0 }]));
 
-  let cam = -760, heatSeen = 0, washAt = -9, rain = 0, wind = 0, dogWoke = -9, dogRose = -9, overAt = -9, shot: HTMLCanvasElement | null = null, medal: HTMLCanvasElement | null = null, slowK = 0, bangAt = -9, stepClock = 0, news = { text: '', sub: '', c: CREAM, at: -9 };
+  let cam = -760, fresh = true, heatSeen = 0, washAt = -9, rain = 0, wind = 0, dogWoke = -9, dogRose = -9, overAt = -9, shot: HTMLCanvasElement | null = null, medal: HTMLCanvasElement | null = null, slowK = 0, bangAt = -9, stepClock = 0, news = { text: '', sub: '', c: CREAM, at: -9 };
   let trail: (HTMLCanvasElement | null)[] = [];
   const pavement = (x: number) => { const i = Math.floor((x + BACK) / CHUNK); if (i < 0 || i > 12) return null; const c = (trail[i] ??= makeCanvas(CHUNK / 2, 540)); return { g: c.getContext('2d')!, ox: i * CHUNK - BACK }; };
   function rub(img: HTMLCanvasElement, x: number, y: number, w: number, h: number, alpha: number, rot = 0) {
@@ -157,11 +157,11 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       const g = v.g, now = v.clock;
-      if (s.heat !== heatSeen) { heatSeen = s.heat; trail = []; cam = -700; for (const k of looks.values()) { k.px = -200; k.v = 0; } }
+      if (s.heat !== heatSeen) { heatSeen = s.heat; trail = []; cam = -700; /* it has been raining since the marks */ rain = clamp01((v.time - s.at + (s.phase === 'marks' ? 0 : s.phase === 'set' ? 1.9 : 3.4)) / 15); for (const k of looks.values()) { k.px = -200; k.v = 0; } }
       // ---- camera: the leader never gets so far ahead that nobody else is in the picture
       const live = s.runners.filter((r) => !r.place), lead = Math.max(...s.runners.map((r, i) => Math.min(r.x, LINE + 340) + foot[i]!)), last = live.length ? Math.min(...s.runners.map((r, i) => (r.place ? Infinity : r.x + foot[i]!))) : lead;
       const want = s.phase === 'marks' || s.phase === 'set' || (!s.heat && v.time < 0.5) ? (s.heat ? -860 : -760) : Math.min(LINE - 1010, Math.max(-560, clamp(last - 190, lead - 1330, lead - 1010)));
-      cam = want < cam - 900 ? want : damp(cam, want, 3.4, dt);
+      cam = fresh || want < cam - 900 ? want : damp(cam, want, 3.4, dt); fresh = false;
       const x0 = Math.round(cam);
       wind = damp(wind, s.gust, 3, dt); rain = s.heat ? clamp01(rain + dt / 15) : 0; slowK = damp(slowK, s.slow ? 1 : 0, 8, dt);
 
@@ -194,7 +194,7 @@ export default defineView2D<State>((v) => {
       // ---- the shapes (the names are written on the ground behind the start), and who is out of the picture
       s.runners.forEach((r, lane) => {
         const x = r.x + foot[lane]! - x0, y = feet(lane);
-        if (r.place && s.phase !== 'over') { displayText(g, String(r.place), clamp(x + H * 0.62, 60, 1860), y - H * 0.4, { size: Math.min(92, sp * 0.86), family: 'Gochi Hand', fill: r.place === 1 ? CHALKS[1] : CREAM, outline: '#2b2a35', outlineW: 10, maxW: 200 }); return; }
+        if (r.place && s.phase !== 'over') { displayText(g, String(r.place), clamp(x + H * 0.62, 60, 1860), y - H * 0.4, { size: Math.min(92, sp * 0.86), family: 'Gochi Hand', fill: r.place === 1 ? CHALKS[1] : CREAM, outline: '#2b2a35', outlineW: 10, maxW: 200 }); v.tag(r.id, x - H * 0.62, y - sp * 0.3, { size: 38, compact: true, fixed: true }); return; }
         if (x < 40) { v.tag(r.id, 96, y - sp * 0.36, { size: 40, compact: true, fixed: true }); displayText(g, `${Math.round((lead - r.x) / METRE)} m`, 172, y - sp * 0.36, { size: 38, family: 'Gochi Hand', fill: CREAM, outline: '#2b2a35', outlineW: 8 }); } else v.tag(r.id, x - H * 0.62, y - sp * 0.3, { size: 38, compact: true, fixed: true });
       });
       // ---- wind and rain in front of everything

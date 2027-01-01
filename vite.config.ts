@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliCompressSync, constants, gzip } from 'node:zlib';
 import preact from '@preact/preset-vite';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, parseAst, type Plugin } from 'vite';
 // @ts-ignore Vite wants the extension here, TypeScript does not.
 import { BUDGET } from './src/shared/budgets.ts';
+// @ts-ignore
+import { olderCss, tooNew } from './src/shared/browsers.ts';
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const TEXT = new Set(['.js', '.css', '.html', '.svg', '.json', '.webmanifest', '.txt', '.ico', '.wasm']);
@@ -101,6 +103,20 @@ function firstLoadBudget(): Plugin {
   };
 }
 
+/** Stops the build at code that the oldest browsers we support cannot run. They are named in src/shared/browsers.ts. */
+function oldestBrowsers(): Plugin {
+  return {
+    name: 'fp:oldest-browsers', apply: 'build', enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const bad = Object.values(bundle as Bundle).flatMap((f) => (f.type === 'chunk' ? tooNew(parseAst(f.code)).map((what) => `${f.fileName}: ${what}`) : []));
+        if (bad.length) this.error(`Too new for the oldest browsers we support, see src/shared/browsers.ts:\n${bad.join('\n')}`);
+      },
+    },
+  };
+}
+
 /** `game-hot-spud-….js` instead of 67 files called `view-….js`. */
 const chunkName = (dir: string) => (chunk: { facadeModuleId?: string | null; name: string }) => {
   const game = /\/src\/games\/([\w-]+)\/(?:view|logic)\.ts$/.exec(chunk.facadeModuleId ?? '');
@@ -108,8 +124,9 @@ const chunkName = (dir: string) => (chunk: { facadeModuleId?: string | null; nam
 };
 
 export default defineConfig(({ isSsrBuild, command }) => ({
-  plugins: [preact(), ...(isSsrBuild ? [] : [preloadFirst(), firstLoadBudget(), precompress()])],
+  plugins: [preact(), ...(isSsrBuild ? [] : [preloadFirst(), firstLoadBudget(), oldestBrowsers(), precompress()])],
   resolve: { alias: { '@': at('./src') } },
+  css: { postcss: { plugins: [olderCss()] } },
   build: isSsrBuild
     ? { target: 'node20', minify: false, copyPublicDir: false, reportCompressedSize: false, rollupOptions: { output: { chunkFileNames: chunkName('chunks/') } } }
     : {

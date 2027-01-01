@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client, host, sleep, tinyMeta, type Host } from './serverKit';
 import type { PartyOptions } from '../server/app';
 import { charById } from '@/characters/roster';
+import { defineLogic } from '@/shared/types';
 
 let h: Host;
 const clients: Client[] = [];
@@ -83,6 +84,20 @@ describe('a party', () => {
     await screen.inPhase('results');
     await screen.inPhase('lobby');
     expect(screen.shell!.players).toHaveLength(1);
+  });
+
+  it('counts a win for the best helper only if the crew made it', async () => {
+    const crew = (success: boolean) => defineLogic({ create: (ctx) => ({ state: {}, tick() { if (ctx.time > 0.1) ctx.finish({ scores: Object.fromEntries(ctx.ids.map((id, i) => [id, i])), success }, { outro: 0.05 }); } }) });
+    await start({ games: [tinyMeta('safe', 'coop'), tinyMeta('sunk', 'coop')], loadLogic: async (id) => crew(id === 'safe') });
+    const { screen, people } = await gather(1);
+    people[0]!.eager();
+    for (const [id, wins] of [['safe', 1], ['sunk', 0]] as const) {
+      screen.ui({ a: 'playGame', id });
+      await screen.until(() => screen.phase === 'results' && screen.shell!.results!.gameId === id, `results of ${id}`);
+      expect(screen.shell!.results!.points.winners, 'there is a best helper either way').toHaveLength(1);
+      expect(screen.shell!.players.reduce((n, p) => n + p.wins, 0), id).toBe(wins);
+      await screen.inPhase('lobby');
+    }
   });
 
   it('fits the number of bots to what the game needs', async () => {

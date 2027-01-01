@@ -87,7 +87,7 @@ export default defineLogic<State>({
     ctx.control('all', LANES);
 
     const secret = () => bar >= FINALE && !ctx.finished;
-    const hud = () => { const a = Math.round(fans); ctx.hud({ teamScores: secret() ? ['?', '?'] : [a, 100 - a], timer: ctx.time < timeOf(END * BAR) ? Math.ceil(timeOf(END * BAR) - ctx.time) : null, label: bar < SET[2]!.at ? 'Set 1' : bar < BREAK ? 'Set 2' : 'Battle' }); };
+    const hud = () => { const a = Math.round(state.fans); ctx.hud({ teamScores: secret() ? ['?', '?'] : [a, 100 - a], timer: ctx.time < timeOf(END * BAR) ? Math.ceil(timeOf(END * BAR) - ctx.time) : null, label: bar < SET[2]!.at ? 'Set 1' : bar < BREAK ? 'Set 2' : 'Battle' }); };
     hud();
 
     /** Fans move to where it sounds good. The last ones are the hardest to win over, so nobody is ever safe. */
@@ -165,7 +165,7 @@ export default defineLogic<State>({
     }
 
     function result() {
-      const total = ctx.teams.map((ids) => ids.reduce((a, id) => a + share(id), 0) / ids.length), a = Math.round(fans);
+      const total = ctx.teams.map((ids) => ids.reduce((a, id) => a + share(id), 0) / ids.length), a = Math.round(state.fans);
       // Fifty-fifty: the better hands decide.
       const winner = a > 50 ? 0 : a < 50 ? 1 : total[0]! >= total[1]! ? 0 : 1;
       return {
@@ -190,7 +190,7 @@ export default defineLogic<State>({
         if (changed) { changed = false; state.players = state.players.map((p) => ({ ...p })); for (const p of state.players) byId.set(p.id, p); state.fans = Math.round(fans * 10) / 10; }
         if (bar <= END) hud();
         if (t >= timeOf(END * BAR) + VERDICT) {
-          const r = result(), a = Math.round(fans);
+          const r = result(), a = Math.round(state.fans);
           ctx.hud({ teamScores: [a, 100 - a], timer: null, label: null });
           ctx.sfx('cheer_big'); ctx.sfx('cymbal', { vol: 0.6 });
           ctx.finish(r, { outro: 5, banner: '' });

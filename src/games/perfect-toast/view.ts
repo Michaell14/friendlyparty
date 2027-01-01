@@ -4,7 +4,7 @@ import { handOf, warmChar, type Mood, type Pose } from '@/characters/paint';
 import { clamp, clamp01, ease, lerp } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { AMBER, backdrop, BOARD_H, chick, CREAM, EDGE, GOLD, LINE, menuBoard, plate, RED, sign, slice, SLOT, toaster } from './diner';
-import { CLOCK, SERVE, type Row, type State } from './logic';
+import { CLOCK, POWER_CUT, SERVE, type Row, type State } from './logic';
 
 const BOARD_W = 960, BOARD_Y = 92, SHADES = [2, 4, 6, 8];
 /** On this scale bread is golden after six seconds: only for the order that shows a picture. */
@@ -137,8 +137,9 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       if (finishAt >= 0) { finale(v.clock - finishAt); return; }
-      if (s.round !== round) { round = s.round; crowned = false; wantDark = false; for (const p of v.players) { const a = anim(p.id); a.landed = false; a.popAt = -9; a.dingAt = -9; } }
-      if (s.phase === 'serve') wantDark = false;
+      if (s.round !== round) { round = s.round; crowned = false; for (const p of v.players) { const a = anim(p.id); a.landed = false; a.popAt = -9; a.dingAt = -9; } }
+      // The power goes a moment into the round and stays away until everybody is served.
+      wantDark = s.twist === 'dark' && s.phase === 'toast' && v.time - s.at > POWER_CUT;
       dark += ((wantDark ? 1 : 0) - dark) * Math.min(1, dt * (wantDark ? 16 : 9));
       g.drawImage(back, 0, 0); order(s);
       s.rows.forEach((r, i) => cook(s, r, i, dt));
@@ -166,7 +167,6 @@ export default defineView2D<State>((v) => {
       if (name === 'pop') { const a = anim(d.id), i = v.players.findIndex((p) => p.id === d.id); a.popAt = v.clock; a.jolt.kick(-12); fx.burst({ x: colX(i), y: feet - SLOT * k, n: 8, kind: 'dot', color: ['#f1bf69', '#d5842f'], speed: 420, size: 13, life: 0.5, gravity: 1100, dir: -Math.PI / 2, spread: 0.7 }); }
       if (name === 'ding') { anim(d.id).dingAt = v.clock; bellAt = v.clock; }
       if (name === 'false') { falseAt = v.clock; falseN = d.n; bellAt = v.clock; }
-      if (name === 'dark') wantDark = true;
       if (name === 'finish') { finishAt = v.clock; won = d.winners; big = toaster(v.player(won[0] ?? v.players[0]!.id).color); fx.clear(); v.sfx('rumble', { vol: 0.5 }); for (const p of v.players) if (!won.includes(p.id)) warmChar(p.char, { h: few ? 330 : 290, style: 'toon', color: p.color, mood: 'happy' }, ['idle', 'cheer']); }
     },
   };

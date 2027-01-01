@@ -1,7 +1,7 @@
 .cover { position: relative; overflow: hidden; container-type: size; }
 .cover-back { position: absolute; inset: 0; width: 100%; height: 100%; }
-.cover-no { position: absolute; left: -2cqw; bottom: -10cqh; font-size: 92cqh; line-height: 0.8; letter-spacing: -0.06em; }
-.cover-emb { position: absolute; right: 7cqw; top: 50%; height: 84cqh; width: 84cqh; margin-top: -42cqh; }
+.cover-no { position: absolute; left: -2%; bottom: -10%; font-size: 5em; font-size: 92cqh; line-height: 0.8; letter-spacing: -0.06em; }
+.cover-emb { position: absolute; right: 7%; top: 8%; height: 84%; }
 /* Emblems, 100×100. a = the game's second colour, c = its main colour, w = light, k = ink, r y g b m = fixed colours,
    l = line only, n = no outline (shading). */
 .emb { overflow: visible; }

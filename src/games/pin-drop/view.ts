@@ -73,17 +73,22 @@ export default defineView2D<State>((v) => {
     fly(WORLD, 1.1);
   }
 
+  /** How far the words above somebody's head will reach: the points, under them what they say, over them "Closest!". The map keeps its faces and distances out of there. */
+  const wordsOf = (p: Pick) => 108 + (p.closest && p.pin ? 80 : 0) + (p.fee ? 78 : 0);
+
   /** Heads of pins make room for each other and for the seal; offsets from the point. */
   function spread(c: Cam, picks: Pick[], t: Spot, out: Map<Pid, Spot>, size: number) {
-    const list = picks.filter((p) => p.pin).map((p, i) => { const x = toX(c, p.pin!.x), y = toY(c, p.pin!.y); return { id: p.id, x, y, hx: x + (rand(i, 5) - 0.5) * 30, hy: y - 84, on: x > 60 && x < W - 60 && y > 130 && y < 860 }; });
+    const list = picks.filter((p) => p.pin).map((p, i) => { const x = toX(c, p.pin!.x), y = toY(c, p.pin!.y); return { id: p.id, x, y, hx: x + (rand(i, 5) - 0.5) * 30, hy: y - 84, on: x > 60 && x < W - 60 && y > 130 && y < 940 }; });
     const sx = toX(c, t.x), sy = toY(c, t.y) - 150, near = HEAD * size + 10, big = (HEAD * size + SEAL) / 2 + 10;
+    // Only the close-up is still up when the words come.
+    const floor = (x: number) => FEET - tall - (size > 1 ? Math.max(70, ...picks.map((p) => (Math.abs(x - seat.get(p.id)!) < (p.closest ? 110 : 65) + near / 2 ? wordsOf(p) + near / 2 : 0))) : 70);
     for (let k = 0; k < 90; k++) {
       for (let i = 0; i < list.length; i++) {
         const a = list[i]!; if (!a.on) continue;
         const push = (ox: number, oy: number, r: number, share: number) => { const dx = a.hx - ox, dy = a.hy - oy, d = Math.hypot(dx, dy) || 1; if (d < r) { a.hx += (dx / d) * (r - d) * share; a.hy += (dy / d) * (r - d) * share; } };
         for (const b of list) if (b !== a && b.on) push(b.hx, b.hy, near, 0.5);
         push(sx, sy, big, 1); push(sx, sy + 95, HEAD * size * 0.5 + 22, 1); push(sx, sy + 150, HEAD * size * 0.5 + 26, 1);
-        a.hx += (a.x - a.hx) * 0.03; a.hy += (a.y - 84 * size - a.hy) * 0.03; a.hx = clamp(a.hx, 80, W - 80); a.hy = clamp(a.hy, 276, FEET - tall - 70);
+        a.hx += (a.x - a.hx) * 0.03; a.hy += (a.y - 84 * size - a.hy) * 0.03; a.hx = clamp(a.hx, 80, W - 80); a.hy = clamp(a.hy, 276, floor(a.hx));
       }
     }
     out.clear(); for (const a of list) out.set(a.id, { x: a.hx - a.x, y: a.hy - a.y });
@@ -168,7 +173,8 @@ export default defineView2D<State>((v) => {
     }
     if (t > SHOW.zoom && sharp && !end) fly(sharp, 1.15);
     const z = sharp && sharp.s > WORLD.s ? clamp01(Math.log(cam.s / WORLD.s) / Math.log(sharp.s / WORLD.s)) : 1, x = toX(cam, tr.x), y = toY(cam, tr.y);
-    if (z > 0.6 && sharp) ranges(tr, tr.picks, x, y, ease.outCubic(clamp01((t - SHOW.zoom - 0.5) / 0.9)));
+    const far = z > 0.6 && sharp ? ease.outCubic(clamp01((t - SHOW.zoom - 0.5) / 0.9)) : 0;
+    ranges(tr, tr.picks, x, y, far, false);
     // Red thread from the truth to every pin.
     const th = ease.outCubic(clamp01((t - SHOW.zoom - 0.35) / 0.8));
     if (th > 0) for (const p of tr.picks) {
@@ -176,6 +182,7 @@ export default defineView2D<State>((v) => {
       const u = p.pin.x - tr.x, wrap = Math.abs(u) > 0.5 ? p.pin.x - Math.sign(u) : p.pin.x, ex = toX(cam, wrap), ey = toY(cam, p.pin.y), hot = p.closest && shownTags >= n;
       for (const [lw, c] of [[hot ? 15 : 10, PAPER], [hot ? 8 : 5, hot ? '#c2384a' : v.player(p.id).color]] as const) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + ex) / 2, (y + ey) / 2 + Math.min(40, Math.hypot(ex - x, ey - y) * 0.08), lerp(x, ex, th), lerp(y, ey, th)); g.lineWidth = lw; g.strokeStyle = c; g.lineCap = 'round'; g.stroke(); }
     }
+    ranges(tr, tr.picks, x, y, far, true);
     for (const pass of [0, 1]) for (const p of tr.picks) {
       if (!p.pin) continue;
       const k = ease.outBack(clamp01((t - 0.86 - v.player(p.id).slot * 0.03) / 0.26)), a = wide.get(p.id)!, b = tight.get(p.id)!, tagged = order.indexOf(p) < shownTags; if (k <= 0.01) continue;
@@ -191,19 +198,19 @@ export default defineView2D<State>((v) => {
     }
   }
 
-  /** Rings of equal distance. On this kind of map they get wider towards the poles. */
-  function ranges(at: Spot, picks: Pick[], x: number, y: number, k: number) {
+  /** Rings of equal distance. On this kind of map they get wider towards the poles. Their labels come in a second pass, over the threads. */
+  function ranges(at: Spot, picks: Pick[], x: number, y: number, k: number, labels: boolean) {
     if (k <= 0) return;
     const wide1 = 1 / Math.max(0.12, Math.cos((0.5 - at.y) * Math.PI));
     for (const r of [100, 250, 500, 1000, 2000, 4000]) {
       const ry = (r / 40030) * cam.s; if (ry < 130 || ry > 760) continue;
-      g.beginPath(); g.ellipse(x, y, Math.min(4000, ry * wide1 * k), ry * k, 0, 0, TAU); g.setLineDash([6, 16]); g.lineCap = 'round'; g.lineWidth = 6; g.strokeStyle = withAlpha(PAPER, 0.85 * k); g.stroke(); g.setLineDash([]);
-      if (k < 1) continue;
+      if (!labels) { g.beginPath(); g.ellipse(x, y, Math.min(4000, ry * wide1 * k), ry * k, 0, 0, TAU); g.setLineDash([6, 16]); g.lineCap = 'round'; g.lineWidth = 6; g.strokeStyle = withAlpha(PAPER, 0.85 * k); g.stroke(); g.setLineDash([]); }
+      if (k < 1 || !labels) continue;
       // The label looks for a spot on its ring that no face covers, once the camera stands still.
       const on = (a: number) => [x + Math.cos(a) * ry * wide1, y + Math.sin(a) * ry] as const; let a = spots.get(r);
       if (a === undefined) {
         let room = 0; a = NaN;
-        for (let i = 0; i < 20; i++) { const b = 0.62 + (i / 20) * TAU, [lx, ly] = on(b); if (lx < 110 || lx > W - 110 || ly < 250 || ly > FEET - tall - 130) continue; const d = Math.min(230, Math.hypot(lx - x, ly - y + 150), Math.hypot(lx - x, ly - y), ...picks.filter((p) => p.pin).map((p) => { const o = tight.get(p.id)!; return Math.hypot(lx - toX(cam, p.pin!.x) - o.x, ly - toY(cam, p.pin!.y) - o.y); })); if (d > room + 1) { room = d; a = b; } }
+        for (let i = 0; i < 20; i++) { const b = 0.62 + (i / 20) * TAU, [lx, ly] = on(b); if (lx < 110 || lx > W - 110 || ly < 250 || ly > FEET - tall - 130 || picks.some((p) => Math.abs(lx - seat.get(p.id)!) < (p.closest || p.fee ? 245 : 160) && ly + 26 > FEET - tall - wordsOf(p))) continue; const d = Math.min(230, Math.hypot(lx - x, ly - y + 150), Math.hypot(lx - x, ly - y), ...picks.filter((p) => p.pin).map((p) => { const o = tight.get(p.id)!, px = lx - toX(cam, p.pin!.x), py = ly - toY(cam, p.pin!.y); return Math.min(Math.hypot(px, py), Math.hypot(px - o.x, py - o.y)); })); if (d > room + 1) { room = d; a = b; } }
         if (room < 96) a = NaN; if (v.clock - goalAt >= goalSec) spots.set(r, a);
       }
       if (Number.isNaN(a)) continue; const [lx, ly] = on(a), w = textWidth(km(r), 32, 'Special Elite') + 24;
@@ -323,15 +330,17 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       const t = v.time - s.phase.at, st = s.phase.st;
       if (s.stop && s.stop.n !== stopNo) newStop(s);
+      // Whoever had locked in before this screen came on: their dart is already circling.
+      if (st === 'guess') for (const q of s.seats) if (q.locked && !thrown.has(q.id)) thrown.set(q.id, v.clock - 1);
       if (end) fly(WORLD, 1.1); // the whole trip, one last time
       moveCam();
       if (st === 'show') while (truthKey && shownTags < n && t >= tagAt(shownTags, n)) {
         const p = order[shownTags++]; if (!p) break; const x = seat.get(p.id)!;
-        if (p.closest && p.pin) { hop(p.id).kick(16); fx.text(x, FEET - tall - 96, 'Closest!', { color: '#c2384a', size: 58, life: 1.4 }); fx.burst({ x, y: FEET - tall * 0.7, n: 16, kind: 'star', color: [MUSTARD, CORAL], size: 36, speed: 460 }); }
+        if (p.closest && p.pin) { hop(p.id).kick(16); fx.text(x, FEET - tall - wordsOf(p) + 45, 'Closest!', { color: '#c2384a', size: 58, life: 1.4, rise: 16 }); fx.burst({ x, y: FEET - tall * 0.7, n: 16, kind: 'star', color: [MUSTARD, CORAL], size: 36, speed: 460 }); }
       }
       if (st === 'show' && !paid && t >= SHOW.points) {
         paid = true;
-        for (const p of s.truth!.picks) if (p.pts + p.fee) { fx.text(seat.get(p.id)!, FEET - tall - (p.fee ? 112 : 22), `+${p.pts + p.fee}`, { color: INK, size: n > 6 ? 56 : 66, life: 1.7, rise: 60, tilt: 0 }); if (p.closest) hop(p.id).kick(9); }
+        for (const p of s.truth!.picks) if (p.pts + p.fee) { fx.text(seat.get(p.id)!, FEET - tall - (p.fee ? 126 : p.closest ? 60 : 46), `+${p.pts + p.fee}`, { color: INK, size: n > 6 ? 56 : 66, life: 1.7, rise: 24, tilt: 0 }); if (p.closest) hop(p.id).kick(9); }
       }
       if (st === 'guess') warmHeads();
       drawWorld(); route(s);

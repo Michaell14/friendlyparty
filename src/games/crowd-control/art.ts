@@ -88,9 +88,11 @@ export function shadowSprites(): { img: HTMLCanvasElement; ox: number; oy: numbe
 
 /** One flap of skin hanging from 0,0. */
 const flap = (g: G, len: number, w: number) => { g.moveTo(-w, 0); g.bezierCurveTo(-w * 1.5, len * 0.4, -w * 0.9, len * 0.8, 0, len); g.bezierCurveTo(w * 0.9, len * 0.8, w * 1.5, len * 0.4, w, 0); g.closePath(); };
+/** Where the suit hangs on people whose mouth is not far above the ground, as a share of their height. */
+const WAIST = 0.36, LOW_WAIST: Record<string, number> = { snackula: 0.19, crabonara: 0.3, morel: 0.31, toastmaster: 0.32, nori: 0.33 };
 /** The suit around the waist, half taken off: `open` 0 = still up around the body, 1 = hanging down. Feet at x,y, wearer h tall. */
-export function skirt(g: G, x: number, y: number, h: number, open: number, sway = 0) {
-  const k = h / 120, wy = y - h * 0.36;
+export function skirt(g: G, char: string, x: number, y: number, h: number, open: number, sway = 0) {
+  const waist = LOW_WAIST[char] ?? WAIST, k = (h / 120) * Math.max(0.68, waist / WAIST), wy = y - h * waist;
   g.save(); g.translate(x, wy); g.scale(k, k);
   for (const [a, dx, inner] of [[0.95, -20, 1], [-0.95, 20, 1], [0.42, -12, 0], [-0.42, 12, 0], [0, 0, 0]] as const) {
     g.save(); g.translate(dx, 0); g.rotate(a * open + Math.PI * (1 - open) * (a >= 0 ? 1 : -1) + sway * (0.6 + Math.abs(a)));

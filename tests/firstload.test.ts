@@ -73,3 +73,11 @@ describe('the small sound set of the phones', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('what is fetched later', () => {
+  // A download that fails is thrown again at every later try, and without a boundary around it the whole page goes dark.
+  it('goes through load() or part() of src/screen.tsx, which know what to do when it does not arrive', () => {
+    const bare = (readdirSync(at('src'), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && f !== 'screen.tsx' && !f.startsWith('dev') && /\blazy\(/.test(readFileSync(at(`src/${f}`), 'utf8')));
+    expect(bare).toEqual([]);
+  });
+});

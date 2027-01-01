@@ -9,6 +9,8 @@ import { Programme } from './programme';
 
 /** Lean of a full-weight dish, in radians. */
 const TILT = 0.5, SKY = { x: 12.6, y: 7.7, z: 6 }, FLOCK = 7;
+/** The cast from the lowest face to the highest. The crab comes first and so ends up on the outside, where its claws are in fewer people's way. */
+const LOW = ['crabonara', 'snackula', 'morel', 'toastmaster', 'nori', 'prickles', 'tina', 'betty', 'axl', 'zorp', 'finn', 'honk'];
 interface Actor { id: Pid; /** seconds without a step */ still: number; root: THREE.Group; rig: ReturnType<View3D['char']>; size: number; face: number; shove: number; push: number; from: THREE.Vector3; foot: THREE.Mesh; glow: number; tp: number; wet: boolean }
 
 export default defineView3D<State>((v) => {
@@ -58,6 +60,8 @@ export default defineView3D<State>((v) => {
   const gusts = kit.pool(new THREE.PlaneGeometry(3.4, 0.07), '#ffffff', 16, { ...glow, opacity: 0.5 });
   const crown = kit.prop('crown', { scale: 0.75 }); crown.visible = false;
 
+  /** Places in the family picture. From six people on every second one is in the back row. */
+  const spots = new Map<Pid, { x: number; back: boolean }>();
   let won: boolean | null = null, endAt = 99, lx = 0, lz = 0, pop = 9, sockY = 0.4, gale = 0, shine = 0, rest = 1, flow = 0, bump = 0, seen = 0, hey = 0, heyAt = -9;
   const P = new THREE.Vector3(), Q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), quat = new THREE.Quaternion(), dir = new THREE.Vector3(), W = new THREE.Vector3(), flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2), spun = new THREE.Quaternion(), turn = new THREE.Euler(), put3 = { rx: 0, ry: 0, rz: 0, s: 1 };
   /** A spot on the plan of the dish, in the world. */
@@ -94,7 +98,7 @@ export default defineView3D<State>((v) => {
     if (c.st === 'up') { if (a.tp !== c.tp) { a.tp = c.tp; pop = 0; a.face = 0; rig.squash(0.7); } const q = clamp01(t / 0.45); lift = Math.sin(q * Math.PI) * 2.4 - (1 - q) * 1.2; on(c.x * q, c.z * q, 0, P); rig.play('jump'); rig.mood('happy'); } else on(c.x, c.z, 0, P);
     if (won !== null) {
       // Everybody into the family picture, in front of the screen, the best one in the middle of the front row.
-      const n = v.players.length, k = ease.inOutQuad(clamp01((v.time - endAt) / 0.9)), mid = n > 5 ? (n >> 2) * 2 : (n - 1) >> 1, top = s.crew.findIndex((o) => o.id === s.best), j = i === top ? mid : i === mid && top >= 0 ? top : i, q = n > 1 ? (j / (n - 1)) * 2 - 1 : 0, gap = n > 6 ? 4.7 : n > 4 ? 4.2 : 3.3; on(lerp(c.x, q * gap, k), lerp(c.z, n > 5 ? (j % 2 ? 1.2 : 3.1) : 2.4, k), 0, P);
+      const n = v.players.length, k = ease.inOutQuad(clamp01((v.time - endAt) / 0.9)), to = spots.get(c.id)!; on(lerp(c.x, to.x, k), lerp(c.z, n < 6 ? 2.4 : to.back ? -0.6 : 2.3, k), 0, P);
       if (k > 0.02 && k < 1) lift = Math.sin(k * Math.PI) * 1.1;
     }
     root.position.set(P.x, P.y + lift, P.z);
@@ -102,7 +106,7 @@ export default defineView3D<State>((v) => {
     a.foot.visible = won === null; lie(a.foot, c.x, c.z, 0.06); a.foot.scale.setScalar(0.92 + a.glow * (0.24 + 0.07 * Math.sin(v.clock * 7 + i)));
     if (won !== null) {
       const k = v.time - endAt; rig.mood(won ? 'happy' : 'sad');
-      if (k < 0.85) rig.play('jump'); else if (won) rig.play((['cheer', 'dance2', 'cheer', 'dance3', 'dance'] as const)[i % 5]!, { speed: 1.05 }); else rig.play('sad');
+      if (k < 0.85) rig.play('jump'); else if (won) rig.play((['cheer', 'dance2', 'cheer', 'dance3', 'dance'] as const)[i % 5]!, { speed: 1.05 }); else { rig.play('sad'); root.rotation.x -= 0.3 * smoothstep((k - 0.85) / 0.5); } // heads hang: a step back from the waist, or the camera sees only hats
     } else if (c.st === 'on') {
       const stun = v.time - c.hit < 0.4, run = c.go > 0.16;
       if (c.tee > 0) { rig.play('balance', { speed: 1.8 }); rig.mood('shock'); root.rotation.z += Math.sin(v.clock * 17) * 0.09 * c.tee - (c.x / R) * 0.34 * c.tee; root.rotation.x += (c.z / R) * 0.34 * c.tee; } else if (stun) { rig.play('hit'); rig.mood('shock'); } else if (a.push < 0.34) { rig.play('push', { speed: 1.9, restart: a.push === dt, legs: run ? 'run' : null }); rig.mood('angry'); } else if (run) { rig.play('run', { speed: clamp(c.go * 1.5, 0.7, 1.5) }); rig.mood('focus'); } else if (s.now.st === 'over') { rig.play('idle'); rig.mood('shock'); } else if (steep > 0.5) { rig.play('crouchwide'); rig.mood('focus'); } else { rig.play(c.help && s.pic > 0.8 ? 'armsup' : 'idle'); rig.mood(c.help && s.pic > 0.6 ? 'happy' : 'normal'); }
@@ -110,8 +114,10 @@ export default defineView3D<State>((v) => {
     }
     const best = won !== null && s.best === c.id;
     // The line below the picture names the best one: no tag in front of the crown. The back row keeps clear of the caption on the screen.
-    const shift = v.players.length < 6 ? 0 : won !== null ? -0.4 * clamp01((3.1 - root.position.z) / 1.9) : v.time < 3 ? (i % 2) * 0.5 : 0;
-    if (!best) v.tag3(c.id, { x: root.position.x, y: root.position.y + rig.height * a.size + 0.16 + shift, z: root.position.z }, { size: 30 });
+    const shift = v.players.length < 6 ? 0 : won !== null ? -0.4 * clamp01((2.3 - root.position.z) / 1.9) : v.time < 3 ? (i % 2) * 0.5 : 0;
+    // And the front row has its names at the feet, or they would hang over the faces behind.
+    const low = won !== null && spots.size > 5 && !spots.get(c.id)!.back && v.time - endAt > 0.45;
+    if (!best) v.tag3(c.id, { x: root.position.x, y: root.position.y + (low ? -0.5 : rig.height * a.size + 0.16 + shift), z: root.position.z }, { size: 30 });
   }
 
   function drawBirds(s: State) {
@@ -190,10 +196,21 @@ export default defineView3D<State>((v) => {
     displayText(g, ok ? 'Got it!' : `Goal ${GOAL}%`, x, gy - 26, { size: 36, fill: '#ffffff', outline: '#1f1740', outlineW: 8 });
   }
 
+  /** The best one in the middle of the front row, beside them whoever has the face low, and tall people behind. */
+  function lineUp(s: State) {
+    const n = s.crew.length, mid = n > 5 ? (n >> 2) * 2 : (n - 1) >> 1, gap = n > 6 ? 4.9 : n > 4 ? 4.2 : 3.3, char = (id: Pid) => v.player(id).char;
+    const rest = s.crew.map((c) => c.id).filter((id) => id !== s.best), free = s.crew.map((_, j) => j).filter((j) => j !== mid || !s.best), row: Pid[] = [];
+    if (n > 5) { rest.sort((a, b) => LOW.indexOf(char(a)) - LOW.indexOf(char(b))); free.sort((a, b) => (a % 2) - (b % 2) || a - b); }
+    if (s.best) row[mid] = s.best; rest.forEach((id, i) => { row[free[i]!] = id; });
+    // Claws need elbow room on both sides.
+    let x = 0; const at = row.map((id, j) => (j ? (x += char(id) === 'crabonara' || char(row[j - 1]!) === 'crabonara' ? 1.5 : 1) : 0));
+    row.forEach((id, j) => spots.set(id, { x: (at[j]! / (x || 1)) * 2 * gap - gap, back: n > 5 && j % 2 > 0 }));
+  }
+
   return {
     frame(s, dt) {
       lx = s.lean.x; lz = s.lean.z; dish.rotation.set(lz * TILT, 0, -lx * TILT); dish.updateMatrixWorld(true);
-      tv.paint(s, v.clock, dt);
+      tv.paint(s, v.time, v.clock, dt);
       if (won === null) drawBars(s, dt);
       drawSignal(s, dt); drawBirds(s); drawGoat(s); drawAir(s, dt);
       s.crew.forEach((c, i) => drawCrew(c, actors.get(c.id)!, i, s, dt));
@@ -203,17 +220,16 @@ export default defineView3D<State>((v) => {
         displayText(v.g, 'Stand here', o.x, o.y + 32, { size: 46, fill: '#ffffff', outline: '#c9281c', depth: 4 }); v.g.globalAlpha = 1;
       }
       // How close it was, then who did most for it.
-      if (won !== null) { const k = v.time - endAt, q = ease.outBack(clamp01((k - 0.5) / 0.3)) * (1 - clamp01((k - 2.4) / 0.15)); if (q > 0.01) displayText(v.g, `Signal ${Math.floor(s.signal)}%, goal ${GOAL}%`, 960, 1018, { size: 58, fill: won ? '#8ff0c0' : '#ffffff', outline: '#1f1740', outlineW: 12, depth: 6, scale: q }); }
-      if (won !== null && s.best && v.time - endAt > 2.6) { const k = ease.outBack(clamp01((v.time - endAt - 2.6) / 0.35)); displayText(v.g, `Best antenna: ${v.player(s.best).name}`, 960, 1018, { size: 58, fill: '#ffd34d', outline: '#1f1740', outlineW: 12, depth: 6, scale: k, maxW: 1200 }); }
+      if (won !== null) { const k = v.time - endAt, q = ease.outBack(clamp01((k - 0.5) / 0.3)) * (1 - clamp01((k - 2.4) / 0.15)); if (q > 0.01) displayText(v.g, `Signal ${Math.floor(s.signal)}%, goal ${GOAL}%`, 960, 1030, { size: 58, fill: won ? '#8ff0c0' : '#ffffff', outline: '#1f1740', outlineW: 12, depth: 6, scale: q }); }
+      if (won !== null && s.best && v.time - endAt > 2.6) { const k = ease.outBack(clamp01((v.time - endAt - 2.6) / 0.35)); displayText(v.g, `Best antenna: ${v.player(s.best).name}`, 960, 1030, { size: 58, fill: '#ffd34d', outline: '#1f1740', outlineW: 12, depth: 6, scale: k, maxW: 1200 }); }
     },
     event(name, d, s) {
       if (name === 'finish') {
-        won = !!d.success; endAt = v.time; if (s.best) { crown.visible = true; actors.get(s.best)!.rig.wear(crown); }
+        won = !!d.success; endAt = v.time; lineUp(s); if (s.best) { crown.visible = true; actors.get(s.best)!.rig.wear(crown); }
         kit.cam.to([0, 10.4, won ? 19 : 20], [0, won ? 3.2 : 2.9, -2.5], 1.6, shot[2]);
         if (won) for (let i = 0; i < 5; i++) kit.fx.burst({ x: (i - 2) * 3.4, y: 7.5, z: -5 }, { n: 22, kind: 'confetti', color: ['#ffd34d', '#ff6ab0', '#5ce0e0', '#8ff0a0', '#ffffff'], speed: 6, size: 0.26, life: 3, up: 5 }); else kit.dim(0.72, 1.2, '#8f86c8');
         return;
       }
-      if (name === 'call') { tv.call(d.text, d.sub, d.sec); return; }
       if (name === 'bonk') { on(d.x, d.z, 1, P); kit.fx.burst(P, { n: 7, kind: 'chunk', color: ['#6b7ed6', '#ffe9d2', '#ffffff'], speed: 4, size: 0.18, life: 0.7 }); return; }
       if (name === 'off') { on(d.x, d.z, 1, P); kit.fx.burst(P, { n: d.big ? 22 : 13, kind: 'chunk', color: ['#6b7ed6', '#ffe9d2', '#ffffff'], speed: 6, size: 0.22, life: 1 }); kit.cam.shake(d.big ? 0.3 : 0.18); if (d.by) { const o = v.project(P); v.fx.text(o.x, o.y - 50, d.big ? '+5' : '+3', { color: v.player(d.by).color, size: 62 }); } return; }
       if (name === 'goat') { on(d.x, d.z, 1, P); const o = v.project(P); v.fx.text(clamp(o.x, 260, 1660), o.y - 70, 'Meh.', { color: '#ffffff', size: 70 }); return; }

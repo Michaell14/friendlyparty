@@ -1,5 +1,5 @@
 /* The envelope: layers of 400×290 on top of each other. Its size is its width. */
-.env { position: relative; aspect-ratio: 400 / 290; }
+.env { position: relative; } .env::before { content: ''; display: block; padding-top: 72.5%; }
 .env > svg { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; }
 .env > .env-seal { left: 39%; top: 38%; width: 23%; }
 

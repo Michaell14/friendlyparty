@@ -64,6 +64,9 @@ export class Stage {
   private disposers: (() => void)[] = [];
   private governor = new Governor(this.stats);
   private failures = 0;
+  /** Whether the view has drawn anything yet, and whether it has been told who won. */
+  private drawn = false;
+  private ended = false;
 
   constructor(parent: HTMLElement, opts: StageOpts) {
     this.opts = opts;
@@ -195,6 +198,12 @@ export class Stage {
     const state = this.buffer.sample();
     if (state._hud !== this.lastHud) { this.lastHud = state._hud; this.opts.onHud?.(state._hud); this.opts.shutter?.hud(state._hud ?? {}); }
     for (const ev of due) {
+      if (ev.e === 'fx' && ev.name === 'finish') {
+        // The server says it again with every complete picture, for screens that come on late. Those set up their scene first.
+        if (this.ended) continue;
+        if (!this.drawn) { this.buffer.pushEvent(0, ev); continue; }
+        this.ended = true;
+      }
       this.opts.shutter?.event(ev);
       if (ev.e === 'sfx') audio.sfx(ev.name, ev);
       else if (ev.e === 'banner') this.opts.onBanner?.(ev);
@@ -202,6 +211,7 @@ export class Stage {
     }
     this.tags?.frame(dt, this.buffer.time);
     this.safe(() => this.renderFrame(dt, state));
+    this.drawn = true;
     if (!this.blind && this.buffer.time > 0) this.opts.shutter?.frame(this.base, this.over, this.clock, this.governor.slowFor > 0.4 || dt > 0.05);
     this.stats.frameMs += (performance.now() - t0 - this.stats.frameMs) * 0.08;
   }

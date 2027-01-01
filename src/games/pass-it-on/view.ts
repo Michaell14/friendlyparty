@@ -39,12 +39,14 @@ export default defineView2D<State>((v) => {
   let mutter = { id: '' as Pid, text: '', at: -9 }, sealed = new Map<Pid, number>(), stepAt = 0, step = -2, was: State['now']['st'] = 'pass';
   function table(g: G, s: State, dt: number) {
     const t = v.time - s.now.at, work = s.now.st === 'work', pass = s.now.st === 'pass' && s.now.step >= 0, guess = s.now.step % 2 === 1;
-    if (s.now.step !== step && work) { step = s.now.step; stepAt = v.time; sealed.clear(); mutter = { id: '', text: '', at: v.time - 1 }; }
+    if (s.now.step !== step && work) { step = s.now.step; stepAt = s.now.at; sealed.clear(); mutter = { id: '', text: '', at: -9 }; }
     g.drawImage(desk, 0, 0);
     // The route: everything goes to the next one round.
     g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = '#ffffff'; g.setLineDash([4, 26]); g.lineDashOffset = -v.clock * 34; g.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * TAU; g.lineTo(960 + Math.cos(a) * R.x, 636 + Math.sin(a) * R.y + tall * 0.1); } g.stroke(); g.setLineDash([]);
     const open = players.filter((p) => !s.done.includes(p.id));
-    if (work && open.length && v.time - mutter.at > 3.4) { const pool = guess ? GUESSING : DRAWING, who = v.rng.pick(open); mutter = { id: who.id, text: v.rng.pick(pool.filter((q) => q !== mutter.text)), at: v.time }; }
+    // Who mutters what hangs on the time in the state alone: the same on every screen, also on one that comes on late.
+    const beat = Math.floor((v.time - s.now.at + 1) / 3.4), from = s.now.at - 1 + beat * 3.4;
+    if (work && open.length && beat > 0 && from > mutter.at + 0.1) { const pool = guess ? GUESSING : DRAWING, n = s.now.step * 5 + beat, first = (n * 11) % players.length, who = open.find((p) => index.get(p.id)! >= first) ?? open[0]!; mutter = { id: who.id, text: pool[(n * 2) % pool.length]!, at: from }; }
     card(g, s, t, work, guess);
     const order = [...players.keys()].sort((a, b) => seats[a]!.y - seats[b]!.y);
     for (const i of order) {
@@ -88,13 +90,13 @@ export default defineView2D<State>((v) => {
   const say = (text: string) => { line = { text, at: v.time }; };
   function read(s: State) {
     const tr = s.trip; if (!tr) return;
-    if (!cur || cur.trip.no !== tr.no) { old = cur; cur = { trip: tr, seed: tr.no, at: v.time, seen: [], ok: -9, drum: -9, art: [], touch: [], done: [null, null], hearts: [[], [], [], []] }; turn = 0; say(v.rng.pick(OPEN)); }
+    if (!cur || cur.trip.no !== tr.no) { old = cur; cur = { trip: tr, seed: tr.no, at: v.time, seen: [], ok: -9, drum: -9, art: [], touch: [], done: [null, null], hearts: [[], [], [], []] }; turn = 0; say(OPEN[(tr.no + tr.text.length) % OPEN.length]!); }
     cur.trip = JSON.parse(JSON.stringify(tr)) as Trip;
     for (let i = 0; i < 2; i++) { cur.art[i] ??= s[`art_${i}`]; cur.touch[i] ??= s[`art_t${i}`]; }
-    while (cur.seen.length < tr.links.length) { cur.seen.push(v.time); if (cur.seen.length === 1 || cur.seen.length === 2 || cur.seen.length === 3) say(v.rng.pick(MID)); }
-    if (tr.drum && cur.drum < 0) { cur.drum = v.time; say('…'); } if (tr.ok !== null && cur.ok < 0) { cur.ok = v.time; line.at = -9; verdict = v.rng.pick(LOST); }
-    // Somebody who joins halfway still sees the right number of hearts.
-    tr.links.forEach((l, i) => { const h = cur!.hearts[i]!; while (h.length < l.hearts) h.push(place(i, h.length, A.ROSE, -9, 0)); });
+    while (cur.seen.length < tr.links.length) { cur.seen.push(v.time); if (cur.seen.length === 1 || cur.seen.length === 2 || cur.seen.length === 3) say(MID[(tr.no * 2 + cur.seen.length) % MID.length]!); }
+    if (tr.drum && cur.drum < 0) { cur.drum = v.time; say('…'); } if (tr.ok !== null && cur.ok < 0) { cur.ok = v.time; line.at = -9; verdict = LOST[(tr.no + tr.text.length) % LOST.length]!; /* the same on every screen */ }
+    // Somebody who joins halfway still sees every heart, and from whom.
+    tr.links.forEach((l, i) => { const h = cur!.hearts[i]!; while (h.length < l.hearts.length) h.push(place(i, h.length, v.player(l.hearts[h.length]!).color, -9, 0)); });
   }
   /** Hearts pile up along the lower edge of what they were given to. */
   function place(i: number, k: number, color: string, at: number, fx: number): Sticker {
@@ -178,7 +180,8 @@ export default defineView2D<State>((v) => {
       g.save(); g.translate(1390, b.t ? 400 : 440); g.scale(k, k); g.rotate(0.02);
       if (b.t) { g.scale(1.35, 1.35); g.drawImage(strip(2), -SAY_W / 2 - 30, -SAY_H / 2 - 34); A.sentence(g, b.t, 0, 8, SAY_W - 64, SAY_H - 46, { size: 62 }); } else { const z = 1.02; g.scale(z, z); g.drawImage(frames(2), -SIDE / 2 - A.FRAME.pad - 30, -SIDE / 2 - A.FRAME.pad - 34); const img = mini(s, 'art_best', SIDE); if (img) g.drawImage(img, -SIDE / 2, -SIDE / 2, SIDE, SIDE); }
       g.restore(); const y = b.t ? 590 : 738; displayText(g, `${won.length > 1 ? `By ${p.name}` : 'Most loved'}: ${b.hearts} ${b.hearts === 1 ? 'heart' : 'hearts'}`, 1390, y, { size: 46, fill: A.RED, outline: '#ffffff', outlineW: 12, scale: k });
-      for (let i = 0; i < Math.min(9, b.hearts); i++) { const q = pop(1.4 + i * 0.07, 0.25); g.save(); if (b.t) g.translate(1390 + (i - (Math.min(9, b.hearts) - 1) / 2) * 58, 664); else g.translate(1390 + (i % 2 ? 1 : -1) * (300 - (i >> 1) * 8), 600 - (i >> 1) * 62); g.rotate((rand(i, 8) - 0.5) * 0.8); g.scale(q, q); g.drawImage(hearts(p.color), -32, -32); g.restore(); }
+      const many = Math.min(14, b.hearts); // as many as the line above counts, a full house included
+      for (let i = 0; i < many; i++) { const q = pop(1.4 + i * 0.07, 0.25); g.save(); if (b.t) g.translate(1390 + (i - (many - 1) / 2) * Math.min(58, 660 / many), 664); else g.translate(1390 + (i % 2 ? 1 : -1) * (300 - Math.min(4, i >> 1) * 8), 600 - (i >> 1) * 62); g.rotate((rand(i, 8) - 0.5) * 0.8); g.scale(q, q); g.drawImage(hearts(p.color), -32, -32); g.restore(); }
     }
     const gap = Math.min(b?.t ? 270 : 190, 860 / Math.max(1, rest.length)), low = b?.t ? Math.min(250, gap * 1.25) : 168; rest.forEach((q, i) => { const x = 1390 + (i - (rest.length - 1) / 2) * gap, r = pop(0.5 + i * 0.08); figure(g, q.id, x, 1040, low, r, { pose: 'idle', mood: i < 2 ? 'happy' : 'normal', t: v.clock + i * 0.4 }); v.tag(q.id, x, 1040 - (low + 8) * r, { size: 30 }); });
   }

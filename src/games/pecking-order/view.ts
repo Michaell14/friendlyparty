@@ -31,7 +31,7 @@ export default defineView2D<State>((v) => {
   const tilt = new Spring(0, 1.5, 0.32);
 
   let birds: Bird[] = [], signs = new Map<string, HTMLCanvasElement>(), values = new Map<string, HTMLCanvasElement>(), flags: [HTMLCanvasElement, HTMLCanvasElement] | null = null, board: { c: HTMLCanvasElement; t: number } | null = null, ballots: HTMLCanvasElement[] = [];
-  let roundNo = 0, steps = -1, scored = 0, billed = false, pecked = false, swapNo = 0, swapAt = 0, left = false, ballotOf = 0, end: { t: number; id: Pid } | null = null, endBoard = false, chosenAt = 0, dtNow = 0;
+  let roundNo = 0, steps = -1, scored = 0, billed = false, pecked = false, swapNo = 0, left = false, ballotOf = 0, end: { t: number; id: Pid } | null = null, endBoard = false, chosenAt = 0, dtNow = 0;
   const castAt = new Map<Pid, number>();
 
   const post = (c: HTMLCanvasElement) => { board = { c, t: v.clock }; };
@@ -39,15 +39,30 @@ export default defineView2D<State>((v) => {
   const quiet = () => (n > 5 ? 0.7 : 1);
 
   function newRound(s: State) {
-    const r = s.round, fresh = roundNo === 0; roundNo = r.n; steps = -1; scored = 0; billed = pecked = false; swapNo = 0; swapAt = v.time + 2.2; chickAt.clear(); sulk.clear(); ouch.clear();
+    const r = s.round, fresh = roundNo === 0; roundNo = r.n; steps = -1; scored = 0; billed = pecked = false; swapNo = 0; chickAt.clear(); sulk.clear(); ouch.clear();
     post(question(r.ask)); flags = [flag(r.from, true), flag(r.to, false)]; signs = new Map(r.items.map((it) => [it.id, sign(it.label, it.pid ? v.player(it.pid).color : null, it.pid ? v.player(it.pid).shape : undefined)])); values = new Map();
-    const climbing = r.items.some((i) => i.pid);
+    // A screen that comes on in the middle of the question finds everybody seated.
+    const climbing = r.items.some((i) => i.pid), asked = s.phase.st === 'ask' ? v.time - s.phase.at : 0, seated = asked > 1.2;
     birds = r.items.map((item, i) => {
       // The same five hens all evening; only their signs change. Players climb up from their own places.
       const old = climbing ? undefined : birds.find((b) => b.slot === i && b.mode === 'perch'), from = item.pid ? { x: seat.get(item.pid)!, y: FEET } : old ? null : { x: i < 2 ? -200 : i > 2 ? W + 200 : W / 2, y: i === 2 ? H + 200 : 300 };
-      return { item, coat: old?.coat ?? i, slot: i, mode: 'perch' as const, from, t0: v.clock + i * (fresh ? 0.1 : 0.07), sec: item.pid ? 0.7 : 0.8, arc: item.pid ? 260 : 90, x: 0, y: 0, vx: 0, vy: 0, rot: 0, valAt: -1, val: '', proud: -9, swing: new Spring(0, 1.7, 0.16) };
+      return { item, coat: item.hen, slot: i, mode: 'perch' as const, from: seated ? null : from, t0: v.clock + i * (fresh ? 0.1 : 0.07) - (seated ? 9 : 0), sec: item.pid ? 0.7 : 0.8, arc: item.pid ? 260 : 90, x: 0, y: 0, vx: 0, vy: 0, rot: 0, valAt: -1, val: '', proud: -9, swing: new Spring(0, 1.7, 0.16) };
     });
     for (const b of birds) b.swing.kick(3 * (b.slot % 2 ? 1 : -1));
+    if (seated) while (swapNo < swapsBy(asked)) { const q = pair(birds.length); if (q) [q[0].slot, q[1].slot] = [q[1].slot, q[0].slot]; }
+    for (const c of s.p) if (c.peck) chickAt.set(c.id, { at: c.peck, t0: v.clock - 1 }); // only for a screen that comes on in the middle
+  }
+  /** A screen that comes on after the question: the perch as it stands, without the way there. */
+  function arrive(s: State, t: number) {
+    newRound(s); const sh = s.show!, m = sh.truth.length; let free = 0;
+    while (steps + 1 < m && t >= stepAt(steps + 1)) steps++;
+    while (scored < m - 1 && t >= stepAt(scored + 1) + SHOW.land + 0.08) scored++;
+    for (const b of birds) {
+      b.from = null; const at = sh.truth.findIndex((q) => q.id === b.item.id); if (at < m - 1 - steps) continue;
+      b.valAt = 0.01; b.val = sh.truth[at]!.show; values.set(b.item.id, value(b.val)); b.slot = at;
+    }
+    for (const b of birds) if (b.valAt < 0) b.slot = free++;
+    pecked = t >= billAt(m) + SHOW.peck; if (t >= billAt(m)) { billed = true; post(question(sh.moral, CREAM, '#2b5d66')); }
   }
 
   /** Where a bird is right now, and whether it is flapping. */
@@ -59,10 +74,12 @@ export default defineView2D<State>((v) => {
   }
   function jump(b: Bird, slot: number, m: number, sec: number, arc: number, wait = 0) { const at = place(b, m); b.from = { x: at.x, y: at.y }; b.vx = perch(slot, m).x - at.x; b.slot = slot; b.mode = 'perch'; b.t0 = v.clock + wait; b.sec = sec; b.arc = arc; b.rot = 0; }
 
-  /** While people think, the hens change places and help nobody. */
-  function shuffle(m: number) {
-    if (v.time < swapAt) return; swapAt = v.time + 2.1; const i = Math.floor(rand(roundNo * 31 + swapNo++, 7) * (m - 1)), a = birds.find((b) => b.slot === i), b = birds.find((x) => x.slot === i + 1); if (!a || !b || a.from || b.from) return;
-    jump(a, i + 1, m, 0.62, 124); jump(b, i, m, 0.62, 6); v.sfx('flap', { vol: 0.25 });
+  /** While people think, the hens change places and help nobody. Counted from the start of the question, so that every screen shows the same. */
+  const swapsBy = (t: number) => Math.max(0, Math.floor((t - 2.2) / 2.1) + 1);
+  /** The next two neighbours to change places. */
+  function pair(m: number): [Bird, Bird] | null { const i = Math.floor(rand(roundNo * 31 + swapNo++, 7) * (m - 1)), a = birds.find((b) => b.slot === i), b = birds.find((x) => x.slot === i + 1); return a && b ? [a, b] : null; }
+  function shuffle(m: number, t: number) {
+    while (swapNo < swapsBy(t)) { const q = pair(m); if (!q) continue; const [a, b] = q, i = a.slot; jump(a, i + 1, m, 0.62, 124); jump(b, i, m, 0.62, 6); v.sfx('flap', { vol: 0.25 }); }
   }
 
   function tumble(b: Bird, m: number) {
@@ -193,7 +210,8 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       dtNow = dt; const st = s.phase.st, t = v.time - s.phase.at, m = s.round.items.length; if (end) end.t += dt;
       if (st === 'ask' && roundNo !== s.round.n) { left = false; newRound(s); }
-      if (st === 'ask') shuffle(m); if (st === 'show') reveal(s, t);
+      if (!roundNo && s.show && (st === 'show' || st === 'vote')) arrive(s, st === 'show' ? t : Infinity);
+      if (st === 'ask') shuffle(m, t); if (st === 'show') reveal(s, t);
       if (st === 'swap' && !left) { left = true; post(question('Last round: you get on the perch. Double eggs!', '#f7c64a', '#2b5d66')); for (const b of birds) { b.valAt = -1; } birds.forEach((b, i) => { if (b.mode === 'perch') { const keep = b.slot; tumble(b, m); b.slot = keep; b.vx *= 1.6 + i * 0.2; } }); flags = null; }
       if (end && end.t > 0.35 && !left) { left = true; birds = []; flags = null; for (const p of v.players) hop(p.id).kick(6); }
       tilt.step(st === 'show' && t > SHOW.tip ? LEAN : st === 'vote' ? LEAN : end ? 0 : Math.sin(v.clock * 1.3) * 0.008, dt); for (const p of v.players) hop(p.id).step(0, dt);

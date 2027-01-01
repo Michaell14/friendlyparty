@@ -37,6 +37,8 @@ export interface State {
   drops: Drop[];
   /** Share of the gallery per team in percent, or null while the score is covered. */
   pct: [number, number] | null;
+  /** The last count: what each team had before the last photo, what it has now, and how the board writes it. */
+  race: { was: [number, number]; now: [number, number]; shown: (number | string)[]; at: number; sec: number } | null;
 }
 
 interface Body {
@@ -60,7 +62,7 @@ export default defineLogic<State>({
     const handicap = ctx.teams.map((t, i) => (t.length < ctx.teams[1 - i]!.length ? (n > 5 ? 1.4 : 1.5) : 1));
 
     const state: State = {
-      phase: 'play', n: 1, ends: SHIFTS[0]!, pics: [], floor: packGrid(grid), art: level.statues.map(() => -1), drops: [], pct: [0, 0],
+      phase: 'play', n: 1, ends: SHIFTS[0]!, pics: [], floor: packGrid(grid), art: level.statues.map(() => -1), drops: [], pct: [0, 0], race: null,
       p: ctx.players.map((p) => {
         const team = ctx.teamOf(p.id), mates = ctx.teams[team]!, i = mates.indexOf(p.id), side = team ? 1 : -1;
         return { id: p.id, team, x: side * (hw - 1.7 - (i % 2) * 0.5), z: (i - (mates.length - 1) / 2) * (d - 3.4) / Math.max(3, mates.length - 1), ang: -side * Math.PI / 2, st: 'run', on: 0, tp: 0 };
@@ -204,7 +206,7 @@ export default defineLogic<State>({
         ctx.control(q.id, { kind: 'info', color: q.team ? ctx.meta.color2 : ctx.meta.color, title: 'Brushes down', body: 'The critics are measuring.', tone: 'calm' });
       }
       ctx.hud({ timer: null, label: 'All photos', teamScores: ['?', '?'] });
-      ctx.emit('count', { was, now: [a, b], shown: final, sec: COUNT });
+      state.race = { was, now: [a, b], shown: final, at: ctx.time, sec: COUNT };
       ctx.sfx('camera');
       ctx.sfx('drumroll');
       ctx.after(COUNT, () => {

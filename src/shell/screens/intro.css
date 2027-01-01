@@ -37,7 +37,7 @@
 .te-row:has(> :nth-child(3)) > li { gap: calc(var(--u) * 12); }
 
 .it-floor { position: absolute; left: 0; right: 0; top: calc(var(--u) * 570); height: calc(var(--u) * 410); }
-.it-cast { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1920 / 358; }
+.it-cast { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--u) * 358); }
 .it-floor li { position: absolute; top: calc(var(--u) * 340); width: calc(var(--u) * var(--w)); margin-left: calc(var(--u) * var(--w) / -2); display: grid; justify-items: center; }
 /* The shape sits on the corner of the plate, so that the whole width belongs to the name. */
 .it-name { position: relative; max-width: calc(100% - var(--u) * 14); min-width: calc(var(--u) * 110); padding: calc(var(--u) * 5) calc(var(--u) * 13) calc(var(--u) * 8); border-radius: calc(var(--u) * 26); background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 40); font-weight: 750; line-height: 1.15; text-align: center; }
@@ -55,5 +55,5 @@
 .it-foot .pill { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
 .it-bar.timebar { flex: 1 0 calc(var(--u) * 200); min-width: 0; height: calc(var(--u) * 24); border-radius: 9em; border: calc(var(--u) * 5) solid var(--ink); }
 /* Beside the clock, where nothing else ever is. */
-.tv .tv-frame:has(.intro) .tv-tap { left: auto; right: calc(var(--u) * 84); translate: none; top: auto; bottom: calc(var(--u) * 14); border: 0; font-size: calc(var(--u) * 36); }
+.tv .tv-frame:has(.intro) .tv-tap { left: auto; right: calc(var(--u) * 84); top: auto; bottom: calc(var(--u) * 14); border: 0; font-size: calc(var(--u) * 36); }
 .tv-frame:has(> .tv-tap) .it-foot { right: calc(var(--u) * 642); }

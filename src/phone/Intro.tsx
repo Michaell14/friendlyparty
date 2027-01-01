@@ -1,11 +1,12 @@
 /** How to play, from where you are standing: what you are after, your keys, and Ready. Everything else waits behind "More". */
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { fits } from '@/controller/words';
 import { audio } from '@/engine/audio';
 import { hasKeys } from '@/engine/device';
 import { me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
+import { part } from '@/screen';
 import { factorLabel } from '@/shared/between';
 import { nudges, unready } from '@/shared/intro';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -18,7 +19,7 @@ import { Clock, Faces, HasPicture, Motif, press, Reactions, useMoments, useReact
 import { listNames, MODE_NAME, plural } from './words';
 
 const loadLesson = () => import('./Lesson');
-const Lesson = lazy(() => loadLesson().then((m) => ({ default: m.Lesson })));
+const Lesson = part(() => loadLesson().then((m) => ({ default: m.Lesson })));
 export const preloadLesson = () => void loadLesson().catch(() => { /* asked for again with the first instructions */ });
 
 export function Intro() {

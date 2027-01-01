@@ -3,7 +3,7 @@
  * Each layer is a size container covering the 16:9 stage, so --u needs no script and follows the picture into split screens.
  */
 .ov { position: absolute; inset: 0; overflow: clip; container-type: size; pointer-events: none; font-family: var(--text); color: var(--ink); }
-.ov * { --u: calc(100cqw / 1920); }
+.ov * { --u: inherit; --u: calc(100cqw / 1920); }
 
 /* ------------------------------------------------------------ player plates */
 .hud-row { position: absolute; left: calc(var(--u) * 14); right: calc(var(--u) * 14); top: calc(var(--u) * 7); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: calc(var(--u) * 14); align-items: start; }
@@ -33,7 +33,7 @@
 .plate.is-out .plate-x { transform: scale(1); transition: transform 260ms var(--out-back); }
 .plate-box { position: absolute; inset: 0; transition: transform 260ms var(--out-back); }
 .plate.is-out .plate-box { transform: translateY(calc(var(--u) * 3)) scale(0.93); }
-.plate.is-out .plate-body { background: color-mix(in srgb, var(--me) 30%, #5b5670); }
+.plate.is-out .plate-body { background: #5b5670; background: color-mix(in srgb, var(--me) 30%, #5b5670); }
 .plate.is-out .plate-name { color: #b9b5cf; }
 .plate.is-away .plate-face { opacity: 0.35; }
 .plate-plug { position: absolute; left: calc(var(--u) * (var(--face-x) + var(--face) / 2 - 21)); top: calc(var(--u) * 6); width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
@@ -130,7 +130,7 @@
 .ga { display: block; width: 100%; overflow: visible; }
 .an-flag { position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 18); padding: calc(var(--u) * 9) calc(var(--u) * 58) calc(var(--u) * 12) calc(var(--u) * 50); background: var(--phosphor); border: calc(var(--u) * 6) solid var(--ink); border-radius: calc(var(--u) * 10); font-size: calc(var(--u) * 42); font-weight: 800; line-height: 1.1; white-space: nowrap; }
 .an-flag b { font-size: calc(var(--u) * 54); font-weight: 400; line-height: 1; }
-.an-news { position: absolute; left: 50%; top: calc(var(--u) * 150); translate: -50% 0; display: flex; align-items: center; gap: calc(var(--u) * 16); padding: calc(var(--u) * 10) calc(var(--u) * 36) calc(var(--u) * 14) calc(var(--u) * 26); background: var(--yellow); border: calc(var(--u) * 6) solid var(--ink); border-radius: 9em; font-size: calc(var(--u) * 50); font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.an-news { position: absolute; left: 0; right: 0; width: fit-content; margin: 0 auto; top: calc(var(--u) * 150); display: flex; align-items: center; gap: calc(var(--u) * 16); padding: calc(var(--u) * 10) calc(var(--u) * 36) calc(var(--u) * 14) calc(var(--u) * 26); background: var(--yellow); border: calc(var(--u) * 6) solid var(--ink); border-radius: 9em; font-size: calc(var(--u) * 50); font-weight: 800; line-height: 1.1; white-space: nowrap; }
 .an-news svg { width: calc(var(--u) * 42); height: calc(var(--u) * 42); }
 .an-news b { font-weight: 400; }
 :root:not([data-calm]) {

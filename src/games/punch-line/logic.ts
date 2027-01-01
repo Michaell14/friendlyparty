@@ -20,8 +20,14 @@ export interface State {
   in: number; need: number;
   /** Shadow boxing under the hoods, per corner. */
   jab: number[];
+  /** The fight on show, from its first punch to the next bout, and who has gone down in the final. */
+  fight: Fight | null; down: Down[];
   p: { id: Pid; pts: number; /** answers written */ wrote: number; /** punches on the training bag */ bag: number }[];
 }
+/** One bout as it is fought: corners, punches in order, who threw them, and what it was worth. */
+export interface Fight { /** game time it began */ at: number; who: [Pid, Pid]; seq: number[]; by: Pid[]; share: number[]; ko: number | null; win: number | null; gain: number[]; coach: boolean[] }
+/** Somebody in the final whose hood is off: out, or the last one standing. */
+export interface Down { i: number; id: Pid; votes: number; gain: number; won: boolean }
 interface Answer { by: Pid; text: string; coach: boolean }
 interface Bout { quip: Quip; by: [Pid, Pid]; a: Map<Pid, Answer> }
 interface Tally { votes: number; kos: number; best: number; /** the line that went down best, and how well */ line: string; hit: number }
@@ -36,7 +42,7 @@ export default defineLogic<State>({
     const bouts: Bout[] = []; while (pairs.length) { const before = bouts[bouts.length - 1], k = pairs.findIndex((b) => !before || !b.by.some((id) => before.by.includes(id))); bouts.push(...pairs.splice(Math.max(0, k), 1)); }
     const jobs = new Map<Pid, Bout[]>(ids.map((id) => [id, bouts.filter((b) => b.by.includes(id))]));
 
-    const state: State = { phase: 'intro', n: 0, of: n, ends: 0, text: '', a: [], in: 0, need: 0, jab: [0, 0], p: ids.map((id) => ({ id, pts: 0, wrote: 0, bag: 0 })) };
+    const state: State = { phase: 'intro', n: 0, of: n, ends: 0, text: '', a: [], in: 0, need: 0, jab: [0, 0], fight: null, down: [], p: ids.map((id) => ({ id, pts: 0, wrote: 0, bag: 0 })) };
     const tally = new Map<Pid, Tally>(ids.map((id) => [id, { votes: 0, kos: 0, best: 0, line: '', hit: -1 }])), minds = new Map<Pid, Mind>(), used = new Set<string>();
     let votes = new Map<Pid, number[]>(), closing: Answer[] = [], tick = 99, began = 0;
     const cheered = new Map<Pid, number>();
@@ -93,7 +99,7 @@ export default defineLogic<State>({
     const fighter = (id: Pid) => bout().by.indexOf(id);
     function next() {
       state.n++; const b = bout(); votes = new Map(); minds.clear();
-      Object.assign(state, { phase: 'enter', text: b.quip.text, a: [], in: 0, need: n - 2, jab: [0, 0] }); quiet();
+      Object.assign(state, { phase: 'enter', text: b.quip.text, a: [], in: 0, need: n - 2, jab: [0, 0], fight: null }); quiet();
       ctx.hud({ label: `Bout ${state.n} of ${state.of}` });
       for (const id of ids) if (fighter(id) >= 0) corner(id); else info(id, `Bout ${state.n}`, 'Your vote is next.');
       ctx.emit('enter', { n: state.n, text: state.text }); ctx.sfx('whoosh', { vol: 0.6 }); ctx.sfx('cheer', { vol: 0.35 + 0.4 * (state.n / state.of) });
@@ -126,7 +132,8 @@ export default defineLogic<State>({
       const lead = got[1]!.length > got[0]!.length ? 1 : 0, seq = lineUp(got[1 - lead]!.length, got[lead]!.length).map((weak) => (weak ? 1 - lead : lead)), queue = got.map((g) => g.slice());
       const share = got.map((g) => (sum ? g.length / sum : 0.5)), ko = sum >= 2 && share[lead]! >= KO_SHARE ? lead : null, win = share[0] === share[1] ? null : lead;
       const gain = b.by.map((id, s) => Math.round(((sum ? share[s]! * PURSE : PURSE * 0.25) + (ko === s ? knockoutFor(sum) : 0)) * (b.a.get(id)!.coach ? 0.5 : 1) / 10) * 10);
-      ctx.emit('fight', { who: b.by, seq, by: seq.map((s) => queue[s]!.shift()!), share, ko, win, gain, coach: b.by.map((id) => b.a.get(id)!.coach) });
+      state.fight = { at: ctx.time, who: b.by, seq, by: seq.map((s) => queue[s]!.shift()!), share, ko, win, gain, coach: b.by.map((id) => b.a.get(id)!.coach) };
+      ctx.emit('fight', state.fight);
       ctx.sfx('whoosh_big', { vol: 0.6 }); ctx.sfx('ooh', { vol: 0.5 });
       ctx.after(fightTime(sum) - (ko === null ? 0.5 : 0.75), () => {
         state.phase = 'result';
@@ -144,7 +151,7 @@ export default defineLogic<State>({
     /* ------------------------------------------------------------ the final */
 
     function final() {
-      Object.assign(state, { phase: 'final', text: last.text, a: [], in: 0, need: n }); minds.clear(); closing = []; clock(WRITE_FINAL * ctx.patience); for (const p of state.p) p.wrote = 0;
+      Object.assign(state, { phase: 'final', text: last.text, a: [], in: 0, need: n, fight: null }); minds.clear(); closing = []; clock(WRITE_FINAL * ctx.patience); for (const p of state.p) p.wrote = 0;
       ctx.hud({ label: 'The final' }); ctx.control('all', closingPaper()); ctx.emit('final', { text: last.text }); ctx.sfx('fanfare_small'); ctx.sfx('bell');
     }
     function lateFinal() { for (const id of ids) if (!closing.some((c) => c.by === id)) closing.push({ by: id, text: coach(last), coach: true }); poll(); }
@@ -162,12 +169,12 @@ export default defineLogic<State>({
       const pay = (i: number) => { const id = closing[i]!.by, g = prize(i), t = tally.get(id)!; row(id).pts += g; t.votes += got[i]!; t.best = got[i]!; remember(id, closing[i]!.text, got[i]! / (n - 1) + (got[i] === top && top > 0 ? 0.35 : 0)); return g; };
       ctx.emit('royale', { who: closing.map((c) => c.by) }); ctx.sfx('drumroll', { vol: 0.7 });
       out.forEach((i, k) => ctx.after(1.2 + k * step, () => {
-        const id = closing[i]!.by, g = pay(i); hud(); ctx.emit('out', { i, id, votes: got[i], gain: g, k }); ctx.sfx('punch'); ctx.sfx('swing', { vol: 0.5, rate: 0.9 + k * 0.05 }); if (k % 2) ctx.sfx('ooh', { vol: 0.35 });
+        const id = closing[i]!.by, g = pay(i); hud(); state.down.push({ i, id, votes: got[i]!, gain: g, won: false }); ctx.emit('out', { i, id, votes: got[i], gain: g, k }); ctx.sfx('punch'); ctx.sfx('swing', { vol: 0.5, rate: 0.9 + k * 0.05 }); if (k % 2) ctx.sfx('ooh', { vol: 0.35 });
         info(id, `${got[i]} vote${got[i] === 1 ? '' : 's'}`, g ? `+${points(g)} points` : 'Good fight.', g ? 'good' : 'bad'); ctx.buzz(id, 'hit');
       }));
       const when = 1.2 + out.length * step + 0.5;
       ctx.after(when, () => {
-        const gain = stand.map(pay); hud(); ctx.emit('belt', { list: stand.map((i, k) => ({ i, id: closing[i]!.by, votes: got[i], gain: gain[k] })) }); ctx.sfx('gong'); ctx.sfx('cheer_big'); ctx.sfx('fanfare_small');
+        const gain = stand.map(pay), list = stand.map((i, k) => ({ i, id: closing[i]!.by, votes: got[i]!, gain: gain[k]!, won: true })); hud(); state.down.push(...list); ctx.emit('belt', { list }); ctx.sfx('gong'); ctx.sfx('cheer_big'); ctx.sfx('fanfare_small');
         stand.forEach((i, k) => { info(closing[i]!.by, 'Last one standing!', `+${points(gain[k]!)} points`, 'good'); ctx.buzz(closing[i]!.by, 'win'); });
       });
       ctx.after(when + 3.2, end);

@@ -31,7 +31,7 @@ function setLines(text: string, max: number): { lines: string[]; size: number } 
 function Words({ lines }: { lines: string[] }) {
   let n = 0;
   // Letters punch in one by one; long lines go word by word, or the last letter would arrive too late to read.
-  return <>{lines.map((line) => <div key={line}>{(line.length > 16 ? line.split(/(?<= )/) : [...line]).map((s, i) => <i key={i} style={{ '--i': line.length > 16 ? n++ * 3 : n++ }}>{s}</i>)}</div>)}</>;
+  return <>{lines.map((line) => <div key={line}>{(line.length > 16 ? line.match(/[^ ]+ ?/g)! : [...line]).map((s, i) => <i key={i} style={{ '--i': line.length > 16 ? n++ * 3 : n++ }}>{s}</i>)}</div>)}</>;
 }
 
 /** Shows each new value of the signal for its `sec`, then clears itself. */

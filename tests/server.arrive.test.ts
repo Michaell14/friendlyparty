@@ -1,5 +1,5 @@
 /** Getting in and getting back in: names without typing, seats taken back on another phone, codes that can be said aloud. Real WebSockets. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client, eventually, host, nobodyDozes, sleep, type Host } from './serverKit';
 import { roomCode, type PartyOptions } from '../server/app';
 import { charById } from '@/characters/roster';
@@ -214,6 +214,38 @@ describe('a newcomer who turns round at the door', () => {
     expect(Math.max(...screen.shell!.players.map((p) => p.rank))).toBeLessThanOrEqual(4);
   }, 15_000);
 
+  it('or falls asleep there is hung up on, so the phone asks again when it wakes up', async () => {
+    await start({ sec: 5, timings: { quiet: 0.3 } });
+    const { screen, people } = await gather(4);
+    const alive = [screen, ...people].map((c) => setInterval(() => c.send({ t: 'ping', c: 1 }), 80));
+    try {
+      screen.ui({ a: 'start' });
+      await screen.inPhase('guide');
+      const curious = await player(screen.code), laptop = await tv(screen.code);
+      laptop.send({ t: 'sit' });
+      await laptop.until(() => laptop.you, 'the laptop has a seat');
+      await curious.closed();
+      // A screen does not lose the picture over it, only the seat.
+      await laptop.until(() => laptop.you === null, 'the laptop watches again');
+      await screen.until(() => screen.shell!.players.length === 4, 'four again');
+      expect(laptop.ws.readyState).toBe(laptop.ws.OPEN);
+    } finally { alive.forEach(clearInterval); }
+  });
+
+  it('or is sent away from there leaves no computer player behind', async () => {
+    await start({ sec: 3, timings: { guide: 5 } });
+    const { screen, people } = await gather(5);
+    screen.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    const guest = await player(screen.code);
+    await screen.until(() => screen.shell!.players.length === 6, 'a sixth');
+    people[0]!.ui({ a: 'kick', pid: guest.you! });
+    await guest.closed();
+    expect(guest.errors.at(-1)!.code).toBe('kicked');
+    await screen.until(() => screen.shell!.players.length === 5, 'five again');
+    expect(screen.shell!.players.some((p) => p.bot)).toBe(false);
+  });
+
   it('or just closes the page leaves no trace', async () => {
     await start({ sec: 3 });
     const { screen } = await gather(4);
@@ -223,6 +255,45 @@ describe('a newcomer who turns round at the door', () => {
     await screen.until(() => screen.shell!.players.length === 5, 'a fifth');
     curious.vanish();
     await screen.until(() => screen.shell!.players.length === 4, 'four again');
+  });
+});
+
+describe('somebody who came too late for the running game', () => {
+  /** Four people in a game that lasts, and a fifth who can only watch it. */
+  async function spectator(name: string) {
+    await start({ sec: 2.5 });
+    const { screen, people } = await gather(4);
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'playGame', id: 'ffa' });
+    await screen.until(() => screen.phase === 'play' && screen.state?.t > 0, 'running');
+    const guest = await player(screen.code, name);
+    expect(screen.shell!.game!.teams.flat()).not.toContain(guest.you);
+    return { screen, people, guest, run: screen.shell!.game!.run };
+  }
+  it.each([
+    ['locks the phone', (_h: Client, g: Client) => g.vanish()],
+    ['leaves', (_h: Client, g: Client) => g.ui({ a: 'leave' })],
+    ['is sent away', (host: Client, g: Client) => host.ui({ a: 'kick', pid: g.you! })],
+  ])('and %s does not end it for the others', async (_what, go) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { screen, people, guest, run } = await spectator('Zoe');
+    go(people[0]!, guest);
+    await screen.until(() => { const p = screen.player(guest.you); return !p?.connected || p.bot; }, 'gone');
+    const t = screen.state.t;
+    await screen.until(() => screen.phase !== 'play' || screen.state.t > t + 0.5, 'the game goes on');
+    expect(screen.phase).toBe('play');
+    await screen.inPhase('results');
+    expect(screen.shell!.results!.teams.flat()).toHaveLength(4);
+    expect(screen.shell!.game!.run).toBe(run);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+  it('and never gets past the door does not either', async () => {
+    const { screen, guest } = await spectator('');
+    guest.vanish();
+    await screen.until(() => !screen.player(guest.you), 'no trace');
+    await screen.inPhase('results');
+    expect(screen.shell!.results!.teams.flat()).toHaveLength(4);
   });
 });
 
@@ -246,6 +317,62 @@ describe('an empty seat in a full party', () => {
     await screen.until(() => screen.player(people[7]!.you)!.name === 'Ann H', 'her seat again');
     expect((await player(screen.code, '', people[7]!.token!)).you).toBe(people[7]!.you);
   });
+
+  it('comes without the keys to the menus, even if it was the host’s', async () => {
+    await start({ sec: 3, timings: { guide: 10 } });
+    const { screen, people } = await gather(8);
+    screen.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    people[0]!.ui({ a: 'leave' });
+    await screen.until(() => screen.shell!.vip === people[1]!.you, 'somebody else runs the menus');
+    const guest = await player(screen.code);
+    expect(guest.you).toBe(people[0]!.you);
+    await guest.until(() => guest.me, 'seated');
+    expect(guest.shell!.vip).toBe(people[1]!.you);
+    guest.ui({ a: 'profile', name: 'Zoe', done: true });
+    await guest.until(() => guest.me?.entered, 'in');
+    guest.ui({ a: 'kick', pid: people[2]!.you! });
+    guest.ui({ a: 'endParty' });
+    await guest.until(() => guest.me?.name === 'Zoe', 'the last word');
+    await sleep(50);
+    expect(guest.shell!.vip).toBe(people[1]!.you);
+    expect(screen.phase).toBe('guide');
+  });
+
+  it('gives the menus to the first stranger who comes in, if everybody else has gone', async () => {
+    await start({ sec: 3, timings: { guide: 10 } });
+    const { screen, people } = await gather(1);
+    screen.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    people[0]!.ui({ a: 'leave' });
+    await screen.until(() => !screen.player(people[0]!.you)!.connected, 'gone');
+    const shy = await player(screen.code);
+    await shy.until(() => shy.shell!.vip === shy.you, 'better somebody at the door than nobody');
+    const quick = await player(screen.code, 'Zoe');
+    await quick.until(() => quick.shell!.vip === quick.you, 'the one who is in');
+    shy.ui({ a: 'profile', name: 'Ben', done: true });
+    await shy.until(() => shy.me?.entered, 'in as well');
+    await sleep(50);
+    expect(shy.shell!.vip).toBe(quick.you);
+  });
+
+  it('kept warm by the computer until the game is over stays that way, whoever looks in meanwhile', async () => {
+    await start({ sec: 1.5, timings: { guide: 0.4, standings: 0.4 } });
+    const { screen, people } = await gather(7);
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    const first = await player(screen.code), extra = first.you!;
+    await screen.until(() => screen.phase === 'play' && screen.state?.bots.includes(extra), 'playing');
+    first.ui({ a: 'leave' });
+    await screen.until(() => screen.player(extra)?.bot, 'a computer player for now');
+    const second = await player(screen.code);
+    expect(second.you).toBe(extra);
+    second.ui({ a: 'leave' });
+    await screen.until(() => screen.player(extra)?.bot, 'and again');
+    await screen.inPhase('standings');
+    expect(screen.shell!.players).toHaveLength(7);
+  }, 15_000);
 });
 
 describe('names', () => {
@@ -260,6 +387,16 @@ describe('names', () => {
 });
 
 describe('room codes', () => {
+  it('also if the party starts while somebody has just emptied the field to type another one', async () => {
+    await start();
+    const { screen, people } = await gather(2);
+    people[1]!.ui({ a: 'profile', name: '' });
+    await screen.until(() => screen.player(people[1]!.you)!.name !== 'Ann B', 'the empty field');
+    people[0]!.ui({ a: 'start' });
+    await screen.inPhase('guide');
+    const { name, char } = screen.player(people[1]!.you)!;
+    expect(name.length).toBeGreaterThan(1); expect(charById(char).name).toContain(name);
+  });
   it('have at most one letter that rhymes with others, and never M next to N', () => {
     const seen = new Set<string>();
     for (let i = 0; i < 20_000; i++) {

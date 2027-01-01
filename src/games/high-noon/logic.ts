@@ -6,7 +6,7 @@ export type Phase = 'eyes' | 'rule' | 'still' | 'draw' | 'tally' | 'end';
 /** What the board shows. `c` = colour of the board, `n` changes with every flip. */
 export interface Sign { top: string; text: string; c: 'plain' | 'red' | 'blue' | 'green' | 'gold'; n: number }
 export interface Gunner { id: Pid; st: 'ready' | 'half' | 'shot' | 'foul' | 'late'; ms: number; rank: number; pts: number; /** what fooled them */ why: string }
-export interface State { phase: Phase; round: number; kind: Kind; sign: Sign; p: Gunner[]; /** index of the slowest, who gets a visitor */ bird: number }
+export interface State { phase: Phase; round: number; kind: Kind; sign: Sign; p: Gunner[]; /** index of the slowest, who gets a visitor */ bird: number; /** everybody's quickest draw so far in ms, 0 = none yet */ best: number[] }
 
 export const ROUNDS = 6;
 const RULES: Record<Kind, { top: string; text: string; hint: string }> = {
@@ -29,7 +29,7 @@ export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, n = ctx.players.length;
     const twists = rng.shuffle<Kind>(['spell', 'bell', 'red', 'double', 'duck']), order: Kind[] = ['word', ...twists.slice(0, ROUNDS - 2), 'noon'];
-    const state: State = { phase: 'eyes', round: 0, kind: 'word', sign: { top: '', text: '', c: 'plain', n: 0 }, p: ctx.ids.map((id) => ({ id, st: 'ready', ms: 0, rank: 0, pts: 0, why: '' })), bird: -1 };
+    const state: State = { phase: 'eyes', round: 0, kind: 'word', sign: { top: '', text: '', c: 'plain', n: 0 }, p: ctx.ids.map((id) => ({ id, st: 'ready', ms: 0, rank: 0, pts: 0, why: '' })), bird: -1, best: ctx.ids.map(() => 0) };
     const hands: Hand[] = ctx.ids.map(() => ({ fouls: 0, best: 9999, sum: 0, shots: 0, first: 0, cue: 0, fire: 0, again: 0 })), total = ctx.ids.map(() => 0);
     const index = new Map(ctx.ids.map((id, i) => [id, i]));
     let beats: Beat[] = [], stillAt = 0, signalAt = -1, bait = { text: '', at: -9 }, cue = { n: 0, at: 0, real: false, lure: 0 }, closing = 0;
@@ -113,7 +113,7 @@ export default defineLogic<State>({
 
     function tally() {
       const twice = state.kind === 'noon' ? 2 : 1, list = state.p.map((p, i) => ({ p, i })).filter((q) => q.p.st === 'shot').sort((a, b) => a.p.ms - b.p.ms);
-      state.phase = 'tally';
+      state.phase = 'tally'; state.best = hands.map((h) => (h.shots ? h.best : 0));
       state.p.forEach((p, i) => { if (p.st === 'ready' || p.st === 'half') { p.st = 'late'; button(i, 'TOO SLOW', true); } });
       list.forEach((q, k) => { const same = k > 0 && list[k - 1]!.p.ms === q.p.ms; q.p.rank = same ? list[k - 1]!.p.rank : k + 1; q.p.pts = Math.max(1, Math.min(n, 6) + 1 - q.p.rank) * twice; total[q.i]! += q.p.pts; });
       const late = state.p.findIndex((p) => p.st === 'late');

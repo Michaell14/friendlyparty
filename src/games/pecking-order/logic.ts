@@ -14,7 +14,7 @@ export interface Coop {
   peck: Pid | null;
   vote: number | null;
 }
-export interface Item { id: string; label: string; /** the last round is about the players */ pid?: Pid }
+export interface Item { id: string; label: string; /** which of the five hens carries the sign */ hen: number; /** the last round is about the players */ pid?: Pid }
 export interface Answer { id: Pid; /** neighbour pairs the right way round, from the bottom up */ ok: boolean[]; all: boolean; early: boolean; gain: number }
 export interface Peck { by: Pid; at: Pid; /** 1 = stolen, -1 = paid, 0 = nobody knew better */ won: -1 | 0 | 1 }
 export interface State {
@@ -71,14 +71,16 @@ export default defineLogic<State>({
     }
 
     function ask() {
+      // The same five hens all evening: each waits on the place the last reveal gave it, and only the signs change.
+      const hens = truth.map((t) => state.round.items.find((x) => x.id === t.id)!.hen);
       const k = state.round.n + 1; state.round = { ...state.round, n: k };
       const set = k === ROUNDS ? aboutUs() : deal(cat), m = set.items.length;
       hard = set.d;
       // Ids say nothing about the order, and nobody gets more than a hint of it for free.
       const keys = rng.shuffle(['a', 'b', 'c', 'd', 'e'].slice(0, m)); truth = set.items.map((it, i) => ({ id: keys[i]!, value: it.value, show: it.show }));
-      const all: Item[] = set.items.map((it, i) => ({ id: keys[i]!, label: it.label, ...('pid' in it ? { pid: (it as { pid: Pid }).pid } : null) }));
+      const all: Omit<Item, 'hen'>[] = set.items.map((it, i) => ({ id: keys[i]!, label: it.label, ...('pid' in it ? { pid: (it as { pid: Pid }).pid } : null) }));
       let items = all; for (let i = 0; i < 40; i++) { items = rng.shuffle(all); const right = pairs(items.map((x) => x.id)).filter(Boolean).length; if (right >= 1 && right <= Math.max(1, m - 3)) break; }
-      state.round = { n: k, ask: set.ask, from: set.from, to: set.to, items }; state.show = null; state.ballot = null; state.next = null;
+      state.round = { n: k, ask: set.ask, from: set.from, to: set.to, items: items.map((it, i) => ({ ...it, hen: hens[i] ?? i })) }; state.show = null; state.ballot = null; state.next = null;
       for (const c of state.p) { c.sent = false; c.peck = null; c.vote = null; } touch();
       sent.clear(); minds.clear(); tick = 99; wait?.cancel(); wait = null; go('ask');
       ends = ctx.time + THINK * ctx.patience;

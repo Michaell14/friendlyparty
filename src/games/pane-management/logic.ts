@@ -17,7 +17,8 @@ export interface Walker { id: Pid; x: number; y: number; z: number; ang: number;
 /** A pane somebody is standing on: it gives way at `end`. */
 export interface Hot { id: number; from: number; end: number }
 export interface State {
-  phase: 'play' | 'gap' | 'end';
+  /** podium: the bridge is gone and everybody has a pane of their own */
+  phase: 'play' | 'gap' | 'end' | 'podium';
   /** 1 to 3; points are multiplied by it. */
   bridge: number; lanes: number;
   /** One digit per pane, row by row, see STEEL above. */
@@ -199,8 +200,8 @@ export default defineLogic<State>({
         Object.assign(q, { x: podiumX(i, n), y: 0, z: 0, ang: 0, st: 'goal', row: ROWS, tp: q.tp + 1 });
         ctx.control(q.id, { kind: 'info', title: 'Hold still', body: 'One pane holds. Look up.', tone: 'calm' });
       });
-      ctx.hud({ label: null });
-      ctx.emit('podium', {}); ctx.sfx('drumroll', { vol: 0.8 });
+      state.phase = 'podium'; ctx.hud({ label: null });
+      ctx.sfx('drumroll', { vol: 0.8 });
       let at = 1.1;
       rest.forEach((q, i) => {
         const last = i === rest.length - 1;

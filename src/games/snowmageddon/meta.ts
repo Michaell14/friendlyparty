@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 75,
   does: 'Freeze the neighbours',
   howTo: ['Three hits turn a rival into a snowman.', 'Hold THROW to aim, DUCK behind the walls.'],
-  tips: ['Touch frozen team-mates to thaw them. Run from the big one.', 'Frozen? Wriggle, and hope a friend comes by.'],
+  tips: ['Touch frozen team-mates to thaw them. Dodge whatever rolls.', 'Frozen? Wriggle, and hope a friend comes by.'],
   controls: [{ icon: 'stick', label: 'Run and aim' }, { icon: 'hold', label: 'Hold to aim, let go to throw' }, { icon: 'b', label: 'Duck, patch walls' }],
 });

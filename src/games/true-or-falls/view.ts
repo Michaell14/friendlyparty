@@ -4,7 +4,7 @@ import { clamp, clamp01, damp, dampAngle } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import type { State } from './logic';
 import { backdrop, BigScreen, buildFrame, CREAM, DARK, floorArts, FoamPit, glassWall, NO, Signs, SUN, Trapdoor, YES } from './scenery';
-import { HALF_D, HALF_W, PIT } from './stage';
+import { CLOSE, HALF_D, HALF_W, LOCK, PIT } from './stage';
 
 interface Actor { id: Pid; rig: ReturnType<View3D['char']>; size: number; px: number; pz: number; speed: number; tp: number; hurt: number; good: boolean; seed: number }
 
@@ -25,7 +25,8 @@ export default defineView3D<State>((v) => {
 
   const PLAY = [[0, 7.7, 17.4], [0, 2.75, -1], 40] as const, FALL = [[0, 2.9, 18.2], [0, 1.72, -1], 43.5] as const,
     /** far enough back to see the prompters in the foam */ DECIDE = [[0, 6, 19.6], [0, 1.42, -1], 42.5] as const;
-  const go = (c: typeof PLAY | typeof FALL | typeof DECIDE, sec: number) => kit.cam.to([...c[0]], [...c[1]], sec, c[2]);
+  const go = (c: readonly [readonly [number, number, number], readonly [number, number, number], number], sec: number) => kit.cam.to([...c[0]], [...c[1]], sec, c[2]);
+  const HUSH = [[0, 6.2, 16.4], [0, 2.7, -1], 40] as const, HUSH_WIDE = [[0, 5.6, 18.8], [0, 1.4, -1], 42] as const, LAST = [[0, 5.4, 15.8], [0, 2.9, -1], 39] as const;
   kit.cam.set([...PLAY[0]], [...PLAY[1]], PLAY[2]);
   kit.cam.drift(0.3);
 
@@ -35,8 +36,22 @@ export default defineView3D<State>((v) => {
   /** Both floors, the boards and the padding take on their new meaning. */
   function relabel(now: boolean) { flip = now; signs.stop(now); doors[0].show(now ? 1 : 0); doors[1].show(now ? 0 : 1); }
 
+  const wet = (s: State) => s.p.some((q) => q.st === 'foam');
+  /** Every phase comes with its own light, camera and floor. A screen that comes on in the middle of one sets them by what it finds. */
+  let staged = false;
+  function arrive(s: State) {
+    staged = true;
+    const hush = s.phase === 'lock' || s.phase === 'last', since = v.time - s.ends - LOCK, right = s.flip ? 1 - s.ans! : s.ans!;
+    wantLight = light = hush ? 0.42 : 1; if (hush) kit.dim(s.phase === 'last' ? 0.66 : 0.62, 0);
+    go(s.phase === 'last' ? LAST : s.phase === 'lock' ? (wet(s) ? HUSH_WIDE : HUSH) : s.phase === 'open' && since < CLOSE ? FALL : s.phase === 'ask' && wet(s) ? DECIDE : PLAY, 0);
+    if (s.phase !== 'open') return;
+    if (since < CLOSE) doors[(1 - right) as 0 | 1].open();
+    for (const q of s.p) byId.get(q.id)!.good = q.st === 'pose' && (q.x < 0 ? 0 : 1) === right;
+  }
+
   return {
     frame(s, dt) {
+      if (!staged && v.time > 0) arrive(s);
       const t = v.clock, left = clamp01((s.ends - v.time) / s.think), key = `${s.n}|${s.ans}|${s.phase === 'last'}`;
       if (key !== shown) {
         shown = key;
@@ -89,8 +104,9 @@ export default defineView3D<State>((v) => {
     },
 
     event(name, e, s) {
+      if (name === 'ask' || name === 'lock' || name === 'open' || name === 'last') staged = true;
       if (name === 'ask') {
-        go(s.p.some((q) => q.st === 'foam') ? DECIDE : PLAY, 0.7); wantLight = 1; kit.dim(1, 0.4); spot.power(0);
+        go(wet(s) ? DECIDE : PLAY, 0.7); wantLight = 1; kit.dim(1, 0.4); spot.power(0);
         for (const a of actors) a.good = false;
       } else if (name === 'tick') {
         const q = v.project(at.set(0, -0.35, HALF_D + 0.6));
@@ -110,7 +126,7 @@ export default defineView3D<State>((v) => {
         v.fx.text(x, low ? 1052 : Math.min(q.y - 52, 1000), e.ans ? 'FALSE!' : 'TRUE!', { color: e.ans ? '#ffb3c6' : '#9ff5ea', size: 52, life: 0.9, rise: low ? 8 : 30 });
       } else if (name === 'lock') {
         wantLight = 0.42; kit.dim(0.62, 0.3);
-        if (s.p.some((q) => q.st === 'foam')) kit.cam.to([0, 5.6, 18.8], [0, 1.4, -1], 1.1, 42); else kit.cam.to([0, 6.2, 16.4], [0, 2.7, -1], 1.1, 40);
+        go(wet(s) ? HUSH_WIDE : HUSH, 1.1);
       } else if (name === 'shove') {
         const a = byId.get(e.id)!; a.rig.squash(1.25); a.rig.play('punch', { restart: true, speed: 1.6 }); kit.fx.dust({ x: a.px, y: 0.1, z: a.pz }, { n: 4, color: CREAM, size: 0.35 });
       } else if (name === 'hit') {
@@ -141,9 +157,10 @@ export default defineView3D<State>((v) => {
       else if (name === 'last') {
         winners = e.win; for (const d of doors) d.close();
         v.fx.flash(DARK, 0.4, 1); wantLight = 0.42; kit.dim(0.66, 0.1); spot.power(0);
-        kit.cam.set([0, 6.6, 17.2], [0, 2.8, -1], 40); kit.cam.to([0, 5.4, 15.8], [0, 2.9, -1], 2.8, 39);
+        kit.cam.set([0, 6.6, 17.2], [0, 2.8, -1], 40); go(LAST, 2.8);
       } else if (name === 'finish') {
-        over = true; wantLight = 1; kit.dim(1, 0.15); doors[flip ? 0 : 1].open(); kit.cam.shake(0.5); kit.cheer(1, 4);
+        over = staged = true; if (!winners.length) winners = e.winners; // a screen that came on during the last statement was not told
+        wantLight = 1; kit.dim(1, 0.15); doors[flip ? 0 : 1].open(); kit.cam.shake(0.5); kit.cheer(1, 4);
         // Low and close: the winner fills one side from the floor to the screen, the others paddle through the lower third.
         kit.cam.to([flip ? 0.3 : -0.3, 0.7, 13.4], [flip ? 0.2 : -0.2, 1.2, 1], 1, 43);
         const wide = winners.length > 2, mid = (flip ? 1 : -1) * (wide ? 3.8 : 4.6); spot.aim(mid, 0, 1, wide ? 3.4 : 2.4); spot.power(1);

@@ -31,6 +31,15 @@ the evening ends with prizes and a podium.
 - **Somebody is late or has to go?** People can join at any time and play from the next game. For whoever leaves the computer plays on until they are back.
 - **Pause, skip a game, end the party:** in the menu at the top right of the phone with the crown.
 
+## Which devices
+| | |
+| --- | --- |
+| Phones and tablets | iPhone and iPad with iOS 15.4 or later (an iPhone 6s will do), Android with Chrome 100 or later, or another browser of its age |
+| Laptops | Chrome, Edge, Firefox or Safari from 2022 or later |
+| The TV's own browser | Samsung and LG sets from 2022 on. A laptop on the cable is the safer choice: some games ask a lot of the graphics chip |
+
+Older ones may show the page, but nobody checks them. The build stops when code needs more than this: `src/shared/browsers.ts`.
+
 ## Settings
 In the lobby: at the bottom left of the big screen, or on the phone with the crown.
 

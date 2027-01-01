@@ -71,7 +71,7 @@ export function Results() {
     : sides ? (won ? (solo ? 'soloWin' : 'sideWin') : solo ? 'soloLose' : 'sideLose')
     : won ? 'win' : place === total ? 'last' : place <= 3 ? 'podium' : 'middle';
   const good = meta.mode === 'coop' ? !!r.result.success : won;
-  const head = outcome === 'tie' ? 'Draw' : sides ? (won ? (solo ? 'You beat them all' : 'Your side won') : solo ? 'They got you' : 'Other side won') : ordinal(place);
+  const head = outcome === 'tie' ? 'Draw' : sides ? (won ? (solo ? 'You beat them all' : 'Your side won') : solo ? 'They got you' : 'Other side won') : ordinal(place), words = sides || outcome === 'tie';
   const own = r.result.display?.[m.id] ?? (r.result.unit && r.result.scores[m.id] !== undefined ? `${r.result.scores[m.id]} ${r.result.unit}` : null);
   const nice = good || meta.mode === 'coop' ? '' : goodThing(s, m.id);
   // The sum so far, always as much as the TV has handed out: points of the round first, the surprise on top.
@@ -80,12 +80,12 @@ export function Results() {
     <div class={`rm-result${good && told ? ' is-good' : ''}${told ? '' : ' is-held'}${extra ? ' has-extra' : ''}`}>
       <Motif kind="fan" />
       <h1 class="sr">Results</h1>
-      <section class="rm-stage rm-stage-big">
+      <section class={`rm-stage rm-stage-big${words ? ' has-words' : ''}`}>
         <Star char={m.char} color={m.color} pose={react || (good && told) ? 'cheer' : told && place === total && total > 1 ? 'shrug' : 'idle'} mood={!told ? 'focus' : good ? 'happy' : place === total ? 'normal' : 'smug'} />
         {paid && <p class="rm-gain" key={sum} aria-label={`${sum} points`}><b class="display">+{sum}</b><span>{counted(r.multiplier, sum)}</span></p>}
       </section>
       <div class="rm-verdict" role="status">
-        <p class={`display${sides || outcome === 'tie' ? ' is-words' : ''}`}>{head}</p>
+        <p class={`display${words ? ' is-words' : ''}`}>{head}</p>
         {/* Somebody else won: what went well comes first. Tonight's title is the better joke; without one the network has a line ready. */}
         {nice ? <p>{nice}</p> : !title && <p>{line(outcome, s.phaseId + m.slot)}</p>}
         {/* What the pirates put on is a secret for a moment longer. */}

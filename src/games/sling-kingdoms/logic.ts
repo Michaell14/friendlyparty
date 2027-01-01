@@ -26,7 +26,7 @@ export interface Slinger {
 export interface Flyer { id: number; by: Pid; k: Ammo; x: number; y: number; ang: number; st: 'air' | 'hit'; /** One of three after splitting */ small?: boolean }
 /** Number `id` of the building plans. Upright and unhurt pieces leave out the rest. */
 export interface Block { id: number; x: number; y: number; ang?: number; /** 1 creased, 2 nearly gone */ worn?: 1 | 2 }
-export interface State { seats: Seat[]; folk: Slinger[]; flyers: Flyer[]; red: Block[]; teal: Block[]; wind: number; storm: boolean; crowns: [number, number] }
+export interface State { seats: Seat[]; folk: Slinger[]; flyers: Flyer[]; red: Block[]; teal: Block[]; wind: number; storm: boolean; crowns: [number, number]; /** Crowns everybody has knocked down and wears since. */ hats: Record<Pid, number> }
 
 interface Shot extends Flyer { team: 0 | 1; vx: number; vy: number; w: number; r: number; m: number; age: number; left: number; bumped: Map<number, number>; bonked: boolean }
 interface Piece { b: Brick; s: Block; team: 0 | 1; k: Kind; hp: number; by: Pid | null; hitAt: number }
@@ -38,7 +38,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export default defineLogic<State>({
   create(ctx) {
     const rng = ctx.rng, world = new Bricks(), bodies = new Map<number, Piece>();
-    const state: State = { seats: [], folk: [], flyers: [], red: [], teal: [], wind: 0, storm: false, crowns: [3, 3] };
+    const state: State = { seats: [], folk: [], flyers: [], red: [], teal: [], wind: 0, storm: false, crowns: [3, 3], hats: {} };
     ctx.teams.forEach((t, team) => t.forEach((id, i) => { state.seats.push({ id, team: team as 0 | 1, ...home(team, i, t.length) }); state.folk.push({ id, st: 'ready', x2: 0, y2: 0, ammo: 'plain', prog: 1 }); }));
     const seats = new Map(state.seats.map((q) => [q.id, q]));
     let serial = 1;
@@ -96,7 +96,7 @@ export default defineLogic<State>({
       if (ctx.finished) return;
       if (man) man.bricks++;
       if (o.k === 'crown') {
-        state.crowns = state.crowns.map((c, i) => (i === team ? c - 1 : c)) as [number, number]; if (man) man.crowns++;
+        state.crowns = state.crowns.map((c, i) => (i === team ? c - 1 : c)) as [number, number]; if (man) state.hats[by!] = ++man.crowns;
         ctx.emit('crown', { team, x: Math.round(o.b.x), y: Math.round(o.b.y), by, left: state.crowns[team] });
         ctx.sfx('crown'); ctx.sfx('cheer', { vol: 0.7 }); ctx.buzz(ctx.teams[1 - team]!, 'win'); ctx.buzz(ctx.teams[team]!, 'hit');
         if (state.crowns[team] === 0) { end(); return; }

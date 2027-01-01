@@ -3,6 +3,7 @@ import { fitSize, shapePath, speech, Spring, stamp, textBox } from '@/engine/dra
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
+import { TRIAL } from './lines';
 import type { State } from './logic';
 import { bars, BLACK, BLUE, blinds, BOARD, envelope, flicker, frontPage, lamp, office, PAPER, RED, redacted, sheet, TYPE, typed } from './scene';
 
@@ -204,8 +205,18 @@ export default defineView2D<State>((v) => {
 
   /* ---------------------------------------------------------------- frame */
 
+  /** Hearing and trial are told by events. A screen that comes on in the middle of one picks it up where it stands. */
+  function catchUp(s: State) {
+    if (s.phase === 'excuse' && s.accused && !prime) prime = { at: v.clock, id: s.accused, text: s.excuse, saidAt: v.clock };
+    if (!s.darkAt || court) return;
+    const t = v.time - s.darkAt, caught = s.impostor !== null && s.impostor === s.accused, since = (at: number) => (t > at ? Math.max(0.01, v.clock - t + at) : -9);
+    court = { at: t > TRIAL.lamp ? v.clock - 1 : Infinity, id: t > TRIAL.lamp ? s.accused : null, stampAt: since(TRIAL.stamp), caught, silent: !Object.keys(s.votes).length, barsAt: caught ? since(TRIAL.bars) : -9, truth: caught ? null : s.impostor };
+    if (court.truth) court.stampAt = since(TRIAL.truth) + 1.1;
+  }
+
   return {
     frame(s, dt) {
+      if (round < 0) catchUp(s);
       if (s.round !== round) { round = s.round; askedAt = v.clock; threads.clear(); for (const a of line) { a.sealed = a.open = -9; a.act = null; } }
       for (const a of line) if (a.sealed < 0 && s.done.includes(a.id) && s.phase === 'ask') a.sealed = v.clock;
       const hearing = s.phase === 'excuse' && !!prime, lit = hearing ? prime!.id : court ? court.truth ?? court.id : null, trialOn = !!court && s.phase === 'verdict', target = trialOn && lit ? { x: clamp(byId.get(lit)!.x, 560, 1360), y: 660, z: 1.36 } : { x: CX, y: 540, z: 1 };

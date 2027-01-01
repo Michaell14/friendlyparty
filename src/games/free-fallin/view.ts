@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mix } from '@/engine/draw2d';
 import { defineView3D } from '@/engine/view';
-import { clamp, damp, ease, remap, TAU } from '@/shared/math';
+import { clamp, damp, ease, lerp, remap, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { AHEAD, area, CLOUD_AT, CLOUD_SEC, DECK, PRIME_AT, RING_R, weave, type Diver, type State } from './logic';
 import { torusGeo } from '@/engine/kit3d/geo';
@@ -23,7 +23,7 @@ interface Actor {
   trail: { add(x: number, y: number, z: number): void };
   mark: THREE.Group;
   /** Set at the finish: hops from where it is to its place in the group picture. */
-  hop: { x: number; y: number; z: number; vy: number; tx: number; tz: number; wait: number; best: boolean } | null;
+  hop: { x: number; y: number; z: number; vy: number; tx: number; tz: number; wait: number; best: boolean; glad: boolean } | null;
 }
 
 export default defineView3D<State>((v) => {
@@ -89,7 +89,7 @@ export default defineView3D<State>((v) => {
   const fallCam = () => kit.cam.set([0, back * 0.965, back * 0.262 - 1.15], [0, 0, -1.15], 50);
   fallCam();
   kit.cam.drift(0.4);
-  let alt = 0, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, overAt = 0, prime = 0, sockYaw = 0;
+  let alt = -1, white = 0, chuted = false, golden = false, lead: Pid | null = null, over = false, overAt = 0, prime = 0, sockYaw = 0;
   /** Where the raft is heading, so that standing on it does not look like walking. */
   const swell = { x: 0, z: 0, vx: 0, vz: 0 };
   const framed = Array.from({ length: n + 4 }, () => ({ x: 0, y: 0, z: 0 }));
@@ -245,9 +245,13 @@ export default defineView3D<State>((v) => {
 
   return {
     frame(s, dt) {
+      if (alt < 0) alt = s.alt; // switched on in the middle: nothing has rushed past yet
       const fallen = Math.max(0, s.alt - alt), speed = dt > 1e-4 && fallen > 0 ? clamp(fallen / dt, 26, 60) : 30;
       alt = s.alt;
       if (s.phase === 'chute' && !chuted) { chuted = true; sceneFor(true); kit.cam.set([0, 34, 31], [0, 8.6, 0], 46); }
+
+      // The evening light stays until the end, also for a screen that only comes on under the parachutes.
+      if (v.time > PRIME_AT) { if (!golden) { golden = true; const late = v.clock < 0.5; kit.dim(1, late ? 0 : 3, '#ffdcae'); if (late) prime = 1; } prime = damp(prime, 1, 1.2, dt); }
 
       if (s.phase !== 'chute') {
         // Before the start the air already moves, so the line-up hangs in the wind.
@@ -258,7 +262,6 @@ export default defineView3D<State>((v) => {
         FAR_AT.forEach(([x, z, k, ry], i) => atolls[i % 3]!.set(Math.floor(i / 3), x, sea, z, { s: k, ry }));
         for (const p of atolls) p.commit();
         raft.position.set(0, sea, 3); raft.scale.setScalar(1.7);
-        if (v.time > PRIME_AT) { if (!golden) { golden = true; kit.dim(1, 3, '#ffdcae'); } prime = damp(prime, 1, 1.2, dt); }
       } else {
         drawSky(false); drawRings(s, speed);
         nearSea.position.y = 0;
@@ -284,7 +287,7 @@ export default defineView3D<State>((v) => {
           f.vy -= 26 * dt; f.y += f.vy * dt; f.x = damp(f.x, s.raft.x + f.tx, 5.5, dt); f.z = damp(f.z, s.raft.z + f.tz, 5.5, dt);
           if (f.y < DECK && f.vy < 0) { if (f.vy < -4) { kit.fx.dust({ x: f.x, y: DECK, z: f.z }, { n: 8, color: '#fff6e6', size: 0.5 }); a.rig.squash(0.65); } f.y = DECK; f.vy = 0; }
           a.root.position.set(f.x, f.y, f.z); a.tilt.position.y = 0.8 * a.rig.group.scale.x; a.tilt.rotation.set(0, clamp(-f.tx * 0.09, -0.4, 0.4), 0);
-          a.rig.play(f.y > DECK + 0.1 ? 'jump' : f.best ? 'cheer' : f.tx > 0 === f.tz > -2.6 ? 'dance' : 'sad'); a.rig.mood(f.best ? 'happy' : 'normal'); a.mark.visible = false;
+          a.rig.play(f.y > DECK + 0.1 ? 'jump' : f.best ? 'cheer' : f.glad ? 'dance' : 'sad'); a.rig.mood(f.best ? 'happy' : 'normal'); a.mark.visible = false;
         } else {
           pose(a, d, s, dt);
           const airborne = s.phase === 'chute' && (d.st === 'chute' || d.st === 'cut');
@@ -301,7 +304,9 @@ export default defineView3D<State>((v) => {
         }
       }
 
-      if (s.lead !== lead) { lead = s.lead; if (lead) { crown.scale.setScalar(0.62); byId.get(lead)!.rig.wear(crown); } crown.visible = !!lead; }
+      // In the end the crown goes to the winner, also when whole points were level and only the landing decided.
+      const first = actors.find((a) => a.hop?.best)?.id ?? s.lead;
+      if (first !== lead) { lead = first; if (lead) { crown.scale.setScalar(0.62); byId.get(lead)!.rig.wear(crown); } crown.visible = !!lead; }
 
       // The big cloud swallows the picture while the set is changed behind it.
       const into = v.time - CLOUD_AT, w = s.phase === 'cloud' ? clamp(into / (CLOUD_SEC * 0.6), 0, 1) : s.phase === 'chute' ? clamp(1 - (into - CLOUD_SEC) / 0.7, 0, 1) : 0;
@@ -367,12 +372,15 @@ export default defineView3D<State>((v) => {
         over = true; overAt = v.clock;
         const w = byId.get(d.winners[0]);
         if (!w) return;
-        // Group picture: the winner up front on the bullseye, everybody else in an arc behind.
+        // Group picture: the winner up front on the bullseye, everybody else in a horseshoe behind, with a gap where nobody would see them.
         const rest = actors.filter((q) => q !== w).sort((p, q) => p.px - q.px), m = rest.length;
-        w.hop = { x: w.px, y: Math.max(w.py, 0), z: w.pz, vy: 12, tx: 0, tz: 1.3, wait: 0.15, best: true };
+        w.hop = { x: w.px, y: Math.max(w.py, 0), z: w.pz, vy: 12, tx: 0, tz: 1.3, wait: 0.15, best: true, glad: true };
+        // The camera stands a step to the right: what the winner hides lies a little to the left, and there is more room on the right.
+        const left = Math.floor(m / 2), claws = v.player(w.id).char === 'crabonara' ? 0.5 : 0;
         rest.forEach((q, i) => {
-          const u = m > 1 ? i / (m - 1) - 0.5 : 0, tx = u * Math.min(9.4, 1.6 + m * 1.5);
-          q.hop = { x: q.px, y: Math.max(q.py, 0), z: q.pz, vy: 8, tx: Math.abs(tx) < 0.8 ? 1.7 : tx, tz: -3.1 + Math.abs(u) ** 1.6 * 6.5, wait: 0.05 + i * 0.05, best: false };
+          const west = i < left, count = west ? left : m - left, k = west ? left - 1 - i : i - left, near = (west ? 2.35 : 1.75) + claws, far = count > 3 ? 5.5 : count > 2 ? 4.9 : 4.2;
+          const out = count > 1 ? lerp(near, far + claws * 0.4, k / (count - 1)) : 3;
+          q.hop = { x: q.px, y: Math.max(q.py, 0), z: q.pz, vy: 8, tx: west ? -out : out, tz: -3.1 + (out / 5.3) ** 2.2 * 4.2, wait: 0.05 + i * 0.05, best: false, glad: i % 2 > 0 };
         });
         for (const q of actors) if (q.py < 0) kit.fx.splash({ x: q.px, y: 0.1, z: q.pz }, { size: 1.6, color: '#8fe6ff' });
         const { x, z } = s.raft;

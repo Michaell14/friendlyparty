@@ -4,7 +4,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { clamp, dampAngle, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { extGeo, flameGeo, hatGeo, knifeGeo, ladleGeo, makePantry, panGeo } from './food';
-import { BELT_FROM, BELT_SPEED, BELT_TO, HOOK, ISLAND, JOB, PASS_Z, PLATES, SPOTS, stageX, type Job, type Kind } from './kitchen';
+import { BELT_FROM, BELT_SPEED, BELT_TO, CREAK, HOOK, ISLAND, JOB, PASS_Z, PLATES, SPLIT, SPOTS, stageX, type Job, type Kind } from './kitchen';
 import type { Cook, State } from './logic';
 import { buildSet, TOP } from './set';
 
@@ -113,7 +113,10 @@ export default defineView3D<State>((v) => {
 
   return {
     frame(s, dt) {
+      // A screen that comes on after the split stands back just as far as the others.
+      if (v.clock < 0.5 && s.phase > 0 && split < 0 && over === -1) { split = v.clock; kit.cam.set(...shot(0, 0, LOOK - 0.1, DIST + 1.7, PITCH), FOV); }
       gap = s.gap; const T = onSteps(v.clock, 12), n12 = Math.floor(v.clock * 12);
+      if (creak < 0 && v.time > SPLIT - CREAK) creak = v.clock; // the crack is there, whoever heard it or not
       const shiver = creak >= 0 && split < 0 ? Math.sin(n12 * 9.1) * 0.03 : 0;
       set.outer.forEach((o, t) => { o.position.x = flip(t) * (gap + shiver); o.position.y = split >= 0 && gap > 0.01 && gap < 1.14 ? Math.sin(n12 * 7) * 0.03 : 0; });
       for (const c of set.crack) c.visible = creak >= 0 && gap < 0.06 && over === -1;

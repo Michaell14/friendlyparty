@@ -37,5 +37,7 @@ export interface State {
   /** Only after the journey. */
   eaten: Record<Pid, number> | null;
 }
+/** What a tier on the floor costs, in bites. */
+export const loss = (n: number) => Math.max(2, Math.ceil(n * 0.5));
 /** Fewer hands than this and the board tips. */
 export const quorum = (n: number) => Math.ceil(n / 2);

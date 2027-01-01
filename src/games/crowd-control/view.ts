@@ -5,7 +5,7 @@ import { handOf, paintChar, warmChar, type Mood, type Pose } from '@/characters/
 import { clamp, clamp01, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bananaSheet, boothFront, C, LAMP, mirrorBall, peelSprite, room, shadowSprites, skirt, stampBanana, stampTable, tableSprites, type Act } from './art';
-import { balcony, BOOTH, GUESTS, LIGHT_R, M, reachOf, TABLES, type Call, type State } from './room';
+import { balcony, BOOTH, CALLS, GUESTS, LIGHT_R, M, reachOf, TABLES, type Call, type State } from './room';
 
 const TILE = 120, COLS = 16, ROWS = 7, FLOOR_Y = 300;
 const OFFENDED = ['Excuse me?!', 'It’s cold!', 'I AM a banana!', 'My good coat!', 'Do you mind?', 'Not in public!'];
@@ -34,7 +34,7 @@ export default defineView2D<State>((v) => {
   const looks: Look[] = Array.from({ length: GUESTS }, () => ({ x: 0, y: 0, face: 1, back: false, gait: 0, slipAt: -9, rest: 0, fast: false }));
   const reveals: Reveal[] = [], bares: Bare[] = [], waves: Wave[] = [], tosses: Toss[] = [], hops: Hop[] = [], settled = new Set<Pid>(), rang = TABLES.map(() => -9);
   const order: number[] = Array.from({ length: GUESTS + 4 }, (_, i) => i), depth = new Float32Array(GUESTS + 4);
-  let grabAt = -9, grabbed = -1, grabX = 0, grabY = 0, peelAt = -9, dark = 0, lastBeat = 0, soloMood: Mood | undefined, soloMoodTo = 0, soloPose: Pose = 'point', finishAt = -1, won: Pid[] = [], crewWon = false, lines = 0, startAt = -1, call: { what: Call; at: number } = { what: 'dance', at: -9 };
+  let grabAt = -9, grabbed = -1, grabX = 0, grabY = 0, peelAt = -9, dark = 0, lastBeat = 0, soloMood: Mood | undefined, soloMoodTo = 0, soloPose: Pose = 'point', finishAt = -1, won: Pid[] = [], crewWon = false, startAt = -1, call: { what: Call; at: number } = { what: 'dance', at: -9 };
   const CALL = 1.5;
 
   /** 0..1 through each beat, and the number of the beat. */
@@ -79,7 +79,7 @@ export default defineView2D<State>((v) => {
       if (before || (settled.has(id) && !reveals.some((r) => r.pid === id))) {
         const cheer = c.st === 'full' || before, thrown = tosses.some((t) => Math.abs(t.x0 - p.x) < 5 && v.clock - t.at < 0.4);
         v.char(id, { x: p.x, y: p.y, h, face: p.x < 960 ? 1 : -1, pose: thrown ? 'throw' : cheer ? (before ? 'idle' : 'cheer') : (['shrug', 'sit', 'point', 'think'] as Pose[])[(i + Math.floor(v.clock / 4)) % 4]!, mood: before ? 'smug' : cheer ? 'happy' : 'smug' });
-        if (!before) skirt(g, p.x, p.y, h, 1, Math.sin(v.clock * 3 + i) * 0.05);
+        if (!before) skirt(g, v.player(id).char, p.x, p.y, h, 1, Math.sin(v.clock * 3 + i) * 0.05);
       } else if (hops.some((q) => q.pid === id)) {
         // Up on tiptoe, over the rail, gone.
         const t = v.clock - hops.find((q) => q.pid === id)!.at, k = clamp01((t - 0.35) / 0.5);
@@ -207,11 +207,11 @@ export default defineView2D<State>((v) => {
     glow(g, cx, 760, 560, '#ffb35c', 0.28);
     if (crewWon) {
       const gap = Math.min(330, 1370 / n), h = n > 5 ? 325 : n > 3 ? 370 : 430;
-      crew.forEach((id, i) => { const u = i - (n - 1) / 2, x = cx - (n > 5 ? 60 : 0) + u * gap, y = 1024 - Math.abs(u) * 8 - Math.abs(Math.sin((beat * 0.5 + i * 0.25) * Math.PI)) * 26, pop = ease.outBack(clamp01((t - 1.85 - i * 0.07) / 0.35)); if (pop <= 0) return; v.char(id, { x, y: y + (1 - pop) * 260, h, pose: i % 2 ? 'cheer' : 'dance', mood: 'happy', face: u < 0 ? 1 : -1 }); skirt(g, x, y + (1 - pop) * 260, h, 1, Math.sin(v.clock * 6 + i) * 0.12); });
+      crew.forEach((id, i) => { const u = i - (n - 1) / 2, x = cx - (n > 5 ? 60 : 0) + u * gap, y = 1024 - Math.abs(u) * 8 - Math.abs(Math.sin((beat * 0.5 + i * 0.25) * Math.PI)) * 26, pop = ease.outBack(clamp01((t - 1.85 - i * 0.07) / 0.35)); if (pop <= 0) return; v.char(id, { x, y: y + (1 - pop) * 260, h, pose: i % 2 ? 'cheer' : 'dance', mood: 'happy', face: u < 0 ? 1 : -1 }); skirt(g, v.player(id).char, x, y + (1 - pop) * 260, h, 1, Math.sin(v.clock * 6 + i) * 0.12); });
       v.char(solo, { x: 1740, y: 1062, h: 260, pose: 'sad', face: -1 });
       g.save(); g.translate(1740, 812); g.rotate(-0.12); g.drawImage(peel, -86, -44, 172, 100); g.restore();
     } else {
-      crew.forEach((id, i) => { const side = i % 2 ? 1 : -1, row = Math.floor(i / 2), rows = Math.ceil(n / 2), x = cx + side * (400 + row * Math.min(190, 440 / Math.max(1, rows - 1))), y = 962 + row * 30; v.char(id, { x, y, h: 235, pose: (['sad', 'shrug', 'sit'] as Pose[])[i % 3]!, face: side < 0 ? 1 : -1 }); skirt(g, x, y, 235, 1, Math.sin(v.clock * 2 + i) * 0.04); });
+      crew.forEach((id, i) => { const side = i % 2 ? 1 : -1, row = Math.floor(i / 2), rows = Math.ceil(n / 2), x = cx + side * (400 + row * Math.min(190, 440 / Math.max(1, rows - 1))), y = 962 + row * 30; v.char(id, { x, y, h: 235, pose: (['sad', 'shrug', 'sit'] as Pose[])[i % 3]!, face: side < 0 ? 1 : -1 }); skirt(g, v.player(id).char, x, y, 235, 1, Math.sin(v.clock * 2 + i) * 0.04); });
       for (let i = 0; i < 9; i++) g.drawImage(peel, cx - 250 + (i % 5) * 86 + (i > 4 ? 46 : 0), 958 + (i > 4 ? 24 : -8), 150, 88);
       const y = 992 - Math.abs(Math.sin(beat * 0.5 * Math.PI)) * 20; v.char(solo, { x: cx, y, h: 520, pose: 'cheer', mood: 'happy' });
       glove(cx - 285, 560 + Math.sin(v.clock * 4) * 12, 2.4, 0, 2.7); glove(cx + 285, 560 + Math.cos(v.clock * 4) * 12, 2.4, 0, -2.7);
@@ -223,9 +223,12 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       const beat = beatNow(), frozen = s.mood.call === 'freeze', now = v.clock;
+      // Switched on in the middle of a call: the sign knows from the state what it missed.
+      if (s.mood.call) { const at = now - v.time + Math.max(...CALLS.filter((c) => c <= v.time)); if (call.at < at - 1) call = { what: s.mood.call, at }; }
       if (startAt < 0 && v.time > 0.02) {
         // Lights down for a blink: everybody dives into a suit.
         startAt = now;
+        for (const c of s.crew) if (c.st !== 'in') settled.add(c.id); // long back upstairs, if this screen came on late
         crew.forEach((_, i) => { const p = balcony(i, n); fx.burst({ x: p.x, y: p.y - 60, n: 16, kind: 'smoke', color: ['#fff1c9', '#ffd92e'], speed: 260, size: 62 }); }); v.sfx('whoosh_big', { vol: 0.6 });
       }
       if (finishAt >= 0 && finale(now - finishAt, beat)) {
@@ -276,7 +279,7 @@ export default defineView2D<State>((v) => {
         if (f.k >= 1) { reveals.splice(i, 1); settled.add(r.pid); fx.burst({ x: f.x, y: f.y - 10, n: 8, kind: 'smoke', color: C.cream, size: 40, speed: 150 }); continue; }
         const y = f.y - (r.full && !f.k ? Math.abs(Math.sin(t * 9)) * 26 : 0);
         v.char(r.pid, { x: f.x, y, h: h * (0.6 + 0.4 * pop), pose: f.k ? 'fly' : r.full ? 'cheer' : 'hit', mood: r.full ? 'happy' : 'shock', spin: f.k && !r.full ? f.k * TAU : 0, face: r.x < 960 ? 1 : -1 });
-        if (!f.k || r.full) skirt(g, f.x, y, h, ease.outBounce(clamp01(t / 0.42)));
+        if (!f.k || r.full) skirt(g, v.player(r.pid).char, f.x, y, h, ease.outBounce(clamp01(t / 0.42)));
         if (!f.k) v.tag(r.pid, f.x, y - h - 10, { size: 32 });
       }
 
@@ -311,7 +314,8 @@ export default defineView2D<State>((v) => {
         if (d.pid) {
           reveals.push({ pid: d.pid, x: d.x, y: d.y, at: now, full: false }); waves.push({ x: d.x, y: d.y, at: now, color: v.player(d.pid).color });
           fx.text(clamp(d.x, 260, 1660), d.y - 296, 'GOT ONE!', { color: soloInfo.color, size: 84 }); fx.shake(0.4); fx.hitstop(0.06);
-        } else { bares.push({ x: d.x, y: d.y, at: now, line: OFFENDED[lines++ % OFFENDED.length]!, dir: d.x < 960 ? -1 : 1 }); fx.shake(0.15); }
+        // Picked by the peels left: every screen knows them, so all show the same remark, and they change with every peel.
+        } else { bares.push({ x: d.x, y: d.y, at: now, line: OFFENDED[s.peels.left % OFFENDED.length]!, dir: d.x < 960 ? -1 : 1 }); fx.shake(0.15); }
       } else if (name === 'full') {
         reveals.push({ pid: d.pid, x: d.x, y: d.y, at: now, full: true }); waves.push({ x: d.x, y: d.y, at: now, color: C.yellow });
         fx.text(clamp(d.x, 300, 1620), d.y - 300, 'BURP!', { color: v.player(d.pid).color, size: 96 }); fx.burst({ x: d.x, y: d.y - 90, n: 26, kind: 'star', color: [C.yellow, C.white, C.hotPink], speed: 560, size: 34 }); fx.shake(0.3);

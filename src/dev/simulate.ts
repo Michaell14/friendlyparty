@@ -34,13 +34,16 @@ function findBad(v: unknown, path: string, out: string[]) {
   else if (v && typeof v === 'object') for (const k in v) findBad((v as any)[k], `${path}.${k}`, out);
 }
 
-/** `idle`: these slots are humans who never touch anything – games must still finish. */
-export async function simulate(id: string, n: number, seed: number, idle: number[] = []): Promise<SimReport> {
+/**
+ * `idle`: these slots are humans who never touch anything – games must still finish.
+ * `restless`: no computer players at first, but every few seconds somebody leaves and the computer plays on for them, or somebody is back.
+ */
+export async function simulate(id: string, n: number, seed: number, idle: number[] = [], restless = false): Promise<SimReport> {
   const meta = gameMeta(id)!;
   const logic = await loadLogic(id);
   const rng = createRng(seed);
   const chars = rng.shuffle(ROSTER);
-  const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Player${i + 1}`, char: chars[i]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, bot: !idle.includes(i) }));
+  const players: PlayerInfo[] = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Player${i + 1}`, char: chars[i]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, bot: !restless && !idle.includes(i) }));
   const { teams, solo } = makeTeams(meta.mode, players.map((p) => p.id), rng);
   const errors: string[] = [], events: Record<string, number> = {}, sfx: Record<string, number> = {};
   const specsSeen = new Set<ControllerSpec['kind']>();
@@ -64,7 +67,14 @@ export async function simulate(id: string, n: number, seed: number, idle: number
   runner.begin();
   const every = 1 / (meta.snapHz ?? 30), cap = (meta.maxTime ?? meta.duration * 2 + 20) + 10;
   let wait = every, spent = 0, ticks = 0, finishedAt = 0;
+  const doors = createRng(seed + 1), away = new Set<Pid>();
+  let door = restless ? doors.range(1, 5) : Infinity;
   while (runner.phase !== 'done' && runner.time < cap) {
+    if (runner.time >= door) {
+      const { id: pid } = doors.pick(players), back = away.delete(pid);
+      if (!back) away.add(pid);
+      runner.setAuto(pid, !back); door += doors.range(0.5, 6);
+    }
     const t0 = performance.now();
     runner.step();
     spent += performance.now() - t0; ticks++;

@@ -155,7 +155,7 @@
 .ct-opt:active:not(:disabled):not([aria-disabled]) .ct-opt-face { transform: translateY(0.28rem); transition-duration: 0ms; }
 /* --w is the longest word in em of the display type; the text type is slimmer. A name gets smaller before it breaks in two. */
 .ct-opt-text { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 0.05rem; container-type: inline-size; }
-.ct-opt-text b { --size: 1.3rem; font-weight: 750; font-size: clamp(0.85rem, calc(100cqw / var(--w) * var(--slim, 1.04)), var(--size)); line-height: 1.08; overflow-wrap: anywhere; }
+.ct-opt-text b { --size: 1.3rem; font-weight: 750; font-size: clamp(0.85rem, calc(36vw / var(--w) * var(--slim, 1.04)), var(--size)); font-size: clamp(0.85rem, calc(100cqw / var(--w) * var(--slim, 1.04)), var(--size)); line-height: 1.08; overflow-wrap: anywhere; }
 .ct-opt-text small { font-size: 1rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
 .ct-badge { --s: 2.5rem; flex: none; width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 0.85rem; background: var(--b); color: var(--ink); border: 0.2rem solid var(--ink); font: 400 calc(var(--s) * 0.54)/1 var(--display); }
 .ct-opt:nth-child(4n + 2) .ct-badge { border-radius: 50%; } .ct-opt:nth-child(4n + 3) .ct-badge { border-radius: 0.3rem; } .ct-opt:nth-child(4n) .ct-badge { border-radius: 1.2rem 0.3rem; }
@@ -234,7 +234,7 @@
 .ct .ct-choice.is-letters[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-text b { --size: 2.6rem; }
 .ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-face { padding: 0.2rem 0.5rem; }
 .ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-face:has(> .ct-opt-cap) { padding-inline: 1.6rem 0.25rem; }
-.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-cap { left: 0.15rem; top: 50%; translate: 0 -50%; }
+.ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-opt-cap { left: 0.15rem; top: 0; bottom: 0; height: fit-content; margin: auto 0; }
 .ct-choice[data-layout='big']:is([data-fit='1'], [data-fit='2']) .ct-tickmark { display: none; }
 /* Headlines in two columns. */
 .wide .ct-choice[data-layout='list'][data-fit='2']:is([data-n='7'], [data-n='8'], [data-n='9']) .ct-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }

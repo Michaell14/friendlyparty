@@ -13,7 +13,7 @@ const SLIP = 1.1, PULLS = 3, SLIPPERY = 9;
 export interface Pulse { t: number; gold: boolean }
 export interface Puller { id: Pid; /** slip = on their back, in = inside the monster */ st: 'hold' | 'slip' | 'in' }
 export interface State {
-  pull: { no: number; phase: 'ready' | 'pull' | 'eat' | 'over'; loser: number; wins: [number, number] };
+  pull: { no: number; phase: 'ready' | 'pull' | 'eat' | 'over'; loser: number; wins: [number, number]; /** who won each pull so far */ won: number[] };
   /** -1 = the right team is in the pit, 1 = the left team is. */
   rope: { x: number };
   /** The rings of this pull. */
@@ -40,7 +40,7 @@ const PATTERNS: { beats: number[]; gold: number[]; mash: [number, number] }[] = 
 export default defineLogic<State>({
   create(ctx) {
     const state: State = {
-      pull: { no: 1, phase: 'ready', loser: -1, wins: [0, 0] },
+      pull: { no: 1, phase: 'ready', loser: -1, wins: [0, 0], won: [] },
       rope: { x: 0 }, pulses: [], trap: null, mash: null,
       crew: ctx.ids.map((id) => ({ id, st: 'hold' })),
     };
@@ -136,7 +136,7 @@ export default defineLogic<State>({
     }
 
     function fall(loser: number) {
-      pull.phase = 'eat'; pull.loser = loser; pull.wins[1 - loser]!++;
+      pull.phase = 'eat'; pull.loser = loser; pull.wins[1 - loser]!++; pull.won.push(1 - loser);
       rope.x = loser ? -1 : 1; vel = 0; state.trap = null; state.mash = null;
       const eaten = ctx.teams[loser]!, over = Math.max(...pull.wins) > PULLS / 2;
       eaten.forEach((id) => { puller.get(id)!.st = 'in'; ctx.buzz(id, 'lose'); });

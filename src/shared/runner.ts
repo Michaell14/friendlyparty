@@ -157,7 +157,7 @@ export class GameRunner {
           if (typeof v !== 'number' || !Number.isFinite(v)) result.scores[pid] = 0;
         }
         // Most games write "12 points" and never think of the evening that ends with one.
-        for (const [pid, text] of Object.entries(result.display ?? {})) result.display![pid] = text.replace(/^1 (pt|point|hit|coin|ticket)s\b/, '1 $1');
+        for (const [pid, text] of Object.entries(result.display ?? {})) result.display![pid] = text.replace(/^1 (pt|point|hit|coin|ticket|letter|biscuit)s\b/, '1 $1');
         self.result = result;
         // Marked as well as dropped: finish() is often called from a timer, while others due on the same tick are still queued.
         for (const t of self.timers) t.dead = true;
@@ -205,7 +205,9 @@ export class GameRunner {
   /** Drop presses made while the game stood still (countdown, pause) but keep what is being held: no head start for mashing early. */
   forgetTaps() { for (const p of this.pads.values()) { p.downs = 0; p.ups = 0; p.pending = 0; } }
 
+  /** The room may also name somebody who only watches this game. They have nothing to steer. */
   setAuto(pid: Pid, on: boolean) {
+    if (!this.pads.has(pid)) return;
     if (on) { this.autos.add(pid); this.releasePad(pid); } else { this.autos.delete(pid); this.releasePad(pid); }
   }
 

@@ -1,8 +1,8 @@
 import { approach, clamp, stick, wrapAngle } from '@/shared/math';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
-import { BELT_FROM, BELT_SPEED, BELT_TO, BELT_W, GAP, HOOK, INNER, ISLAND, JOB, KINDS, OUTER, PASS_Z, SEAM, SPOTS, U0, U1, Z0, Z1, type Food, type Kind } from './kitchen';
+import { BELT_FROM, BELT_SPEED, BELT_TO, BELT_W, CREAK, GAP, HOOK, INNER, ISLAND, JOB, KINDS, OUTER, PASS_Z, SEAM, SPLIT, SPOTS, U0, U1, Z0, Z1, type Food, type Kind } from './kitchen';
 
-const LENGTH = 90, SPLIT = 45, RUSH = 68, SPEED = 4.7, REACH = 1.45, R = 0.4;
+const LENGTH = 90, RUSH = 68, SPEED = 4.7, REACH = 1.45, R = 0.4;
 /** Seconds of work. Pans need nobody, but they are quicker when somebody tosses. */
 const WORK = 1.5, FRY = 4.6, TOSS = 2.4, BURN = 5, SPREAD = 7, BLAZE = 13, SPRAY = 1.15;
 /** How long somebody cut off from the belt stands there with empty hands before the bin helps out. */
@@ -436,7 +436,7 @@ export default defineLogic<State>({
       tick(dt) {
         if (ctx.finished) { state.gap = approach(state.gap, 0, dt * 0.9); return; }
         const left = LENGTH - ctx.time;
-        if (!warned && ctx.time > SPLIT - 2.5) { warned = true; ctx.sfx('rumble', { vol: 0.7 }); ctx.emit('creak'); }
+        if (!warned && ctx.time > SPLIT - CREAK) { warned = true; ctx.sfx('rumble', { vol: 0.7 }); ctx.emit('creak'); }
         if (state.phase === 0 && ctx.time >= SPLIT) split();
         if (state.phase === 1 && ctx.time >= RUSH) { state.phase = 2; ctx.emit('call', { text: 'DOUBLE TIPS!', sub: 'The last guests are generous' }); ctx.sfx('fanfare_small'); ctx.emit('rush'); }
         if (state.phase > 0) state.gap = approach(state.gap, GAP, dt * 0.55);

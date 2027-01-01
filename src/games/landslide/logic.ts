@@ -38,6 +38,8 @@ export interface State {
   logs: Log[];
   cat: { at: number } | null;
   goat: { id: number; leg: number; x: number } | null;
+  /** Who is at the flag, in the order they got there. */
+  flag: Pid[];
 }
 interface Body { v: number; vy: number; t: number; lose: number; safe: number; coyote: number; buffer: number; best: number; tumbles: number; arrived: number; hop: number; cd: number; pad: string; think: number; blind: Set<number>; pause: number; mood: number; noise: number }
 
@@ -59,7 +61,7 @@ export default defineLogic<State>({
       need: Math.ceil(n / 2), cross: false,
       climbers: crew.map((id, i) => ({ id, prog: r2(0.7 + places[i]! * START_GAP), alt: 0, st: 'run', tp: 0, safe: false })),
       boss: { x: 0, st: 'walk', at: 0 },
-      rocks: [], logs: [], cat: null, goat: null,
+      rocks: [], logs: [], cat: null, goat: null, flag: [],
     };
     const bodies = new Map<Pid, Body>(crew.map((id) => [id, { v: 0, vy: 0, t: 0, lose: 0, safe: 0, coyote: 0, buffer: 0, best: 0, tumbles: 0, arrived: 0, hop: 0, cd: 0, pad: '', think: 0, blind: new Set(), pause: 0, mood: ctx.rng.range(0.7, 1.3), noise: 0 }]));
     const boss = state.boss;
@@ -169,7 +171,7 @@ export default defineLogic<State>({
       if (Math.floor(before / 2.2) !== Math.floor(c.prog / 2.2) && !air) ctx.sfx('step', { vol: 0.12, rate: 1.1 });
       c.prog = r2(c.prog); c.alt = r2(c.alt); o.best = Math.max(o.best, c.prog);
       if (c.prog >= TOTAL - 0.1) {
-        c.st = 'top'; c.prog = TOTAL; c.alt = 0; o.arrived = ctx.time; o.cd = 1;
+        c.st = 'top'; state.flag.push(c.id); c.prog = TOTAL; c.alt = 0; o.arrived = ctx.time; o.cd = 1;
         ctx.emit('top', { id: c.id, n: topped() }); ctx.sfx('cheer'); ctx.sfx('fanfare_small', { vol: 0.8 }); ctx.buzz(c.id, 'win');
         if (topped() === state.need) end(1); else if (topped() === state.need - 1) { if (state.cross) ctx.emit('call', { a: 'ONE MORE!', b: '', color: '#ff9d5c', sec: 1.3 }); else anger('ONE MORE!'); }
       }

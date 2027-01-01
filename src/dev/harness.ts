@@ -2,6 +2,7 @@
  * Runs a minigame in one page without a server: simulation, bots, snapshots and view.
  *   /dev/harness.html?game=<id>&players=6&seed=1            live, all bots (keyboard drives player 1 with &me=1)
  *   scripts/shot.mjs drives it step by step for fast, repeatable screenshots.
+ *   &from=20   the screen is switched on 20 s into the game, like a page that was reloaded (scripts/late.mjs)
  */
 import '@/styles/fonts.css';
 import '@/styles/base.css';
@@ -27,6 +28,7 @@ const n = Number(q.get('players') ?? 6);
 const seed = Number(q.get('seed') ?? 1);
 const manual = q.has('manual');
 const human = q.has('me');
+const from = Number(q.get('from') ?? 0);
 // Steps of game time without display frames in between: no drawing may wait for the next one.
 if (manual) bakeFreely(true);
 
@@ -57,6 +59,8 @@ async function main() {
     hooks: { control: (pid, s) => { specs[pid] = s; }, event: (ev) => { events.push({ time: runner?.time ?? 0, ev }); }, buzz() {} },
     onError: (err, where) => { errors.push(`${where}: ${(err as Error)?.stack ?? err}`); console.error(where, err); },
   });
+  // What has happened by now a late screen has missed, as in real life.
+  if (from > 0) { runner.begin(); for (let i = 0; i < Math.round(from / STEP); i++) runner.step(); events = []; }
   const stage = new Stage(document.getElementById('stage')!, {
     meta, players, ...publicSides(meta, teams, solo), factory, manual, calm: q.has('calm'),
     onBanner: (b) => { banner = { text: b.text, sub: b.sub, until: stage.buffer.time + b.sec, color: b.color, kind: b.kind }; },
@@ -114,6 +118,8 @@ async function main() {
   };
   (window as any).harness = {
     meta, runner, stage, specs, errors, log, teams, solo, advance,
+    /** Seconds until this very game is decided, found out by playing it in secret. */
+    length: () => { const twin = new GameRunner({ meta, logic, players, teams, solo, seed, hooks: { control() {}, event() {}, buzz() {} } }); twin.begin(); while (!twin.result && twin.phase !== 'done') twin.step(); return twin.time; },
     idle: (sec: number) => { for (let t = 0; t < sec; t += 1 / 30) { stage.blind = t + 1 / 30 < sec; stage.tick(1 / 30); } stage.blind = false; drawHud(); },
     info: () => ({ phase: runner.phase, time: runner.time, result: runner.result, errors, specs, bytesAvg: Math.round(bytes.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, bytes.length - 1)), bytesMax: Math.max(0, ...bytes.slice(1)), bytesFull: bytes[0], stats: stage.stats }),
   };

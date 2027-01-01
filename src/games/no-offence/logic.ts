@@ -15,6 +15,8 @@ const WALK = 4.7, BODY = 0.52, CALL_CD = 4, CALL_SEC = 1.9;
 const LOUD: Record<number, number> = { 2: 3.3, 3: 4.3 };
 /** The stampede runs round this oval, in two herds that always face each other. */
 const OVAL = { x: 5.4, z: 3.1 };
+/** The bale for the closing picture: from the third tied-up person on they stand on it, a head above the two in front. */
+export const BALE = { z: 0.05, top: 1.5, front: 2, x: (winners: number) => (winners > 3 ? 5.2 : 4.7) };
 
 export interface Hand { id: Pid; team: 0 | 1; x: number; z: number; ang: number; tp: number }
 export interface Loop { n: number; /** 0 fine, 1 knotted, 2 a skunk inside */ bad: 0 | 1 | 2; /** 0 slack .. 1 at its limit */ pull: number }
@@ -30,6 +32,8 @@ export interface State {
   loops: [Loop, Loop];
   feed: Spot[];
   snout: boolean; sow: boolean; stampede: boolean;
+  /** What is new this round, and since when. In the state, so that a screen switched on right now can read it too. */
+  news: { title: string; sub: string; at: number };
   won: number | null;
 }
 
@@ -60,7 +64,7 @@ export default defineLogic<State>({
 
     const state: State = {
       round: 1, phase: 'run', bell: EVERY, hands, herd: [], own: '', loops: [{ n: 0, bad: 0, pull: 0 }, { n: 0, bad: 0, pull: 0 }],
-      feed: [], snout: false, sow: false, stampede: false, won: null,
+      feed: [], snout: false, sow: false, stampede: false, news: { title: '', sub: '', at: -99 }, won: null,
     };
 
     const control = (h: Hand) => {
@@ -120,15 +124,16 @@ export default defineLogic<State>({
       return k === 1 ? [...pair(4.2, 0), { x: 0, z: 0 }] : k === 2 ? [{ x: 0, z: 0 }, ...pair(3.7, 2.3)] : k === 3 ? [{ x: 0, z: -2.6 }, { x: 0, z: 2.6 }] : k === 4 ? [...pair(4.4, 2.5), ...pair(4.4, -2.5)] : k === 5 ? [{ x: 0, z: 0 }] : k === 6 ? pair(2, 2.5) : [];
     }
 
+    const tell = (title: string, sub: string) => { state.news = { title, sub, at: ctx.time }; };
     /** New feed, new trouble. */
     function start(k: number) {
       state.round = k; state.phase = 'run'; state.bell = ctx.time + EVERY - (k === 1 ? 0 : HOLD);
       state.feed = dinner(k);
-      if (k === 2) { Object.assign(beasts[SKUNK]!, { x: 0, z: -YARD.z - 2.2 }); ctx.emit('news', { title: 'A skunk!', sub: 'With him inside, the catch is worth nothing' }); }
-      if (k === 3) { state.sow = true; Object.assign(beasts[SOW]!, { x: 0, z: -YARD.z - 2.4 }); ctx.emit('news', { title: 'Big Bertha', sub: `She counts as ${SOW_WORTH}` }); }
-      if (k === 4) { state.snout = true; ctx.emit('news', { title: 'Where is the skunk?', sub: 'There is one pig too many' }); }
-      if (k === 5) ctx.emit('news', { title: 'One table for all', sub: 'Inside both fences counts for nobody' });
-      if (k === BELLS) { state.stampede = true; ctx.emit('news', { title: 'Stampede!', sub: 'The last bell counts double' }); ctx.sfx('rumble'); ctx.sfx('siren', { vol: 0.35 }); ctx.emit('stampede'); }
+      if (k === 2) { Object.assign(beasts[SKUNK]!, { x: 0, z: -YARD.z - 2.2 }); tell('A skunk!', 'With him inside, the catch is worth nothing'); }
+      if (k === 3) { state.sow = true; Object.assign(beasts[SOW]!, { x: 0, z: -YARD.z - 2.4 }); tell('Big Bertha', `She counts as ${SOW_WORTH}`); }
+      if (k === 4) { state.snout = true; tell('Where is the skunk?', 'There is one pig too many'); }
+      if (k === 5) tell('One table for all', 'Inside both fences counts for nobody');
+      if (k === BELLS) { state.stampede = true; tell('Stampede!', 'The last bell counts double'); ctx.sfx('rumble'); ctx.sfx('siren', { vol: 0.35 }); ctx.emit('stampede'); }
       state.feed.forEach((f, i) => ctx.after(0.1 + i * 0.14, () => { ctx.emit('feed', { i, of: state.feed.length, x: f.x, z: f.z }); ctx.sfx('thud', { vol: 0.8 }); }));
       beasts.forEach((b, i) => { b.wake = ctx.time + rng.range(0.1, 0.75); b.pile = k === 1 ? (i < 6 ? 2 : i % 2) : i < PIGS ? i % Math.max(1, state.feed.length) : rng.int(0, Math.max(0, state.feed.length - 1)); b.next = 0; b.call = null; });
       for (const h of hands) { const b = bodies.get(h.id)!, sk = ctx.skill(h.id); b.think = rng.range(0.2, 0.7); b.blow = rng.range(0.4, 3.4); b.sharp = !state.snout || rng.chance(0.3 + sk * 0.5); b.slip = crew[h.team].length > 2 && rng.chance(0.1 - sk * 0.08) ? rng.range(1.5, 4) : 0; }
@@ -146,7 +151,10 @@ export default defineLogic<State>({
         const mates = crew[h.team], i = mates.indexOf(h), m = mates.length, s = h.team ? 1 : -1;
         if (winner < 0) goals.set(h.id, { x: s * (1.3 + i * 1.8), z: 1.9 });
         else if (h.team === winner) goals.set(h.id, { x: (i - (m - 1) / 2) * 2.3 - s * -1.1, z: 1.7 });
-        else { const a = (i / m) * TAU + 0.4; goals.set(h.id, { x: s * 5.15 + Math.cos(a) * 0.68, z: 0.7 + Math.sin(a) * 0.5 }); }
+        else {
+          const back = i >= BALE.front, k = back ? i - BALE.front : i, row = back ? m - BALE.front : Math.min(m, BALE.front);
+          goals.set(h.id, { x: s * BALE.x(crew[1 - h.team]!.length) + (k - (row - 1) / 2) * 1.36, z: back ? BALE.z : m > BALE.front ? 1.2 : 0.7 });
+        }
         ctx.control(h.id, winner < 0 ? { kind: 'info', title: 'A fair share', body: 'Same number of pigs. Suspicious.', tone: 'calm' } : h.team === winner ? { kind: 'info', title: 'Good fence', body: 'The pigs would like to stay.', tone: 'good' } : { kind: 'info', title: 'Tangled', body: 'Somebody will cut you loose.', tone: 'calm' });
       }
       const scores: Record<Pid, number> = {}, display: Record<Pid, string> = {}, stats: Record<Pid, Record<string, number>> = {};

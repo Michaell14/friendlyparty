@@ -19,6 +19,6 @@ export default defineMeta({
   snapHz: 20,
   does: 'Tune to the clue',
   howTo: ['Tune to the spot your friend describes.', 'Jam words of the other clue.'],
-  tips: ['Two words are harder to jam than one.', 'Afterwards, guess on which side the other team missed.', 'Last round: one radio, one spot, both clues. The closest team takes three extra.'],
+  tips: ['Two words: one may survive the bleep.', 'Then bet: is their spot left or right of their needle?', 'Last round: one radio, one spot, both clues. The closest team takes three extra.'],
   controls: [{ icon: 'type', label: 'Write a clue' }, { icon: 'slide', label: 'Tune' }, { icon: 'choose', label: 'Left or right' }],
 });

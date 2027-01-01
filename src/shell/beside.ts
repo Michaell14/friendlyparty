@@ -4,7 +4,11 @@
  */
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
+import { isVip } from '@/engine/net';
+import { boss } from './lib';
 
 export type Beside = 'strip' | 'panel' | null;
 export const BesidePicture = createContext<Beside>(null);
 export const useBeside = () => useContext(BesidePicture);
+/** Whether this picture shows the host's keys itself. Next to a remote that runs the party they would be there twice. */
+export const useDesk = () => { const beside = useBeside(); return boss.value && !(beside === 'panel' && isVip.value); };

@@ -1,9 +1,10 @@
 /** The TV guide: three listings, tap the one you want. */
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import { listen, type KeyUser } from '@/controller/keyboard';
 import { me, shell, ui } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
+import { part } from '@/screen';
 import { drawn, PICK_CUES, pickedAt, tally, undecided } from '@/shared/between';
 import type { ShellState } from '@/shared/protocol';
 import { Icon } from './icons';
@@ -12,7 +13,7 @@ import { MODE_NAME } from './words';
 
 // The pictures of all games are a good part of a first load, so they come while people choose a character.
 const pictures = () => import('@/shell/parts/Cover');
-const Emblem = lazy(() => pictures().then((m) => ({ default: m.Emblem })));
+const Emblem = part(() => pictures().then((m) => ({ default: m.Emblem })));
 export const preloadPictures = () => void pictures().catch(() => { /* asked for again by the vote */ });
 
 export function Guide() {

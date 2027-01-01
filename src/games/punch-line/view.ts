@@ -4,11 +4,11 @@ import type { PaintOpts } from '@/characters/paint';
 import { clamp, clamp01, damp, ease, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { CORNER, HOODS, LETTERS, points, punchStep } from './card';
-import type { State } from './logic';
+import type { Down, Fight as Card, State } from './logic';
 import { arena, ball, belt, boom, caption, COMIC, cover, CREAM, dots, FLOOR, GOLD, glove, gym, headline, hooded, railAt, robe, WORDS, YELLOW } from './ring';
 
 type Scene = 'gym' | 'ring' | 'royale' | 'cover';
-interface Fight { at: number; who: [Pid, Pid]; seq: number[]; by: Pid[]; share: number[]; ko: number | null; win: number | null; gain: number[]; coach: boolean[]; step: number; landed: number; done: boolean; stuck: boolean }
+interface Fight extends Card { step: number; landed: number; done: boolean; stuck: boolean }
 interface Contender { who: Pid | null; /** letter and place in the grid */ i: number; x: number; out: number; votes: number; gain: number; won: boolean }
 interface Pow { x: number; y: number; at: number; k: number; rot: number; size: number }
 
@@ -21,7 +21,7 @@ export default defineView2D<State>((v) => {
   const restH = n > 5 ? 250 : 330; let news: [string, string] = ['', ''], quote = '';
   fx.style({ outline: INK, font: COMIC, textOutline: INK, textDepth: 6 });
 
-  let scene: Scene = 'gym', nextScene: Scene | null = null, wipeAt = -9, prompt = '', enterAt = 0, openAt = -1, fight: Fight | null = null, finalText = '', pollAt = 0, stood = 0, over = 0, winners: Pid[] = [], roar = 0, ahead = 0;
+  let scene: Scene = 'gym', nextScene: Scene | null = null, wipeAt = -9, prompt = '', enterAt = 0, openAt = Infinity, fight: Fight | null = null, finalText = '', pollAt = 0, stood = 0, over = 0, winners: Pid[] = [], roar = 0, ahead = 0, caught = false;
   const pows: Pow[] = [], jabs = [0, 0], jabAt = [-9, -9], bagSeen: number[] = v.players.map(() => 0), hitAt: number[] = v.players.map(() => -9), swing = v.players.map(() => ({ a: 0, v: 0 })), wroteAt: number[] = v.players.map(() => -9), hopAt: number[] = v.players.map(() => -9);
   let gang: Contender[] = [];
 
@@ -90,7 +90,7 @@ export default defineView2D<State>((v) => {
     v.char(id, { x: 960 - dir * (CLOSE + (480 - CLOSE) * u), y: FLOOR + 130 * u - Math.sin(u * Math.PI) * 170 + slide * 760, h: 392 + 208 * u, pose: 'ko', mood: 'dead', spin: -dir * (1 - u) * TAU * 1.0, squash: u < 1 ? 1.08 : 0.86 + Math.sin(land * Math.PI) * -0.14 + land * 0.08 });
   }
   function balloon(s: 0 | 1, text: string, t: number) {
-    const b = BALLOON[s], u = ease.outBack(clamp01((t - openAt - s * 0.55) / 0.35)); if (openAt < 0 || t < openAt + s * 0.55 || u <= 0) return;
+    const b = BALLOON[s], u = ease.outBack(clamp01((t - openAt - s * 0.55) / 0.35)); if (t < openAt + s * 0.55 || u <= 0) return;
     let x = b.x, y = b.y, rot = 0, k = u; const f = fight, tail = 960 + (s ? 1 : -1) * (f ? CLOSE + 30 : APART - 10) - x;
     if (f) { const since = t - f.at; for (let i = 0; i < f.seq.length; i++) if (f.seq[i] !== s) { const d = since - lands(f, i); if (d > 0 && d < 0.3) { x += Math.sin(d * 60) * 16 * (1 - d / 0.3); rot = Math.sin(d * 50) * 0.02; } } if (f.ko !== null && f.ko !== s) { const d = since - lands(f, f.seq.length); if (d > 0) { y += d * d * 1500 - d * 160; rot = d * (s ? 1.1 : -1.1); if (d > 0.9) return; } } else if (since > lands(f, f.seq.length) && f.win === s) k *= 1.05 + Math.sin(t * 6) * 0.01; }
     g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); bubble(g, -BW / 2, -BH / 2, BW, BH, tail, 508 - b.y, { kind: 'say', fill: '#ffffff', stroke: INK, lw: 10, shadow: 12, r: 66 });
@@ -143,7 +143,7 @@ export default defineView2D<State>((v) => {
     if (f) {
       bars(f, t, dt); const d = t - f.at - lands(f, f.seq.length);
       if (d > 0.3) for (const k of [0, 1] as const) { const u = ease.outBack(clamp01((d - 0.3) / 0.3)), x = k ? 1590 : 330, y = 610; if (f.ko !== null && f.ko !== k) continue; displayText(g, f.seq.length ? `${Math.round(f.share[k]! * 100)}%` : '?', x, y, { size: 150, family: COMIC, fill: f.win === k ? YELLOW : '#ffffff', outline: INK, outlineW: 16, depth: 9, scale: u, rot: k ? 0.05 : -0.05 }); displayText(g, `+${points(f.gain[k]!)}`, x, y + 104, { size: 68, family: COMIC, fill: '#ffffff', outline: INK, outlineW: 11, depth: 5, scale: u }); if (f.coach[k] && u > 0.5) { g.font = font(36, 'Gabarito', 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = INK; g.lineWidth = 9; g.strokeText('Coach helped', x, y + 164); g.fillStyle = CREAM; g.fillText('Coach helped', x, y + 164); } }
-    } else if (s.phase === 'vote' && openAt > 0 && t > openAt + 0.9) lamps(s, 604);
+    } else if (s.phase === 'vote' && t > openAt + 0.9) lamps(s, 604);
     drawPows(t); frontRow(t); if (f) { splat(f, t); shout(f, t); }
   }
   /** KNOCKOUT! takes the place of the line that lost, and waits until its balloon has dropped out of the way. */
@@ -184,8 +184,25 @@ export default defineView2D<State>((v) => {
     headline(g, ...news);
   }
 
+  const lineUp = () => { gang = v.players.map((_, i) => ({ who: null, i, x: 960 + (i - (n - 1) / 2) * Math.min(300, 1620 / n), out: 0, votes: 0, gain: 0, won: false })); };
+  const unmask = (q: Down, t: number) => { Object.assign(gang[q.i]!, { who: q.id, won: q.won, votes: q.votes, gain: q.gain, out: q.won ? 0 : t }); if (q.won) stood = t; };
+  /** A screen that comes on late walks straight into what is going on: no wipe, and nobody is hit twice. */
+  function catchUp(s: State) {
+    if (caught) return; caught = true; const t = v.clock;
+    v.players.forEach((_, i) => { bagSeen[i] = s.p[i]!.bag; }); if (s.phase === 'intro' || s.phase === 'write') return;
+    enterAt = t - 2;
+    if (s.phase === 'enter' || s.phase === 'vote' || s.phase === 'fight' || s.phase === 'result') {
+      scene = 'ring'; prompt = s.text; jabs[0] = s.jab[0]!; jabs[1] = s.jab[1]!; if (s.a.length) openAt = t - 2;
+      if (s.fight) { const since = v.time - s.fight.at; fight = { ...s.fight, at: t - since, step: punchStep(s.fight.seq.length), landed: 0, done: false, stuck: false }; const end = lands(fight, fight.seq.length); fight.landed = fight.seq.filter((_, k) => since > lands(fight!, k)).length; fight.done = since > end; fight.stuck = since > end + FLY; }
+      return;
+    }
+    finalText = s.text; if (s.phase === 'final') return;
+    scene = 'royale'; pollAt = t - 3; lineUp(); for (const q of s.down) unmask(q, t - 5);
+  }
+
   return {
     frame(s, dt) {
+      catchUp(s);
       const t = v.clock; roar = Math.max(0, roar - dt);
       if (nextScene && t - wipeAt > 0.3) { scene = nextScene; nextScene = null; }
       if (scene === 'gym') drawGym(s, t, dt); else if (scene === 'ring') drawRing(s, t, dt); else if (scene === 'royale') drawRoyale(s, t, dt); else drawCover(t);
@@ -195,18 +212,19 @@ export default defineView2D<State>((v) => {
 
     // Events may arrive a moment before the state that belongs to them, so each one brings its own facts.
     event(name, d, s) {
+      catchUp(s);
       const t = v.clock;
       if (name === 'wrote') { const i = slot(d.id); wroteAt[i] = t; fx.burst({ x: seat(i) - 34, y: 966 - 380, n: 10, kind: 'star', color: [YELLOW, CREAM, CORNER[0]], speed: 380, size: 24 }); }
-      else if (name === 'enter') { prompt = d.text; enterAt = t + (scene === 'ring' ? 0 : 0.3); openAt = -1; fight = null; jabs[0] = jabs[1] = 0; hp[0] = hp[1] = 1; go('ring'); }
+      else if (name === 'enter') { prompt = d.text; enterAt = t + (scene === 'ring' ? 0 : 0.3); openAt = Infinity; fight = null; jabs[0] = jabs[1] = 0; hp[0] = hp[1] = 1; go('ring'); }
       else if (name === 'open') openAt = t;
       else if (name === 'fight') { fight = { ...d, at: t, step: punchStep(d.seq.length), landed: 0, done: false, stuck: false }; for (const k of [-1, 1]) fx.burst({ x: 960 + k * APART, y: FLOOR - 190, n: 14, kind: 'smoke', color: [CREAM, '#ffffff'], speed: 420, size: 60, life: 0.6 }); roar = 0.9; }
       else if (name === 'cheer') { const i = slot(d.id); hopAt[i] = t; fx.burst({ x: seat(i), y: 905, n: 3, kind: 'star', color: [YELLOW, CREAM], speed: 300, size: 20 }); }
       else if (name === 'quote') quote = d.text;
       else if (name === 'final') { finalText = d.text; enterAt = t; wroteAt.fill(-9); go('gym'); }
-      else if (name === 'poll') { pollAt = t + 0.3; gang = v.players.map((_, i) => ({ who: null, i, x: 960 + (i - (n - 1) / 2) * Math.min(300, 1620 / n), out: 0, votes: 0, gain: 0, won: false })); go('royale'); }
+      else if (name === 'poll') { pollAt = t + 0.3; lineUp(); go('royale'); }
       else if (name === 'royale') { (d.who as Pid[]).forEach((id, i) => { gang[i]!.who = id; }); }
-      else if (name === 'out') { const c = gang[d.i]!; Object.assign(c, { who: d.id, out: t, votes: d.votes, gain: d.gain }); pow(c.x, FLOOR - 190, 0.8); fx.shake(0.3); fx.hitstop(0.05); fx.text(c.x, 1046, `${v.player(d.id).name} ${d.gain ? `+${points(d.gain)}` : ''}`, { color: d.gain ? YELLOW : '#ffffff', size: 54, life: 1.3, rise: 8 }); }
-      else if (name === 'belt') { for (const q of d.list as { i: number; id: Pid; votes: number; gain: number }[]) Object.assign(gang[q.i]!, { who: q.id, won: true, votes: q.votes, gain: q.gain }); stood = t; fx.flash('#fff6df', 0.16, 0.6); fx.shake(0.5); for (const x of [480, 960, 1440]) fx.burst({ x, y: 200, n: 30, kind: 'confetti', color: [YELLOW, CORNER[0], CORNER[1], CREAM, GOLD], speed: 760, gravity: 520, life: 3 }); }
+      else if (name === 'out') { const c = gang[d.i]!; unmask(d, t); pow(c.x, FLOOR - 190, 0.8); fx.shake(0.3); fx.hitstop(0.05); fx.text(c.x, 1046, `${v.player(d.id).name} ${d.gain ? `+${points(d.gain)}` : ''}`, { color: d.gain ? YELLOW : '#ffffff', size: 54, life: 1.3, rise: 8 }); }
+      else if (name === 'belt') { for (const q of d.list as Down[]) unmask(q, t); fx.flash('#fff6df', 0.16, 0.6); fx.shake(0.5); for (const x of [480, 960, 1440]) fx.burst({ x, y: 200, n: 30, kind: 'confetti', color: [YELLOW, CORNER[0], CORNER[1], CREAM, GOLD], speed: 760, gravity: 520, life: 3 }); }
       else if (name === 'finish') { winners = d.winners; over = t; const top = s.p.find((p) => p.id === winners[0])!; news = [winners.length > 1 ? 'It is a draw!' : `${v.player(top.id).name} wins!`, `${points(top.pts)} points${s.p.some((p) => p.pts === top.pts && !winners.includes(p.id)) ? ', by a nose' : ''}`]; go('cover'); for (let i = 0; i < 4; i++) fx.burst({ x: 300 + i * 440, y: 120, n: 26, kind: 'confetti', color: [YELLOW, CORNER[1], CREAM, GOLD], speed: 760, gravity: 480, life: 3.4 }); }
     },
   };

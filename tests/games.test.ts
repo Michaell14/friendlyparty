@@ -80,6 +80,14 @@ describe.each(games.map((g) => [g.id, g] as const))('%s', (id, meta) => {
     expect(a.finishedAt).toBe(b.finishedAt);
   });
 
+  it('plays on when people leave and come back', async () => {
+    for (const [n, seed] of [[4, 3], [8, 5], [6, 8]] as const) {
+      const r = await simulate(id, n, seed, [], true);
+      expect(r.errors, `${n} players, seed ${seed}`).toEqual([]);
+      expect(r.timedOut).toBe(false);
+    }
+  });
+
   it('finishes even if some humans never touch their phone', async () => {
     const r = await simulate(id, 6, 7, [0, 3, 5]);
     expect(r.errors).toEqual([]);

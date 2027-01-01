@@ -76,6 +76,16 @@ export default defineView3D<State>((v) => {
     const k = (z + 6.6) / 3; return k < 1 ? Math.sin(k * Math.PI) * 0.8 : 0;
   };
 
+  /** Pressed flat onto the ball, face out, and round they go. */
+  function stick(a: Actor, g: (typeof giants)[number]) {
+    const rig = a.rig, G = rig.group;
+    dir.set(a.x - g.x, 0, a.z - g.z).normalize(); if (dir.lengthSq() < 0.5) dir.set(0, 0, 1);
+    G.removeFromParent(); g.g.add(G);
+    const inv = g.g.quaternion.clone().invert(), out = dir.clone().applyQuaternion(inv), top = up.clone().applyQuaternion(inv);
+    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(top, out).normalize(), top, out);
+    G.quaternion.setFromRotationMatrix(m); G.scale.set(SIZE * 1.15, SIZE * 1.15, 0.5); G.position.copy(out).multiplyScalar(ROLL_R * 0.98).addScaledVector(top, -rig.height * SIZE * 0.55);
+  }
+
   return {
     frame(s, dt) {
       const t = v.clock;
@@ -112,6 +122,8 @@ export default defineView3D<State>((v) => {
         const ice = q.st === 'ice', stuck = q.st === 'roll';
         root.position.set(q.x, 0, q.z); root.visible = true;
         a.ring.visible = !stuck;
+        // Somebody was rolled up before this screen came on: they belong on the ball that is where they are.
+        if (stuck && rig.group.parent === root) { const g = giants.find((o) => o.g.visible && Math.hypot(o.x - q.x, o.z - q.z) < ROLL_R); if (g) stick(a, g); }
         if (!stuck) {
           // Snowmen turn to face us, everybody else looks where they run.
           rig.group.rotation.y = ice ? dampAngle(rig.group.rotation.y, 0, 8, dt) : a.yaw * (1 - 0.72 * pose); a.man.rotation.y = rig.group.rotation.y;
@@ -253,16 +265,9 @@ export default defineView3D<State>((v) => {
         const by = byId.get(d.by); if (by) { by.joy = 1.5; say(a!.x, 2.8, a!.z, 'thanks!', '#fff1c2', 50); }
       } else if (name === 'grab') { a!.joy = 1; a!.rig.squash(-0.4); kit.fx.burst({ x: a!.x, y: 1.6, z: a!.z }, { n: 10, kind: 'star', color: '#bfe6ff', speed: 5, size: 0.34 }); }
       else if (name === 'stick') {
-        // Pressed flat onto the ball, face out, and round they go.
         const g = giants.find((q) => q.id === d.ball);
         if (!g) return;
-        const rig = a!.rig, G = rig.group;
-        dir.set(a!.x - g.x, 0, a!.z - g.z).normalize(); if (dir.lengthSq() < 0.5) dir.set(0, 0, 1);
-        G.removeFromParent(); g.g.add(G);
-        const inv = g.g.quaternion.clone().invert(), out = dir.clone().applyQuaternion(inv), top = up.clone().applyQuaternion(inv);
-        const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(top, out).normalize(), top, out);
-        G.quaternion.setFromRotationMatrix(m); G.scale.set(SIZE * 1.15, SIZE * 1.15, 0.5); G.position.copy(out).multiplyScalar(ROLL_R * 0.98).addScaledVector(top, -rig.height * SIZE * 0.55);
-        a!.st = 'roll'; kit.cam.punch(0.5); say(a!.x, 3, a!.z, 'rolled up!', '#ffffff', 72);
+        stick(a!, g); a!.st = 'roll'; kit.cam.punch(0.5); say(a!.x, 3, a!.z, 'rolled up!', '#ffffff', 72);
       } else if (name === 'crash') {
         kit.cam.shake(0.7, 0.5); kit.cheer(1, 2);
         kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 60, kind: 'chunk', color: ['#ffffff', '#dbe6ff'], speed: 12, size: 0.42 }); kit.fx.burst({ x: d.x, y: 1.2, z: d.z }, { n: 6, kind: 'smoke', color: '#c9d3f7', speed: 6, size: 0.5, life: 0.45 });

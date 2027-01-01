@@ -24,7 +24,7 @@ export default defineView2D<State>((v) => {
   const actors: Actor[] = walls.map(() => ({ look: 0, lit: true, u: 0, vu: 0, push: new Spring(0, 4.6, 0.4), brace: 9, parry: 9, hurt: 9, joy: 0, gone: 9, back: 9, sq: new Spring(1, 4, 0.4), glow: 0 }));
   const comets = new Map<number, Comet>();
   v.players.forEach((p, i) => warmChar(p.char, { h: (spots[i]!.h * g.canvas.width) / 1920, style: 'glass', color: p.color, view: 'front' }, ['idle', 'push', 'punch', 'hit', 'cheer']));
-  for (const p of v.players) warmChar(p.char, { h: (430 * g.canvas.width) / 1920, style: 'glass', color: p.color, view: 'front', mood: 'happy' }, ['cheer']);
+  for (const p of v.players) warmChar(p.char, { h: (400 * g.canvas.width) / 1920, style: 'glass', color: p.color, view: 'front', mood: 'happy' }, ['cheer']);
   const rays = bake(1100, 1100, (c) => { sunburst(c, 550, 550, 550, 14, INKS.gold); c.globalCompositeOperation = 'destination-in'; const f = c.createRadialGradient(550, 550, 160, 550, 550, 550); f.addColorStop(0, '#000'); f.addColorStop(1, 'transparent'); c.fillStyle = f; c.fillRect(0, 0, 1100, 1100); });
   let bells = 0, toll = 9, over = false, winner = -1, end = 0, party = 0;
 
@@ -159,7 +159,7 @@ export default defineView2D<State>((v) => {
       });
       else if (winner >= 0) {
         // The last figure steps into the heart of the window.
-        const k = ease.outBack(clamp(end / 0.75, 0, 1)), sp = spots[winner]!, c = colors[winner]!, r = 296 * ease.outCubic(clamp(end / 0.5, 0, 1)), h = lerp(sp.h, 430, k), pl = v.players[winner]!;
+        const k = ease.outBack(clamp(end / 0.75, 0, 1)), sp = spots[winner]!, c = colors[winner]!, r = 296 * ease.outCubic(clamp(end / 0.5, 0, 1)), h = lerp(sp.h, 400, k), pl = v.players[winner]!;
         // Dark for a breath, then the light of the winner falls through the whole window.
         const dawn = clamp((end - HEAL) / (n * NEXT), 0, 1);
         if (dawn > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.2 * dawn; g.translate(CX, CY); g.rotate(t * 0.1); g.drawImage(rays, -1100, -1100, 2200, 2200); g.restore(); }
@@ -167,16 +167,16 @@ export default defineView2D<State>((v) => {
         g.save(); g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.fillStyle = INKS.cream; g.fill(); g.clip(); sunburst(g, CX, CY, 330, 16, mix(c, INKS.gold, 0.35), t * 0.25); g.fillStyle = INKS.cream; g.beginPath(); g.arc(CX, CY - 20, r * 0.62, 0, TAU); g.fill(); g.restore();
         g.strokeStyle = INKS.lead; g.lineWidth = 26; g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.stroke(); g.strokeStyle = INKS.gold; g.lineWidth = 12; g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.stroke();
         g.lineWidth = 5; g.strokeStyle = INKS.lead; g.beginPath(); g.arc(CX, CY - 20, r * 0.62, 0, TAU); g.stroke();
-        v.char(pl.id, { x: lerp(sp.x, CX, k), y: lerp(sp.y + sp.h / 2, CY + 206, k) - Math.abs(Math.sin(t * 6)) * 16 * k, h, pose: end < 0.6 ? 'jump' : Math.floor(end / 1.5) % 2 ? 'dance' : 'cheer', mood: 'happy', t });
+        v.char(pl.id, { x: lerp(sp.x, CX, k), y: lerp(sp.y + sp.h / 2, CY + 160, k) - Math.abs(Math.sin(t * 6)) * 16 * k, h, pose: end < 0.6 ? 'jump' : Math.floor(end / 1.5) % 2 ? 'dance' : 'cheer', mood: 'happy', t });
         const q = ease.outBack(clamp((end - 0.8) / 0.35, 0, 1));
         if (q > 0) {
-          // A lead banner across the foot of the medallion.
-          g.save(); g.translate(CX, CY + 300); g.scale(q, 1);
-          for (const [e, f] of [[9, INKS.lead], [0, INKS.gold], [-8, INKS.lead], [-13, c]] as const) { g.fillStyle = f; g.beginPath(); g.moveTo(-430 - e * 1.6, 0); g.lineTo(-380 - e, -54 - e); g.lineTo(380 + e, -54 - e); g.lineTo(430 + e * 1.6, 0); g.lineTo(380 + e, 54 + e); g.lineTo(-380 - e, 54 + e); g.closePath(); g.fill(); }
+          // A lead banner across the foot of the medallion. It ends above the faces in the lower panes, and its tips stay clear of those at the sides.
+          g.save(); g.translate(CX, CY + 208); g.scale(q, 1);
+          for (const [e, f] of [[9, INKS.lead], [0, INKS.gold], [-8, INKS.lead], [-13, c]] as const) { g.fillStyle = f; g.beginPath(); g.moveTo(-290 - e * 1.6, 0); g.lineTo(-250 - e, -42 - e); g.lineTo(250 + e, -42 - e); g.lineTo(290 + e * 1.6, 0); g.lineTo(250 + e, 42 + e); g.lineTo(-250 - e, 42 + e); g.closePath(); g.fill(); }
           g.restore();
-          displayText(g, PRAISE[s.panes[winner]!.lives]!, CX, CY + 300, { size: 62, maxW: 720, fill: INKS.cream, outline: INKS.lead, outlineW: 9, depth: 5, scale: q });
+          displayText(g, PRAISE[s.panes[winner]!.lives]!, CX, CY + 208, { size: 50, maxW: 490, fill: INKS.cream, outline: INKS.lead, outlineW: 8, depth: 4, scale: q });
         }
-        if (end > 0.9) v.tag(pl.id, CX, CY + 404, { size: 34 });
+        if (end > 0.9) v.tag(pl.id, CX, CY + 301, { size: 32 });
         if (end > 0.5 && (party -= dt) < 0) { party = v.quality === 'high' ? 0.12 : 0.28; const a = v.rng.range(0, TAU); fx.burst({ x: CX + Math.cos(a) * oval(a) * 0.9, y: CY + Math.sin(a) * oval(a) * 0.9 - 60, n: 5, kind: 'shard', color: [c, INKS.gold, INKS.cream, mix(c, '#ffffff', 0.5)], speed: 160, size: 24, life: 1.8, gravity: 260 }); }
       }
     },

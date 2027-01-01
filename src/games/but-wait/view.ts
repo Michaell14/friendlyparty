@@ -61,17 +61,18 @@ export default defineView2D<State>(async (v) => {
   }
 
   function heapUp(s: State, t: number) {
+    const late = offer < 0 && s.heap !== ''; // a screen that comes on in the middle
     if (s.offer !== offer || (s.ph === 'open' && phase !== 'open')) { offer = s.offer; pieces = []; veil = OFFERS[s.offer]!.cloth ? 1 : 0; shown = 0; lift = 0; for (const d of drape) d.set(0); }
     if (s.ph !== phase) { phase = s.ph; phaseAt = t; }
     const cloth = s.heap !== '' && isBulge(s.heap[0]!);
     if (veil && s.heap && !cloth) {
       veil = 0; unveiledAt = t; price = String(s.total ?? 0).replace('-', '−'); pop.set(1.5);
-      pieces = [...s.heap].map((code, i) => ({ code, ...heapSpot(i), at: t - FALL + (i % 4) * 0.03, sq: new Spring(0.7, 3.4, 0.3) }));
+      pieces = [...s.heap].map((code, i) => ({ code, ...heapSpot(i), at: t - FALL + (i % 4) * 0.03, sq: new Spring(0.7, 3.4, 0.3), by: s.gifts[i] }));
     }
     for (let i = pieces.length; i < s.heap.length; i++) {
-      const code = s.heap[i]!, bird = code === 'G' || code === ALIVE ? birds.find((b) => !b.home && t > b.at + b.sec - 0.3) : undefined;
-      pieces.push({ code, ...heapSpot(i), at: t, sq: new Spring(1, 3.4, 0.3), by: bird?.id }); landAt = t; from = bird?.id ?? null;
+      pieces.push({ code: s.heap[i]!, ...heapSpot(i), at: late ? t - FALL : t, sq: new Spring(1, 3.4, 0.3), by: s.gifts[i] }); if (!late) { landAt = t; from = s.gifts[i] ?? null; }
     }
+    if (late) { lift = -1; shown = pieces.length; price = s.total === null ? '?' : String(s.total).replace('-', '−'); }
     if (!pieces.length || t < landAt + FALL || shown === pieces.length) return;
     // Touchdown.
     const fresh = pieces.slice(shown); shown = pieces.length;
@@ -146,7 +147,7 @@ export default defineView2D<State>(async (v) => {
     if (w >= 0 && w < 1) { g.save(); g.globalAlpha = 1 - w; g.translate(TABLE.x + w * 900, TABLE.y - 200 - w * 260); g.rotate(w * 1.2); g.beginPath(); g.moveTo(-300, 60); g.quadraticCurveTo(-120, -160, 60, -60); g.quadraticCurveTo(220, 20, 320, -120); g.quadraticCurveTo(260, 120, 40, 90); g.quadraticCurveTo(-140, 60, -300, 60); g.fillStyle = C.teal; g.fill(); g.restore(); }
     if (!pieces.length || s.ph === 'open' || shouting(s, t)) return;
     const high = veil ? 210 : Math.max(120, ...pieces.slice(0, shown).map((p) => TABLE.y - p.y + (THINGS[p.code]!.size > 1 ? 168 : 140)));
-    lift = damp(lift, high, 7, dt);
+    lift = lift < 0 ? high : damp(lift, high, 7, dt);
     const y = Math.max(222, TABLE.y - lift - 92), sc = pop.step(1, dt), low = price.startsWith('−');
     displayText(g, price, TABLE.x, y, { size: 178, fill: low ? '#ff8a7a' : C.cream, outline: C.plum, depthColor: low ? '#8e2440' : C.gold2, depth: 14, scale: sc });
     const age = t - gain.at;
@@ -282,6 +283,8 @@ export default defineView2D<State>(async (v) => {
   return {
     frame(s, dt) {
       const t = v.clock;
+      // What was bought before this screen came on is at home already.
+      if (offer < 0) for (const h of houseOf.values()) { const home = s.homes[h.id]!; deliver(h, home.all, true); for (const o of h.own) o.at = -9; if (home.st === 1 && home.got === null) h.sack = 0.01; }
       heapUp(s, t);
       for (const h of houseOf.values()) { const all = s.homes[h.id]!.all; if (all.length > h.own.length) deliver(h, all, h.sack < 0); if (s.ph === 'open') { h.sack = -9; h.react = 0; } }
       g.drawImage(back, 0, 0, 1920, EDGE + 40);

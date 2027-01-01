@@ -16,6 +16,8 @@ export interface Card {
   id: string; text: string;
   /** The rest is empty until the card is revealed. Without authors a fake comes from the office. */
   by: Pid[]; votes: Pid[]; laughs: number; real: boolean; open: boolean;
+  /** Readers it brought in, per player. */
+  gain: Record<Pid, number>;
 }
 export interface State {
   phase: 'intro' | 'write' | 'print' | 'vote' | 'reveal' | 'end';
@@ -115,7 +117,7 @@ export default defineLogic<State>({
       while (list.length < 5) { const text = office(); if (list.some((e) => near(e.text, text))) break; list.push({ text, by: [], real: false, votes: [], laughs: 0 }); }
       entries = rng.shuffle(list);
       state.phase = 'print'; quiet(); ctx.emit('print', { n: state.n }); ctx.sfx('engine', { vol: 0.6, rate: state.n === ROUNDS ? 1.3 : 1.05 });
-      state.cards = entries.map((e, i) => ({ id: `${state.n}${LETTERS[i]}`, text: e.text, by: [], votes: [], laughs: 0, real: false, open: false }));
+      state.cards = entries.map((e, i) => ({ id: `${state.n}${LETTERS[i]}`, text: e.text, by: [], votes: [], laughs: 0, real: false, open: false, gain: {} }));
       ctx.after(PRINT, vote);
     }
 
@@ -183,7 +185,7 @@ export default defineLogic<State>({
     /** Fakes nobody believed go together. */
     function sweep(list: number[]) {
       const gain: Record<Pid, number> = {};
-      for (const i of list) { uncover(i); Object.assign(gain, count(entries[i]!)); }
+      for (const i of list) { uncover(i); Object.assign(gain, (state.cards[i]!.gain = count(entries[i]!))); }
       hud(); ctx.emit('sweep', { list: list.map((i) => ({ i, by: entries[i]!.by })), gain }); ctx.sfx('page'); ctx.sfx('aww', { vol: 0.4 });
       for (const i of list) for (const id of entries[i]!.by) info(id, 'Nobody bought it', gain[id] ? `But they laughed. +${readers(gain[id]!)} readers.` : 'Too honest for this business.', 'bad');
     }
@@ -194,9 +196,9 @@ export default defineLogic<State>({
       ctx.emit('open', { i, text: e.text, votes: e.votes }); ctx.sfx('whoosh', { vol: 0.7 }); ctx.sfx('drumroll', { vol: 0.35 });
     }
     function mark(i: number) {
-      const e = entries[i]!; uncover(i); const gain = count(e), k = factor();
+      const e = entries[i]!; uncover(i); const gain = (state.cards[i]!.gain = count(e)), k = factor();
       if (e.real) state.source = story().source;
-      hud(); ctx.emit('mark', { text: e.text, real: e.real, by: e.by, votes: e.votes, laughs: e.laughs, gain, all: e.votes.length === n - (e.real ? 0 : e.by.length) && n > 2 }); ctx.sfx('stamp');
+      hud(); ctx.emit('mark', { text: e.text, real: e.real, by: e.by, votes: e.votes, laughs: e.laughs, gain }); ctx.sfx('stamp');
       if (e.real) {
         for (const id of ids) { const ok = e.votes.includes(id); info(id, ok ? 'You found it!' : 'It was true', ok ? `+${readers(TRUTH * k)} readers` : e.text, ok ? 'good' : 'bad'); ctx.buzz(id, ok ? 'win' : 'lose'); }
         ctx.sfx(e.votes.length ? 'correct' : 'sting_bad'); ctx.sfx(e.votes.length > n / 2 ? 'cheer' : e.votes.length ? 'applause' : 'gasp', { vol: 0.8 });

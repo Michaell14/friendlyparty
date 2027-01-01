@@ -71,7 +71,7 @@ export default defineView3D<State>((v) => {
   let playing = false, hushed = -9, heard = -1, song = 0, belt = 0, rod = 0, baton = 0, raiseAt = -9, drop = 0, over = -1, champ: Actor | null = null, endX = 0, endZ = 0, running = 0, called = '', callAt = -9, callFor = 1.15, callSize = 118, callY = 235;
   const tugs = set.big.line.map(() => -9);
   /** The stage of the final: 0 below the floor, 1 up. */
-  let pod = 0, podAt = -9, wasFinal = false, puffNo = 0;
+  let here = false, pod = 0, podAt = -9, wasFinal = false, puffNo = 0;
   const podY = () => LIFT - (1 - pod) * 1.3;
   /** Height of the floor somewhere in the hall. */
   const floor = (x: number, z: number) => {
@@ -91,6 +91,7 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, beat = (v.time - s.song) / BEAT, hush = v.time < hushed + HUSH && v.time >= hushed, dancing = s.ph === 'dance' && !hush && over < 0;
+      if (!here) { here = true; if (v.time > 2.6) kit.cam.set(shot.pos, shot.look, FOV); } // the way in belongs to the beginning
       if (v.time > 0) {
         const on = over < 0 ? dancing : t > over + 0.6; music(on);
         if (on && v.time > heard) { heard = v.time; syncMusic(Math.max(0, v.time - s.song)); }
@@ -100,7 +101,11 @@ export default defineView3D<State>((v) => {
 
       // Carpet, bulbs, ropes, band leader
       running = damp(running, s.ph === 'dance' ? pace(s.round) * s.dir : 0, 7, dt); belt += running * dt;
-      if (s.final !== wasFinal) { wasFinal = s.final; podAt = t + 0.1; set.pod.root.visible = true; for (let i = 0; i < set.big.at.length; i++) set.big.posts.hide(i); set.big.posts.commit(); for (let i = 0; i < set.big.line.length; i++) set.big.ropes.hide(i); set.big.ropes.commit(); }
+      if (s.final !== wasFinal) {
+        wasFinal = s.final; const late = t < 0.5; podAt = late ? -9 : t + 0.1; // a screen that comes on in the final finds the small stage ready
+        if (over < 0) { if (late) kit.cam.set(close.pos, close.look, FOV); else kit.cam.to(close.pos, close.look, 2, FOV); }
+        set.pod.root.visible = true; for (let i = 0; i < set.big.at.length; i++) set.big.posts.hide(i); set.big.posts.commit(); for (let i = 0; i < set.big.line.length; i++) set.big.ropes.hide(i); set.big.ropes.commit();
+      }
       pod = s.final ? ease.outBack(clamp01((t - podAt) / 1.1)) : 0; set.pod.root.position.y = podY();
       const now = s.final ? set.pod.ring : set.big, H = now.h, mid = (H.rope + H.rim) / 2, len = lapLength(H, mid), m2 = s.final ? Math.round(len / 2.3) : M, base = s.final ? podY() : 0;
       for (let i = 0; i < M; i++) { if (i >= m2) { chev.hide(i); continue; } const p = lap(H, mid, (i / m2) * len + belt); chev.set(i, p.x, base + 0.145, p.z, { ry: p.a + (s.dir < 0 ? Math.PI : 0), color: gold }); }
@@ -282,7 +287,7 @@ export default defineView3D<State>((v) => {
         case 'round': {
           v.sfx('aww', { vol: 0.7 }); v.sfx('applause', { vol: 0.35 }); const many = d.out.length; if (over < 0 && !s.final) call(many > 2 ? 'No seats!' : `No seat for ${named(d.out, 'and')}`, 1.5); break;
         }
-        case 'swap': v.sfx('reel', { vol: 0.45 }); if (d.final) { kit.cam.to(close.pos, close.look, 2, FOV); v.sfx('rumble', { vol: 0.35 }); call(`${named(s.folk.filter((g) => g.st !== 'out').map((g) => g.id), 'or')}?`, 2.1, true); v.sfx('sting_reveal', { vol: 0.7 }); } break;
+        case 'swap': v.sfx('reel', { vol: 0.45 }); if (d.final) { v.sfx('rumble', { vol: 0.35 }); call(`${named(s.folk.filter((g) => g.st !== 'out').map((g) => g.id), 'or')}?`, 2.1, true); v.sfx('sting_reveal', { vol: 0.7 }); } break;
         case 'take': v.sfx('pickup', { vol: 0.6 }); break;
         case 'put': v.sfx('place', { vol: 0.7 }); kit.fx.dust({ x: d.x, y: 0.25, z: d.z }, { n: 6, color: NAVY }); break;
         case 'honk': if (a) { a.honk = t; a.rig.squash(0.35); v.sfx('horn', { vol: 0.4, rate: 0.8 + (a.i % 5) * 0.12 }); for (const k of [0, 0.08]) { const p = puffs[puffNo++ % puffs.length]!; p.at = t + k; p.x = a.x; p.z = a.z + 0.9; p.tx = d.x; p.tz = d.z; } } break;

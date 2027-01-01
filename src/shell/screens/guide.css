@@ -15,7 +15,7 @@
 .gd-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: calc(var(--u) * 680); overflow: hidden; text-align: left; transition: transform 160ms var(--out); }
 .gd-card > :not(.gd-art) { margin-inline: calc(var(--u) * 28); }
 .gd-art { flex: none; height: calc(var(--u) * 318); border-bottom: calc(var(--u) * 5) solid var(--ink); }
-.gd-art .cover-emb { right: auto; left: 50%; margin-left: -42cqh; }
+.gd-art .cover-emb { left: 0; right: 0; margin: 0 auto; }
 /* Which key chooses it, for somebody who plays on this very computer. Never under 14 px, however small the window. */
 .gd-card { position: relative; }
 .gd-cap { position: absolute; left: 0; top: calc(var(--u) * 20); font-size: max(calc(var(--u) * 40), 14px); }

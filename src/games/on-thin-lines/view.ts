@@ -88,6 +88,9 @@ export default defineView3D<State>((v) => {
         if (fade < 1 && !vanished) { vanished = true; v.sfx('glass_break', { vol: 0.3, rate: 1.5 }); const p = trace(fig, 26, s.twist === 'mirror'), k = big.mesh.scale.x, c = Math.cos(-bigAt.a), w = Math.sin(-bigAt.a); for (let i = 0; i < p.length; i += 2) { const x = p[i]! - bigX, z = p[i + 1]! - bigZ; kit.fx.burst({ x: bigAt.x + (x * c - z * w) * k, y: 0.5, z: bigAt.z + (x * w + z * c) * k }, { n: 3, kind: 'spark', color: [GOLD, '#ffffff'], speed: 2.5, size: 0.26, life: 0.9, gravity: -2 }); } }
       } else if (over < 0) big.show(0, 0); else big.show(ease.inOutQuad(clamp01((t - over - 0.5) / 1.6)), 1.1);
 
+      // Who was best stands on the cards as well: a screen that comes on between them has missed the word.
+      if (s.ph === 'judge' && !best.length) { const sums = Object.entries(s.marks).map(([id, m]) => ({ id, sum: m.reduce((a, b) => a + b, 0) })), top = Math.max(0, ...sums.map((q) => q.sum)); if (top > 0) best = sums.filter((q) => q.sum === top).map((q) => q.id); }
+
       // Skaters
       const u = s.ph === 'skate' ? ease.inOutQuad(clamp01((pt - 0.4) / (SKATE - 0.85))) : 1;
       let moving = false;

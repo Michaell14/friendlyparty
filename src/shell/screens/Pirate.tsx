@@ -48,7 +48,7 @@ export function Pirate({ s }: { s: ShellState }) {
     if (i === 2) audio.sfx('peel');
     if (i === 3) audio.sfx('stamp');
   });
-  useEffect(() => { void import('@/ui/GameScreen').then((m) => m.preloadGame(g.id)); }, [g.id]);
+  useEffect(() => { void import('@/ui/GameScreen').then((m) => m.preloadGame(g.id)).catch(() => { /* asked for again when it is time */ }); }, [g.id]);
   // Joining late: the hijack is history, everything is simply there.
   const late = useMemo(() => clock() > LETTERS, []);
   // Who plays alone, or that anybody does, is never told: then there is no line-up at all.

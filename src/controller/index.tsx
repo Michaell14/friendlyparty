@@ -11,10 +11,11 @@
  * survive); change `key` for a fresh widget. PadButton.cooldown runs from 1 (just used) to 0 (ready).
  */
 import type { ComponentType, CSSProperties } from 'preact';
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { hasKeys } from '@/engine/device';
 import { controller, vibrate } from '@/engine/net';
+import { load } from '@/screen';
 import type { RoomPlayer } from '@/shared/protocol';
 import type { ControllerKind, ControllerSpec } from '@/shared/types';
 import { textOn } from '@/ui/color';
@@ -34,7 +35,7 @@ export { easy, leftHanded } from './comfort';
 
 // Rarely used and heavier, so they load on their own; fetched ahead while the phone has nothing to do.
 const loadTools = () => import('./tools');
-const tool = (name: 'Draw' | 'Cut' | 'Pin' | 'Order' | 'Sling' | 'Tilt') => lazy(() => loadTools().then((m) => ({ default: m[name] as ComponentType<any> })));
+const tool = (name: 'Draw' | 'Cut' | 'Pin' | 'Order' | 'Sling' | 'Tilt') => load('tools', () => loadTools().then((m) => ({ default: m[name] as ComponentType<any> }))).Screen;
 if (typeof window !== 'undefined') setTimeout(() => { void loadTools().catch(() => {}); }, 2500);
 
 const WIDGETS: Record<ControllerKind, ComponentType<any>> = {

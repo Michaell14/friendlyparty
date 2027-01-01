@@ -5,7 +5,7 @@ import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { EXIT, KINDS, MAT, plankX, SETS, shots, type Block, type Prop } from './course';
 import { drawInspector } from './inspector';
-import type { Runner, State } from './logic';
+import { BUILD, type Runner, type State } from './logic';
 import { drawBalls, drawBehind, drawProp, helmet, type PropLook } from './props';
 import { backdrop, counter, drawBlock, furniture, hazard, shape, shutter } from './set';
 
@@ -24,7 +24,7 @@ export default defineView2D<State>((v) => {
   const actors = new Map<Pid, Actor>(v.players.map((p, n) => [p.id, { id: p.id, n, x: 0, y: 0, py: 0, vy: 0, row: 0, sq: new Spring(0, 4, 0.4), back: 9, joy: 0, hop: 9, roll: 9 }]));
   const walls: HTMLCanvasElement[] = [], wall = (i: number) => (walls[i] ??= backdrop(i)), pieces = new Map<Block['look'], HTMLCanvasElement>();
   const piece = (b: Block) => { const k = b.look; let c = b.look === 'start' || b.look === 'exit' ? undefined : pieces.get(k); if (!c) { c = furniture(b); pieces.set(k, c); } return c; };
-  let setAt = v.clock, readyAt = -9, saidAt = v.clock, verdictAt = 0, endAt = 0, winners: Pid[] = [], accidents = 0, flip = 9, shock = 0, faint = 0, inRound = 0, jolt = 0, lastAt = -9, low = false, work = 1, sub = '';
+  let setAt = v.clock, readyAt = -9, saidAt = v.clock, verdictAt = 0, endAt = 0, winners: Pid[] = [], accidents = 0, flip = 9, shock = 0, faint = 0, inRound = 0, jolt = 0, lastAt = -9, low = false, work = 1;
   let round = -1, stage: { b: Block; img: HTMLCanvasElement }[] = [], before: { b: Block; img: HTMLCanvasElement }[] = [], hats: Hat[] = [], thanks: { id: Pid; prop: number; t: number }[] = [], shouts: { x: number; row: number; t: number }[] = [];
   const thrown = new Map<number, number>(), fired = new Map<number, number>();
   wall(0);
@@ -34,8 +34,10 @@ export default defineView2D<State>((v) => {
   const look = (s: State, p: Prop): PropLook => ({ lies: s.blocks.some((b) => b.y === p.y && KINDS[p.k].board && p.x > b.x - 60 && p.x < b.x + b.w + 60), since: v.clock - (thrown.get(p.id) ?? -9), plan: false, owner: p.by ? v.player(p.by) : undefined });
 
   function setUp(s: State) {
-    before = stage; round = s.round; pieces.clear(); stage = s.blocks.map((b) => ({ b, img: piece(b) }));
-    setAt = saidAt = v.clock; inRound = 0; hats = []; thanks = []; thrown.clear(); fired.clear(); verdictAt = 0;
+    before = stage; pieces.clear(); stage = s.blocks.map((b) => ({ b, img: piece(b) }));
+    // A screen that comes on later finds the set standing for as long as it has been.
+    const late = round < 0 && v.time > 1; if (late) accidents = s.accidents;
+    round = s.round; setAt = saidAt = v.clock - (!late ? 0 : s.ph === 'build' ? clamp(BUILD - s.ends + v.time, 0, 9) : 9); inRound = 0; hats = []; thanks = []; thrown.clear(); fired.clear(); verdictAt = 0;
   }
   const pan = () => 1 - ease.inOutCubic(clamp01((v.clock - setAt) / 0.8));
 
@@ -197,6 +199,9 @@ export default defineView2D<State>((v) => {
     frame(s, dt) {
       if (s.round !== round) setUp(s);
       const t = v.time;
+      if (s.accidents !== accidents) { accidents = s.accidents; flip = 0; }
+      inRound = Math.max(inRound, s.runners.reduce((k, r) => k + Number(!r.hat) + Number(r.st === 'out'), 0));
+      if (s.ph === 'verdict' && !verdictAt) verdictAt = v.clock - 1;
       flip += dt; shock = Math.max(0, shock - dt * 1.5);
       const target = s.round * 1.05 + 0.1 + 0.8 * clamp01(inRound / Math.max(3, N * 0.9)); faint = damp(faint, target, 2.2, dt);
       for (const r of s.runners) {
@@ -232,7 +237,7 @@ export default defineView2D<State>((v) => {
       if (s.ph === 'verdict') verdict(s);
       // Name of the set, on a board at the foot of the picture: overhead people are already building.
       const sign = v.clock - setAt - (round > 0 ? 0.5 : 0.1), up = ease.outBack(clamp01(sign / 0.35)) * (1 - ease.inCubic(clamp01((sign - 3) / 0.3)));
-      if (s.ph === 'build' && up > 0) { const name = SETS[round]!.name, a = textWidth(name, 64, 'Bagel Fat One'), b = textWidth(sub, 42, 'Gabarito', 800), w = a + b + 122; g.save(); g.translate(960, 1070 + (1 - up) * 130); g.rotate(-0.008); shape(g, INK, () => g.roundRect(-w / 2, -102, w, 96, 16), 0); hazard(g, -w / 2 + 14, -95, w - 28, 11, GOLD, INK, 20); displayText(g, name, 36 - w / 2, -46, { size: 64, fill: CREAM, fill2: GOLD, align: 'left' }); g.fillStyle = CREAM; g.font = font(42, 'Gabarito', 800); g.textAlign = 'right'; g.fillText(sub, w / 2 - 36, -32); g.restore(); }
+      if (s.ph === 'build' && up > 0) { const name = SETS[round]!.name, a = textWidth(name, 64, 'Bagel Fat One'), b = textWidth(s.note, 42, 'Gabarito', 800), w = a + b + 122; g.save(); g.translate(960, 1070 + (1 - up) * 130); g.rotate(-0.008); shape(g, INK, () => g.roundRect(-w / 2, -102, w, 96, 16), 0); hazard(g, -w / 2 + 14, -95, w - 28, 11, GOLD, INK, 20); displayText(g, name, 36 - w / 2, -46, { size: 64, fill: CREAM, fill2: GOLD, align: 'left' }); g.fillStyle = CREAM; g.font = font(42, 'Gabarito', 800); g.textAlign = 'right'; g.fillText(s.note, w / 2 - 36, -32); g.restore(); }
     },
     event(name, d, s) {
       const q = d?.id ? actors.get(d.id) : undefined;
@@ -240,14 +245,13 @@ export default defineView2D<State>((v) => {
         case 'pick': if (q) { q.sq.kick(4); dust(q.x, q.y, 5, 30); } break;
         case 'placed': { thrown.set(d.prop, v.clock); if (q) q.joy = 1.1; dust(d.x, d.y + 16, 12, 44); fx.ring(d.x, d.y, { color: v.player(d.id).color, to: 150, width: 12, life: 0.35 }); break; }
         case 'nope': q?.sq.kick(-5); fx.text(clamp(d.x, 420, 1500), clamp(d.y + 96, 300, 1000), d.why === 'mean' ? 'Too mean' : 'No room', { color: d.why === 'mean' ? '#ffb37a' : CREAM, size: 48, life: 0.9, rise: 14, tilt: 0 }); break;
-        case 'set': sub = d.sub; break;
         case 'ready': readyAt = v.clock; break;
         case 'go': for (const a of actors.values()) a.sq.kick(4); break;
         case 'land': q?.sq.kick(-3); if (q) dust(q.x, q.y, 4, 24); break;
         case 'launch': thrown.set(d.prop, v.clock); q?.sq.kick(7); if (q) fx.ring(q.x, q.y, { color: '#fff', to: 90, width: 8, life: 0.25, flat: 0.4 }); break;
         case 'bonk': fx.burst({ x: d.x, y: d.y, n: 10, kind: 'star', color: [GOLD, '#fff'], speed: 520, size: 32 }); fx.shake(0.2); break;
         case 'out': {
-          accidents++; inRound++; flip = 0; shock = 1; const c = v.player(d.id);
+          shock = 1; const c = v.player(d.id);
           if (!d.last) hats.push({ x: d.x, y: d.y - TALL, vx: (d.x < 960 ? 1 : -1) * 260, vy: -980, rot: 0, spin: 9, color: c.color });
           if (d.how === 'saw') { fx.burst({ x: d.x, y: d.y - 60, n: 18, kind: 'star', color: ['#fff', GOLD, c.color], speed: 700, size: 34 }); fx.ring(d.x, d.y - 60, { color: '#fff', to: 170, width: 16, life: 0.3 }); fx.hitstop(0.06); fx.shake(0.3); }
           if (d.by) { v.sfx('laugh', { vol: 0.25, rate: 1.2 }); bow(d.by, d.prop); }

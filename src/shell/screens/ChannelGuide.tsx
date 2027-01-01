@@ -38,7 +38,7 @@ export function ChannelGuide({ s, onClose }: { s: ShellState; onClose: () => voi
             <button type="button" key={k} role="tab" aria-selected={pack === k} onClick={() => { audio.sfx('ui_move'); setPack(k); }}>{k === 'all' ? 'All' : PACKS[k].name}<i>{findGames('', k).length}</i></button>
           ))}
         </div>
-        <label class="cg-find"><Icon name="search" /><input ref={find} type="text" value={typed} placeholder="Search" aria-label="Search games" maxLength={24} autocomplete="off" spellcheck={false} onInput={(e) => type(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') box.current?.querySelector<HTMLElement>('.cg-play')?.focus(); }} /></label>
+        <label class="cg-find"><Icon name="search" /><input ref={find} type="text" value={typed} placeholder="Search" aria-label="Search games" maxLength={24} autocomplete="off" spellcheck={false} onInput={(e) => type(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); /* or the same press would start the game */ box.current?.querySelector<HTMLElement>('.cg-play')?.focus(); }} /></label>
         <button type="button" class="cg-close" aria-label="Close the channel guide" onClick={onClose}><Icon name="close" /></button>
       </header>
       <ul class="cg-list">

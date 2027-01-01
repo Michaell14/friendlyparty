@@ -43,6 +43,8 @@ export interface State {
   table: boolean;
   /** Where the players on the sofa aim their cushions. */
   aims: { id: Pid; x: number; z: number; rdy: boolean }[];
+  /** Who sits in which seat of the sofa. Whoever gets back in leaves a gap for the next one. */
+  seats: (Pid | null)[];
 }
 
 interface Body {
@@ -72,7 +74,7 @@ export default defineLogic<State>({
       spuds: [],
       fort: { x2: w0, z2: d0 },
       blocks: [['S', -0.78, -0.72, 0.3], ['P', 0.8, -0.7, -0.4], ['U', -0.8, 0.74, -0.2], ['D', 0.77, 0.72, 0.5]].map(([id, x, z, rot]) => ({ id: id as string, x: (x as number) * w0, z: (z as number) * d0, rot: rot as number })),
-      vac: null, table: true, aims: [],
+      vac: null, table: true, aims: [], seats: [],
     };
     const bodies = new Map<Pid, Body>(ctx.players.map((p) => [p.id, { vx: 0, vz: 0, dash: 0, cd: 0, stun: 0, safe: 0, air: 0, from: null, outAt: 0, passes: 0, held: 0, hitBy: null, hitAt: 0, back: false, news: [], known: [], think: rng.range(0, 0.4), target: null, tx: 0, tz: 0, taste: rng.range(0, 1), wx: 0, wz: 0, shook: 0, nerve: rng.range(0.8, 1.25) }]));
     const blockV = state.blocks.map(() => ({ x: 0, z: 0, spin: 0 }));
@@ -100,7 +102,7 @@ export default defineLogic<State>({
       round++;
       const live = inside(), many = clamp(round === 1 ? n - LADDER[n]![1]! : live.length - target(), 1, Math.min(3, live.length - 1));
       // Whoever has suffered least so far is more likely to be served.
-      const order = rng.shuffle(live).sort((a, b) => body(a.id).held - body(b.id).held + rng.range(-6, 6));
+      const luck = new Map(live.map((p) => [p.id, body(p.id).held + rng.range(-4, 4)])), order = rng.shuffle(live).sort((a, b) => luck.get(a.id)! - luck.get(b.id)!);
       for (let i = 0; i < many; i++) {
         const to = order[i]!, id = ++serial;
         state.spuds.push({ id, by: to.id, st: 'drop', heat: 0 });
@@ -140,7 +142,9 @@ export default defineLogic<State>({
       t.st = 'out'; t.hurt = false; b.outAt = ctx.time;
       ctx.sfx('explosion'); ctx.sfx('splat', { vol: 0.8 }); ctx.sfx('aww', { vol: 0.6 });
       ctx.buzz(t.id, 'lose');
-      ctx.emit('bang', { id: t.id, x: t.x, z: t.z });
+      const gap = state.seats.indexOf(null), seat = gap < 0 ? state.seats.length : gap;
+      state.seats[seat] = t.id;
+      ctx.emit('bang', { id: t.id, x: t.x, z: t.z, seat });
       for (const o of inside()) {
         const dx = o.x - t.x, dz = o.z - t.z, m = Math.hypot(dx, dz) || 1, q = body(o.id);
         if (m < 5) { const k = (1 - m / 5) * 13; q.vx += (dx / m) * k; q.vz += (dz / m) * k; q.stun = Math.max(q.stun, 0.35); ctx.buzz(o.id, 'hit'); }
@@ -181,7 +185,7 @@ export default defineLogic<State>({
     /** One big leap from the sofa onto the rug. */
     function home(k: Toy, x: number) {
       const b = body(k.id);
-      state.aims = state.aims.filter((a) => a.id !== k.id);
+      state.aims = state.aims.filter((a) => a.id !== k.id); state.seats = state.seats.map((id) => (id === k.id ? null : id));
       k.st = 'in'; k.hurt = false; k.x = clamp(x, -state.fort.x2 + 1.5, state.fort.x2 - 1.5); k.z = -state.fort.z2 + 2.4;
       b.vx = b.vz = b.dash = b.cd = 0; b.stun = b.air = SWAP_FLY; b.safe = 0; b.from = null; b.outAt = 0; b.target = null; b.hitBy = null;
       ctx.emit('swap', { id: k.id, x: k.x, z: k.z });

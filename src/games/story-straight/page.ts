@@ -85,7 +85,7 @@ export function frontPage(headline: string, sub: string, free: boolean): HTMLCan
     g.beginPath(); g.moveTo(36, 88); g.lineTo(w - 36, 88); g.moveTo(36, 96); g.lineTo(w - 36, 96); g.stroke();
     g.textAlign = 'center'; g.fillStyle = free ? INK : '#b5281a'; let size = 168; g.font = `${size}px "${LOUD}"`; const tw = g.measureText(headline).width; if (tw > w - 90) { size *= (w - 90) / tw; g.font = `${size}px "${LOUD}"`; } g.fillText(headline, w / 2, 238);
     g.fillStyle = INK; size = 46; g.font = `${size}px "${TYPE}"`; const sw = g.measureText(sub).width; if (sw > w - 90) { size *= (w - 90) / sw; g.font = `${size}px "${TYPE}"`; } g.fillText(sub, w / 2, 300);
-    // Small print nobody reads.
-    g.fillStyle = 'rgba(31,27,45,.3)'; for (let i = 0; i < 4; i++) g.fillRect(1090, 838 + i * 13, 410 * (0.7 + rand(i, 2) * 0.3), 6);
+    // Small print nobody reads. Where the verdict is stamped next to it, it stays short.
+    g.fillStyle = 'rgba(31,27,45,.3)'; for (let i = 0; i < 4; i++) g.fillRect(1090, 838 + i * 13, (free ? 130 : 410) * (0.7 + rand(i, 2) * 0.3), 6);
   });
 }

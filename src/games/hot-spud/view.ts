@@ -62,13 +62,14 @@ export default defineView3D<State>((v) => {
   const points = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0 }));
   /** Local life of the two potato models: where they are, how long they have been falling, when they tick next. */
   const life = spuds.map(() => ({ id: -1, x: 0, y: 0, z: 0, fall: 0, tick: 0, pulse: 0, hop: 0, phase: 0, beat: 0 }));
-  const hot = new Map<Pid, { heat: number; beat: number }>(), seats = new Array<Pid | null>(n + 2).fill(null);
-  const freeSeat = (pid: Pid) => { const k = seats.indexOf(null); seats[k] = pid; return k; };
+  const hot = new Map<Pid, { heat: number; beat: number }>();
   let sofaZ = -99, wobble = 0, over = false, party = 0, lift = 0, stage = 0, winner: Actor | null = null;
   const tip = new THREE.Vector3();
   /** When the last word was said: the next one waits for silence, so two never lie on top of each other. */
   let said = -9;
   const say = (a: Actor, text: string, color: string, size: number) => { said = v.clock; const q = v.project({ x: a.px, y: 5.6, z: a.pz }); v.fx.text(clamp(q.x, 220, 1700), clamp(q.y, 170, 940), text, { color, size }); };
+
+  const toSofa = (a: Actor, seat: number) => { a.seat = seat; a.sx = a.goal = room.seat(a.seat); a.home = 0; a.rig.tint('#1d1420', 0.72); a.blob.visible = false; };
 
   const spot = { x: 0, y: SEAT_Y, z: 0 };
   /** Where somebody sits. One shared object: read it before asking for the next one. */
@@ -127,11 +128,13 @@ export default defineView3D<State>((v) => {
       mash.commit();
 
       // ---- Players
+      // Whoever blew up before this screen came on has long been sitting there.
+      s.seats.forEach((id, k) => { const a = id && byId.get(id); if (a && a.out < 0) { toSofa(a, k); a.out = FLY + 4; } });
       for (const q of s.toys) {
         const a = byId.get(q.id)!, rig = a.rig;
-        if (q.st === 'out') {
+        // The bang is heard a frame or so before the state knows, and must not be taken back by it.
+        if (q.st === 'out' || (a.out >= 0 && a.out < 0.2)) {
           a.ring.visible = false;
-          if (a.out < 0) continue; // the bang event starts the flight
           a.out += dt;
           a.sx = damp(a.sx, a.goal, 3, dt);
           const to = seatAt(a), k = clamp(a.out / FLY, 0, 1);
@@ -149,7 +152,7 @@ export default defineView3D<State>((v) => {
           }
           continue;
         }
-        if (a.out >= 0) { a.out = -1; a.seen = false; seats[a.seat] = null; }
+        if (a.out >= 0) { a.out = -1; a.seen = false; }
         const nx = (q.x - a.px) / Math.max(dt, 1e-3), nz = (q.z - a.pz) / Math.max(dt, 1e-3);
         if (!a.seen) { a.seen = true; a.face = Math.atan2(-q.x, 4); } else { a.vx = damp(a.vx, nx, 16, dt); a.vz = damp(a.vz, nz, 16, dt); }
         a.px = q.x; a.pz = q.z; a.dash -= dt; a.whew -= dt;
@@ -260,8 +263,8 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: d.x, y: 1.6, z: d.z }, { n: 9, kind: 'star', color: ['#ffd98a', '#ffffff'], speed: 6, size: 0.3 });
         if (d.late) { kit.cam.shake(0.3, 0.25); v.fx.hitstop(0.05); say(to, 'NO, YOU!', v.player(d.from).color, 74); }
       } else if (name === 'bang' && a) {
-        a.out = 0; a.from = { x: d.x, z: d.z }; a.seat = freeSeat(a.id); a.sx = a.goal = room.seat(a.seat); a.home = 0; a.rig.tint('#1d1420', 0.72); a.blob.visible = false;
-        const last = s.toys.filter((q) => q.st === 'in').length < 2; // the winner is usually right next to it: keep the smoke down
+        toSofa(a, d.seat); a.out = 0; a.from = { x: d.x, z: d.z };
+        const last = s.toys.filter((q) => q.st === 'in' && q.id !== a.id).length < 2; // the winner is usually right next to it: keep the smoke down
         kit.fx.explode({ x: d.x, y: 0.6, z: d.z }, { size: last ? 1 : 1.9 });
         kit.fx.burst({ x: d.x, y: 1, z: d.z }, { n: 26, kind: 'chunk', color: ['#fff0bd', '#ffe066', '#c98f52'], speed: 11, size: 0.42, up: 1 });
         const m = mess[messAt++ % mess.length]!;

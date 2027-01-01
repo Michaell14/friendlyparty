@@ -2,7 +2,7 @@ import { UNDERCOVER } from '@/content/undercover';
 import type { UndercoverPair } from '@/content/types';
 import { clamp01 } from '@/shared/math';
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
-import { EXCUSES, HUNCHES, REPLIES, SMALL_TALK } from './lines';
+import { EXCUSES, HUNCHES, REPLIES, SMALL_TALK, TRIAL } from './lines';
 
 const ROUNDS = 3;
 /** Seconds: reading the role, answering, accusing (the last time longer). Everything ends early once all are done. */
@@ -29,6 +29,10 @@ export interface State {
   marks: Record<Pid, number>;
   /** In the lamp light: the prime suspect between two cases, at the end the one under arrest. Null if even the earlier accusations were tied. */
   accused: Pid | null;
+  /** What the prime suspect had to say. */
+  excuse: string;
+  /** Game time at which the room went dark for the verdict. */
+  darkAt: number;
   /** Stays null until the lamp has found the right one. */
   impostor: Pid | null;
   file: { fake: string; real: string; said: string }[];
@@ -37,7 +41,7 @@ export interface State {
 export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, solo = ctx.solo!, n = ctx.players.length, T = (s: number) => s * ctx.patience;
-    const state: State = { phase: 'brief', round: 0, q: '', done: [], answers: [], votes: {}, marks: {}, accused: null, impostor: null, file: [] };
+    const state: State = { phase: 'brief', round: 0, q: '', done: [], answers: [], votes: {}, marks: {}, accused: null, excuse: '', darkAt: 0, impostor: null, file: [] };
     const pairs = cases(), said = new Map<Pid, Answer>(), score = new Map<Pid, number>(ctx.ids.map((id) => [id, 0])), sharp = new Map<Pid, number>(ctx.ids.map((id) => [id, 0]));
     const file: State['file'] = [], away = new Set<Pid>();
     let pair = pairs[0]!, ends = Infinity, opened = 0, closing = false;
@@ -135,7 +139,7 @@ export default defineLogic<State>({
     function explain() {
       const id = prime();
       if (!id) { ask(); return; }
-      open('excuse', Infinity); replying = false; excuses = rng.sample(EXCUSES, 4); state.accused = id;
+      open('excuse', Infinity); replying = false; excuses = rng.sample(EXCUSES, 4); state.accused = id; state.excuse = '';
       ctx.hud({ label: 'Prime suspect' });
       ctx.emit('prime', { id }); ctx.sfx('clank', { rate: 0.8 }); ctx.sfx('sting_suspense', { vol: 0.6 }); ctx.buzz(id, 'hit');
       const until = ctx.time + T(EXCUSE);
@@ -146,7 +150,7 @@ export default defineLogic<State>({
     }
     function excuse(text: string) {
       if (replying) return;
-      replying = true;
+      replying = true; state.excuse = text;
       const id = state.accused!, until = ctx.time + REPLY;
       ctx.emit('excuse', { id, text }); ctx.sfx('ooh', { vol: 0.5 }); ctx.after(0.5, () => ctx.sfx('laugh', { vol: 0.5 }));
       ctx.control(id, { kind: 'info', icon: 'mask', title: 'It is out there now', body: 'Look innocent.', tone: 'calm', key: `y${state.round}` });
@@ -160,16 +164,16 @@ export default defineLogic<State>({
       const accused = prime(), caught = accused === solo;
       open('verdict', Infinity); ctx.hud({ label: 'Verdict' });
       ctx.control('all', { kind: 'info', icon: 'eye', title: 'Eyes on the TV', body: 'The lamp is on.', tone: 'calm' });
-      state.accused = accused;
-      ctx.emit('dark', {}); ctx.sfx('clank', { rate: 0.7 }); ctx.after(0.8, () => { ctx.emit('lamp', { id: accused }); ctx.sfx('zap', { vol: 0.35 }); ctx.sfx('drumroll', { vol: 0.8 }); if (accused) ctx.buzz(accused, 'hit'); });
+      state.accused = accused; state.darkAt = ctx.time;
+      ctx.emit('dark', {}); ctx.sfx('clank', { rate: 0.7 }); ctx.after(TRIAL.lamp, () => { ctx.emit('lamp', { id: accused }); ctx.sfx('zap', { vol: 0.35 }); ctx.sfx('drumroll', { vol: 0.8 }); if (accused) ctx.buzz(accused, 'hit'); });
       ctx.after(1.2, () => ctx.sfx('heartbeat')); ctx.after(2.2, () => ctx.sfx('heartbeat', { rate: 1.15 }));
-      ctx.after(3.4, () => {
+      ctx.after(TRIAL.stamp, () => {
         if (caught) state.impostor = solo;
         ctx.emit('stamp', { id: accused, caught, silent: !Object.keys(state.votes).length }); ctx.sfx('stamp'); ctx.sfx(caught ? 'siren' : 'record_scratch', { vol: 0.7 }); ctx.sfx(caught ? 'cheer_big' : 'gasp', { vol: 0.8 });
       });
-      if (caught) ctx.after(4.6, () => { ctx.emit('bars', {}); ctx.sfx('clank'); });
+      if (caught) ctx.after(TRIAL.bars, () => { ctx.emit('bars', {}); ctx.sfx('clank'); });
       const wait = caught ? 7 : 8.8;
-      if (!caught) ctx.after(5.8, () => { state.impostor = solo; ctx.emit('truth', { id: solo }); ctx.sfx('sting_bad'); ctx.sfx('laugh', { vol: 0.8 }); });
+      if (!caught) ctx.after(TRIAL.truth, () => { state.impostor = solo; ctx.emit('truth', { id: solo }); ctx.sfx('sting_bad'); ctx.sfx('laugh', { vol: 0.8 }); });
       ctx.after(wait, () => {
         open('file', Infinity); state.file = file; ctx.hud({ label: 'Case file' });
         ctx.emit('file', {}); ctx.sfx('page'); file.forEach((_, i) => ctx.after(0.5 + i * 1.2, () => ctx.sfx('card_flip', { vol: 0.7 })));

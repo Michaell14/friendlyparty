@@ -141,14 +141,24 @@ export default defineView3D<State>((v) => {
   }
   /** Room on the clouds at one foot of the rainbow. */
   const CLOUD: [number, number, number][] = [[6.1, 0.85, -3.3], [8.1, 1.5, -3.4], [10.1, 0.9, -3.2], [9.2, 2.5, -4.4]], sides = [0, 0];
-  let guests = 0, gone = 0, pose = 0, film = 0, over = false, level = 0, winner: Actor | null = null, frameNo = 0, lastLow = 0;
+  let guests = 0, here = false, pose = 0, film = 0, over = false, level = 0, winner: Actor | null = null, frameNo = 0, lastLow = 0;
   const at = new THREE.Vector3(), beams: ReturnType<typeof kit.beam>[] = [];
 
   /** Off to the loudspeakers. */
-  function fly(a: Actor) {
+  function fly(a: Actor, s: State) {
     a.outAt = v.clock; a.landed = false; a.from.copy(a.root.position);
-    a.seat = seats[gone++ % seats.length]!;
+    a.seat = seats[s.left.lastIndexOf(a.id) % seats.length]!;
     thin(a); a.rig.play('skydive'); a.rig.mood('shock');
+  }
+
+  /** A screen that comes on in the middle: whoever is out has been sitting there for a while, and the lights are as low as they are. */
+  function arrive(s: State) {
+    for (const d of s.dancers) {
+      const a = byId.get(d.id)!; if (d.st !== 'out') continue;
+      fly(a, s); a.st = 'out'; a.outAt = -9; a.landed = true;
+      a.root.position.copy(a.seat); a.rig.group.rotation.set(0, a.seat.x > 0 ? -0.45 : 0.45, 0);
+    }
+    level = s.dj.level; if (level >= 4) lastDance();
   }
 
   /** And back onto the pedestal, thrown by the crowd. */
@@ -180,6 +190,7 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, beat = musicBeat() ?? t * 2;
+      if (!here) { here = true; if (v.time > 1) arrive(s); }
       pose += dt; film += dt;
       const step = pose >= POSE, one = film >= FILM;
       if (step) { pose %= POSE; frameNo++; }
@@ -225,7 +236,7 @@ export default defineView3D<State>((v) => {
 
       for (const a of actors) {
         const d = s.dancers[a.n]!, rig = a.rig;
-        if (d.st !== a.st) { if (d.st === 'out') fly(a); else if (a.st === 'out') thrown(a); a.st = d.st; }
+        if (d.st !== a.st) { if (d.st === 'out') fly(a, s); else if (a.st === 'out') thrown(a); a.st = d.st; }
         a.risen += dt; a.stay -= dt; a.bop = Math.max(0, a.bop - dt);
         if (a === winner) { champion(a, one); continue; }
         if (a.st === 'out') { seated(a, t, one); continue; }
@@ -270,7 +281,7 @@ export default defineView3D<State>((v) => {
         case 'land': a!.rig.squash(0.55); crumbs(a!, 3); break;
         case 'rise': a!.risen = 0; a!.rig.press(0); a!.rig.squash(-1.1); crumbs(a!, 9); break;
         case 'bop': a!.bop = 0.2; break;
-        case 'hit': hit(a!, d.arm, d.dir, s); break;
+        case 'hit': hit(a!, d.arm, d.dir, d.last); break;
         case 'close':
           shout(a!, 'CLOSE!', '#fff3a0', 46);
           kit.fx.burst({ x: a!.x, y: TOP + 0.3, z: a!.z }, { n: 7, kind: 'spark', color: '#fff3a0', speed: 5, size: 0.14 });
@@ -318,13 +329,13 @@ export default defineView3D<State>((v) => {
     return { arm, eta: Math.min(l, h) / speed, side: Math.sin(a.th) * dir };
   }
 
-  function hit(a: Actor, arm: 'low' | 'high', dir: number, s: State) {
+  function hit(a: Actor, arm: 'low' | 'high', dir: number, last: boolean) {
     // Which way the rope was going at this place, as seen on screen.
     a.side = -Math.sin(a.th) * dir >= 0 ? 1 : -1;
     a.rig.flash(0.1); a.rig.setAlpha(1);
     kit.fx.burst({ x: a.x, y: TOP + (arm === 'high' ? H * 0.8 : 0.6), z: a.z }, { n: v.quality === 'high' ? 16 : 8, kind: 'chunk', color: [v.player(a.id).color, arm === 'high' ? BLUE : RED, '#fff0dc'], speed: 7, size: 0.23, up: 1 });
     // Twenty-odd hits a game: only the one that costs the last heart moves the picture.
-    if (s.dancers[a.n]!.st === 'out') { kit.cam.shake(0.5, 0.35); v.fx.hitstop(0.07); return; }
+    if (last) { kit.cam.shake(0.5, 0.35); v.fx.hitstop(0.07); return; }
     v.fx.hitstop(0.04);
     if (arm === 'low') { a.tumble = 0.3; a.rig.play('skydive'); a.rig.mood('shock'); } else splat(a);
   }

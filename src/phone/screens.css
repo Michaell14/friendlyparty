@@ -286,7 +286,7 @@ button.rm-chair:active { transform: scale(0.95); }
 @container rm (max-height: 38rem) { .has-extra > .rm-turn > * { grid-area: 1 / 1; } .rm-turn > .rm-react { align-self: end; } .rm-turn > .rm-extra:not(.is-later) + .rm-react { visibility: hidden; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) { .rm-title b { font-size: 1.3rem; } .rm-result.has-extra .rm-verdict > .display:not(.is-words) { font-size: 3.9rem; } .rm-extra b { font-size: 1.1rem; } .rm-extra small { font-size: 0.95rem; } }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 43rem) { .rm-result.has-extra .rm-verdict > .display:not(.is-words) { font-size: 3rem; margin-bottom: 0.3rem; } .rm-title b { font-size: 1.15rem; } .rm-extra { gap: 0.5rem; padding: 0.35rem 0.6rem 0.4rem 0.5rem; } .rm-extra > .rm-ic { width: 1.6rem; height: 1.6rem; } }
-.rm-stage:has(+ .rm-verdict > .is-words) .rm-gain { bottom: 1.1rem; }
+.rm-stage.rm-stage-big.has-words .rm-gain { bottom: 1.1rem; }
 /* Which place it was, on every screen that says so: on a plate of ink, because player colours can be anything. */
 .rm-verdict > .display, .rm-rank > .display, .rm-place { width: fit-content; padding: 0.03em 0.24em 0.13em; background: var(--ink); color: var(--phosphor); border-radius: 0.28em; font-size: 4.6rem; line-height: 0.95; letter-spacing: -0.03em; }
 .is-good > .rm-verdict > .display, .rm-place.is-first { color: var(--yellow); }

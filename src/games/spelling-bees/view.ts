@@ -24,9 +24,8 @@ export default defineView2D<State>((v) => {
   }));
   /** Bees in the upper row wear their name over the feelers, the others under their letters. So no name ever lies on a letter somebody holds. */
   const high = new Set<Pid>(v.teams.flatMap((team) => (team.length > 2 ? team.filter((_, i) => i % 2) : [])));
-  const flies = new Map<string, Fly>(), level = [new Spring(0, 0.8, 0.75), new Spring(0, 0.8, 0.75)] as const, wave = [0, 0], filled = { t: -1, at: -9, worth: 1, wet: 0 };
-  /** The bee with the last missing letter of its team. */
-  const nearly: ({ id: Pid; at: number } | null)[] = [null, null], tags = new Map<Pid, number>();
+  const flies = new Map<string, Fly>(), level = [new Spring(0, 0.8, 0.75), new Spring(0, 0.8, 0.75)] as const, wave = [0, 0], /** `wet`: letters that have reached the honey. A word this screen never saw filled is long in there. */ filled = { t: -1, at: -9, worth: 1, wet: 99 };
+  const tags = new Map<Pid, number>();
   let no = 0, born = -9, swarmAt = -9, over = -2, overAt = -9, lookAt = 0, up = 0, shock = -9;
 
   /** The clue on as few lines as it needs, none of them a lone word. */
@@ -101,7 +100,6 @@ export default defineView2D<State>((v) => {
       else if (name === 'know' && a) a.say = { text: KNOW[v.rng.int(0, KNOW.length - 1)]!, at: now };
       else if (name === 'sleepy' && a) { a.nap = now; const p = place(d.id, s); fx.text(p.x, p.y - p.h, 'zzz', { color: C.wing, size: 60, life: 1.4 }); }
       else if (name === 'swarm') { swarmAt = now; fx.shake(0.4, 0.9); }
-      else if (name === 'nearly') nearly[d.t] = { id: d.id, at: now };
       else if (name === 'gift') { const q = slot(d.t, d.i, s.len); fx.text(q.x - 40, q.y - 88, 'Head start', { color: C.honeyTop, size: 50, life: 1.4 }); fx.ring(q.x, q.y, { color: C.honeyTop, to: 100, width: 9, life: 0.5 }); up = 1; }
       else if (name === 'hint') { for (const t of [0, 1]) { const q = slot(t, d.i, s.len); fx.ring(q.x, q.y, { color: C.honeyTop, to: 90, width: 8, life: 0.5 }); } up = 1; }
       else if (name === 'fill') { Object.assign(filled, { t: d.t, at: now, worth: d.worth, wet: 0 }); up = 1; if (d.t >= 0) { lookAt = d.t ? 1 : -1; fx.shake(0.3); for (let i = 0; i < s.len; i++) { const q = slot(d.t, i, s.len); fx.burst({ x: q.x, y: q.y, kind: 'star', n: 4, color: [C.honeyTop, '#ffffff', tint[d.t as 0]!], speed: 420, size: 22, life: 0.7 }); } } }
@@ -109,7 +107,7 @@ export default defineView2D<State>((v) => {
     },
     frame(s, dt) {
       const now = v.clock, late = clamp01((now - overAt - 0.2) / 0.9), done = over > -2 ? late : 0;
-      if (s.no !== no) { no = s.no; born = now; up = 1; flies.clear(); nearly[0] = nearly[1] = null; }
+      if (s.no !== no) { no = s.no; born = now; up = 1; flies.clear(); }
       for (const b of s.bees) { const a = acts.get(b.id)!; a.mud = lerp(a.mud, over > -2 || s.stage === 'won' ? 0 : b.stuck ? 0.35 + b.stuck * 0.165 : 0, 1 - Math.exp(-12 * dt)); }
       up = Math.max(0, up - dt * 1.4); if (now - shock > 1 && s.stage === 'play' && Math.sin(now * 0.9) > 0.97) lookAt = -lookAt;
       g.drawImage(back, 0, 0, W, H);
@@ -157,7 +155,7 @@ export default defineView2D<State>((v) => {
           }
         }
         // letters on the move: from the queen to a bee, from a bee into the word, and from the word into the honey
-        const hands = new Map<Pid, Tile[]>(); for (const q of s.tiles) if (q.at < 0) hands.set(q.by, [...(hands.get(q.by) ?? []), q]);
+        const nearly = [0, 1].map((t) => s.tiles.filter((q) => q.t === t && q.at >= 0).length === s.len - 1), hands = new Map<Pid, Tile[]>(); for (const q of s.tiles) if (q.at < 0) hands.set(q.by, [...(hands.get(q.by) ?? []), q]);
         s.tiles.forEach((q, i) => {
           let f = flies.get(q.id); if (!f) flies.set(q.id, (f = { x: new Spring(W / 2 + (q.t ? 60 : -60), 1.9, 0.78), y: new Spring(THRONE - 160, 1.9, 0.78), go: now + (now - born < 0.5 ? 0.12 + i * 0.035 : 0) })); if (now < f.go) return;
           let tx: number, ty: number, r = R, rot = 0;
@@ -169,7 +167,7 @@ export default defineView2D<State>((v) => {
             if (u > 0) { y += 2300 * u * u; const top = levelY(s.cells[q.t]! - filled.worth) + 20; if (y > top) { if (filled.wet <= q.at) { filled.wet = q.at + 1; wave[q.t] = 1; fx.burst({ x, y: top, kind: 'drop', n: 9, color: [C.honey2, C.honeyTop], dir: -Math.PI / 2, spread: 0.8, speed: 620, gravity: 1500, size: 22, life: 0.7 }); fx.ring(x, top, { color: C.honeyTop, to: 130, flat: 0.3, width: 9, life: 0.5 }); v.sfx('splash', { vol: 0.22, rate: 1.3 + q.at * 0.06 }); if (q.at === 0) fx.text(mid(q.t), ROW_Y + 40, `+${filled.worth}`, { color: '#ffffff', size: 170, life: 1.4, tilt: 0 }); } return; } rot = u * (q.at % 2 ? 3 : -3); }
             else y -= Math.sin(clamp((now - filled.at - q.at * 0.05) / 0.3, 0, 1) * Math.PI) * 44;
           }
-          const hot = q.at < 0 && s.stage === 'play' ? nearly[q.t] : null; if (hot) { const k = 1.22 + pulse(now, 0.5) * 0.1; g.fillStyle = C.no; hex(g, x, y + 3, r * k * 1.14); g.fill(); drawTile(q, s, x, y, r, k, rot); return; }
+          const hot = q.at < 0 && s.stage === 'play' && nearly[q.t]; if (hot) { const k = 1.22 + pulse(now, 0.5) * 0.1; g.fillStyle = C.no; hex(g, x, y + 3, r * k * 1.14); g.fill(); drawTile(q, s, x, y, r, k, rot); return; }
           drawTile(q, s, x, y, r, 1, rot);
         });
       }

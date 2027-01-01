@@ -81,7 +81,7 @@ export default defineView2D<State>((v) => {
       const f = clamp01((since - UNVEIL) / 0.6), e = f * f;
       g.save(); g.globalAlpha = 1 - clamp01((f - 0.7) / 0.3); g.translate(0, e * 620); g.rotate(e * 0.12); g.scale(1 + e * 0.1, 1 - e * 0.45); g.drawImage(cloth, O - 32, O - 20, ART + 64, ART + 70); g.restore();
     }
-    if (soldAt > 0 && v.clock > soldAt) {
+    if (soldAt > -9 && v.clock > soldAt) {
       const t = clamp01((v.clock - soldAt) / 0.16);
       if (price) stamp(g, 'SOLD', 0, 60, { size: 150, sub: money(price), color: RED, rot: -0.2, pop: t }); else stamp(g, 'NOT SOLD', 0, 60, { size: 104, color: PEN, rot: -0.16, pop: t });
     }
@@ -276,8 +276,22 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(1500 + slide, 800); g.scale(-1, 1); g.rotate(a); g.drawImage(hammer, -30, -150, 320, 240); g.restore();
   }
 
+  /** A screen that comes on in the middle of the evening hangs up what is on show and puts everybody in their place. */
+  let met = false;
+  function arrive(s: State) {
+    met = true;
+    if (s.phase === 'sale' || s.phase === 'end') row(two ? 200 : 280);
+    else if (!shown && s.artist && s.phase !== 'draw') {
+      shown = s.artist; parade = s.phase === 'late'; lotAt = v.clock - (parade ? 0.6 : 99); viewing(s.artist);
+      if (parade) for (const a of actors) a.th = 212;
+      if (s.price !== null) { price = s.price; soldAt = -5; hush = true; }
+    } else return;
+    for (const a of actors) { a.x = a.tx; a.y = a.ty; a.h = a.th; }
+  }
+
   return {
     frame(s, dt) {
+      if (!met) arrive(s);
       g.drawImage(back, 0, 0);
       const since = v.clock - lotAt; swing.step(0, dt); zoom.step(1, dt);
       if (over) {
@@ -287,7 +301,7 @@ export default defineView2D<State>((v) => {
         const w = over.win.slice(0, 2);
         w.forEach((id, i) => painting(s, id, w.length > 1 ? 560 + i * 800 : 640, 500, 0.55 * clamp01((v.clock - over!.at - 0.2) / 0.7)));
         if (v.clock - over.at > 0.7) board(over.win.length > 2 ? 'A shared triumph' : w.length > 1 ? 'The new masters' : `New master: ${v.player(w[0]!).name}`, 148);
-      } else if (s.phase === 'sale' || s.phase === 'end') saleWall(s);
+      } else if (s.phase === 'sale' || s.phase === 'end') { shown = null; cards = []; saleWall(s); }
       else if (shown) {
         if (last && since < 0.4) painting(s, last, CX, CY - (since / 0.4) ** 2 * 1000, 99);
         else painting(s, shown, CX, CY, parade ? since - 0.12 : since);
@@ -337,12 +351,12 @@ export default defineView2D<State>((v) => {
         for (const id in e.gain) { act(id, 'dance', 1.5, 'smug'); if (e.gain[id]) cash(id, e.gain[id]); }
       } else if (name === 'hush') hush = true;
       else if (name === 'sold') {
-        soldAt = v.clock; price = e.price; zoom.x = 1.07; swing.kick(0.5);
+        soldAt = v.clock; price = e.price; hush = true; zoom.x = 1.07; swing.kick(0.5);
         const c = cards[e.i]; if (c) { c.pop.x = 1.25; fx.ring(c.x, c.y, { color: GOLD_HI, to: 330, width: 16 }); }
         fx.shake(e.all ? 0.5 : 0.3, 0.25);
         for (const a of actors) { const won = (e.gain[a.id] ?? 0) > 0; act(a.id, won ? 'cheer' : a.id === s.artist ? 'sad' : 'shrug', 2.9); if (won) { cash(a.id, e.gain[a.id]); a.hop = 1; } }
         if (price) fx.burst({ x: CX, y: CY, n: 34, kind: 'coin', color: [GOLD, GOLD_HI], speed: 760, area: 200, size: 34 });
-      } else if (name === 'sale') { shown = null; sale = v.clock; cards = []; row(two ? 200 : 280); for (const a of actors) a.act = null; }
+      } else if (name === 'sale') { met = true; sale = v.clock; row(two ? 200 : 280); for (const a of actors) a.act = null; }
       else if (name === 'dot') {
         const i = s.wall.findIndex((h) => h.id === e.id), q = spot(i), k = s.wall[i]!.dots.length; fx.text(q.x, q.y - 20 + (k % 3) * 34, `+${money(DOT)}`, { color: GOLD_HI, size: 74, life: 1.1, tilt: 0 }); byId.get(e.id)!.hop = 1; act(e.id, 'cheer', 1.1);
         fx.ring(q.x + saleArt / 2, q.y, { color: RED, to: 110, width: 9 });

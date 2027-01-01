@@ -3,7 +3,7 @@ import { drawStrokes, makeCanvas, shapePath, speech, Spring, textBox, withAlpha 
 import { defineView2D } from '@/engine/view';
 import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid, Stroke } from '@/shared/types';
-import { GRADES, isDuel, PAGES } from './class';
+import { GRADES, isDuel, PAGES, ROUNDS } from './class';
 import type { State } from './logic';
 import { ART, B, CREAM, chalkCrown, chalkInk, chalkLine, chalkStar, chalkText, corners, desk, JUDGED, MINT, OAK, PAIR, ROSE, room, SKY, SLATE, sponge, SUN } from './scene';
 
@@ -27,14 +27,14 @@ export default defineView2D<State>((v) => {
 
   const pupils = v.players.map((p, i): Pupil => ({ id: p.id, x: 0, y: 1014, h: tall, tx: 0, ty: 1014, th: tall, face: 1, hop: 0, act: null, slate: null, seed: i * 1.9 }));
   const byId = new Map(pupils.map((a) => [a.id, a]));
-  let artists: Pid[] = [v.players[0]!.id];
+  let artists: Pid[] = [v.players[0]!.id], crew: Pid[] | null = null;
   const duel = () => artists.length > 1, pair = PAIR.map((at) => ({ ...at })), sheetAt = (k: number) => (duel() ? pair[k]! : ART);
   const seat = (k: number) => CX + (k - (n - artists.length - 1) / 2) * pitch;
   function places(now: boolean) {
     let k = 0;
     for (const a of pupils) {
       const i = artists.indexOf(a.id);
-      if (i < 0) Object.assign(a, { tx: seat(k++), ty: 1014, th: tall }); else if (duel()) Object.assign(a, { tx: i ? 1724 : 196, ty: 908, th: 408 }); else Object.assign(a, { tx: 344, ty: 912, th: 500 });
+      if (i < 0) Object.assign(a, { tx: seat(k++), ty: 1014, th: tall }); else if (duel()) Object.assign(a, { tx: i ? 1724 : 196, ty: 868, th: 408 /* far enough back to look over the front row */ }); else Object.assign(a, { tx: 344, ty: 912, th: 500 });
       if (now) { a.x = a.tx; a.y = a.ty; a.h = a.th; }
     }
   }
@@ -44,7 +44,7 @@ export default defineView2D<State>((v) => {
   /* ---------------------------------------------------------- the drawing */
 
   const newSheet = (): Sheet => { const c = makeCanvas(RES, RES); return { c, ink: c.getContext('2d')!, pages: [], list: [], keys: [], played: 0, along: 0, dustAt: 0, tip: { x: 740, y: 430, on: 0 } }; };
-  const sheets = [newSheet(), newSheet()], before = makeCanvas(B.w, B.h), album: { c: HTMLCanvasElement; word: string }[] = [];
+  const sheets = [newSheet(), newSheet()], before = makeCanvas(B.w, B.h), album: ({ c: HTMLCanvasElement; word: string } | undefined)[] = [];
   let wiped = -9;
   /** Picks up new pieces, notices when some were taken back, and lets the chalk run after them. */
   function follow(s: State, k: number, dt: number) {
@@ -81,7 +81,7 @@ export default defineView2D<State>((v) => {
 
   const pot = new Spring(1, 3.4, 0.4); let lastPot = 0, revealAt = -9, gradeAt = -9, letterAt = new Map<number, number>(), over: { at: number; win: Pid[] } | null = null, lessonAt = -9, plea = { text: '', from: 0 };
   /** The verdict after a duel. */
-  let prize: { at: number; best: Pid[]; pay: number; done: boolean; votes: [Pid, Pid][] } | null = null;
+  let prize: { at: number; best: Pid[]; pay: number; done: boolean; votes: [Pid, Pid][] } | null = null, verdict: State['prize'] = null;
 
   /** Long words move to the right, out of the artist's shadow. */
   function gaps(len: number) { const cell = Math.min(62, 1120 / len), w = len * cell; return { cell, mid: duel() ? CX : Math.max(CX, 560 + w / 2) }; }
@@ -96,7 +96,7 @@ export default defineView2D<State>((v) => {
       if (c === '_') return;
       const k = open ? ease.outBack(t) : 1 + Math.max(0, 0.7 - (v.clock - (letterAt.get(i) ?? -9)) * 2.4);
       if (k <= 0) return;
-      g.save(); g.translate(x, y - 2); g.scale(k, k); chalkText(g, c.toUpperCase(), 0, 0, cell * 1.02, { family: HEAD, color: open ? SUN : letterAt.has(i) ? ROSE : CREAM }); g.restore();
+      g.save(); g.translate(x, y - 2); g.scale(k, k); chalkText(g, c.toUpperCase(), 0, 0, cell * 1.02, { family: HEAD, color: open ? SUN : /[a-z\d]/i.test(c) ? ROSE : CREAM }); g.restore();
     });
   }
 
@@ -239,23 +239,36 @@ export default defineView2D<State>((v) => {
     const o = over!, t = v.clock - o.at;
     // A sunburst rubbed onto the board, and the four works of the evening.
     g.save(); g.beginPath(); g.rect(B.x, B.y, B.w, B.h); g.clip(); g.translate(CX, 560); g.rotate(t * 0.05); g.globalAlpha = 0.16 * clamp01(t * 2); g.fillStyle = chalkInk(g, SUN); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 1200, Math.sin(a) * 1200); g.lineTo(Math.cos(a + 0.2) * 1200, Math.sin(a + 0.2) * 1200); g.fill(); } g.restore();
-    album.forEach((d, i) => { const k = ease.outBack(clamp01((t - 0.5 - i * 0.16) / 0.35)), x = i % 2 ? 1500 : 420, y = i < 2 ? 252 : 566; if (k <= 0) return; g.save(); g.translate(x, y); g.rotate((i % 2 ? 1 : -1) * 0.03); g.scale(k, k); g.beginPath(); g.roundRect(-124, -118, 248, 236, 10); g.fillStyle = withAlpha(SLATE, 0.6); g.fill(); chalkLine(g, 5, [SUN, ROSE, SKY, MINT][i]!); g.drawImage(d.c, -106, -106, 212, 212); chalkText(g, d.word, 0, 148, 46, { maxW: 380 }); g.restore(); });
+    album.forEach((d, i) => { if (!d) return; const k = ease.outBack(clamp01((t - 0.5 - i * 0.16) / 0.35)), x = i % 2 ? 1500 : 420, y = i < 2 ? 252 : 566; if (k <= 0) return; g.save(); g.translate(x, y); g.rotate((i % 2 ? 1 : -1) * 0.03); g.scale(k, k); g.beginPath(); g.roundRect(-124, -118, 248, 236, 10); g.fillStyle = withAlpha(SLATE, 0.6); g.fill(); chalkLine(g, 5, [SUN, ROSE, SKY, MINT][i]!); g.drawImage(d.c, -106, -106, 212, 212); chalkText(g, d.word, 0, 148, 46, { maxW: 380 }); g.restore(); });
     chalkText(g, o.win.length > 2 ? 'A gifted class' : o.win.length > 1 ? 'Best in class, both' : 'Best in class', CX, 180, 104, { family: HEAD, color: SUN, maxW: 620 });
   }
 
   /** One drawing of every lesson goes into the album for the last page. */
-  function keep(k: number, s: State) { const c = makeCanvas(330, 330); c.getContext('2d')!.drawImage(sheets[k]!.c, 0, 0, 330, 330); album.push({ c, word: s.hint }); }
+  function collect(s: State) {
+    for (let i = 0; i < ROUNDS; i++) { const w = s[`work${i + 1}`]; if (album[i] || !w) continue; const c = makeCanvas(330, 330); drawStrokes(c.getContext('2d')!, w.ink, 0, 0, 330, 330, { brush: 'chalk' }); album[i] = { c, word: w.word }; }
+  }
+  /** What an event usually says and a screen that has just come on reads from the state: who stands at the board, who has got it, how a duel ended. */
+  function catchUp(s: State) {
+    if (s.artists !== crew) {
+      const first = !crew; crew = s.artists;
+      if (crew.join() !== artists.join()) { artists = [...crew]; places(first); }
+      if (first) { for (const [id, t] of Object.entries(s.said)) byId.get(id)!.slate = { t: t || 'So close!', at: -20, tone: t ? 'say' : 'close' }; for (const q of s.solved) byId.get(q.id)!.slate = { t: duel() ? `+${q.pts}` : 'Got it!', at: -20, tone: 'right' }; if (s.phase === 'reveal' && !duel()) gradeAt = v.clock + 1.5; }
+    }
+    if (s.prize !== verdict) { verdict = s.prize; prize = verdict && { at: v.clock, best: verdict.best, pay: verdict.pay, done: false, votes: Object.entries(verdict.votes) }; }
+    collect(s);
+  }
 
   return {
     frame(s, dt) {
+      catchUp(s);
       g.drawImage(back, 0, 0);
       pair.forEach((at, i) => { const to = (s.phase === 'reveal' ? JUDGED : PAIR)[i]!; at.x = damp(at.x, to.x, 7, dt); at.s = damp(at.s, to.s, 7, dt); });
       for (let k = 0; k < artists.length; k++) follow(s, k, dt);
       // After a duel there is no room on the board: the silly answers go back to the slates of their owners.
-      if (duel() && s.phase === 'reveal') s.wrongs.forEach((w, i) => { const a = byId.get(w.by)!, at = revealAt + 0.9 + i * 0.55; if (v.clock > at && (a.slate?.at ?? 0) < at) { a.slate = { t: w.t, at: v.clock, tone: 'say' }; a.hop = 0.8; } });
+      if (duel() && s.phase === 'reveal') s.wrongs.forEach((w, i) => { const a = byId.get(w.by)!, at = revealAt + 0.9 + i * 0.55; if (v.clock > at && (a.slate?.at ?? -99) < at) { a.slate = { t: w.t, at: v.clock, tone: 'say' }; a.hop = 0.8; } });
       if (prize && !prize.done && v.clock > prize.at + 1) {
         prize.done = true;
-        for (const id of prize.best) { const a = byId.get(id)!, at = sheetAt(artists.indexOf(id)); a.hop = 1; fx.text(a.face > 0 ? 300 : 1620, 410, `+${prize.pay}`, { color: SUN, size: 76, life: 1.6, tilt: 0 }); fx.burst({ x: at.x + at.s / 2, y: at.y + at.s / 2, n: 30, kind: 'star', color: [SUN, ROSE, CREAM], speed: 700 }); }
+        for (const id of prize.best) { const a = byId.get(id)!, at = sheetAt(artists.indexOf(id)); a.hop = 1; fx.text(a.face > 0 ? 300 : 1620, 370, `+${prize.pay}`, { color: SUN, size: 76, life: 1.6, tilt: 0 }); fx.burst({ x: at.x + at.s / 2, y: at.y + at.s / 2, n: 30, kind: 'star', color: [SUN, ROSE, CREAM], speed: 700 }); }
       }
       if (over) finale(); else { if (s.phase !== 'end') { leftSide(s); rightSide(s, dt); } drawing(s); word(s); }
       const order = [...pupils].sort((a, b) => a.y - b.y);
@@ -280,7 +293,7 @@ export default defineView2D<State>((v) => {
         const b = before.getContext('2d')!; b.clearRect(0, 0, B.w, B.h);
         artists.forEach((_, k) => { const at = sheetAt(k); b.drawImage(sheets[k]!.c, at.x - B.x, at.y - B.y, at.s, at.s); });
         artists = e.ids; for (const q of sheets) q.tip.on = 0;
-        wiped = v.clock; lessonAt = v.clock; revealAt = gradeAt = -9; prize = null; letterAt = new Map(); places(s.round <= 1 && v.clock < 1.5);
+        wiped = v.clock; lessonAt = v.clock; revealAt = gradeAt = -9; letterAt = new Map(); places(s.round <= 1 && v.clock < 1.5);
         for (const a of pupils) { a.act = null; a.slate = null; }
       } else if (name === 'start') { for (const a of pupils) if (!artists.includes(a.id)) a.hop = 0.7; }
       else if (name === 'say') { const a = byId.get(e.id)!; a.slate = { t: e.t, at: v.clock, tone: 'say' }; a.hop = 0.6; }
@@ -288,17 +301,14 @@ export default defineView2D<State>((v) => {
       else if (name === 'solve') {
         const a = byId.get(e.id)!; a.slate = { t: duel() ? `+${e.pts}` : 'Got it!', at: v.clock, tone: 'right' }; a.hop = 1; act(e.id, 'cheer', 1.8, 'happy');
         fx.text(clamp(a.x, 140, 1780), a.y - a.h - 18, `${e.first ? 'First! ' : ''}+${e.pts}`, { color: SUN, size: 74, life: 1.4, tilt: 0 }); fx.burst({ x: a.x, y: a.y - a.h * 0.7, n: e.first ? 26 : 14, kind: 'star', color: [SUN, CREAM, v.player(e.id).color], speed: 560 });
-        for (const id of artists) { const t = byId.get(id)!; fx.text(duel() ? (t.face > 0 ? 300 : 1620) : LEFT_X, duel() ? 400 : 384, `+${e.fee}`, { color: MINT, size: 62, life: 1.1, tilt: 0 }); t.hop = 0.5; } pot.x = 1.25;
+        for (const id of artists) { const t = byId.get(id)!; fx.text(duel() ? (t.face > 0 ? 300 : 1620) : LEFT_X, duel() ? 360 : 384, `+${e.fee}`, { color: MINT, size: 62, life: 1.1, tilt: 0 }); t.hop = 0.5; } pot.x = 1.25;
       } else if (name === 'hurry') {
         const late = pupils.find((a) => !artists.includes(a.id) && !s.solved.some((q) => q.id === a.id)); if (late) { plea = { text: `Come on, ${v.player(late.id).name}!`, from: v.clock + 1.1 }; late.hop = 1; }
       } else if (name === 'letter') { letterAt.set(e.i, v.clock); const len = s.hint.length, { cell, mid } = gaps(len); fx.burst({ x: mid + (e.i - (len - 1) / 2) * cell, y: duel() ? 700 : 684, n: 8, kind: 'smoke', color: ROSE, speed: 150, size: 12 }); }
       else if (name === 'reveal') {
         revealAt = v.clock; for (const q of sheets) q.tip.on = 0;
         for (const a of pupils) if (!artists.includes(a.id) && !s.solved.some((q) => q.id === a.id)) act(a.id, 'shrug', 2.4, 'sad');
-      } else if (name === 'grade') { gradeAt = v.clock; keep(0, s); fx.burst({ x: ART.x + ART.s - 74, y: ART.y + 92, n: 14, kind: 'smoke', color: ROSE, speed: 260, size: 14 }); }
-      else if (name === 'prize') {
-        prize = { at: v.clock, best: e.best, pay: e.pay, done: false, votes: Object.entries(e.votes as Record<Pid, Pid>) }; keep(Math.max(0, artists.indexOf(e.best[0])), s);
-      }
+      } else if (name === 'grade') { gradeAt = v.clock; fx.burst({ x: ART.x + ART.s - 74, y: ART.y + 92, n: 14, kind: 'smoke', color: ROSE, speed: 260, size: 14 }); }
       else if (name === 'finish') {
         over = { at: v.clock, win: e.winners };
         const win = pupils.filter((a) => e.winners.includes(a.id)), rest = pupils.filter((a) => !e.winners.includes(a.id));

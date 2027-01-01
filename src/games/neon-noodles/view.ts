@@ -61,7 +61,8 @@ export default defineView2D<State>((v) => {
       g.save(); g.translate(c.x, c.y + c.dy); g.rotate(c.rot); g.translate(-c.x, -c.y); tube(g, p, 0, n, c.color, WIDE * thin, false); cap(g, p[1]!, p[2]!, WIDE * 0.5); cap(g, p[n * 3 + 1]!, p[n * 3 + 2]!, WIDE * 0.5); g.restore();
     }
   }
-  function load(s: State) { reset(s.trail.v); patchy = true; for (const id in s.trail.p) { const q = noodles.get(id)!; unpack(s.trail.p[id]!, (pen, x, y) => q.pts.push(pen, x, y)); q.lit = s.heads.find((h) => h.id === id)?.st !== 'off'; paint(id, 0); } }
+  /** The record may still know noodles of people who are out. Those are off the wall already. */
+  function load(s: State) { reset(s.trail.v); patchy = true; sync = s.trail; for (const h of s.heads) { const log = (s.trail.p[h.id] ?? '') + (s.fresh[h.id] ?? ''); if (h.st !== 'on' || !log) continue; const q = noodles.get(h.id)!; unpack(log, (pen, x, y) => q.pts.push(pen, x, y)); paint(h.id, 0); } }
 
   const ring = (r: number) => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); return p; }, RING = ring(HEAD), MINI = ring(34);
   /** A player's head as a small round sign. */
@@ -128,6 +129,8 @@ export default defineView2D<State>((v) => {
 
   return {
     frame(s, dt) {
+      // A screen that comes on between two rounds still owes the winner a bowl.
+      if (ver < 0 && s.phase === 'lap') { const lit = s.heads.filter((h) => h.st === 'on'); lapping = true; hero = lit.length === 1 ? lit[0]!.id : null; }
       if (ver < 0 || s.trail.v > ver + 1) load(s);
       else if (sync !== s.trail) { sync = s.trail; if (s.trail.v === ver) { let more = 0; for (const id in s.trail.p) more = Math.max(more, s.trail.p[id]!.length / 5 - noodles.get(id)!.pts.length / 3); if (more > 24 || (patchy && more > 0)) { load(s); patchy = false; } } }
       // A dying tube stutters, then drops. Noodles never cross, so it can be repainted on its own; its light goes a frame later.
@@ -189,7 +192,7 @@ export default defineView2D<State>((v) => {
         fx.burst({ x: d.x, y: d.y, n: 26, kind: 'spark', color: [color, '#ffffff'], size: 46, speed: 1000, life: 0.45, glow: true }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'shard', color: mix(color, '#ffffff', 0.4), size: 28, speed: 560, gravity: 1300, life: 0.9 });
         fx.ring(d.x, d.y, { color, to: 190, width: 14 }); fx.shake(0.3, 0.25);
         // The crash that ends the round says nothing: the winner's sign lights up in the same moment.
-        if (s.heads.filter((h) => h.st === 'on').length < 2) return;
+        if (d.last) return;
         fx.text(clamp(d.x, 300, 1620), clamp(d.y - 60, 240, 960), d.how === 'self' ? 'SELF SERVICE' : 'BZZT', { color, size: 64, outline: NIGHT });
         if (d.by) { const h = s.heads.find((o) => o.id === d.by)!; looks(d.by).joy = 1; fx.text(clamp(h.x, 200, 1720), clamp(h.y - 70, 230, 960), `CAUGHT ONE +${d.n}`, { color: v.player(d.by).color, size: 46, outline: NIGHT, life: 1.2 }); }
       } else if (name === 'graze') { looks(d.id).graze = 0.3; fx.burst({ x: d.x, y: d.y, n: 5, kind: 'spark', color: ['#ffffff', color], size: 26, speed: 520, life: 0.25, glow: true }); } else if (name === 'thread') { looks(d.id).joy = 1; fx.ring(d.x, d.y, { color: '#ffffff', to: 130, width: 10 }); if (v.clock - told > 0.5) { told = v.clock; fx.text(d.x, clamp(d.y - 70, 230, 960), `THREADED +${d.n}`, { color: mix(color, '#ffffff', 0.35), size: 46, outline: NIGHT, life: 1 }); } } else if (name === 'take') { looks(d.id).joy = 0.6; fx.ring(d.x, d.y, { color, to: 120, width: 9 }); fx.burst({ x: d.x, y: d.y, n: 12, kind: 'star', color: ['#ffffff', color], size: 26, speed: 420, glow: true }); } else if (name === 'spicy') { looks(d.id).pain = 1.2; fx.text(d.x, clamp(d.y - 70, 230, 960), 'SPICY!', { color: '#ff7a2e', size: 60, outline: NIGHT }); fx.burst({ x: d.x, y: d.y, n: 18, kind: 'spark', color: ['#ffe14d', '#ff5a36'], size: 40, speed: 700, glow: true }); } else if (name === 'pts') looks(d.id).joy = 0.4;

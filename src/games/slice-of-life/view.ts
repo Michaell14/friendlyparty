@@ -139,6 +139,10 @@ export default defineView2D<State>((v) => {
 
   function showing(s: State, dt: number) {
     const t = v.time - s.at, rule = s.dish.rule, best = SHOW.best(n), go = SHOW.cat(n), host = s.raid?.id ?? s.next, prowl = !!s.raid && t > go - WALK && t < go;
+    // A screen that comes on after the cat was out reads the raid and the new boss off the clock. `adoptAt` counts from 0 up.
+    const since = t - go, later = s.raid ? 0.8 : 0.1;
+    if (s.raid && !victim && since > 0.1) { victim = s.raid.id; swipeAt = v.clock - since; }
+    if (s.next && adoptAt < 0 && since > later + 0.1) adoptAt = Math.max(0.01, v.clock - since + later);
     if (splitFor !== s.round) { splitFor = s.round; for (const c of s.cuts) if (!c.none) anim(c.id).split = split(placed!, c, rule === 'third'); }
     s.cuts.forEach((c, i) => {
       const x = chefX(slot(c.id)), since = t - SHOW.first - i * SHOW.gap(n), open = since > 0, eaten = victim === c.id;

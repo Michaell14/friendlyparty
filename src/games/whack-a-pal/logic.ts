@@ -203,7 +203,8 @@ export default defineLogic<State>({
           if (t < m.next) { if (state.up && t > m.next - 0.7 * m.nerve) m.next = t; m.busy = false; return; }
           if (!m.busy) { // a new plan: a hole away from the mallet
             const far = (h: number) => Math.hypot((h % 3) - (k.hole % 3), Math.floor(h / 3) - Math.floor(k.hole / 3)) + ctx.rng.range(0, 1.6) - (taken(h, pid) ? 9 : 0) - (h === m.hole ? 0 : 0.4);
-            m.go = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort((a, b) => far(b) - far(a))[0]!; m.busy = true;
+            // One draw per hole: a comparison that rolls dice ends differently from run to run, even with the same seed.
+            m.go = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((h) => ({ h, w: far(h) })).sort((a, b) => b.w - a.w)[0]!.h; m.busy = true;
             const want = state.target - state.total, late = clamp01((t - 35) / 20) * (want > 12 ? 0.6 : 0);
             m.stay = Math.max(1, (ctx.rng.range(1.1, 2.7) + late) * m.nerve); if (ctx.rng.chance(0.12)) m.stay += 1.4;
           }

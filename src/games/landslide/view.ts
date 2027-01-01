@@ -75,7 +75,7 @@ export default defineView3D<State>((v) => {
   const FLAKES = v.quality === 'high' ? 70 : 30, flakes = kit.pool(new THREE.OctahedronGeometry(0.1, 0).scale(2.4, 0.6, 0.6), '#ffffff', FLAKES, { kind: 'glow' });
   const balls = Array.from({ length: 6 }, () => { const m = kit.ball(0.3, '#ffffff', { ...skin, segments: 8 }); m.visible = false; return { m, t: 9, from: new THREE.Vector3() }; });
 
-  let over: 'crew' | 'solo' | null = null, bossX = 0, bossT = 0, bossFace = 0, goatId = -1, goatPop = 0, goatY = 0, gale = 0, blown = 0;
+  let over: 'crew' | 'solo' | null = null, bossX = 0, bossT = 0, bossFace = 0, goatId = -1, goatPop = 0, goatY = 0, gale = 0, blown = 0, fresh = true, cross = false;
   const phews = new Map<number, number>(), kick = { t: 9, x: 0, y: 0, z: 0 }, tmp = new THREE.Vector3();
   const seatAt = (n: number, out: THREE.Vector3) => out.set(-8.9 + (n % 4) * 1.75 + (n > 3 ? 0.8 : 0), RISE * LEGS, ledgeZ(LEGS) + (n % 2 ? 0.45 : -0.35));
 
@@ -83,7 +83,7 @@ export default defineView3D<State>((v) => {
     const rig = a.rig, spot = spotAt(c.prog);
     if (c.tp !== a.tp) { if (a.tp >= 0) { a.from.copy(a.at); a.fly = 0; } a.tp = c.tp; a.prog = c.prog; }
     if (c.st === 'top') {
-      if (a.seat < 0) { a.seat = [...actors.values()].filter((q) => q.seat >= 0).length; a.from.copy(a.at); a.fly = 0; }
+      if (a.seat < 0) { a.seat = Math.max(0, s.flag.indexOf(c.id)); if (fresh) seatAt(a.seat, a.at); a.from.copy(a.at); a.fly = 0; }
       a.fly += dt; seatAt(a.seat, tmp);
       const m = tmp.distanceTo(a.at), go = Math.min(m, dt * 6.5);
       if (m > 0.02) a.at.lerp(tmp, go / m);
@@ -226,7 +226,7 @@ export default defineView3D<State>((v) => {
     let last = s.goat && v.time > 1 ? s.goat.leg : LEGS - 1;
     for (const c of s.climbers) if (c.st !== 'top') last = Math.min(last, spotAt(c.prog).leg);
     // Down at once, up only after everybody has been higher for a while: no seesaw when somebody tumbles.
-    if (last <= low) { low = last; calmFor = 0; } else if ((calmFor += dt) > 1.5) { low = last; calmFor = 0; }
+    if (last <= low || fresh) { low = last; calmFor = 0; } else if ((calmFor += dt) > 1.5) { low = last; calmFor = 0; }
     feet.forEach((f, i) => { const d = i ? 1 : -1; f.x = d * (WIDE[low]! + 0.5); f.y = ledgeY(low, f.x) - 0.1; f.z = ledgeZ(low) + 1; });
     kit.cam.frame(shot, { pad: 0.1, min: 20, rate: 0.9 });
   }
@@ -234,7 +234,9 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       if (!over) follow(s, dt);
+      if (s.cross && !cross) { cross = true; kit.dim(0.9, 1.6, '#d9c4ff'); }
       s.climbers.forEach((c, i) => drawClimber(c, actors.get(c.id)!, s, dt, i));
+      fresh = false;
       drawBoss(s, dt); drawRocks(s); drawLogs(s); drawCat(s, dt); drawGoat(s, dt);
       const p = flagGeo.getAttribute('position'), P = p.array as Float32Array, t = v.clock;
       for (let i = 0; i < P.length; i += 3) { const x = flagBase[i]!; P[i + 1] = flagBase[i + 1]! + Math.sin(x * 1.7 - t * 6) * 0.1 * x; P[i + 2] = Math.sin(x * 2.1 - t * 7) * 0.22 * x; }
@@ -273,7 +275,7 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: a.at.x, y: a.at.y + 1.5, z: a.at.z }, { n: 40, kind: 'confetti', color: [v.player(a.id).color, '#ffffff', '#ffc52e'], speed: 9, size: 0.26 }); say(`${d.n}/${s.need}`, { x: a.at.x, y: a.at.y + 3.4, z: a.at.z }, v.player(a.id).color, 64);
       } else if (name === 'ball' && a) {
         a.throwT = 0.4; const b = balls.find((q) => q.t > BALL_FLY); if (b) { b.t = 0; b.from.set(a.at.x, a.at.y + 1.8, a.at.z); }
-      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') { kit.cam.shake(0.7, 0.5); kit.dim(0.9, 1.6, '#d9c4ff'); }
+      } else if (name === 'splat') { boss.squash(0.7); boss.flash(0.1); kit.fx.burst({ x: bossX, y: M.RIDGE_Y + BOSS * 0.7, z: M.RIDGE_Z + 1.2 }, { n: 16, kind: 'snow', color: '#ffffff', speed: 6, size: 0.3 }); } else if (name === 'rush') kit.cam.shake(0.7, 0.5);
       else if (name === 'finish') {
         over = d.winner === 1 ? 'crew' : 'solo'; kit.dim(1, 1);
         if (over === 'crew') {

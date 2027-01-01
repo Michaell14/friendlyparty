@@ -31,6 +31,8 @@ export interface State {
   score: [number, number];
   /** Next goal wins. */
   golden: boolean;
+  /** The latest goal, for the board over the stand. `by` is null after an own goal. */
+  last: { by: Pid | null; team: number; worth: number } | null;
 }
 
 interface Body {
@@ -61,7 +63,7 @@ export default defineLogic<State>({
       return { x: -way(team) * hx * fx!, z: hz * fz! };
     };
     const state: State = {
-      phase: 'play', score: [0, 0], golden: false, balls: [],
+      phase: 'play', score: [0, 0], golden: false, last: null, balls: [],
       p: ctx.players.map((p) => { const team = ctx.teamOf(p.id), s = spot(p.id); return { id: p.id, team, x: s.x, z: s.z, alt: 0, ang: way(team) * Math.PI / 2, st: 'run', ch: 0, rdy: true }; }),
     };
     const bodies = new Map<Pid, Body>(state.p.map((m) => [m.id, {
@@ -304,7 +306,7 @@ export default defineLogic<State>({
       const scorer = shot && (last?.team === team || ctx.time - shot.at < 2.6) ? man(shot.id) : null, own = !scorer, who = scorer ?? last;
       const assist = scorer && shot!.pre && shot!.at - shot!.preAt < 4 ? man(shot!.pre) : null;
       const worth = b.gold && !state.golden ? 2 : 1;
-      state.score[team]! += worth; scored = team; dry = 0; dead.add(b.id);
+      state.score[team]! += worth; state.last = { by: scorer?.id ?? null, team, worth }; scored = team; dry = 0; dead.add(b.id);
       if (scorer) body(scorer).goals++;
       if (assist) body(assist).assists++;
       hud();

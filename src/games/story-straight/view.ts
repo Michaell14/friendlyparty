@@ -8,7 +8,6 @@ import { BIG, card, COP, cuffs, desk, FRONT, frontPage, horn, LAMP, lamp, LOUD, 
 import { drawPic, forgetPics, INK } from './pics';
 
 interface Suspect { id: Pid; seed: number; hop: number; sealed: number; nod: number; act: { pose: Pose; mood?: Mood; until: number } | null; echo: { o: Option; at: number } | null; blamed: number; cuffed: number }
-interface Fact { rows: { o: Option | null; count: number }[] }
 
 const CARD = { w: 340, h: 250, x: BIG.x + 24, y: BIG.y + 20, gx: 16, gy: 14 }, STRIP = { x: BIG.x + 16, w: BIG.w - 32, y: 372, h: 556, gap: 16 }, RAIL = 992, LIGHT = { x: COP.x + 34, y: 684 };
 const ODD = ['NEWS TO US!', 'SINCE WHEN?', 'REALLY?', 'SAYS WHO?', 'HANG ON...', 'PARDON?', 'EXCUSE ME?'];
@@ -25,9 +24,9 @@ export default defineView2D<State>((v) => {
   for (const p of crew) warmChar(p.char, { h: 180, style: 'comic', color: p.color }, ['idle', 'think', 'point', 'shrug']);
   warmChar(v.player(solo).char, { h: 300, style: 'comic', color: v.player(solo).color }, ['think', 'point', 'cheer']);
 
-  let phase = '', phaseAt = 0, night = 0, stripAt = -9, askAt = -9, verdictAt = -9, scribble = -9, marked = 0, cheer = 0, over: { at: number; free: boolean; paper: HTMLCanvasElement } | null = null, landed = false;
-  let verdict: { main: number; odd: Set<Pid>; cost: number } | null = null;
-  const snap: { x: number; y: number }[] = [], facts: Fact[] = [], flights: { from: number; id: Pid; at: number }[] = [], ping: { i: number; at: number }[] = [];
+  let phase = '', phaseAt = 0, night = 0, stripAt = -9, askAt = -9, verdictAt = -9, scribble = -9, cheer = 0, over: { at: number; free: boolean; paper: HTMLCanvasElement } | null = null, landed = false;
+  let verdict: State['verdict'] = null;
+  const snap: { x: number; y: number }[] = [], flights: { from: number; id: Pid; at: number }[] = [], ping: { i: number; at: number }[] = [];
   const act = (id: Pid, pose: Pose, sec: number, mood?: Mood) => { byId.get(id)!.act = { pose, mood, until: v.clock + sec }; };
 
   /* -------------------------------------------------------- the inspector */
@@ -45,7 +44,7 @@ export default defineView2D<State>((v) => {
     if (listening && night < 0.97 || s.phase === 'whisper') { const j = Math.sin(t * 3.1) * 0.02 - 0.03; g.save(); g.translate(cx - 62, 640); g.rotate(j); g.drawImage(ear, -262, -88, 264, 176); g.restore(); }
     // Every mark in the notebook can be heard.
     if (t - scribble < 1.1 && s.phase === 'plan') { const k = t - scribble; for (let i = 0; i < 3; i++) displayText(g, 'scritch', cx + 40 + i * 14 - k * 20, 470 - i * 46 - k * 40, { family: LOUD, size: 46, fill: '#ffffff', depth: 0, rot: -0.12 + i * 0.1, alpha: clamp01(2.6 - k * 2.6 - i * 0.2) }); }
-    if (marked && s.phase === 'plan') { g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); g.roundRect(COP.x + 268, 884, 96, 58, 6); g.fill(); g.stroke(); g.lineWidth = 6; g.strokeStyle = RED; g.beginPath(); for (let i = 0; i < marked; i++) { g.moveTo(COP.x + 286 + i * 18, 900); g.lineTo(COP.x + 282 + i * 18, 928); } g.stroke(); }
+    if (s.marks && s.phase === 'plan') { g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); g.roundRect(COP.x + 268, 884, 96, 58, 6); g.fill(); g.stroke(); g.lineWidth = 6; g.strokeStyle = RED; g.beginPath(); for (let i = 0; i < Math.min(4, s.marks); i++) { g.moveTo(COP.x + 286 + i * 18, 900); g.lineTo(COP.x + 282 + i * 18, 928); } g.stroke(); }
     plate(p.name, p.color, COP.x + 20, COP.y + 16, COP.w - 40, 52);
   }
   function plate(name: string, color: string, x: number, y: number, w: number, h: number) {
@@ -127,7 +126,7 @@ export default defineView2D<State>((v) => {
   function option(o: Option, x: number, y: number, size: number, mood: Mood = 'normal') { if (o.who) { const p = v.player(o.who); g.fillStyle = p.color; g.strokeStyle = INK; g.lineWidth = 5; g.beginPath(); g.arc(x, y, size * 0.5, 0, TAU); g.fill(); g.stroke(); paintBust(g, p.char, { x, y, size: size * 0.86, style: 'comic', color: p.color, mood }); } else drawPic(g, o.pic!, x, y, size); }
   function panel(a: Suspect, i: number, s: State, dt: number) {
     const t = v.clock, { x, w } = slot(i), into = ease.outBack(clamp01((t - stripAt - i * 0.08) / 0.45)), y = STRIP.y + Math.max(-12, (1 - into) * 760), p = v.player(a.id), cx = x + w / 2, step = s.q === QUESTIONS ? STEP * 1.35 : STEP;
-    const showing = s.phase === 'show' || s.phase === 'over', told = showing ? s.told[i] : undefined, open = told ? clamp01((t - phaseAt - LEAD - i * step) / 0.22) : 0, judged = !!verdict && showing && s.phase !== 'over' ? t - verdictAt : verdict && showing ? 9 : -1, odd = !!verdict?.odd.has(a.id) && judged > 0.42, stared = s.phase === 'ask' && s.stare === a.id;
+    const showing = s.phase === 'show' || s.phase === 'over', told = showing ? s.told[i] : undefined, open = told ? clamp01((t - phaseAt - LEAD - i * step) / 0.22) : 0, judged = !!verdict && showing && s.phase !== 'over' ? t - verdictAt : verdict && showing ? 9 : -1, odd = !!verdict?.odd.includes(a.id) && judged > 0.42, stared = s.phase === 'ask' && s.stare === a.id;
     a.hop = damp(a.hop, 0, 5, dt);
     g.save(); outline(i, x, w, y); g.fillStyle = PAPER; g.fill(); g.save(); g.clip();
     g.drawImage(odd ? loud : calm(p.color), x - 12, y, w + 24, STRIP.h);
@@ -213,6 +212,11 @@ export default defineView2D<State>((v) => {
   /** Under the photo every name keeps to the width of its own figure: none climbs up over a headline or a neighbour. */
   const TAG = n > 4 ? 32 : 38, label = crew.map((q) => { const room = (n > 4 ? 206 : 252) - TAG * 2.2; let k = q.name.length; const cut = () => (k < q.name.length ? `${q.name.slice(0, k).trimEnd()}…` : q.name); while (k > 2 && textWidth(cut(), TAG, 'Gabarito', 800) > room) k--; return cut(); });
 
+  /** Two rows when it gets crowded, the back one on a bench and looking through the gaps. Whose face sits low on the body stands in front, or it would be behind somebody's hat. */
+  const LOW = ['snackula', 'crabonara', 'morel', 'toastmaster', 'nori', 'prickles', 'tina', 'betty', 'axl', 'zorp', 'finn', 'honk'], BACK = n > 4 ? Math.floor(n / 2) : 0, BENCH = 166;
+  const lineUp = (back: number) => crew.map((_, i) => i).sort((a, b) => LOW.indexOf(crew[b]!.char) - LOW.indexOf(crew[a]!.char)).map((i, k) => ({ i, row: k < back ? 0 : 1 })).sort((a, b) => a.row - b.row || a.i - b.i).map((q) => q.i);
+  const photo = lineUp(BACK), caught = lineUp(n >> 1);
+
   function news(s: State) {
     const o = over!, k = clamp01((v.clock - o.at) / 0.75), e = ease.outCubic(k), t = v.clock, z = lerp(0.04, 1, e), cx = 960, cy = 572;
     g.fillStyle = `rgba(31,27,45,${0.72 * k})`; g.fillRect(0, 0, 1920, 1080);
@@ -224,22 +228,23 @@ export default defineView2D<State>((v) => {
     const floor = Y + Hd - 40, jump = (i: number) => Math.abs(Math.sin(t * 5 + i * 1.3)) * 22;
     if (o.free) {
       const p = v.player(solo); g.globalAlpha = 0.95; v.char(p.id, { x: X + Wd - 90, y: floor - 60, h: 210, pose: 'sad', mood: 'sad', face: -1, t }); g.globalAlpha = 1;
-      // Two rows when it gets crowded, the back one on a bench and looking through the gaps.
-      const rows = n > 4 ? 2 : 1, back2 = rows > 1 ? Math.floor(n / 2) : 0, front = n - back2, h = n > 4 ? 300 : 370, wide = Math.min(rows > 1 ? 236 : 260, 850 / front);
-      crew.forEach((q, i) => { const row = i < back2 ? 0 : 1, m = row ? front : back2, c = row ? i - back2 : i, x = X + (rows > 1 ? 405 : 440) + (c - (m - 1) / 2 + (!row && m === front ? 0.5 : 0)) * wide; snap[i] = { x, y: rows > 1 && !row ? floor - 150 - h * 0.9 - 24 : floor + 26 }; v.char(q.id, { x, y: floor - (rows > 1 && !row ? 150 : 0) - jump(i), h: rows > 1 && !row ? h * 0.9 : h, pose: 'cheer', mood: 'happy', t: t + i * 0.3, face: i % 2 ? 1 : -1 }); });
+      const front = n - BACK, h = n > 4 ? 286 : 370, wide = Math.min(BACK ? 236 : 260, 850 / front);
+      photo.forEach((who, i) => { const up = i < BACK, m = up ? BACK : front, c = up ? i : i - BACK, x = X + (BACK ? 405 : 440) + (c - (m - 1) / 2 + (up && m === front ? 0.5 : 0)) * wide; snap[who] = { x, y: up ? floor - 448 : floor + 26 }; v.char(crew[who]!.id, { x, y: floor - (up ? BENCH + jump(i) * 0.3 : jump(i)), h: up ? 240 : h, pose: 'cheer', mood: 'happy', t: t + i * 0.3, face: i % 2 ? 1 : -1 }); });
     } else {
-      crew.forEach((q, i) => { const left = i % 2 === 0, j = i >> 1, m = left ? (n + 1) >> 1 : n >> 1, x = left ? X + 100 + j * Math.min(170, 330 / m) : X + Wd - 100 - j * Math.min(170, 330 / m), h = 270 + (j % 2) * 40; v.char(q.id, { x, y: floor - 40 - (j % 2) * 60, h, pose: 'idle', mood: 'sad', t: t + i, face: x < X + Wd / 2 ? 1 : -1, look: { x: x < X + Wd / 2 ? 1 : -1, y: 0 } }); g.drawImage(pair, x - 50, floor - 146 - (j % 2) * 60, 100, 70); });
-      const p = v.player(solo); v.char(p.id, { x: X + Wd / 2, y: floor + 18 - jump(0) * 0.5, h: 390, pose: 'cheer', mood: 'happy', t });
+      // Both rows left and right of the detective, the back one on a step. Where the front row has one more, the back row has one less.
+      const back = n >> 1, h = n > 4 ? 215 : 250, z = h / 270;
+      caught.forEach((who, i) => { const up = i < back, c = up ? i : i - back, m = up ? back : n - back, left = (c % 2 === 0) !== up, side = (m + 1 - (c % 2)) >> 1, d = 164 + ((c >> 1) - (side - 1) / 2) * 152 + (n > 4 ? 0 : up ? 50 : -50), x = left ? X + d : X + Wd - d, y = floor - (up ? 211 : 6); if (up) { g.fillStyle = '#35406a'; g.fillRect(x - 77, y - 12, 154, 400); g.fillStyle = INK; g.fillRect(x - 77, y - 16, 154, 7); } v.char(crew[who]!.id, { x, y, h, pose: 'idle', mood: 'sad', t: t + i, face: left ? 1 : -1, look: { x: left ? 1 : -1, y: 0 } }); g.drawImage(pair, x - 50 * z, y - 106 * z, 100 * z, 70 * z); });
+      const p = v.player(solo); v.char(p.id, { x: X + Wd / 2, y: floor + 18 - jump(0) * 0.5, h: n > 4 ? 350 : 390, pose: 'cheer', mood: 'happy', t });
     }
     g.restore(); g.lineWidth = 8; g.strokeStyle = INK; g.strokeRect(X, Y, Wd, Hd);
     // The facts: what most of them said, and what the others said.
     textBox(g, 'WHAT THEY SAID', 1084, 322, 420, 60, { family: TYPE, size: 48, color: INK, maxLines: 1 });
-    facts.forEach((f, r) => {
-      const y = 442 + r * 108; g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.moveTo(1090, y - 54); g.lineTo(1500, y - 54); g.stroke();
+    s.facts.forEach((f, r) => {
+      const y = 442 + r * 104; g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.moveTo(1090, y - 52); g.lineTo(1500, y - 52); g.stroke();
       f.rows.slice(0, 4).forEach((q, c) => { const x = 1132 + c * 104, big = c === 0; if (!big) { g.fillStyle = 'rgba(228,65,46,.3)'; g.beginPath(); g.arc(x, y, 47, 0, TAU); g.fill(); } if (q.o) option(q.o, x, y, big ? 88 : 74, 'shock'); else textBox(g, '...', x - 40, y - 40, 80, 60, { family: LOUD, size: 70 }); g.lineJoin = 'round'; g.font = `42px "${LOUD}"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = PAPER; g.strokeText(`${q.count}`, x + 38, y + 34); g.fillStyle = big ? INK : RED; g.fillText(`${q.count}`, x + 38, y + 34); });
     });
     g.restore();
-    if (k >= 1) { stamp(g, o.free ? 'NOT GUILTY' : 'BUSTED', o.free ? 1112 : 1524, o.free ? 612 : 296, { size: o.free ? 72 : 96, color: o.free ? '#2f8a3a' : RED, rot: o.free ? -0.09 : 0.1, family: LOUD, pop: clamp01((v.clock - o.at - 1.5) / 0.2), alpha: v.clock - o.at > 1.5 ? 0.95 : 0 }); }
+    if (k >= 1) { stamp(g, o.free ? 'NOT GUILTY' : 'BUSTED', o.free ? 1516 : 1524, o.free ? 968 : 296, { size: o.free ? 54 : 96, color: o.free ? '#2f8a3a' : RED, rot: o.free ? -0.05 : 0.1, family: LOUD, seed: o.free ? 7 : 1, pop: clamp01((v.clock - o.at - 1.5) / 0.2), alpha: v.clock - o.at > 1.5 ? 0.95 : 0 }); }
     if (k < 1) return;
     if (!o.free) v.tag(solo, 755, 1006, { size: 52 });
     else crew.forEach((q, i) => { const c = snap[i]!; v.tag(q.id, 190 + c.x, 125 + c.y, { size: TAG, text: label[i], fixed: true }); });
@@ -249,7 +254,9 @@ export default defineView2D<State>((v) => {
     dispose: forgetPics,
     frame(s, dt) {
       const t = v.clock;
-      if (s.phase !== phase) { const was = phase; phase = s.phase; phaseAt = t; if (s.phase === 'hush' && was !== 'show') stripAt = t + (s.cleared ? 0.1 : 0.75); if (s.phase === 'ask' && was === 'whisper') stripAt = t; if (s.phase === 'ask') verdict = null; }
+      if (s.phase !== phase) { const was = phase; phase = s.phase; phaseAt = !was && s.verdict ? t - 9 : t; /* whoever comes on after the verdict finds the panels open */ if (s.phase === 'hush' && was !== 'show') stripAt = t + (s.cleared ? 0.1 : 0.75); if (s.phase === 'ask' && was === 'whisper') stripAt = t; }
+      // The event only brings the drama. What was said has to stand there without it.
+      verdict = s.verdict;
       const goal = s.phase === 'scene' || s.phase === 'plan' ? 0 : 1; night = damp(night, goal, 7, dt); if (Math.abs(night - goal) < 0.01) night = goal;
       if (night < 1) g.drawImage(day, 0, 0); if (night > 0) { g.globalAlpha = night; g.drawImage(dark, 0, 0); g.globalAlpha = 1; }
       if (s.phase === 'scene') {
@@ -268,19 +275,17 @@ export default defineView2D<State>((v) => {
       else if (name === 'say') { mark(d.i); byId.get(d.id)!.hop = 1; act(d.id, 'point', 1.4, 'happy'); const x = CARD.x + (d.i % 4) * (CARD.w + CARD.gx) + CARD.w / 2, y = CARD.y + (d.i >> 2) * (CARD.h + CARD.gy) + CARD.h / 2; fx.burst({ x, y, n: 10, kind: 'star', color: [v.player(d.id).color, '#ffffff'], speed: 520, size: 30, life: 0.5, area: 120 }); }
       else if (name === 'echo') { const a = byId.get(d.id)!; for (const [j, o] of people.entries()) if (o !== a && o.echo && Math.abs(j - people.indexOf(a)) < 3) o.echo.at = Math.min(o.echo.at, t - 1.5); /* two neighbours never talk over each other */ a.echo = { o: s.deck[d.i]!.opts[d.o]!, at: t }; a.hop = 0.7; act(d.id, 'point', 1.2); }
       else if (name === 'nod') byId.get(d.id)!.nod = t;
-      else if (name === 'mark') { scribble = t; marked = Math.min(4, d.n); }
+      else if (name === 'mark') scribble = t;
       else if (name === 'blame') { const a = byId.get(d.id)!; a.blamed = t; a.hop = 0.5; }
       else if (name === 'hush') { fx.shake(0.3); cheer = 0; }
-      else if (name === 'ask') { askAt = t; verdict = null; flights.length = 0; }
+      else if (name === 'ask') { askAt = t; flights.length = 0; }
       else if (name === 'sealed') { const a = byId.get(d.id)!; a.sealed = t; a.hop = 0.5; }
       else if (name === 'verdict') {
-        verdict = { main: d.main, odd: new Set(d.odd), cost: d.cost }; verdictAt = t; const each = s.q === QUESTIONS ? 2 : 1, left = s.pairs;
+        verdictAt = t; const each = s.q === QUESTIONS ? 2 : 1, left = s.pairs;
         d.odd.forEach((id: Pid, i: number) => { for (let q = 0; q < each; q++) flights.push({ from: Math.max(0, left - 1 - i * each - q), id, at: t + i * 0.02 }); });
         if (d.cost) { fx.shake(d.cost > 2 ? 0.5 : 0.3); cheer = 1; } else for (const a of people) a.hop = 1;
-        const count = s.now!.opts.map((o, i) => ({ o, i, count: s.told.filter((a) => a.o === i).length })).filter((q) => q.count).sort((a, b) => +(b.i === d.main) - +(a.i === d.main) || b.count - a.count), none = s.told.filter((a) => a.odd && a.o < 0).length;
-        facts.push({ rows: [...count.map(({ o, count: c }) => ({ o, count: c })), ...(none ? [{ o: null, count: none }] : [])] });
       } else if (name === 'finish') {
-        const free = d.winner === 1, headline = free ? 'EVERYBODY GOES HOME!' : 'CASE CLOSED!', f = facts.findLast((q) => q.rows.length > 1), sub = free ? `“We were at ${s.place.replace(/^The/, 'the')},” say all ${n}. Again.` : f?.rows[0]!.o && f.rows[1]!.o ? `“${quote(f.rows[0]!.o)}!” “No! ${quote(f.rows[1]!.o)}!”` : 'Nobody could agree on anything.';
+        const free = d.winner === 1, headline = free ? 'EVERYBODY GOES HOME!' : 'CASE CLOSED!', f = s.facts.findLast((q) => q.rows.length > 1), sub = free ? `“We were at ${s.place.replace(/^The/, 'the')},” say all ${n}. Again.` : f?.rows[0]!.o && f.rows[1]!.o ? `“${quote(f.rows[0]!.o)}!” “No! ${quote(f.rows[1]!.o)}!”` : 'Nobody could agree on anything.';
         over = { at: t, free, paper: frontPage(headline, sub, free) };
         if (free) for (const x of [260, 1660]) fx.burst({ x, y: 1000, n: 40, kind: 'confetti', color: ['#ffcf33', RED, '#ffffff', '#3f78c4'], speed: 1300, dir: -Math.PI / 2, spread: 0.5, life: 1.8 });
       }

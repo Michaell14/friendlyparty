@@ -22,7 +22,7 @@
 @container rm (max-width: 23.39rem) { .rm-share, .rm-keep .rm-album-key { gap: 0.4rem; padding-inline: 0.5rem; font-size: 1rem; } }
 .rm-share { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 3rem; padding: 0.35rem 0.8rem 0.4rem; background: var(--phosphor); border: var(--line) solid var(--ink); border-radius: 1rem; box-shadow: 0 var(--drop) 0 var(--ink); font-size: 1.05rem; line-height: 1.1; text-align: left; }
 .rm-share b { font-weight: 800; }
-.rm-share:active { translate: 0 var(--drop); box-shadow: none; }
+.rm-share:active { transform: translateY(var(--drop)); box-shadow: none; }
 .rm-share[aria-disabled='true'] { opacity: 0.6; }
 .rm-ways { display: grid; gap: 0.6rem; }
 .rm-ways .btn-face { min-height: 3rem; }

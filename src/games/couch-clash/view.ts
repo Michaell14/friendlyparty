@@ -202,7 +202,8 @@ export default defineView2D<State>((v) => {
       // The big drawing of the winner is made first, from the last blow on, so it is sharp by the time the cover drops.
       if (end) { const p = v.player(end.id); handOf(p.char, { x: 0, y: 0, h: 720, style: 'comic', color: p.color, pose: 'cheer', mood: 'happy', t: v.clock }, 'lead', g.getTransform().a); }
       if (!day) { tall = s.room.tall; for (const p of v.players) warmChar(p.char, { h: tall * g.getTransform().a, style: 'comic', color: p.color }, ['idle', 'run', 'jump', 'fall', 'punch', 'hit']); day = pageArt(false, s.room); night = pageArt(true, s.room); sofa = sofaArt(s.room); }
-      if (page !== s.page.n) { page = s.page.n; pageAt = v.clock; }
+      // Only those who saw the page turn hear about it: a screen that comes on later starts on the page that is open.
+      if (page !== s.page.n) { const late = v.clock < 0.5; page = s.page.n; pageAt = late ? -9 : v.clock; if (late) dusk = 1; }
       dusk = damp(dusk, s.page.n ? 1 : 0, 2.2, dt);
       if (dusk < 0.995) g.drawImage(day, 0, 0); if (dusk > 0.005) { g.globalAlpha = dusk; g.drawImage(night!, 0, 0); g.globalAlpha = 1; }
       const note = boxes[s.page.n]!, slide = ease.outBack(clamp01((v.clock - pageAt - 0.2) / 0.4)); g.save(); g.translate(28 - (1 - slide) * 700, H - 20 - note.height); g.rotate(-0.012); g.drawImage(note, 0, 0); g.restore();

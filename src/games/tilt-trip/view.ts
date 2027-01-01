@@ -13,12 +13,14 @@ const NAMED = { size: 30 }, ROLLING = { compact: true, fixed: true };
 const PITCH = 0.905, LEAN = -0.84, APART = 74, SHELL = R * 1.27, /** People are larger than their ball: the head looks out over the rim, big enough to be known from the sofa. */ FEET = -SHELL + 0.04, PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 /** Where people stand on the wooden edge once they are through: from the middle outwards. */
 const seat = (place: number) => (place % 2 ? 1 : -1) * Math.floor(place / 2) * 3.1;
+/** The last picture looks past the winner at that edge: nobody stands within CLEAR of the line, in front of which the winner towers. Then one every SHOULDER, up to the corner of the wood. */
+const CLEAR = 3.1, SHOULDER = 2.9, CORNER = 12.7;
 
 interface Actor {
   id: Pid; root: THREE.Group; /** The studs, which roll. */ shell: THREE.Group; /** Rim and glass, which always face the camera. */ ball: THREE.Group; back: THREE.Group; rig: ReturnType<View3D['char']>; size: number;
   px: number; pz: number; vx: number; vz: number; tp: number; face: number; hurt: number; joy: number;
   /** Time since this ball went through, or -1; and where it left from. */
-  out: number; fx: number; fz: number;
+  out: number; fx: number; fy: number; fz: number;
 }
 
 export default defineView3D<State>((v) => {
@@ -40,7 +42,7 @@ export default defineView3D<State>((v) => {
     kit.ringMesh(SHELL, 0.06, p.color, { parent: ball, outline: 0.025, segments: 30, cast: false });
     for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) kit.ball(0.085, '#ffffff', { x: x * SHELL, y: y * SHELL, z: z * SHELL, parent: shell, segments: 8, cast: false });
     const rig = v.char(p.id, { castShadow: true }), size = Math.min(1.42, 2.28 / rig.height), back = new THREE.Group(); back.rotation.x = LEAN; rig.group.scale.setScalar(size); rig.group.position.y = FEET; back.add(rig.group); root.add(back);
-    return { id: p.id, root, shell, ball, back, rig, size, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, joy: 0, out: -1, fx: 0, fz: 0 };
+    return { id: p.id, root, shell, ball, back, rig, size, px: 0, pz: 0, vx: 0, vz: 0, tp: -1, face: 0, hurt: 0, joy: 0, out: -1, fx: 0, fy: 0, fz: 0 };
   });
   const byId = new Map(actors.map((a) => [a.id, a])), axis = new THREE.Vector3(), quat = new THREE.Quaternion(), tmp = new THREE.Vector3();
   // From far away through a long lens: the board fills the picture and hardly narrows toward the back.
@@ -50,7 +52,7 @@ export default defineView3D<State>((v) => {
   /** Seconds since GO. */
   let ran = 0, opened = false;
   kit.cam.drift(0.3);
-  let now = 0, over = 0, total = '', winner: Actor | null = null, hop: number[] = [], swing: { a: number; v: number }[] = [];
+  let now = 0, over = 0, total = '', winner: Actor | null = null, aside = new Map<Pid, number>(), hop: number[] = [], swing: { a: number; v: number }[] = [];
 
   /** Board position to world position. */
   const world = (x: number, y: number, z: number) => { const w = worlds[now]!; tmp.set(x, y, z); w.tray.localToWorld(tmp); return { x: tmp.x, y: tmp.y, z: tmp.z }; };
@@ -80,6 +82,13 @@ export default defineView3D<State>((v) => {
     kit.cam.set(...shot(now * APART + cx.x, cz.x, cd.x), FOV);
   }
 
+  /** Places for the last picture, keeping the order of the seats: some between winner and corner, the rest along the edge as far as the camera sees it. */
+  function makeRoom(s: State) {
+    const g = worlds[now]!.goal, side = Math.sign(g.x) || 1, x = Math.abs(g.x), m = s.balls.filter((b) => b.id !== winner?.id).sort((p, q) => (seat(p.place) - seat(q.place)) * side);
+    const out = Math.min(m.length >> 1, 1 + Math.floor((CORNER - x - CLEAR) / SHOULDER + 0.01)), inn = m.length - out, sees = (g.z - EDGE_Z + 15) * 0.5 - 1.9, step = Math.min(SHOULDER, (sees - CLEAR) / Math.max(1, inn - 1));
+    m.forEach((b, i) => aside.set(b.id, side * (i < inn ? x - CLEAR - (inn - 1 - i) * step : x + CLEAR + (i - inn) * SHOULDER)));
+  }
+
   function person(a: Actor, b: State['balls'][number], s: State, dt: number, i: number) {
     const rig = a.rig, t = v.clock;
     a.hurt -= dt; a.joy -= dt;
@@ -91,18 +100,21 @@ export default defineView3D<State>((v) => {
       a.root.position.set(a.fx + (w.goal.x - a.fx) * u, w.goal.top * u + Math.sin(u * Math.PI) * 3 + SHELL, a.fz + (w.goal.z - a.fz) * u); a.back.rotation.x = LEAN * (1 - u); rig.group.scale.setScalar(a.size + (1.75 - a.size) * u); rig.group.position.y = -SHELL; rig.group.rotation.set(0, u < 1 ? u * Math.PI * 2 : 0, 0);
       rig.play(u < 1 ? 'jump' : 'cheer'); rig.mood('happy'); rig.setAlpha(1); return;
     }
-    if (b.st === 'goal') {
+    // For the last picture the ones still in the maze are fetched as well: nobody sulks outside the frame or behind the arch.
+    const home = b.st === 'goal';
+    if (home || over) {
       // Up and over onto the edge of the board, where the whole weight makes itself felt.
-      if (a.out < 0) { a.out = 0; a.fx = a.px; a.fz = a.pz; } const flying = a.out < 0.8; a.out += dt;
+      if (a.out < 0) { a.out = 0; a.fx = a.px; a.fy = home ? SHELL : b.y + SHELL; a.fz = a.pz; a.root.scale.setScalar(1); } const flying = a.out < 0.8; a.out += dt;
       if (flying && a.out >= 0.8) {
         // Touchdown on the edge: the board feels it, and everybody is told what comes next.
-        const at = { x: seat(b.place), y: RIM, z: EDGE_Z }; rig.squash(0.6); kit.fx.dust(world(at.x, at.y, at.z), { n: 8, color: '#ffffff', size: 0.45 }); kit.cam.shake(0.3, 0.25);
+        const at = { x: seat(b.place), y: RIM, z: EDGE_Z }; rig.squash(0.6); kit.fx.dust(world(at.x, at.y, at.z), { n: 8, color: '#ffffff', size: 0.45 }); if (!over) kit.cam.shake(0.3, 0.25);
         if (b.place === 1 && s.phase === 'run') v.fx.text(960, 1010, `${v.player(a.id).name} rocks the board now!`, { color: v.player(a.id).color, size: 72, life: 1.6, rise: 12, tilt: 0 });
       }
-      const u = clamp(a.out / 0.8, 0, 1), e = ease.inOutQuad(u), x = seat(b.place); a.shell.visible = a.ball.visible = u < 0.35; a.root.visible = true;
-      a.root.position.set(a.fx + (x - a.fx) * e, SHELL + (RIM - SHELL) * e + Math.sin(u * Math.PI) * 4.2, a.fz + (EDGE_Z - a.fz) * e); a.back.rotation.x = LEAN * (1 - e * 0.5);
+      const u = clamp(a.out / 0.8, 0, 1), e = ease.inOutQuad(u), go = over ? clamp((over - 0.1) / 0.7, 0, 1) : 0, spot = aside.get(a.id) ?? seat(b.place), x = home ? seat(b.place) + (spot - seat(b.place)) * ease.inOutQuad(go) : spot; a.shell.visible = a.ball.visible = u < 0.35; a.root.visible = true;
+      a.root.position.set(a.fx + (x - a.fx) * e, a.fy + (RIM - a.fy) * e + Math.sin(u * Math.PI) * 4.2 + (home ? Math.sin(go * Math.PI) * 0.9 : 0), a.fz + (EDGE_Z - a.fz) * e); a.back.rotation.x = LEAN * (1 - e * 0.5);
       rig.group.position.y = FEET * (1 - e); rig.group.scale.setScalar(a.size + (1.22 - a.size) * e); rig.group.rotation.set(s.lean.z * 0.5, 0, u < 1 ? 0 : -s.lean.x * 0.5);
-      rig.setAlpha(1); rig.mood(a.out < 2 ? 'happy' : 'smug'); rig.play(u < 1 ? 'jump' : a.out < 2 || over ? 'cheer' : 'dance', { speed: 1.2 }); return;
+      rig.setAlpha(1); if (!home) { rig.mood('sad'); rig.play(u < 1 ? 'jump' : 'sad'); return; }
+      rig.mood(a.out < 2 ? 'happy' : 'smug'); rig.play(u < 1 || (go > 0 && go < 1) ? 'jump' : a.out < 2 || over ? 'cheer' : 'dance', { speed: 1.2 }); return;
     }
     a.root.visible = b.st !== 'wait'; if (!a.root.visible) return;
     const nx = (b.x - a.px) / Math.max(dt, 1e-3), nz = (b.z - a.pz) / Math.max(dt, 1e-3), dx = b.x - a.px, dz = b.z - a.pz, moved = Math.hypot(dx, dz);
@@ -119,10 +131,14 @@ export default defineView3D<State>((v) => {
 
   return {
     frame(s, dt) {
-      if (!worlds.length) { s.maze.set.forEach((m, i) => worlds.push(buildWorld(kit, scene, buildMaze(m.theme, m.flip), i * APART, i + 1))); enter(s.maze.n); const q = worlds[now]!.maze.start[4]!; kit.cam.set(...shot(tileX(q) - Math.sign(tileX(q)) * 5.4, tileZ(q) - 1.5, OPEN), FOV); }
+      if (!worlds.length) { s.maze.set.forEach((m, i) => worlds.push(buildWorld(kit, scene, buildMaze(m.theme, m.flip), i * APART, i + 1))); enter(s.maze.n); for (const b of s.balls) if (b.st === 'goal') byId.get(b.id)!.out = 9; const q = worlds[now]!.maze.start[4]!; kit.cam.set(...shot(tileX(q) - Math.sign(tileX(q)) * 5.4, tileZ(q) - 1.5, OPEN), FOV); }
       if (over) over += dt;
       // Everybody close up while the countdown runs beside them, then the whole board, then whoever is still on it.
-      if (!opened && v.time > 0) { opened = true; kit.cam.to(...whole(), 1.3, FOV); }
+      if (!opened && v.time > 0) {
+        opened = true;
+        // A screen that comes on with the race under way is with the field at once.
+        if (s.phase === 'run' && v.time - s.maze.at > 2) { ran = 9; for (let i = 0; i < 20; i++) follow(s, 0.25); } else kit.cam.to(...whole(), 1.3, FOV);
+      }
       if (s.maze.n !== now) { enter(s.maze.n); ran = cx.x = cx.v = cz.v = cd.v = 0; cz.x = -2.05; cd.x = FAR; kit.cam.to(...whole(), 1.5, FOV); }
       if (s.phase === 'run' && !over && (ran += dt) > 1.8) follow(s, dt);
       for (const c of clouds) { const x = worlds[now]!.group.position.x; c.g.position.x = x * 0.75 + ((((c.x + v.clock * c.sp - x * 0.75 + 100) % 200) + 200) % 200) - 100; }
@@ -154,7 +170,7 @@ export default defineView3D<State>((v) => {
       }
     },
 
-    event(name, d) {
+    event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined, theme = worlds[now] && PAINT[worlds[now]!.maze.theme];
       if (!theme) return;
       if (name === 'over') { if (!now) kit.cam.to(...whole(), 0.9, FOV); }
@@ -169,7 +185,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'total') total = d.level ? `${d.pts} points, and faster through maze 2` : `${d.pts} points`;
       else if (name === 'go') v.fx.text(960, 520, 'ROLL!', { color: '#ffd23f', size: 150 });
       else if (name === 'finish') {
-        over = 0.001; winner = byId.get(d.winners[0]) ?? null; const w = worlds[now]!, x = w.group.position.x + w.goal.x, z = w.goal.z;
+        over = 0.001; winner = byId.get(d.winners[0]) ?? null; makeRoom(s); const w = worlds[now]!, x = w.group.position.x + w.goal.x, z = w.goal.z;
         kit.cam.to([x, w.goal.top + 5.85, z + 13], [x, w.goal.top + 1.8, z], 1.2, 32); kit.cheer(1, 3);
         for (const c of [-1, 1]) kit.fx.burst({ x: x + c * 2.6, y: w.goal.top, z }, { n: 45, kind: 'confetti', speed: 11, up: 1.7, size: 0.3 });
       }

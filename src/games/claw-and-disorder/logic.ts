@@ -29,6 +29,8 @@ export interface State {
   piles: number[];
   /** Toys in the prize tray right now. */
   got: number;
+  /** Who sits on which ring of the tray. */
+  tray: (Pid | null)[];
 }
 interface Body { vx: number; vz: number; vy: number; t: number; safe: number; buffer: number; coyote: number; hits: number; saves: number; caught: number; outAt: number; cd: number; knocks: number; pad: string; pile: number; think: number; gx: number; gz: number; scared: number; tap: number; nerve: number; sprung: number; /** wriggles in the tank, so that five honest taps a second are as good as twelve */ juice: number; aim: number }
 
@@ -49,6 +51,7 @@ export default defineLogic<State>({
       toys: crew.map((id, i) => ({ id, ...startAt(i, n), alt: 0, st: 'run', safe: false, tp: 0 })),
       btn: { left: [-1, -1, -1, -1, -1], done: 0 },
       piles: PILES.map(() => 2),
+      tray: crew.map(() => null),
     };
     const claw = state.claw, btn = state.btn;
     const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, vy: 0, t: 0, safe: 0, buffer: 0, coyote: 0, hits: 0, saves: 0, caught: 0, outAt: 0, cd: 0, knocks: 0, pad: '', pile: -1, think: rng.range(0, 0.4), gx: 0, gz: 0, scared: 0, tap: 0, nerve: rng.range(0.7, 1.3), sprung: 0, juice: 2, aim: -1 }]));
@@ -174,7 +177,7 @@ export default defineLogic<State>({
       if (c.st === 'fall') {
         b.vy -= GRAVITY * dt; c.alt += b.vy * dt; c.x += b.vx * dt; c.z += b.vz * dt;
         if (b.t === 1) {
-          if (c.alt < -2.6) { c.st = 'out'; c.tp++; c.alt = 0; b.outAt = ctx.time; b.cd = 1.5; b.knocks = 0; state.got++; ctx.sfx('chest'); ctx.sfx('retro_down'); ctx.buzz(c.id, 'lose'); ctx.emit('won', { id: c.id, got: state.got }); }
+          if (c.alt < -2.6) { c.st = 'out'; c.tp++; c.alt = 0; b.outAt = ctx.time; b.cd = 1.5; b.knocks = 0; state.got++; state.tray[state.tray.indexOf(null)] = c.id; ctx.sfx('chest'); ctx.sfx('retro_down'); ctx.buzz(c.id, 'lose'); ctx.emit('won', { id: c.id, got: state.got }); }
         } else { bounds(c, b); if (c.alt <= 0) { c.alt = 0; c.st = 'flop'; b.t = 0.45; b.safe = 1.7; c.safe = true; ctx.sfx('squash', { vol: 0.6 }); ctx.emit('land', { id: c.id, hard: true }); } }
         return;
       }
@@ -208,7 +211,7 @@ export default defineLogic<State>({
       const c = who ?? state.toys.filter((q) => q.st === 'out').sort((a, b) => bodies.get(a.id)!.outAt - bodies.get(b.id)!.outAt)[0];
       if (!c) return;
       const b = bodies.get(c.id)!;
-      state.got--; c.st = 'fall'; c.tp++; c.x = r2(rng.range(-2.5, 3.5)); c.z = r2(rng.range(0.6, 1.8)); c.alt = 7; b.vx = b.vz = 0; b.vy = 1; b.t = 0; b.outAt = 0; b.cd = 0;
+      state.got--; state.tray[state.tray.indexOf(c.id)] = null; c.st = 'fall'; c.tp++; c.x = r2(rng.range(-2.5, 3.5)); c.z = r2(rng.range(0.6, 1.8)); c.alt = 7; b.vx = b.vz = 0; b.vy = 1; b.t = 0; b.outAt = 0; b.cd = 0;
       ctx.sfx('cheer', { vol: 0.7 }); ctx.sfx('whoosh'); ctx.buzz(c.id, 'win'); ctx.emit('free', { id: c.id, x: c.x, z: c.z });
     }
     function land(c: Toy, b: Body) {

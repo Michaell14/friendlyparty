@@ -1,7 +1,7 @@
 import { defineLogic } from '@/shared/types';
 import type { ControllerSpec, Pid } from '@/shared/types';
 import { clamp } from '@/shared/math';
-import { ARRIVE, BITE, BLUFFS, CRASH, EACH, FLICKER, GLOW, LAMPS, LATE, MERCY, PACE, quorum, STEADY, TALLY, WOBBLE, type State } from './stage';
+import { ARRIVE, BITE, BLUFFS, CRASH, EACH, FLICKER, GLOW, LAMPS, LATE, loss, MERCY, PACE, quorum, STEADY, TALLY, WOBBLE, type State } from './stage';
 
 interface Leg { kind: 'light' | 'flicker' | 'dark'; sec: number; bluff?: boolean }
 interface Guest {
@@ -77,7 +77,7 @@ export default defineLogic<State>({
     }
 
     function slide() {
-      const cost = Math.max(2, Math.ceil(N * 0.5)); few = 0; steady = STEADY; state.slides++; state.spare = Math.max(0, state.spare - cost);
+      const cost = loss(N); few = 0; steady = STEADY; state.slides++; state.spare = Math.max(0, state.spare - cost);
       ctx.emit('slide', { k: state.slides, cost }); ctx.sfx('sting_bad', { vol: 0.6 }); ctx.after(0.55, () => ctx.sfx('splat', { vol: 1 }));
       for (const id of ids) ctx.buzz(id, 'hit');
       if (state.spare <= 0) fall();

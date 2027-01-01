@@ -12,7 +12,7 @@ const DOWN = 1.7, SAFE = 1.6;
 const LIMIT = 90;
 
 export type Act = 'wake' | 'rest' | 'rain' | 'whip' | 'laser' | 'floor' | 'open' | 'shut' | 'roar' | 'dead' | 'laugh';
-export interface King { hp: number; max: number; phase: number; act: Act; /** game time this act began, and its length */ at: number; len: number; /** cable or laser direction, and whether it bites */ ang: number; on: boolean; /** side it comes from */ dir: 1 | -1; /** the screen that is open: 0 left, 1 head, 2 right */ eye: number; /** lanes about to bite, and since when */ lanes: number[]; hot: number }
+export interface King { hp: number; max: number; phase: number; act: Act; /** game time this act began, and its length */ at: number; len: number; /** cable or laser direction, and whether it bites */ ang: number; on: boolean; /** side it comes from */ dir: 1 | -1; /** the screen that is open: 0 left, 1 head, 2 right */ eye: number; /** lanes about to bite, and since when */ lanes: number[]; hot: number; /** his picture is out: enough hits at once since he last opened */ dazed: boolean }
 export interface Person { id: Pid; x: number; y: number; z: number; dir: number; st: 'ok' | 'down' | 'out'; /** 0 nothing, 1 tube, 2 golden tube */ carry: number; hide: boolean; /** just got up: cannot be hurt */ safe: boolean; tp: number }
 export interface Telly { id: number; x: number; z: number; ry: number; /** game time it lands */ at: number; tubes: number }
 export interface Tube { id: number; x: number; y: number; z: number; gold: boolean }
@@ -34,14 +34,14 @@ const HINT = ['', 'Jump the cable', 'Hide behind the TVs', 'Leave the striped gr
 export default defineLogic<State>({
   create(ctx) {
     const n = ctx.players.length, max = HEALTH[n]!;
-    const king: King = { hp: max, max, phase: 1, act: 'wake', at: 0, len: 1.6, ang: -SWEEP, on: false, dir: 1, eye: -1, lanes: [], hot: -9 };
+    const king: King = { hp: max, max, phase: 1, act: 'wake', at: 0, len: 1.6, ang: -SWEEP, on: false, dir: 1, eye: -1, lanes: [], hot: -9, dazed: false };
     const people: Person[] = ctx.players.map((p, i) => ({ id: p.id, x: (i - (n - 1) / 2) * Math.min(2.6, 17 / n), y: 0, z: 2.6 + (i % 2) * 1.7, dir: Math.PI, st: 'ok', carry: 0, hide: false, safe: false, tp: 0 }));
     const state: State = { king, pool: n + 1, people, sets: [], tubes: [] };
     const body = new Map<Pid, Body>(people.map((p) => [p.id, { vy: 0, t: 0, safe: 0, cd: 0, dmg: 0, hits: 0, falls: 0, ground: true }]));
     const mind = new Map<Pid, Mind>(people.map((p) => [p.id, { think: 0, gx: p.x, gz: p.z, go: false, fuse: 0, lead: 0.3, awake: 1, seen: -1 }]));
     const loose = new Map<number, Loose>();
     const shots: Shot[] = [];
-    let nextId = 1, turn = 0, step = -1, script: Act[] = [], swipes = 0, beats = 0, window = 0, volley: number[] = [], dazed = false, fast = 1, over = 0, fresh = true;
+    let nextId = 1, turn = 0, step = -1, script: Act[] = [], swipes = 0, beats = 0, window = 0, volley: number[] = [], fast = 1, over = 0, fresh = true;
 
     const scores = () => Object.fromEntries(people.map((p) => [p.id, body.get(p.id)!.dmg]));
     const spec = (p: Person): ControllerSpec => p.st === 'out'
@@ -105,7 +105,7 @@ export default defineLogic<State>({
     }
     function open() {
       begin('open', king.phase === 3 ? 4.9 : 4.4); king.eye = king.phase === 3 ? ctx.rng.int(0, 2) : 1;
-      window = 0; volley = []; dazed = false;
+      window = 0; volley = []; king.dazed = false;
       ctx.emit('open', { eye: king.eye }); ctx.sfx('tv_on', { rate: 0.7 }); ctx.sfx('sting_reveal', { vol: 0.5 });
       // Everyone with a tube feels it at once, so they throw at once.
       ctx.buzz(people.filter((p) => p.st === 'ok' && p.carry).map((p) => p.id), 'tick');
@@ -151,9 +151,9 @@ export default defineLogic<State>({
       b.hits++; window++; volley = [...volley.filter((t) => t > ctx.time - VOLLEY), ctx.time];
       harm(s, b, s.gold ? GOLD : HIT);
       ctx.sfx(`combo${clamp(window, 1, 5) as 1 | 2 | 3 | 4 | 5}`); ctx.buzz(s.pid, 'win');
-      if (!over && king.act === 'open' && !dazed && volley.length >= Math.max(3, Math.ceil(people.filter((p) => p.st !== 'out').length * 0.75))) {
+      if (!over && king.act === 'open' && !king.dazed && volley.length >= Math.max(3, Math.ceil(people.filter((p) => p.st !== 'out').length * 0.75))) {
         // Nearly everyone in one go: his picture falls out for a moment.
-        dazed = true; king.len += 2;
+        king.dazed = true; king.len += 2;
         ctx.emit('dazed', {}); ctx.sfx('powerdown'); ctx.sfx('cheer'); ctx.banner('Signal lost!', { sub: 'Keep throwing', color: '#ffc23d', sec: 1.4 });
         for (let i = 0; i < Math.ceil(n / 2); i++) drop(ctx.rng.range(-6, 6), 7 + i, ctx.rng.range(-2, 3), i === 0);
       }
@@ -246,7 +246,7 @@ export default defineLogic<State>({
         if (h >= ZAP + 0.12) { if (--beats > 0) beat(king.lanes[0]! + 1); else next(); }
         return;
       }
-      if (king.act === 'open' && king.phase === 3 && !dazed) {
+      if (king.act === 'open' && king.phase === 3 && !king.dazed) {
         const slot = Math.floor(t / 1.6);
         if (slot !== Math.floor((t - dt) / 1.6) && t < king.len - 0.5) { king.eye = (king.eye + ctx.rng.int(1, 2)) % 3; ctx.emit('open', { eye: king.eye }); ctx.sfx('channel_flip'); }
       }

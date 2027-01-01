@@ -48,6 +48,8 @@ export interface State {
   heart: { on: boolean; ang: number; tp: number };
   /** Filled by everybody who is out; when full the DJ loses it. */
   hype: number;
+  /** In the order they left the floor: says who sits on which loudspeaker. */
+  left: Pid[];
 }
 
 type Arm = 'low' | 'high';
@@ -71,7 +73,7 @@ export default defineLogic<State>({
       dancers: ctx.players.map((p) => ({ id: p.id, y: 0, duck: false, st: 'up', lives: 3, safe: false })),
       dj: { ang: -Math.PI / 2, off: step * Math.floor(n / 2), prog: 0, look: 1, mood: 'wind', level: 0, hot: false },
       heart: { on: false, ang: 0, tp: 0 },
-      hype: 0,
+      hype: 0, left: [],
     };
     const { dj, heart } = state;
     const bodies = new Map<Pid, Body>(ctx.players.map((p, i) => [p.id, {
@@ -146,12 +148,12 @@ export default defineLogic<State>({
 
     function hit(d: Dancer, b: Body, arm: Arm) {
       b.pend = null; b.flats++; b.vy = 0; d.y = 0; d.duck = false; if (ctx.time >= WARM_UP) d.lives--;
-      ctx.emit('hit', { id: d.id, arm, dir: Math.sign(w) || dir });
+      ctx.emit('hit', { id: d.id, arm, dir: Math.sign(w) || dir, last: !d.lives });
       ctx.sfx(arm === 'high' ? 'bonk' : 'hit_soft'); ctx.sfx('splat', { rate: ctx.rng.range(0.85, 1.15) });
       ctx.buzz(d.id, d.lives ? 'hit' : 'lose');
       laugh = 0.9;
       if (d.lives > 0) { d.st = 'flat'; b.back = FLAT; } else {
-        d.st = 'out'; b.diedAt = ctx.time;
+        d.st = 'out'; b.diedAt = ctx.time; state.left.push(d.id);
         ctx.sfx('fall_scream', { rate: ctx.rng.range(0.9, 1.3), vol: 0.8 }); ctx.sfx('ooh', { vol: 0.7 });
         ctx.control(d.id, HYPE(ctx.time < LAST_CALL));
       }

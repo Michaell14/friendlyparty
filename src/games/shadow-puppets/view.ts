@@ -86,6 +86,9 @@ export default defineView2D<State>((v) => {
     a.dx.set(0); a.dy.set(0); a.lean.set(0);
   }
 
+  /** Fell apart before this screen came on: the pieces are on the floor already. */
+  function lie(a: Actor) { shatter(a); for (const q of a.pieces) { q.y = h; q.a = v.rng.range(-2, 2); q.vx = q.vy = q.va = 0; } }
+
   function pieces(i: number, a: Actor, dt: number, alpha: number) {
     if (!a.loose && (a.broken -= dt * 2.2) <= 0) { a.broken = 0; a.sq.kick(4); v.sfx('place', { vol: 0.35, rate: 0.9 + i * 0.05 }); }
     CUTS.forEach(([top, low], k) => {
@@ -227,8 +230,11 @@ export default defineView2D<State>((v) => {
       const t = v.clock; tick = dt; if (v.time > heard) { heard = v.time; syncMusic(v.time); }
       if (over) over += dt; darkLeft -= dt; if (dark && darkLeft <= 0) dark = false;
       night = damp(night, dark && !over ? 1 : 0, dark ? 16 : 9, dt); slide = Math.min(1, slide + dt / 0.9);
-      if (s.act.n !== act || s.act.twist !== twist) { act = s.act.n; twist = s.act.twist; const next = sceneOf(twist, act); if (next !== scene) { old = scene; scene = next; slide = 0; } step = -1; dark = false; for (const a of actors) a.loose = false; }
-      if (s.crown !== crown) { crown = s.crown; toss = s.phase.k === 'show' ? 0 : 9; } toss += dt;
+      // Once the dance has been shown, all lamps on the board are lit. And nobody threw the crown just because this screen came on.
+      const first = act < 0;
+      if (s.act.n !== act || s.act.twist !== twist) { act = s.act.n; twist = s.act.twist; const next = sceneOf(twist, act); if (next !== scene) { old = scene; scene = next; slide = 0; } step = s.phase.k === 'dance' || s.phase.k === 'end' ? s.act.len : -1; dark = false; for (const a of actors) a.loose = false; }
+      if (first && s.phase.k !== 'show') s.p.forEach((p, i) => { if (p.st === 'slip') lie(actors[i]!); });
+      if (s.crown !== crown) { crown = s.crown; toss = s.phase.k === 'show' && !first ? 0 : 9; } toss += dt;
 
       g.drawImage(paper, 0, 0, 1920, 1080);
       const e = ease.inOutCubic(slide); if (old && slide < 1) g.drawImage(old, PAPER.x - e * 1900, PAPER.y, PAPER.w, PAPER.h); g.drawImage(scene, PAPER.x + (1 - e) * 1900, PAPER.y, PAPER.w, PAPER.h);

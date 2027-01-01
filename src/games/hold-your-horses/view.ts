@@ -49,10 +49,10 @@ export default defineView2D<State>((v) => {
     // Once the names are gone from the grass the ground sinks into their place: more sky for whoever jumps.
     L.low = damp(L.low, v.time > NAMES && winner < 0 ? 26 : 0, 4, dt);
     const gy = GROUND[i]! + L.low;
-    L.horse ??= costume(v, i, h.legs.map((l) => v.player(l.id)));
+    const fresh = !L.horse; L.horse ??= costume(v, i, h.legs.map((l) => v.player(l.id)));
     // Half time: the horse stays, the picture walks over to its other end.
     const turned = h.leg === 1 || (h.st === 'wait' && h.x > TURN - 5);
-    L.front = v.time <= 0 ? OUT : damp(L.front, turned ? BACK : OUT, 2.6, dt);
+    L.front = fresh ? (turned ? BACK : OUT) : v.time <= 0 ? OUT : damp(L.front, turned ? BACK : OUT, 2.6, dt);
     L.cam = place(h) - L.front;
     L.gone = turned && h.leg === 0 ? Math.min(1, L.gone + dt * 1.6) : h.leg ? 1 : 0;
     L.bounce = Math.max(0, L.bounce - dt);

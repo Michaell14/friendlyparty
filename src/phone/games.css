@@ -5,7 +5,7 @@
 .rm .gd-find input:focus-visible { outline: none; box-shadow: none; }
 .gd-find input::placeholder { color: var(--ink-3); opacity: 1; }
 .gd-find + .rm-pick button { flex: 1 1 auto; }
-.gd-list > div { content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
+.gd-list > div { scroll-margin-top: 4.2rem; /* clear of the search field */ content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
 .gd-list > div + div { border-top: 0.14rem solid var(--phosphor-2); }
 .gd-list .rm-row { min-height: 3.9rem; }
 .gd-pic { flex: none; width: 3.2rem; height: 3rem; padding: 0.3rem; display: grid; border: 0.14rem solid var(--ink); border-radius: 0.7rem; }

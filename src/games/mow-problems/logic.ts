@@ -21,7 +21,7 @@ export interface Tally { cut: number; ruin: number; gnomes: number; points: numb
 export interface State {
   phase: 'mow' | 'look' | 'deal' | 'air' | 'done';
   pic: number;
-  /** When this picture is over. */
+  /** When this picture is over. Stays put while the inspector adds up, so every screen knows how far he is. */
   ends: number;
   turbo: boolean;
   m: [Mower, Mower];

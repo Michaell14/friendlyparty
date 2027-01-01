@@ -19,7 +19,7 @@ const SEAS = [
   ['#7d58e0', '#a27cf6', '#e0a4f6', '#fff0da', '#ffeadd', 0.97],
 ] as const;
 /** Where the others stand around the last cup, best places first; the first ones with lawn under them are taken. Nobody behind the podium: names would lie across the winner. */
-const LOSERS = [[-2.3, -0.4], [2.05, -0.5], [-3.8, 0.3], [2.3, -2.2], [-3.5, -1.9], [3.5, 0.1], [-5.3, -0.6], [-5.1, -2.5], [3.8, -1.5], [-6.5, 0.3], [-2.2, -2.9]] as const;
+const LOSERS = [[-2.3, -0.4], [2.05, -0.5], [-3.8, 0.3], [2.3, -2.2], [-3.5, -1.9], [3.5, 0.1], [-5.3, -0.6], [-5.1, -2.5], [3.8, -1.5], [-6.5, 0.3], [-2.2, -2.9], [-0.9, -2.3]] as const;
 
 interface Actor {
   id: Pid; color: string;
@@ -87,7 +87,8 @@ export default defineView3D<State>((v) => {
   function goTo(i: number, sec: number) {
     cur = i;
     const x = i * APART, pos: [number, number, number] = [x + SHOT[0], SHOT[1], SHOT[2]], look: [number, number, number] = [x + LOOK[0], LOOK[1], LOOK[2]];
-    if (sec) { kit.cam.to(pos, look, sec, FOV); kit.dim(SEAS[i]![5], sec, SEAS[i]![4]); } else kit.cam.set(pos, look, FOV);
+    if (sec) kit.cam.to(pos, look, sec, FOV); else { kit.cam.set(pos, look, FOV); flavour = i; pour(); }
+    kit.dim(SEAS[i]![5], sec, SEAS[i]![4]);
     kit.shadowAt(x, 0);
     shore.length = 0;
     for (const f of holes[i]!.floors) { const xs = f.p.map((p) => p[0]), zs = f.p.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); shore.push({ x: x + (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2 - 0.3, d: (z1 - z0) / 2 - 0.3 }); }
@@ -191,7 +192,7 @@ export default defineView3D<State>((v) => {
       const t = v.time, clock = v.clock;
       if (!courses.length) {
         s.course.forEach((id, i) => { const h = HOLES.find((q) => q.id === id)!; holes.push(h); const c = buildHole(kit, h, i * APART, i); scene.add(c.group); courses.push(c); });
-        goTo(0, 0);
+        goTo(s.now.hole, 0);
       }
       if (s.now.hole !== cur) { goTo(s.now.hole, FLIGHT); big = CUP; arrive = t + FLIGHT; flown = 0; }
       // A television that drops below ten pictures a second shows less time than passes. The game does not wait, so neither may the camera.
@@ -215,9 +216,12 @@ export default defineView3D<State>((v) => {
         const a = byId.get(b.id)!, rig = a.rig, r = b.heavy ? HEAVY : BALL;
         const fresh = a.tp !== b.tp;
         if (fresh) {
-          a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = 0; a.side = BACK; a.look = 0;
+          // Switched on in the middle: whoever is in stands at the rim already.
+          const first = a.tp < 0, done = first && b.st === 'in';
+          a.tp = b.tp; a.bx = b.x; a.bz = b.z; a.sink = done ? 2 : 0; a.side = BACK; a.look = 0;
           place(h, b, a, t, at, dt);
-          if (s.now.ph === 'fly' || Math.abs(a.x - at - a.tx) > 14 || a.x === 0) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
+          if (done) [a.tx, a.tz] = rimSpot(h, a, at);
+          if (first || s.now.ph === 'fly' || Math.abs(a.x - at - a.tx) > 14) { a.x = at + a.tx; a.z = a.tz; a.leap = 1; } else if (Math.hypot(a.x - at - a.tx, a.z - a.tz) > 1.2) jumpTo(a, at + a.tx, a.tz, 0.75);
         }
         // ---- Ball
         const gone = b.st === 'off' || (b.st === 'in' && a.sink > 1), moved = Math.hypot(b.x - a.bx, b.z - a.bz);

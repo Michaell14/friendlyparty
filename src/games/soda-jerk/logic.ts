@@ -43,8 +43,10 @@ export interface State {
   /** Where the bottles burst; -1 until the round is over. */
   limit: number;
   b: Bottle[];
+  /** The crossfire: when the triggers were pulled, every jet, and the caps everybody had until then. */
+  spray: { at: number; jets: Jet[]; caps: number[] } | null;
 }
-/** One jet of the final round, sent with the `spray` event: who, at whom, how many caps change hands, and how thick it is (0 = thickest). */
+/** One jet of the final round: who, at whom, how many caps change hands, and how thick it is (0 = thickest). */
 export interface Jet { from: Pid; to: Pid; n: number; w: number }
 
 interface Mind { e: number; heard: number; f: number; bias: number; sum: number; pops: number; hits: number; aim: Pid | null; goal: number; nerve: number; next: number; level: number }
@@ -57,7 +59,7 @@ export default defineLogic<State>({
     const { rng } = ctx;
     // The surprise comes last; two of the other three warm people up.
     const menu = [...rng.sample([0, 1, 2], 2), 3];
-    const state: State = { round: { n: 0, flavour: menu[0]! }, phase: 'ready', limit: -1, b: ctx.players.map((p) => ({ id: p.id, prog: 0, e: 0, w: 0, st: 'in', caps: 0, pct: 0, rank: 0, got: 0, set: false })) };
+    const state: State = { round: { n: 0, flavour: menu[0]! }, phase: 'ready', limit: -1, b: ctx.players.map((p) => ({ id: p.id, prog: 0, e: 0, w: 0, st: 'in', caps: 0, pct: 0, rank: 0, got: 0, set: false })), spray: null };
     const minds = new Map<Pid, Mind>(ctx.players.map((p) => [p.id, { e: 0, heard: 0, f: 0, bias: 0, sum: 0, pops: 0, hits: 0, aim: null, goal: 0, nerve: 0, next: 0, level: 0 }]));
     let limit = 1, ends = 0, rattle = 0, creak = 0, buzzed = 0, settled = 0, chain = 0;
     const each = (fn: (b: Bottle, m: Mind) => void) => { for (const b of state.b) fn(b, minds.get(b.id)!); };
@@ -145,7 +147,7 @@ export default defineLogic<State>({
         const to = minds.get(b.id)!.aim ?? rng.pick(state.b.filter((o) => o !== b)).id, full = b.st === 'kept', n = Math.min(full ? JET[i] ?? DRIP : DRIP, pocket.get(to)!);
         pocket.set(to, pocket.get(to)! - n); jets.push({ from: b.id, to, n, w: full ? Math.min(2, i) : 3 });
       });
-      ctx.emit('spray', { jets });
+      state.spray = { at: ctx.time, jets, caps: state.b.map((b) => b.caps) };
       ctx.sfx('swing', { vol: 0.5 });
       ctx.after(0.55, () => { ctx.sfx('splash'); ctx.sfx('boost', { vol: 0.6 }); });
       ctx.after(1, () => {

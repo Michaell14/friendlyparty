@@ -13,6 +13,8 @@ export interface Food { k: Kind; d: boolean }
 export const BELT_W = 0.72, Z0 = -2.75, Z1 = 2.6, U0 = 1.12, U1 = 6.2;
 /** The seam: how far those on the inside and on the outside can go once it is open. */
 export const SEAM = 3.1, INNER = 2.85, OUTER = 3.35, GAP = 1.15;
+/** When the kitchen comes apart, and how long before that the floor cracks. */
+export const SPLIT = 45, CREAK = 2.5;
 export const BELT_FROM = -4.1, BELT_TO = 2.95, BELT_SPEED = 1.2;
 /** The table in the middle of the outer half. */
 export const ISLAND = { u: 4.65, z: 1.5, w: 0.85, d: 0.46 };

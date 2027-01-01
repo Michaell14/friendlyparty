@@ -1,7 +1,7 @@
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { bake, boltPath, displayText, fitSize, font, heartPath, INK, keyed, rand, speech, starPath, sunburst, textWidth, withAlpha } from '@/engine/draw2d';
 import { defineView2D, H, W } from '@/engine/view';
-import { clamp, clamp01, ease, lerp, TAU } from '@/shared/math';
+import { clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { LOAD } from './fuse';
 import { blast, bombArt, caption, cloak, FEET, gear, lair, lamp, LAMP, LIME, machine, MUZZLE, pit, PINK, PORT, SUN, VAT } from './lair';
@@ -151,6 +151,9 @@ export default defineView2D<State>((v) => {
   }
   function finale(dt: number) {
     if (!end) return; end.t += dt; const t = end.t - 1.7; if (t < 0) return;
+    // The hatches move over to both sides: nobody watches the finale from behind the bomb.
+    const rest = v.players.filter((q) => q.id !== end!.id), left = Math.ceil(rest.length / 2);
+    rest.forEach((q, i) => { const m = i < left ? left : rest.length - left, k = (i < left ? i : i - left) - (m - 1) / 2; seat.set(q.id, damp(seat.get(q.id)!, (i < left ? 366 : W - 366) + k * Math.min(gap, 690 / m), 7, dt)); });
     const p = v.player(end.id), k = ease.outBack(clamp01(t / 0.7)), y = lerp(H + 560, 0, k), r = 236, cy = 800 + y, bob = Math.abs(Math.sin(v.clock * 6)) * 10;
     g.save(); g.translate(0, y); g.beginPath(); g.ellipse(W / 2, 1040, 330, 48, 0, 0, TAU); g.fillStyle = '#35246e'; g.fill(); g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); g.restore();
     const art = bombs(`${r}|0`), plate = plates(`#1|${r}`); g.drawImage(art, W / 2 - r * 1.3, cy - r * 1.6, r * 2.6, r * 2.9); g.drawImage(plate, W / 2 - r, cy - r * 0.62, r * 2, r * 1.5);
@@ -209,7 +212,7 @@ export default defineView2D<State>((v) => {
       if (name === 'ready') a!.ready = v.clock;
       if (name === 'dud') { a!.dud = v.clock; a!.say = { text: d.w, note: 'just taken', at: v.clock, bad: true }; fx.burst({ x, y: at!.y - at!.h * 1.1, n: 9, kind: 'bolt', color: [LIME, SUN], size: 34, speed: 380 }); }
       if (name === 'lamp') flash = { at: v.clock, lit: d.lit, id: d.id };
-      if (name === 'heart') { a!.heart = v.clock; fx.burst({ x: W / 2, y: 300, n: 7, kind: 'heart', color: ['#ff8fbd', '#ffffff'], size: 46, speed: 420, life: 0.8, to: { x, y: at!.y - at!.h * 0.6 } }); fx.text(x, at!.y - at!.h * 1.25, 'Extra heart!', { color: '#ff9cc6', size: 62, life: 1.5 }); }
+      if (name === 'heart') { a!.heart = v.clock; fx.burst({ x: W / 2, y: 300, n: 7, kind: 'heart', color: ['#ff8fbd', '#ffffff'], size: 46, speed: 420, life: 0.8, to: { x, y: at!.y - at!.h * 0.6 } }); fx.text(x, at!.y - at!.h * 1.25, d.full ? 'Hearts full!' : 'Extra heart!', { color: '#ff9cc6', size: 62, life: 1.5 }); }
       if (name === 'strip') strip = { k: d.k, at: v.clock };
       if (name === 'boom') {
         const y = at!.y - at!.h * 0.98 - at!.r * 0.5; count++; a!.hurt = v.clock; a!.say = null; if (!d.hearts) a!.fell = -1;

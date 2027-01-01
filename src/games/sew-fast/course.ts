@@ -8,14 +8,14 @@ export const NEAT = 25, OFF = 46, SNAP = 110, BUTTON = 44, GAP = 94;
 
 /** Waves, corners, and detours that buttons lead straight across. `a` is how far it swings, with the side as its sign. */
 export interface Bend { k: 'wave' | 'zig' | 'bulge'; at: number; len: number; a: number; w: number }
-/** From `at` on, the lines in places p and p+1 swap sides. */
+/** From `at` on, the lines in places p and p+1 swap sides. Whoever is at the edge may sit one out; who that is, and when, changes from race to race. */
 export interface Swap { at: number; len: number; pairs: number[] }
 export interface Course { bends: Bend[]; swaps: Swap[] }
 
 export const pitchOf = (n: number) => Math.min(290, 1400 / Math.max(1, n - 1));
 
 export function makeCourse(rng: Rng, n: number): Course {
-  const swing = Math.round(290 + pitchOf(n) * 1.3), room = Math.min(230, (WIDE - pitchOf(n) * (n - 1)) / 2 - 66), bends: Bend[] = [], swaps: Swap[] = []; let d = 560, side = rng.chance(0.5) ? 1 : -1, odd = 0;
+  const swing = Math.round(290 + pitchOf(n) * 1.3), room = Math.min(230, (WIDE - pitchOf(n) * (n - 1)) / 2 - 66), bends: Bend[] = [], swaps: Swap[] = []; let d = 560, side = rng.chance(0.5) ? 1 : -1, odd = rng.int(0, 1);
   const swap = (len: number) => { const pairs: number[] = []; for (let p = odd; p + 1 < n; p += 2) pairs.push(p); odd = 1 - odd; swaps.push({ at: d, len, pairs }); d += len + 50; };
   const bend = (k: Bend['k'], len: number, a: number, w: number) => { side = -side; bends.push({ k, at: d, len, a: a * room * side, w }); d += len + 60; };
   for (let s = 0; s < STRIPS; s++) {

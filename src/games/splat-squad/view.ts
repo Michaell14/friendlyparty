@@ -134,6 +134,18 @@ export default defineView3D<State>((v) => {
     g.strokeStyle = INK; g.lineWidth = 26; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 13; g.stroke();
   }
 
+  /** The stage is cleared for the verdict: nothing may stand between the camera and the line-up. */
+  function lineUp(r: NonNullable<State['race']>) {
+    const since = v.time - r.at, fresh = since < 0.5;
+    race = { was: r.was, now: r.now, shown: r.shown, t: since - 0.7, sec: r.sec - 1.1 }; aim = 0; fillBars(0, 0); bars.update(1, 99);
+    falling = fresh ? 1.2 : 0; cover = 0;
+    for (const m of statues) m.group.visible = false;
+    for (const b of benches) b.group.visible = false;
+    for (const [i, p] of pictures.entries()) p.place((i ? 1 : -1) * (5.45 + PW * 0.42), 4.75, back + 0.12, 0.8);
+    const most = Math.max(...v.teams.map((l) => l.length)), far = most > 3 ? 18.2 : most > 2 ? 16.4 : 15;
+    if (fresh) { kit.cam.set([0, 7.2, back + far + 3], [0, 3.2, back], 38); kit.cam.to([0, 3.9, back + far], [0, 3.15, back], 2.4, 38); v.fx.flash('#ffffff', 0.45, 0.5); } else kit.cam.set([0, 3.9, back + far], [0, 3.15, back], 38);
+  }
+
   return {
     frame(s, dt) {
       const t = v.clock, g = v.g;
@@ -152,6 +164,7 @@ export default defineView3D<State>((v) => {
         for (const i of [0, 1] as const) v.fx.text(i ? 1200 : 720, 420, `+${Math.round(pay[i])}`, { color: LIGHT[i], size: pay[i] >= pay[1 - i]! ? 150 : 100, life: 1.2, rise: 40, tilt: 0 });
       }
 
+      if (s.race && !race) lineUp(s.race);
       // Scoreboard: during play the share of the floor, at the end the sum of all photos.
       if (race) {
         race.t += dt;
@@ -307,18 +320,7 @@ export default defineView3D<State>((v) => {
         for (const a of actors) { a.vy = 6; a.rig.squash(1.2); a.rig.group.rotation.x = 0; }
         for (const b of benches) b.top.material = kit.mat(PLASTER);
         for (const b of shells) { b.t = -1; b.mesh.visible = false; b.mark.hide(); }
-      } else if (name === 'go') { for (const a of actors) a.rig.squash(1.25); } else if (name === 'count') {
-        race = { was: e.was, now: e.now, shown: e.shown, t: -0.7, sec: e.sec - 1.1 }; aim = 0; fillBars(0, 0); bars.update(1, 99);
-        falling = 1.2; cover = 0;
-        // The stage is cleared for the verdict: nothing may stand between the camera and the line-up.
-        for (const m of statues) m.group.visible = false;
-        for (const b of benches) b.group.visible = false;
-        for (const [i, p] of pictures.entries()) p.place((i ? 1 : -1) * (5.45 + PW * 0.42), 4.75, back + 0.12, 0.8);
-        const most = Math.max(...v.teams.map((l) => l.length)), far = most > 3 ? 18.2 : most > 2 ? 16.4 : 15;
-        kit.cam.set([0, 7.2, back + far + 3], [0, 3.2, back], 38);
-        kit.cam.to([0, 3.9, back + far], [0, 3.15, back], 2.4, 38);
-        v.fx.flash('#ffffff', 0.45, 0.5);
-      } else if (name === 'finish') {
+      } else if (name === 'go') { for (const a of actors) a.rig.squash(1.25); } else if (name === 'finish') {
         over = true; won = e.winner ?? -1;
         if (won < 0) return;
         kit.cheer(1, 4); dunk = 0.95; let i = 0;

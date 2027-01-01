@@ -106,7 +106,7 @@ export default defineView3D<State>((v) => {
     },
     frame(s, dt) {
       const t = v.time, since = t - s.at, clock = v.clock;
-      if (s.ph !== lastPh) { if (s.ph === 'sag') sagAt = s.at; lastPh = s.ph; }
+      if (s.ph !== lastPh) { if (s.ph === 'sag') sagAt = s.at; else if (s.ph === 'sink' && !lastPh) sagAt = s.at - SAG; lastPh = s.ph; }
 
       // ---- Biscuit: rebuilt whenever a piece is gone ----
       if (s.biscuit !== shape) { if (land && shape >= 0) { old?.drop(); old = land; oldAt = clock; land = null; dropAt = clock; } shape = s.biscuit; clear(); for (const c of scars.splice(0)) c.drop(); landKey = ''; }

@@ -1,12 +1,14 @@
 /** Everything the shared screen shows between switching it on and the credits. */
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { Tap } from '@/engine/device';
 import { shell, status } from '@/engine/net';
 import { remember, route } from '@/route';
+import { load, part } from '@/screen';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
+import { useDesk } from './beside';
 import { needsTap, useTvDevice } from './device';
 import { boss, byId, metaOf, tone } from './lib';
 import { Back } from './parts/Back';
@@ -26,17 +28,18 @@ import { Standings } from './screens/Standings';
 import './tv.css';
 
 // The drawing engine arrives while people are still joining, not before the lobby can show its code.
-const GameScreen = lazy(() => import('@/ui/GameScreen').then((m) => ({ default: m.GameScreen })));
+const game = () => import('@/ui/GameScreen');
+const { Screen: GameScreen } = load('game', () => game().then((m) => ({ default: m.GameScreen })));
 // Not every party gets these. They are fetched while people still choose a character, together with the drawing engine.
 const pirate = () => import('./screens/Pirate'), duel = () => import('./screens/Duel');
-const Pirate = lazy(() => pirate().then((m) => ({ default: m.Pirate })));
-const Duel = lazy(() => duel().then((m) => ({ default: m.Duel })));
+const { Screen: Pirate } = load('pirate', () => pirate().then((m) => ({ default: m.Pirate })));
+const { Screen: Duel } = load('duel', () => duel().then((m) => ({ default: m.Duel })));
 // Once per evening, at the very end.
 const finale = () => import('./screens/Finale');
-const Finale = lazy(() => finale().then((m) => ({ default: m.Finale })));
+const { Screen: Finale } = load('finale', () => finale().then((m) => ({ default: m.Finale })));
 // Only long parties have a break.
-const Break = lazy(() => import('./screens/Break').then((m) => ({ default: m.Break })));
-const Reactions = lazy(() => import('@/shell/overlay').then((m) => ({ default: m.Reactions })));
+const { Screen: Break } = load('break', () => import('./screens/Break').then((m) => ({ default: m.Break })));
+const Reactions = part(() => import('@/shell/overlay').then((m) => ({ default: m.Reactions })));
 
 const MUSIC: Partial<Record<RoomPhase, TrackName>> = { lobby: 'lobby', guide: 'guide', intro: 'guide', results: 'results', standings: 'results', break: 'cozy', finale: 'finale', duel: 'quiz' };
 const hijacked = (s: ShellState) => s.phase === 'intro' && s.twist?.k === 'pirate';
@@ -95,8 +98,9 @@ export default function TvApp() {
   useEffect(() => { if (s?.code && route.value.page === 'tv') { history.replaceState(null, '', `/tv/${s.code}`); remember(`tv/${s.code}`); document.title = `Party ${s.code} · Friendly Party`; } }, [s?.code]);
 
   // Fetch what the first game will need while everyone is still choosing a character.
-  useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); void finale(); }, 2500); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = window.setTimeout(() => { for (const f of [game, pirate, duel, finale]) f().catch(() => { /* asked for again when it is time */ }); }, 2500); return () => clearTimeout(id); }, []);
 
+  const desk = useDesk(); // in the lobby its sound key says it
   const f = s ? field(s) : { color: '#17122b' as string };
   return (
     <main class="tv" style={{ background: f.color }} data-phase={s?.phase ?? 'off'}>
@@ -108,7 +112,7 @@ export default function TvApp() {
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>
         {s?.paused && <Paused s={s} />}
         {s && boss.value && s.phase !== 'lobby' && <HostMenu s={s} />}
-        {s && needsTap.value && <p class="tv-tap"><Icon name="sound" />{Tap()} anywhere for sound</p>}
+        {s && needsTap.value && !(s.phase === 'lobby' && desk) && <p class="tv-tap"><Icon name="sound" />{Tap()} anywhere for sound</p>}
         {s && <Back s={s} />}
         <Signal s={s} status={status.value} />
       </div>

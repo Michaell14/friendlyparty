@@ -140,7 +140,7 @@ export default defineLogic<State>({
       if (state.lamps.row.some((l) => !l.by)) { phones(); return; }
       ctx.after(0.7, () => {
         if (over || seat(id).out) return;
-        patch(id, { hearts: Math.min(MAX_HEARTS, seat(id).hearts + 1) }); hud(); ctx.emit('heart', { id }); ctx.sfx('heal'); ctx.sfx('cheer', { vol: 0.6 }); ctx.buzz(id, 'win');
+        const full = seat(id).hearts >= MAX_HEARTS; if (!full) patch(id, { hearts: seat(id).hearts + 1 }); hud(); ctx.emit('heart', { id, full }); ctx.sfx('heal'); ctx.sfx('cheer', { vol: 0.6 }); ctx.buzz(id, 'win');
       });
       ctx.after(1.9, () => { if (!over) { state.lamps = row(state.lamps.n + 1); ctx.sfx('reload', { vol: 0.4 }); phones(); } });
     }

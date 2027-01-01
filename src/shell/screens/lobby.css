@@ -42,7 +42,7 @@
 .lb-many .lb-host .host-bubble.host-bubble { max-width: calc(var(--u) * 530); right: 97%; top: auto; bottom: 1%; padding-block: calc(var(--u) * 18) calc(var(--u) * 22); }
 
 /* One television each, see sets/LobbyStage.tsx */
-.lb-spot { position: absolute; bottom: calc(var(--u) * 146); width: calc(var(--u) * (var(--w) - 14)); height: calc(var(--u) * (var(--h) + 88)); translate: -50%; display: grid; justify-items: center; align-items: end; }
+.lb-spot { position: absolute; bottom: calc(var(--u) * 146); width: calc(var(--u) * (var(--w) - 14)); height: calc(var(--u) * (var(--h) + 88)); margin-left: calc(var(--u) * (14 - var(--w)) / 2); display: grid; justify-items: center; align-items: end; }
 .lb-plate { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 9); max-width: 100%; height: calc(var(--u) * 56); padding: 0 calc(var(--u) * 16) calc(var(--u) * 2); border-radius: 99em; background: var(--ink); color: var(--phosphor); font-size: calc(var(--u) * 40); font-weight: 800; line-height: 1.15; }
 .lb-plate:disabled { cursor: default; }
 .lb-plate:not(:disabled):hover { background: var(--red); color: var(--ink); }

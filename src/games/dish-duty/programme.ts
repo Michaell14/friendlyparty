@@ -25,7 +25,7 @@ function caption(g: G, title: string, line: string, color: string) {
 export class Programme {
   readonly map: THREE.CanvasTexture;
   private c = makeCanvas(W, H); private g = this.c.getContext('2d')!; private pic = makeCanvas(W, H); private pg = this.pic.getContext('2d')!;
-  private noise: HTMLCanvasElement[] = []; private sets: HTMLCanvasElement[] = []; private note = { text: '', sub: '', left: 0, age: 0 }; private wait = 0; private grain = 0; private n = 0;
+  private noise: HTMLCanvasElement[] = []; private sets: HTMLCanvasElement[] = []; private newest = -1; private wait = 0; private grain = 0; private n = 0;
   constructor(private cast: PlayerInfo[], private calm: boolean) {
     this.map = new THREE.CanvasTexture(this.c); this.map.colorSpace = THREE.SRGBColorSpace; this.map.generateMipmaps = false; this.map.minFilter = THREE.LinearFilter;
     for (let k = 0; k < 4; k++) {
@@ -82,9 +82,9 @@ export class Programme {
     }
   }
   /** News for the crew: in the break on the whole screen, during a show as a strip along the upper edge, where neither the antenna nor the satellite gets in front of it. */
-  call(text: string, sub: string, sec: number) { this.note = { text, sub, left: sec, age: 0 }; this.wait = 0; }
-  paint(s: State, clock: number, dt: number) {
-    this.note.left -= dt; this.note.age += dt;
+  paint(s: State, time: number, clock: number, dt: number) {
+    const news = s.news && s.won === null && time < s.news.at + s.news.sec ? s.news : null;
+    if (news && news.at !== this.newest) { this.newest = news.at; this.wait = 0; }
     this.wait -= dt; if (this.wait > 0) return; this.wait = 1 / 18;
     const g = this.g, st = s.now.st, q = s.won === false ? 1 : st === 'air' || s.won ? s.pic : st === 'over' ? 0.3 : s.pic, mess = clamp01(1 - q);
     this.show(s.now.no, clock, s.won);
@@ -94,10 +94,9 @@ export class Programme {
     if (mess > 0.05) for (let i = 0; i < 9; i++) { const y = rand(i, this.n) * 470, h = 14 + rand(i, this.n + 9) * 46, dx = (rand(i, this.n + 4) - 0.5) * 190 * mess ** 1.3; g.drawImage(this.pic, 0, y, W, h, dx, y, W, h); }
     if (mess > 0.02) { g.imageSmoothingEnabled = false; g.globalAlpha = clamp(mess ** 0.9, 0, 0.88); const f = this.n % 4; g.translate(f & 1 ? W : 0, 0); g.scale(f & 1 ? -1 : 1, 1); g.drawImage(this.noise[f]!, 0, 0, W, H); }
     g.restore();
-    const news = this.note.left > 0 && s.won === null;
     if (st === 'over' && s.won === null) this.plate('Counting the signal');
-    else if (st === 'lead' || st === 'break') this.plate(news ? this.note.text : ['Show 1: Weather', 'Show 2: Cooking', 'Show 3: The finale'][s.now.no]!, news ? this.note.sub : '');
-    else if (news) this.strip();
+    else if (st === 'lead' || st === 'break') this.plate(news?.text ?? ['Show 1: Weather', 'Show 2: Cooking', 'Show 3: The finale'][s.now.no]!, news?.sub);
+    else if (news) this.strip(news, time - news.at);
     this.map.needsUpdate = true;
   }
   private plate(text: string, sub = '') {
@@ -105,8 +104,8 @@ export class Programme {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = sub ? '#ffd34d' : '#fff6e8'; g.font = font(sub ? 94 : 88, 'Bagel Fat One'); g.fillText(text, 456, y + (sub ? 62 : 80), 780);
     if (sub) { g.fillStyle = '#ffffff'; g.font = font(64, 'Gabarito', 800); g.fillText(sub, 456, y + 148, 780); }
   }
-  private strip() {
-    const g = this.g, { text, sub, age, left } = this.note, y = (Math.min(1, age / 0.18, left / 0.18) - 1) * 130;
+  private strip({ text, sub, sec }: NonNullable<State['news']>, age: number) {
+    const g = this.g, y = (clamp01(Math.min(age, sec - age) / 0.18) - 1) * 130;
     g.fillStyle = '#ffd34d'; g.fillRect(0, y, W, 124); g.fillStyle = '#1f1740'; g.fillRect(0, y + 124, W, 10);
     g.font = font(86, 'Bagel Fat One'); const a = g.measureText(text).width; g.font = font(60, 'Gabarito', 800); const k = Math.min(1, 850 / (a + 30 + g.measureText(sub).width));
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.save(); g.translate(24, y + 66); g.scale(k, k); g.font = font(86, 'Bagel Fat One'); g.fillText(text, 0, 0); g.fillStyle = '#a8321c'; g.font = font(60, 'Gabarito', 800); g.fillText(sub, a + 30, 4); g.restore();

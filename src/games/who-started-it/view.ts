@@ -46,7 +46,7 @@ export default defineView2D<State>((v) => {
   };
   const feetOf = (x: number) => FLOOR - 16 + Math.pow(Math.abs(x - 960) / 720, 2) * 24;
   const press = new Spring(0), clap = new Spring(0), tutus: Loose[] = [], flying: { x: number; y: number; at: number; k: number }[] = [];
-  let crashAt = -9, hicAt = -9, fall = -9, fallPair = false, accuseAt = -9, accused = '', wrongAt = -9, tallyAt = -9, overAt = -9, won = -1, leaders: string[] = [], title = '', danced: Dance[] = [], made = false, near = 0, /** 1 = in colour. A small machine has no room for two drawings of everybody: there the crayon fades and the dance stays smooth. */ crayon = 1, critX = 960, lean = 0, /** which side of the critic his name stands on */ tagSide = -1, rain = 0, bar = 0;
+  let crashAt = -9, hicAt = -9, phase = '', fall = -9, fallPair = false, accuseAt = -9, accused = '', wrongAt = -9, tallyAt = -9, overAt = -9, won = -1, leaders: string[] = [], title = '', danced: Dance[] = [], made = false, near = 0, /** 1 = in colour. A small machine has no room for two drawings of everybody: there the crayon fades and the dance stays smooth. */ crayon = 1, critX = 960, lean = 0, /** which side of the critic his name stands on */ tagSide = -1, rain = 0, bar = 0;
 
   /* ---------------------------------------------------------------- small pieces */
 
@@ -107,7 +107,7 @@ export default defineView2D<State>((v) => {
   }
 
   function dancer(s: Swan, t: number, h: number, x: number, y: number, d: Dance, state: State) {
-    const a = of(s), m = moveOf(d, t, t - a.at), naked = t - a.caught > 0.12 && t - a.caught < 60, over = overAt > 0, shame = t - a.caught < 2.2;
+    const a = of(s), m = moveOf(d, t, t - a.at), naked = s.bare && t - a.caught > 0.12, over = overAt > 0, shame = t - a.caught < 2.2;
     let { dx, dy, lean: l, squash, top, waist } = m, { pose, mood, t: pt } = m.char;
     if (shame) { dx = Math.sin(t * 40) * 3; dy = l = 0; squash = 1; top = 1; waist = 0.34; pose = 'hit'; mood = 'shock'; pt = 0.1; }
     else if (over) { const w = won === 1; dx = 0; l = w ? Math.sin(t * 3 + a.seed) * 0.05 : 0; dy = w ? -Math.abs(Math.sin(t * 5 + a.seed * 0.5)) * 24 : 0; squash = 1; top = 1; waist = 0.34; pose = w ? 'cheer' : 'sad'; mood = w ? 'happy' : 'sad'; pt = t + a.seed; }
@@ -137,7 +137,16 @@ export default defineView2D<State>((v) => {
 
   return {
     frame(s, dt) {
-      const t = v.clock, over = overAt > 0, tt = t - tallyAt, job = jobs.pop();
+      const t = v.clock, over = overAt > 0, job = jobs.pop();
+      if (s.phase !== phase) {
+        // Who is accused, what the count came to, and whether the curtain is down: all of it is in the state, also for a screen that comes on right now.
+        if (s.phase === 'accuse') { accuseAt = t; accused = s.swans.find((q) => q.slot === s.light.on)?.id ?? ''; }
+        else if (s.phase === 'tally') { tallyAt = Math.max(0.01, t); made = s.sum >= s.need; }
+        else if (s.phase === 'curtain' && !phase) { fall = t - 0.6; fallPair = s.pair; }
+        else if (s.phase === 'show') fall = Math.min(fall, t - CURTAIN + 0.6);
+        phase = s.phase;
+      }
+      const tt = t - tallyAt;
       if (crayon < 1 || paintStats().strain) crayon = Math.max(0, crayon - dt * 0.8);
       if (job && (crayon === 1 || job.style === 'sketch')) { const o = { ...job.c, x: 960, y: -H, h: H, style: job.style }; v.char(job.id, { ...o, t: inStep(o) }); }
       g.drawImage(stage, 0, 0, 1920, 1080);
@@ -210,13 +219,13 @@ near = damp(near, !over && tallyAt < 0 && s.beat > 0 && s.need - s.sum <= size *
       else if (name === 'judge') {
         danced = d.danced; if (d.hic) hicAt = crashAt;
         for (const q of s.swans) { const a = of(q), good = d.good.includes(q.id); if (good) { a.good = t; fx.text(a.x, feetOf(a.x) - H - 42, '+1', { color: '#fff1b8', size: 74, life: 0.9 }); } else if (!d.hic) a.miss = t; }
-      } else if (name === 'accuse') { accuseAt = t; accused = d.id; }
+      }
       else if (name === 'wrong') { wrongAt = t; accused = d.id; fx.shake(0.3); }
       else if (name === 'caught') {
         const q = s.swans.find((w) => w.id === d.id)!, a = of(q), y = feetOf(a.x); a.caught = t; flying.push({ x: a.x, y: y - H * 0.34, at: t, k: d.n - 1 });
         fx.burst({ x: a.x, y: y - H * 0.5, n: 30, kind: 'feather', color: ['#ffffff', '#e4e9fb', '#f7c9d2'], speed: 620, size: 34, life: 1.3, gravity: 420 }); fx.text(a.x, y - H - 50, 'Caught!', { color: GOLD, size: 108, life: 1.2 }); fx.flash('#fff6d8', 0.16, 0.5); fx.shake(0.7);
-      } else if (name === 'curtain') { fall = t; fallPair = d.pair; }
-      else if (name === 'tally') { tallyAt = t; made = d.made; if (made) { fx.burst({ x: 960, y: 322, n: 40, kind: 'star', color: [GOLD, '#fff', '#57b978'], speed: 900, size: 34, life: 1.2 }); fx.shake(0.3); } }
+      } else if (name === 'curtain') { if (t - fall > CURTAIN) fall = t; fallPair = d.pair; }
+      else if (name === 'tally') { if (d.made) { fx.burst({ x: 960, y: 322, n: 40, kind: 'star', color: [GOLD, '#fff', '#57b978'], speed: 900, size: 34, life: 1.2 }); fx.shake(0.3); } }
       else if (name === 'unmask') { leaders = d.ids; title = d.text; }
       else if (name === 'finish') { overAt = t; won = d.winner; }
     },

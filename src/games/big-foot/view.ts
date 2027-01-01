@@ -156,7 +156,7 @@ export default defineView3D<State>((v) => {
     const rig = a.rig, t = v.clock;
     if (a.run) return celebrate(a, dt, i);
     if (b.st === 'out') {
-      if (a.seat < 0) { let free = 0; while ([...actors.values()].some((q) => q.seat === free)) free++; seat(a, free); }
+      if (a.seat < 0) seat(a, Math.max(0, s.seats.indexOf(b.id)));
       a.root.position.set(seatX(a.seat), 1.52, -D - 2.75); a.root.rotation.set(0, 0, 0); rig.group.scale.setScalar(a.size * 0.95); rig.group.position.set(0, 0, 0); rig.group.rotation.set(0, 0, 0);
       a.throwT -= dt;
       if (over) { rig.play('sad'); rig.mood('sad'); } else if (a.throwT > 0) rig.play('throw'); else { rig.play('sit'); rig.mood('normal'); }

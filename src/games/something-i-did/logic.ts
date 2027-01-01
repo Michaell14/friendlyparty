@@ -14,6 +14,7 @@ export interface State {
   guests: Guest[]; coins: { id: number; x: number; z: number }[];
   /** Bites left of the golden cake. */
   cake: number; /** When the photographer presses, and when each lamp is lit again. */ flash: number; lamps: number[];
+  /** Empty until the party is over: what it would have been for everybody, and who could have said so. */ fuses: { id: Pid; act: Act; free: boolean; knew: Pid | null }[];
 }
 
 const SPEED = 6.4, PUSH = 46, JUMP = 7.6, GRAVITY = 23, R = 0.56, START = 10, LOSS = 8;
@@ -31,9 +32,11 @@ interface Body {
 export default defineLogic<State>({
   create(ctx) {
     const { rng } = ctx, n = ctx.ids.length;
+    /** Who stands where in the row. From some places it is a shorter way to everything, so chance deals them, those far out get the middle in the second round, and chance deals again for the third. */
+    let row = rng.shuffle(ctx.ids.map((_, i) => i));
     const state: State = {
-      phase: 'brief', round: 0, coins: [], cake: 0, flash: 0, lamps: LAMPS.map(() => 0),
-      guests: ctx.ids.map((id, i) => ({ id, x: rowX(i, n), z: ROW_Z, alt: 0, dir: 0, tp: 0, st: 'row', hat: 0, free: false, did: 0 })),
+      phase: 'brief', round: 0, coins: [], cake: 0, flash: 0, lamps: LAMPS.map(() => 0), fuses: [],
+      guests: ctx.ids.map((id, i) => ({ id, x: rowX(row[i]!, n), z: ROW_Z, alt: 0, dir: 0, tp: 0, st: 'row', hat: 0, free: false, did: 0 })),
     };
     const calm = () => ({ lamp: 1, pond: 1, hat: 1, photo: 1, bump: 1, honk: 1 });
     const bodies: Body[] = state.guests.map((g, i) => ({
@@ -49,6 +52,11 @@ export default defineLogic<State>({
 
     const hud = () => ctx.hud({ scores: Object.fromEntries(bodies.map((b) => [b.g.id, b.coins])) });
     const label = () => `Party ${state.round + 1} of ${ROUNDS}`;
+
+    function mix() {
+      const near = ctx.ids.map((_, i) => i).sort((a, b) => Math.abs(rowX(a, n)) - Math.abs(rowX(b, n)));
+      row = state.round ? rng.shuffle(row) : row.map((p) => near[n - 1 - near.indexOf(p)]!);
+    }
 
     /* ------------------------------------------------ who knows what */
 
@@ -82,7 +90,7 @@ export default defineLogic<State>({
     /* ------------------------------------------------ the run of the evening */
 
     function brief(round: number) {
-      state.phase = 'brief'; state.round = round; state.cake = round === ROUNDS - 1 ? BITES : 0; state.coins = [];
+      state.phase = 'brief'; state.round = round; state.cake = round === ROUNDS - 1 ? BITES : 0; state.coins = []; state.fuses = [];
       ends = ctx.time + (round ? BRIEF : FIRST) * ctx.patience;
       deal(); phones(); hud();
       ctx.hud({ timer: null, label: label() });
@@ -94,11 +102,12 @@ export default defineLogic<State>({
       phones(); ctx.sfx('whistle', { vol: 0.5 }); ctx.emit('go', { last: double() > 1 });
     }
     function after() {
-      state.phase = 'after'; ends = ctx.time + AFTER;
+      state.phase = 'after'; ends = ctx.time + AFTER; if (state.round < ROUNDS - 1) mix();
       ctx.hud({ timer: null }); ctx.sfx('gong', { vol: 0.6 });
       for (const b of bodies) { b.g.st = 'row'; b.g.alt = 0; b.g.hat = 0; b.act = null; b.vx = b.vz = 0; b.up = false; }
       // Only now, with the party over, everybody learns what it would have been.
-      ctx.emit('after', { fuses: bodies.map((b) => ({ id: b.g.id, act: b.fuse, free: b.g.free, /** who could have said so */ knew: gossip.find((g) => g.pop && g.about === b.g.id)?.from ?? null })), last: double() > 1 });
+      state.fuses = [...bodies].sort((a, b) => row[a.i]! - row[b.i]!).map((b) => ({ id: b.g.id, act: b.fuse, free: b.g.free, knew: gossip.find((g) => g.pop && g.about === b.g.id)?.from ?? null }));
+      ctx.emit('after');
       phones();
     }
     function result(): GameResult {
@@ -293,7 +302,7 @@ export default defineLogic<State>({
         } else {
           // Everybody walks back into the row.
           for (const b of bodies) {
-            const g = b.g, x = rowX(b.i, n), dx = x - g.x, dz = ROW_Z - g.z, d = Math.hypot(dx, dz), step = Math.max(9, d * 3) * dt;
+            const g = b.g, x = rowX(row[b.i]!, n), dx = x - g.x, dz = ROW_Z - g.z, d = Math.hypot(dx, dz), step = Math.max(9, d * 3) * dt;
             if (d > step) { g.x += (dx / d) * step; g.z += (dz / d) * step; g.dir = dampAngle(g.dir, Math.atan2(dx, dz), 12, dt); } else { g.x = x; g.z = ROW_Z; g.dir = dampAngle(g.dir, 0, 10, dt); }
           }
           if (state.phase === 'after' && t >= ends) {

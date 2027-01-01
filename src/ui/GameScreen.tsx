@@ -3,9 +3,12 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio, preloadMusic } from '@/engine/audio';
 import { onStream, serverNow, setView, shell } from '@/engine/net';
+import { reloadOnce, settled } from '@/engine/reload';
 import { Stage } from '@/engine/stage';
 import { gameMeta } from '@/games/registry';
 import { loadView } from '@/games/views';
+import { castOf } from '@/shared/scoring';
+import { nameOf } from '@/shared/text';
 import type { HudState } from '@/shared/types';
 import type { GameEvent } from '@/shared/runner';
 import { openShutter } from '@/shell/albumShutter';
@@ -16,15 +19,17 @@ export function preloadGame(id: string) {
   const meta = gameMeta(id);
   if (!meta) return;
   void loadView(id).catch(() => {}).then(() => { if (meta.music !== 'none') preloadMusic(meta.music); });
-  if (meta.view === '3d') void import('@/engine/stage3d');
+  if (meta.view === '3d') import('@/engine/stage3d').catch(() => { /* asked for again right after the game itself */ });
 }
 
 export function GameScreen() {
   const box = useRef<HTMLDivElement>(null), live = useRef<Stage | null>(null);
   const s = shell.value!;
   const game = s.game!;
-  const meta = gameMeta(game.id)!;
+  const meta = gameMeta(game.id)!, cast = castOf(s.players, game.teams);
   const [failed, setFailed] = useState(false);
+  // Until somebody is in, their character goes by its own name.
+  const rename = () => live.current?.rename((shell.peek()?.players ?? []).filter((p) => p.entered));
   const [hud] = useState(() => signal<HudState>({}));
   const [banner] = useState(() => signal<(Extract<GameEvent, { e: 'banner' }> & { key: number }) | null>(null));
 
@@ -42,26 +47,32 @@ export function GameScreen() {
     loadView(game.id).then(async (factory) => {
       if (dead) return;
       const st = new Stage(box.current!, {
-        meta, factory, players: s.players.map((p) => ({ ...p })), teams: game.teams, solo: game.solo, shutter: camera,
+        meta, factory, players: cast.map((p) => ({ ...p, name: nameOf(p) })), teams: game.teams, solo: game.solo, shutter: camera,
         onHud: (h) => { hud.value = h ?? {}; },
         onBanner: (b) => { banner.value = { ...b, key: ++bannerKey }; },
       });
       await st.start();
       if (dead) { st.dispose(); return; }
       stage = live.current = st;
+      settled('picture');
+      rename(); // somebody may have typed their name while the stage was going up
       if (import.meta.env.DEV) (window as any).stage = st;
       if (!early.some((m) => m.t === 'snap' && m.full)) setView(true); // ask for a complete snapshot
       for (const m of early.splice(0)) feed(m);
-    }).catch((err) => { console.error(err); if (!dead) setFailed(true); });
+    }).catch((err) => {
+      console.error(err);
+      if (dead) return;
+      setFailed(true);
+      void reloadOnce('picture', () => !dead); // mostly a download that broke off, and the game has just begun
+    });
     return () => { dead = true; off(); stage?.dispose(); stage = live.current = null; camera?.close(); };
   }, [game.run]);
-  const here = s.players.filter((p) => p.entered);
-  useEffect(() => live.current?.rename(here), [here.map((p) => p.name).join()]);
+  useEffect(rename, [cast.map((p) => p.entered && p.name).join()]);
 
   return (
     <div class="gamescreen" style={{ position: 'absolute', inset: 0, background: 'var(--ink)' }}>
       <div ref={box} style={{ position: 'absolute', inset: 0 }} />
-      <GameHud hud={hud} players={s.players} teams={game.teams} solo={game.solo} meta={meta} />
+      <GameHud hud={hud} players={cast} teams={game.teams} solo={game.solo} meta={meta} />
       {s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
       <Banner banner={banner} />
       {meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} />}

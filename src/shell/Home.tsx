@@ -1,10 +1,11 @@
 /** The front door: a television with the cast on it. Switch it on, or type a code and join. Sized in px, from 320 up. */
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { netError, status, stop, watchParty } from '@/engine/net';
 import { GAMES } from '@/games/registry';
 import { lastParty, navigate } from '@/route';
+import { part } from '@/screen';
 import { Bars } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { CodeField } from '@/ui/CodeField';
@@ -17,7 +18,7 @@ import { HomeStage, useWide } from './sets/HomeStage';
 import './home.css';
 
 // Further down the page, so it does not hold up the two buttons.
-const Cover = lazy(() => import('./parts/Cover').then((m) => ({ default: m.Cover })));
+const Cover = part(() => import('./parts/Cover').then((m) => ({ default: m.Cover })));
 const HELLO = { id: 'home', text: 'Hello, hello! Your phones are the remotes.' };
 
 export default function Home() {

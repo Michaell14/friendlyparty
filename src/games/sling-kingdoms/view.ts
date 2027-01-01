@@ -193,7 +193,11 @@ export default defineView2D<State>((v) => {
 
   return {
     frame(s, dt) {
-      if (!homes.size) for (const q of s.seats) homes.set(q.id, q);
+      if (!homes.size) {
+        for (const q of s.seats) homes.set(q.id, q);
+        // A screen that comes on later finds the book open, the castles up and every crown on the head that won it.
+        if (v.time > 1) { turn = null; stood = true; night = s.storm ? 1 : 0; for (const p of pop) p.set(1); for (const q of s.seats) at(q.id).crowns = s.hats[q.id] ?? 0; }
+      }
       if (end) end.t += dt;
       if (turn) turn.t += dt;
       if (end && end.t > 2.05 && !turn && !shutter) { const old = makeCanvas(1920, 1080); old.getContext('2d')!.drawImage(g.canvas, 0, 0, 1920, 1080); turn = { t: 0.25, old }; shutter = 1; v.sfx('page'); v.fx.clear(); }

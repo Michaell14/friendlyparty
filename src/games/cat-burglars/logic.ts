@@ -210,7 +210,7 @@ export default defineLogic<State>({
       if (run - dt < 1.4) ctx.sfx('engine', { vol: 0.5, rate: 0.8 });
       float.y += 640 * dt;
       for (const p of players) {
-        if (p.st === 'down' || p.st === 'fly' || p.safe || Math.abs(p.x - float.x) > 96 || Math.abs(p.y - float.y + 20) > 62) continue;
+        if (ended || p.st === 'down' || p.st === 'fly' || p.safe || Math.abs(p.x - float.x) > 96 || Math.abs(p.y - float.y + 20) > 62) continue;
         topple(p, (p.x < float.x ? -1 : 1) * 760, 260, false); ctx.emit('milk', { id: p.id, x: p.x, y: p.y }); ctx.sfx('bonk'); ctx.sfx('glass_break', { vol: 0.6 }); ctx.sfx('ooh', { vol: 0.6 });
       }
       cats.forEach((c, i) => { if (c.st !== 'held' && c.st !== 'hop' && Math.abs(c.x - float.x) < 100 && c.y > float.y && c.y - float.y < 190) { hop(c, minds[i]!, c.x < float.x ? float.x - 165 : float.x + 165, c.y); minds[i]!.wait = 2; } });

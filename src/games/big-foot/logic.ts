@@ -42,6 +42,8 @@ export interface State {
   bank: number;
   /** Quake ring on its way outwards. */
   wave: { x: number; z: number; at: number } | null;
+  /** Who sits where on the baguette. */
+  seats: (Pid | null)[];
 }
 
 interface Body { vx: number; vz: number; fx: number; fz: number; t: number; cd: number; safe: number; waved: boolean; points: number; peels: number; flats: number; toss: number; thrown: number; pad: string; think: number; tx: number; tz: number; want: number; flee: number; dodge: number }
@@ -65,6 +67,7 @@ export default defineLogic<State>({
       foot: { x: 0, z: -d + 1.6, st: 'hover', at: 0, big: false, side: 1, both: false },
       bank: 0,
       wave: null,
+      seats: crew.map(() => null),
     };
     const { hills } = state.arena, half = SOLE.half * state.arena.foot, sole = SOLE.r * state.arena.foot;
     const bodies = new Map<Pid, Body>(crew.map((id) => [id, { vx: 0, vz: 0, fx: 0, fz: 1, t: 0, cd: 0, safe: 0, waved: false, points: 0, peels: 0, flats: 0, toss: 0, thrown: 0, pad: '', think: 0, tx: 0, tz: 0, want: -1, flee: 0, dodge: 0 }]));
@@ -168,7 +171,7 @@ export default defineLogic<State>({
     function popUp(b: Bug, by: Pid | null) {
       const o = bodies.get(b.id)!;
       if (!b.lives) {
-        b.st = 'out'; o.toss = 1; o.thrown = 0; ctx.emit('out', { id: b.id }); ctx.sfx('aww', { vol: 0.7 });
+        b.st = 'out'; state.seats[state.seats.indexOf(null)] = b.id; o.toss = 1; o.thrown = 0; ctx.emit('out', { id: b.id }); ctx.sfx('aww', { vol: 0.7 });
         hud();
         if (!alive().length) end(0);
         return;
@@ -182,6 +185,7 @@ export default defineLogic<State>({
     function comeBack(b: Bug) {
       if (ctx.finished || closing) return;
       const o = bodies.get(b.id)!;
+      state.seats[state.seats.indexOf(b.id)] = null;
       b.lives = 1; b.st = 'run'; b.load = -1; b.safe = true; o.safe = SAFE + 0.6; o.cd = 0; o.vx = o.vz = 0;
       b.x = clamp(b.x, -5, 5); b.z = -d + 1.2;
       ctx.sfx('powerup', { vol: 0.8 }); ctx.sfx('cheer', { vol: 0.6 }); ctx.buzz(b.id, 'win'); ctx.emit('back', { id: b.id });

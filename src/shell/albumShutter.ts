@@ -7,6 +7,7 @@ import type { Shutter } from '@/engine/stage';
 import { shell } from '@/engine/net';
 import { PHOTO_CHARS, type ShellState } from '@/shared/protocol';
 import type { GameEvent } from '@/shared/runner';
+import { castOf } from '@/shared/scoring';
 import type { GameMeta, HudState, Pid } from '@/shared/types';
 import { addPhotos, developing, toldLines, type Photo } from './album';
 import { callMoment, captionFor, choose, momentOf, soundMoment, type Facts, type Moment } from './albumWords';
@@ -25,10 +26,11 @@ interface Shot { m: Moment; at: number; blob: Promise<Blob | null> }
 
 export interface Camera extends Shutter { close(): void }
 
+const namesOf = (l: ShellState['players']) => Object.fromEntries(l.map((p) => [p.id, nameOf(p)]));
 /** For one game. Undefined when there will be no finale to show photos in. */
 export function openShutter(s: ShellState, meta: GameMeta): Camera | undefined {
   if (s.rounds < 2) return undefined;
-  const run = s.game?.run, round = s.round, names = Object.fromEntries(s.players.map((p) => [p.id, nameOf(p)]));
+  const run = s.game?.run, round = s.round, cast = castOf(s.players, s.game?.teams ?? []), names = namesOf(cast);
   const isPlayer = (id: unknown) => typeof id === 'string' && Object.hasOwn(names, id);
   let shots: Shot[] = [], next: { m: Moment; at: number } | null = null, last = -Infinity, over = false, busy = false;
   let hud: HudState = {}, gains = 0, gainN = 0;
@@ -91,7 +93,7 @@ export function openShutter(s: ShellState, meta: GameMeta): Camera | undefined {
       if (over) return;
       if (list) { const id = list[0]![1] > list[1]![1] ? list[0]![0] : null; if (trail.at(-1)?.id !== id) { trail.push({ t, id }); if (trail.length > 40) trail = trail.slice(-20); } }
       if (!before.scores && !before.out) return; // the first one is a starting position, not news
-      const gone = (h.out ?? []).filter((id) => isPlayer(id) && !before.out?.includes(id)), left = s.players.length - (h.out?.length ?? 0);
+      const gone = (h.out ?? []).filter((id) => isPlayer(id) && !before.out?.includes(id)), left = cast.length - (h.out?.length ?? 0);
       if (gone.length) offer({ kind: 'out', who: gone.slice(0, 1), score: gone.length > 1 ? 40 : left === 1 ? 58 : left === 2 ? 52 : 46, wait: 0.3, n: gone.length > 1 ? undefined : left });
       for (const [id, v] of Object.entries(h.scores ?? {})) {
         const was = before.scores?.[id];
@@ -126,7 +128,7 @@ export function openShutter(s: ShellState, meta: GameMeta): Camera | undefined {
       const teams = (hud.teamScores ?? []).map(Number), win = r.result.winner ?? -1;
       const lead = list && winners.length === 1 && list[0]![0] === winners[0] ? Math.round((list[0]![1] - list[1]![1]) * 10) / 10 : 0;
       const facts: Facts = {
-        title: meta.title, mode: meta.mode, names, place, winners, solo: r.solo, success: score,
+        title: meta.title, mode: meta.mode, names: namesOf(st.players), place, winners, solo: r.solo, success: score,
         margin: lead > 0 && lead <= Math.max(1, list![0]![1] * 0.06) ? lead : null,
         robbed: robbedBy && !winners.includes(robbedBy) && winners.length === 1 && list?.[0]![0] === winners[0] ? robbedBy : null,
         sides: win >= 0 && teams.length === 2 && teams.every(Number.isFinite) && teams[win]! > teams[1 - win]! ? [teams[win]!, teams[1 - win]!] : null,

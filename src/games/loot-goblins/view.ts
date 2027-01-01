@@ -18,6 +18,8 @@ interface Actor {
   mode: 'camp' | 'in' | 'leave' | 'home' | 'bust'; hop: Spring; shown: number; bank: number; sign: number; fate: number; happy: number; homeAt: number; vx: number; vy: number; spin: number; slot: number; crown: boolean;
   /** Last hop, and last laugh at the fire. */
   hopAt: number; ha: number; says: string;
+  /** Jumped before the coin did: no hopping until then. */
+  sore: number;
 }
 
 export default defineView2D<State>((v) => {
@@ -50,7 +52,7 @@ export default defineView2D<State>((v) => {
 
   // ---- Memory ------------------------------------------------------------------------------------------------------
   let roomy = n < 6;
-  const actors = new Map<Pid, Actor>(v.players.map((p) => [p.id, { id: p.id, x: 0, y: 0, tx: 0, ty: 0, speed: 0, wait: 0, face: 1, run: 0, mode: 'camp', hop: new Spring(1, 3.4, 0.36), shown: 0, bank: 0, sign: 0, fate: -1, happy: 0, homeAt: 0, vx: 0, vy: 0, spin: 0, slot: p.slot, crown: false, hopAt: -9, ha: -9, says: '' }]));
+  const actors = new Map<Pid, Actor>(v.players.map((p) => [p.id, { id: p.id, x: 0, y: 0, tx: 0, ty: 0, speed: 0, wait: 0, face: 1, run: 0, mode: 'camp', hop: new Spring(1, 3.4, 0.36), shown: 0, bank: 0, sign: 0, fate: -1, happy: 0, homeAt: 0, vx: 0, vy: 0, spin: 0, slot: p.slot, crown: false, hopAt: -9, ha: -9, says: '', sore: -9 }]));
   const order = [...actors.values()];
   const hang = new Spring(0, 2.2, 0.42), eventPop = new Spring(0, 3, 0.4), boardPop = keyed(() => new Spring(1, 4, 0.35));
   let scene: 'camp' | 'room' = 'camp', phase: State['phase'] | '' = '', run = -1, cam = -20, camFrom = -20, camTo = -20, wipe = 9, wipeAt = { x: 240, y: 130 }, beat = 0, hurt = 0, finish: { t: number; win: Pid[] } | null = null, lootText: { v: number; each: number; t: number } | null = null, cueT = 0;
@@ -63,13 +65,20 @@ export default defineView2D<State>((v) => {
 
   /** Places in a room: two staggered ranks, closing up as people leave. */
   function line(s: State, k: number, hurry: number) {
-    const crew = s.crew.filter((c) => c.at === 'in'), step = Math.min(n <= 4 ? 50 : 40, 218 / Math.max(1, crew.length - 1));
+    const crew = s.crew.filter((c) => c.at === 'in' || (c.at === 'bust' && s.phase === 'bust')), step = Math.min(n <= 4 ? 50 : 40, 218 / Math.max(1, crew.length - 1));
     crew.forEach((c, i) => { const a = actors.get(c.id)!; a.tx = roomX(k) + 52 + (crew.length < 4 ? 40 : 0) + i * step; a.ty = i % 2 ? 188 : 211; a.speed = hurry; a.wait = hurry > 200 ? ((crew.length - 1 - i) / 8) * 0.16 : 0; });
   }
   function campSpots(sorted: Pid[]) { sorted.forEach((id, i) => { const a = actors.get(id)!, k = n > 1 ? i / (n - 1) : 0.5; a.x = a.tx = Math.round(30 + k * 268); a.y = a.ty = i % 2 ? 234 : 204; a.mode = 'camp'; a.face = k < 0.5 ? 1 : -1; a.spin = 0; }); }
   function cut(x: number, y: number) { fx.clear(); hang.x = hang.v = 0; sg.clearRect(0, 0, VW, VH); sg.drawImage(ps.canvas, 0, 0); wipe = 0; wipeAt = { x, y }; }
 
+  /** For a screen that comes on in the middle of a run: the same room, and everybody where they have got to. */
+  function arrive(s: State) {
+    const k = s.rooms.length; scene = 'room'; cam = camFrom = camTo = roomX(k) - 20; line(s, k, 90);
+    for (const c of s.crew) { const a = actors.get(c.id)!; a.mode = c.at === 'home' ? 'home' : 'in'; a.homeAt = -9; if (a.mode === 'in') { a.x = a.tx; a.y = a.ty; a.face = 1; a.shown = c.sack; } }
+  }
+
   function enterPhase(s: State) {
+    if (scene === 'camp' && s.rooms.length && s.phase !== 'camp' && s.phase !== 'over') arrive(s);
     if (s.phase === 'camp' || s.phase === 'over') {
       if (phase) cut(240, 150);
       if (s.phase === 'over') {
@@ -80,7 +89,7 @@ export default defineView2D<State>((v) => {
         top.x = top.tx = 168; top.y = top.ty = 242;
       } else campSpots(v.players.map((p) => p.id));
       for (const a of order) { a.crown = false; a.sign = 0; }
-      scene = 'camp'; run = s.run;
+      scene = 'camp';
     } else if (s.phase === 'walk') {
       const k = s.rooms.length + 1;
       if (k === 1) {
@@ -91,7 +100,7 @@ export default defineView2D<State>((v) => {
       } else { camFrom = cam; camTo = roomX(k) - 20; line(s, k, 640); v.sfx('step', { vol: 0.5 }); }
       eventPop.x = 0; eventPop.v = 0; lootText = null; loose = null;
     } else if (s.phase === 'show') { line(s, s.rooms.length, 90); cam = camTo; } else if (s.phase === 'bust') cam = camTo;
-    phase = s.phase; cueT = 0;
+    phase = s.phase; run = s.run; cueT = 0;
   }
 
   // ---- People ------------------------------------------------------------------------------------------------------
@@ -350,11 +359,11 @@ export default defineView2D<State>((v) => {
       const scared = s.phase === 'show' && s.rooms[cur - 1]?.k === 'monster' && t > 0.15, rich = s.phase === 'show' && s.rooms[cur - 1]?.k !== 'monster' && t > 0.35;
       for (const a of [...order].sort((p, q) => p.y - q.y)) {
         if (a.mode !== 'in' && a.mode !== 'leave') continue;
-        const c = list.find((x) => x.id === a.id)!, x = a.x - cam, moving = a.run > 60, glee = scared ? Math.sin(clamp01((t - 0.15 - a.slot * 0.015) / 0.34) * Math.PI) * 16 : rich ? Math.abs(Math.sin((t - 0.35) * 9 + a.slot)) * 6 : 0, up = hopY(a), jump = Math.max(up, glee);
+        const c = list.find((x) => x.id === a.id)!, x = a.x - cam, moving = a.run > 60, sore = v.clock < a.sore && v.clock - a.hopAt > HOP, glee = sore ? 0 : scared ? Math.sin(clamp01((t - 0.15 - a.slot * 0.015) / 0.34) * Math.PI) * 16 : rich ? Math.abs(Math.sin((t - 0.35) * 9 + a.slot)) * 6 : 0, up = hopY(a), jump = Math.max(up, glee);
         shadow(x, a.y, H * 0.3);
         if (!moving) sack(a, x, a.y - jump, a.shown || (a.mode === 'leave' ? c.sack : 0), s.run === RUNS - 1);
-        const pose: Pose = up > 2 && !scared ? 'jump' : moving ? 'run' : scared ? 'hit' : rich ? 'cheer' : s.phase === 'pick' && !c.ready ? 'think' : a.sign > 0 ? 'cheer' : 'idle';
-        const mood: Mood | undefined = scared || (going && cur && s.seen.length > 1) ? 'shock' : rich ? 'happy' : a.mode === 'leave' ? 'happy' : s.phase === 'tell' ? (c.sign === 'go' && a.sign > 0 ? 'smug' : 'focus') : moving ? 'focus' : 'normal';
+        const pose: Pose = up > 2 && !scared ? 'jump' : moving ? 'run' : scared ? 'hit' : sore ? 'dizzy' : rich ? 'cheer' : s.phase === 'pick' && !c.ready ? 'think' : a.sign > 0 ? 'cheer' : 'idle';
+        const mood: Mood | undefined = scared || (going && cur && s.seen.length > 1) ? 'shock' : sore ? 'dead' : rich ? 'happy' : a.mode === 'leave' ? 'happy' : s.phase === 'tell' ? (c.sign === 'go' && a.sign > 0 ? 'smug' : 'focus') : moving ? 'focus' : 'normal';
         body(a, x, a.y - jump, H, pose, mood, { view: moving ? 'side' : 'front' });
         if (moving) { sack(a, x - a.face * 3, a.y - 6 - Math.abs(Math.sin(v.clock * 14 + a.slot)) * 3, a.mode === 'leave' ? c.sack : a.shown, s.run === RUNS - 1); if (v.rng.chance(dt * 9)) fx.burst({ ...px2(a.x - a.face * 8, a.y), n: 1, kind: 'smoke', color: THEMES[s.run]!.c[4]!, size: 32, speed: 40, life: 0.4, gravity: -40, outline: null }); }
         if (a.mode === 'leave' && a.crown) g.drawImage(CR, Math.round(x) - 12, Math.round(a.y - H - 12));
@@ -363,7 +372,7 @@ export default defineView2D<State>((v) => {
         if (a.mode !== 'in') continue;
         if (s.phase === 'pick') g.drawImage(c.ready ? BU.set : BU.wait[Math.floor(v.clock * 4 + a.slot) % 3]!, Math.round(x) - 11, Math.round(top - (roomy ? 24 : 17) + (c.ready ? 0 : Math.sin(v.clock * 4 + a.slot) * 1.5)));
         a.sign = s.phase === 'tell' && t > SEC.sign - 0.12 ? approach(a.sign, 1, dt * 6) : 0;
-        if (scared && t < 1) say('!', x, top - (roomy ? 24 : 14), '#ffe45c', 16);
+        if (scared && t < 1) say('!', x, top - (roomy ? 24 : 14), '#ffe45c', 16); else if (sore) say('TOO SOON', x, top - 11, '#ff8a78');
       }
       looseCoin(dt);
       // Signs go up together, in front of everything.
@@ -438,7 +447,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'spot') { boardPop(d.m).kick(16); if (!v.calm) fx.shake(0.35, 0.25); } else if (name === 'bust') boardPop(d.m).kick(26);
       else if (name === 'leave') {
         (d.ids as Pid[]).forEach((id, i) => { const a = actors.get(id)!; a.crown = d.crown; a.happy = 1.6; const p = px2(a.x, a.y - H - 20); fx.text(clamp(p.x, 150, 1770), p.y, d.crown ? `CROWN +${d.haul[i]}` : `+${d.haul[i]}`, { color: GOLD, size: d.crown ? 60 : 48, life: 1.4 }); fx.burst({ ...px2(a.x, a.y - 20), n: 8, kind: 'coin', color: GOLD, size: 30, speed: 420, dir: -Math.PI / 2, spread: 0.8 }); });
-      } else if (name === 'hop') { const a = actors.get(d.id)!; a.hopAt = v.clock; a.hop.kick(1.6); } else if (name === 'ha') Object.assign(actors.get(d.id)!, { ha: v.clock, says: d.t });
+      } else if (name === 'hop') { const a = actors.get(d.id)!; a.hopAt = v.clock; a.hop.kick(1.6); if (d.early) a.sore = v.clock + LOOSE.from + LOOSE.late - (loose?.t ?? 0); } else if (name === 'ha') Object.assign(actors.get(d.id)!, { ha: v.clock, says: d.t });
       else if (name === 'loose') { looseIn = s.rooms.length; loose = { t: 0, x: 0, y: 150, by: null, k: 0 }; } else if (name === 'catch') {
         const a = actors.get(d.id)!, p = px2(a.x, a.y - H - 34); if (loose) loose.by = a; a.happy = 1;
         fx.text(clamp(p.x, 150, 1770), p.y, `+${d.n}`, { color: GOLD, size: 60, life: 1 }); fx.burst({ ...px2(a.x, a.y - H - 8), n: 10, kind: 'star', color: ['#ffffff', GOLD], size: 30, speed: 460 });

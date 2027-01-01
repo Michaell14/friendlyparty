@@ -1,11 +1,11 @@
 import { bake, blobPath, crownPath, displayText, glow, heartPath, rand, Spring, sunburst, textBox } from '@/engine/draw2d';
 import { defineView2D } from '@/engine/view';
-import { handOf, type PaintOpts } from '@/characters/paint';
+import { handOf, POSE_SEC, type PaintOpts } from '@/characters/paint';
 import { clamp, damp, ease, lerp, TAU } from '@/shared/math';
 import type { Pid } from '@/shared/types';
 import { bakeCake, bakeMess, bakeSlice, CAKE, nibble, tier, under } from './cake';
 import { bakeCarpet, bakeDoor, bakeFrame, bakeLantern, bakeSign, buildCastle, CARPET, DOOR, drawCastle, ROOMS, sheet, WALL } from './castle';
-import { TALLY, TIERS, type State } from './stage';
+import { loss, TALLY, TIERS, type State } from './stage';
 
 /** Where noses, mouths and eyes are, in hundredths of a figure's height: nose x y, mouth x y, eyes x y and half their distance. */
 const FACE: Record<string, [number, number, number, number, number, number, number]> = {
@@ -33,12 +33,12 @@ export default defineView2D<State>((v) => {
   let castle: ReturnType<typeof buildCastle> | null = null, cake: HTMLCanvasElement | null = null, standing = -1, bitten = 0, lum = 1, dips = -9, slideAt = -9, slid = 0, side = 1, arriveAt = -9, crashAt = -9, tallyAt = -9, overAt = -9, safe = true, winners: Pid[] = [], room = -1, roomAt = -9, total = 0, ticked = 0, bites = 0, nobodyAt = -9, litAt = -9;
   /** Where the others go when the winner steps out, so that nobody has to be sad behind somebody's back. */
   const aside = new Map<Pid, number>();
-  /** Some guests are shorter than the rest. */
-  const tall = new Map(v.players.map((p) => [p.id, Math.min(1.06, ((FACE[p.char] ?? FACE.nori!)[5] + 34) / 100)]));
+  /** Some guests are shorter than the rest, and the axolotl has its eyes close to the top. */
+  const tall = new Map(v.players.map((p) => [p.id, p.char === 'axl' ? 0.88 : p.char === 'finn' ? 0.995 : Math.min(1.06, ((FACE[p.char] ?? FACE.nori!)[5] + 34) / 100)]));
 
   /** The cake with all its bites. New bites go into the finished picture; only a lost tier means a new one. */
   function cakeArt(s: State) {
-    const left = Math.max(0, TIERS - s.slides);
+    const left = Math.max(0, TIERS - s.slides); total = Math.max(total, s.cap - s.spare - s.slides * loss(N));
     if (!cake || left !== standing) { cake = bakeCake(left, big); standing = left; bitten = 0; }
     if (total > bitten) { nibble(cake, left, bitten, total, big); bitten = total; }
     return cake;
@@ -77,9 +77,19 @@ export default defineView2D<State>((v) => {
     return { x: lerp(a.x, 960 + (winners.indexOf(id) - (many - 1) / 2) * Math.min(420, 1500 / many), clamp(win, 0, 1)), y: lerp(FEET, 990, win), h: lerp(H, many > 1 ? 436 : 540, win) };
   }
 
+  /** How far a cheering head is off its middle height. It goes with the hands, only a little further, so a crown never lags behind. */
+  function bob(id: Pid, o: PaintOpts) {
+    const char = v.player(id).char, hands = (t: number) => { const q: PaintOpts = { ...o, style: 'paper', t }; return (handOf(char, q).y + handOf(char, q, 'rear').y) / 2; };
+    return (hands(o.t ?? 0) - (hands(0) + hands(POSE_SEC.cheer / 2)) / 2) * 1.2;
+  }
+
   return {
     frame(s, dt) {
-      const t = v.clock, tt = t - tallyAt, over = overAt > 0, out = arriveAt > 0 || crashAt > 0, still = s.lamp === 'off' || s.lamp === 'glow' || s.phase !== 'walk';
+      const t = v.clock, ending = s.phase === 'tally' || s.phase === 'done';
+      // A screen that comes on during the last act has heard neither the door nor the crash.
+      if (s.phase !== 'walk' && arriveAt < 0 && crashAt < 0) { if (s.spare) arriveAt = t || 0.01; else crashAt = t || 0.01; }
+      if (ending && tallyAt < 0) { tallyAt = t || 0.01; safe = s.spare > 0; }
+      const tt = t - tallyAt, over = overAt > 0, out = arriveAt > 0 || crashAt > 0, still = s.lamp === 'off' || s.lamp === 'glow' || s.phase !== 'walk';
       castle ??= buildCastle(s.door); castle.more();
       // Lamps: two soft dips as a warning, dark, a faint glow, light.
       const f = t - dips, want = s.lamp === 'off' ? 0 : s.lamp === 'glow' ? 0.07 : s.lamp === 'flicker' ? 1 - 0.72 * Math.max(0, Math.sin(clamp(f / 0.9, 0, 1) * TAU * 2 - 0.6)) : 1;
@@ -178,7 +188,7 @@ export default defineView2D<State>((v) => {
           // The winner steps out of the row.
           const many = winners.length, { x, y, h } = podium(id, win), n = s.eaten?.[id] ?? 0;
           const o: PaintOpts = { x, y: y - Math.abs(Math.sin(t * 5)) * 16, h, pose: 'cheer', mood: 'happy', t, face: 1 }; v.char(id, o);
-          if (win > 0.8) { g.save(); g.translate(x, o.y - h * (tall.get(id) ?? 1) - 14); g.rotate(-0.06); g.fillStyle = '#ffcf4a'; g.strokeStyle = INK; g.lineWidth = 16; g.lineJoin = 'round'; g.beginPath(); crownPath(g, 0, 0, many > 2 ? 104 : 132); g.stroke(); g.fill(); g.restore(); if (id === winners[0]) displayText(g, safe && !n ? 'How very well behaved' : `${n} ${n === 1 ? 'bite' : 'bites'}${many > 1 ? ' each' : ''}`, many > 1 ? 960 : x + 430, many > 1 ? 326 : 452, { size: many > 1 ? 88 : 120, fill: CREAM, outline: INK, outlineW: 20, rot: many > 1 ? 0 : -0.05 }); if (many === 1 && cast.some((q) => q.id !== id && (s.eaten?.[q.id] ?? 0) === n)) displayText(g, safe ? 'and a crumb' : 'and steady hands', x + 430, 546, { size: 62, fill: '#ffd35c', outline: INK, outlineW: 14, rot: -0.05 }); v.tag(id, x, 1060, { size: many > 2 ? 32 : 44 }); }
+          if (win > 0.8) { g.save(); g.translate(x, o.y + bob(id, o) - h * (tall.get(id) ?? 1) - 14); g.rotate(-0.06); g.fillStyle = '#ffcf4a'; g.strokeStyle = INK; g.lineWidth = 16; g.lineJoin = 'round'; g.beginPath(); crownPath(g, 0, 0, many > 2 ? 104 : 132); g.stroke(); g.fill(); g.restore(); if (id === winners[0]) displayText(g, safe && !n ? 'How very well behaved' : `${n} ${n === 1 ? 'bite' : 'bites'}${many > 1 ? ' each' : ''}`, many > 1 ? 960 : x + 430, many > 1 ? 326 : 452, { size: many > 1 ? 88 : 120, fill: CREAM, outline: INK, outlineW: 20, rot: many > 1 ? 0 : -0.05 }); if (many === 1 && cast.some((q) => q.id !== id && (s.eaten?.[q.id] ?? 0) === n)) displayText(g, safe ? 'and a crumb' : 'and steady hands', x + 430, 546, { size: 62, fill: '#ffd35c', outline: INK, outlineW: 14, rot: -0.05 }); v.tag(id, x, 1060, { size: many > 2 ? 32 : 44 }); }
         }
         if (over) displayText(g, !safe ? 'Cleanest plate wins!' : winners.some((id) => s.eaten?.[id]) ? 'Most cake wins!' : 'Nobody ate a thing!', 960, 188, { size: 112, fill: '#fff6e6', outline: INK, outlineW: 20, scale: ease.outBack(clamp((t - overAt) / 0.3, 0, 1)) });
       }
@@ -191,7 +201,7 @@ export default defineView2D<State>((v) => {
       else if (name === 'munch') { const q = SPOTS[bites % SPOTS.length]!; crumbs.push({ x: q[0], y: q[1], at: t, r: (rand(Math.round(d.x), 6) - 0.5) * 0.4, w: ['munch', 'nom', 'gnaw', 'crunch'][bites % 4]! }); bites++; }
       else if (name === 'bluff') { for (const a of cast) if (d.ids.includes(a.id)) a.early = t; }
       else if (name === 'lit') {
-        litAt = t; if (!d.bites && !d.caught.length) nobodyAt = t; total += d.bites; if (d.bites) { count.kick(9); fx.burst({ x: 960, y: BOARD - 130, n: Math.min(30, d.bites * 6), kind: 'dot', color: ['#f0bd74', CREAM, '#f08ea0'], speed: 420, size: 17, gravity: 1300 }); fx.text(1700, 470, `-${d.bites}`, { color: '#ff7a5c', size: 90, life: 1.3 }); }
+        litAt = t; if (!d.bites && !d.caught.length) nobodyAt = t; if (d.bites) { count.kick(9); fx.burst({ x: 960, y: BOARD - 130, n: Math.min(30, d.bites * 6), kind: 'dot', color: ['#f0bd74', CREAM, '#f08ea0'], speed: 420, size: 17, gravity: 1300 }); fx.text(1700, 470, `-${d.bites}`, { color: '#ff7a5c', size: 90, life: 1.3 }); }
         for (const a of cast) { if (d.caught.includes(a.id)) a.caught = t; if (d.cream === a.id) fx.burst({ x: a.x, y: FEET - H * 0.55, n: 10, kind: 'dot', color: ['#ffffff', '#ffe3ea'], speed: 300, size: 16, gravity: 900 }); }
       } else if (name === 'slide') { slideAt = t; slid = d.k; side = d.k % 2 ? 1 : -1; count.kick(9); tilt.kick(side * 0.9); }
       else if (name === 'arrive') { arriveAt = t; fx.burst({ x: 960, y: 260, n: 70, kind: 'heart', color: ['#ffcf6a', '#f08ea0', '#ffffff'], speed: 900, size: 34, life: 2.4, gravity: 420 }); }

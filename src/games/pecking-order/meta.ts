@@ -17,6 +17,6 @@ export default defineMeta({
   countdown: false,
   does: 'Put hens in order',
   howTo: ['Put five things in the right order.', 'Done early? Peck someone who knows less.'],
-  tips: ['Every neighbour pair the right way round lays an egg.', 'All five right is worth two more. The fastest of those gets a third.', 'A peck steals an egg if your order beats theirs. Otherwise you pay.'],
+  tips: ['Every neighbour pair the right way round lays an egg.', 'All five right is worth two more. The fastest of those gets a third.', 'A peck steals an egg if your order beats theirs. Worse, and you pay.'],
   controls: [{ icon: 'choose', label: 'Sort and send' }, { icon: 'tap', label: 'Peck a rival' }],
 });

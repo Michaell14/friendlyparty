@@ -39,6 +39,8 @@ export interface Horse {
   legs: Legs[];
   /** Everybody together over the water. */
   leap: boolean;
+  /** Ditches cleared so far: one rosette each. */
+  dry: number;
 }
 export interface State {
   names: [string, string];
@@ -64,7 +66,7 @@ export default defineLogic<State>({
     const order = ctx.teams.map((t) => rng.shuffle(t));
     const state: State = {
       names: rng.sample(NAMES, 2) as [string, string],
-      horses: [0, 1].map((i): Horse => ({ id: i as 0 | 1, x: 0, tp: 0, leg: 0, st: 'wait', pace: 0, legs: order[i]!.map((id) => ({ id, alt: 0, s: 0 })), leap: false })) as State['horses'],
+      horses: [0, 1].map((i): Horse => ({ id: i as 0 | 1, x: 0, tp: 0, leg: 0, st: 'wait', pace: 0, legs: order[i]!.map((id) => ({ id, alt: 0, s: 0 })), leap: false, dry: 0 })) as State['horses'],
     };
 
     const crews = order.map((ids, i) => ({
@@ -148,7 +150,7 @@ export default defineLogic<State>({
 
     function overWater(c: Crew, h: Hurdle) {
       const sec = ((c.n - 1) * span + h.w + 70 - (c.x - h.at)) / Math.max(640, c.v * 1.2);
-      c.leap = { t: ctx.time, sec }; c.water = null; state.horses[c.i]!.leap = true;
+      c.leap = { t: ctx.time, sec }; c.water = null; state.horses[c.i]!.leap = true; state.horses[c.i]!.dry++;
       c.step = Math.min(TOP, c.step + GAIN * 1.6);
       for (const r of c.riders) { r.clean++; r.all++; r.used = true; r.busy = ctx.time + sec; }
       ctx.sfx('spring', { vol: 0.6, rate: 0.8 }); ctx.sfx('whoosh_big', { vol: 0.5 }); ctx.sfx('ooh', { vol: 0.55 });

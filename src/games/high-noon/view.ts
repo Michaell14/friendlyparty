@@ -25,9 +25,9 @@ export default defineView2D<State>((v) => {
   for (const p of v.players) { const o = { h: (h * g.canvas.width) / 1920, style: 'shadow', color: p.color, view: 'front' } as const; for (const [k, mood] of Object.entries(MOODS) as [keyof typeof POSES, Mood | undefined][]) warmChar(p.char, { ...o, mood }, [k]); }
 
   const flip = new Spring(1, 5, 0.42), swing = new Spring(0, 0.9, 0.1), hand = new Spring(0, 1.6, 0.6), cam = { k: 1, bar: 0 };
-  let shown: Sign = { top: '', text: '', c: 'plain', n: -1 }, rays = 0, dusk = 0, look = 0, birdT = 9, birdAt = -1, tallied = 9, ending = 0, winner = -1, over = false, twirl = 0, round = 0;
+  let shown: Sign = { top: '', text: '', c: 'plain', n: -1 }, rays = 0, dusk = 0, look = 0, birdT = 9, birdAt = -1, tallied = 9, ending = 0, winner = -1, over = false, twirl = 0, round = -1;
   let guest: { k: 'weed' | 'crow' | 'duck' | 'star'; d: number; t: number } | null = null;
-  const holes: { x: number; y: number }[] = [], rings: number[] = [], records = v.players.map(() => 9999);
+  const holes: { x: number; y: number }[] = [], rings: number[] = [];
 
   function board(s: Sign, dt: number) {
     if (s.n !== shown.n) { shown = { ...s }; flip.set(0.62); flip.kick(9); holes.length = 0; }
@@ -86,7 +86,12 @@ export default defineView2D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, still = s.phase === 'still', hot = s.phase === 'draw'; tallied += dt; birdT += dt; if (over) ending += dt;
-      if (s.round !== round) { round = s.round; for (const a of actors) if (a.gone) { a.gone = null; a.drop = 0; } }
+      if (s.round !== round) {
+        // Whoever lost the hat before this screen came on stands there without one.
+        if (round < 0) s.p.forEach((p, i) => { if (p.st === 'foul') actors[i]!.gone = { x: 0, y: 9999, vx: 0, vy: 0, a: 0 }; });
+        else for (const a of actors) if (a.gone) { a.gone = null; a.drop = 0; }
+        round = s.round;
+      }
       dusk = damp(dusk, s.round / (ROUNDS - 1), 1.2, dt); rays = damp(rays, hot ? 1 : 0, hot ? 26 : 3, dt); cam.k = damp(cam.k, still ? 1.05 : 1, still ? 0.5 : 7, dt); cam.bar = damp(cam.bar, still || hot ? 1 : 0, 5, dt); look = s.phase === 'eyes' ? look + dt : 0;
       g.save(); g.translate(960, 560); g.scale(cam.k, cam.k); g.translate(-960, -560);
       g.drawImage(skies[0], 0, 0, 1920, 1080); if (dusk > 0.01) { g.globalAlpha = dusk; g.drawImage(skies[1], 0, 0, 1920, 1080); g.globalAlpha = 1; }
@@ -140,7 +145,7 @@ export default defineView2D<State>((v) => {
       if (s.phase === 'eyes') { eyes(look, s); g.fillStyle = INKS.ink; }
       else if (!over) s.p.forEach((_, i) => v.tag(v.players[i]!.id, actors[i]!.x, 1010, { size: 30 }));
       else if (winner >= 0) {
-        const k = ease.outBack(clamp((ending - 1.1) / 0.4, 0, 1)), pl = v.players[winner]!; if (k > 0) { displayText(g, pl.name.toUpperCase(), 380, 470, { size: 92, maxW: 620, family: 'Rye', fill: pl.color, outline: INKS.ink, outlineW: 9, depth: 6, scale: k }); displayText(g, 'THE NEW SHERIFF', 1540, 440, { size: 70, maxW: 600, family: 'Rye', fill: INKS.cream, outline: INKS.ink, outlineW: 8, depth: 6, scale: k }); displayText(g, records[winner]! < 9999 ? `Best draw: ${records[winner]} ms` : 'Never even drew', 1540, 516, { size: 42, family: 'Rye', fill: INKS.gold, outline: INKS.ink, outlineW: 6, depth: 4, scale: k }); star(g, 380, 340, 58 * k, INKS.gold, Math.sin(t * 2) * 0.2); }
+        const k = ease.outBack(clamp((ending - 1.1) / 0.4, 0, 1)), pl = v.players[winner]!; if (k > 0) { displayText(g, pl.name.toUpperCase(), 380, 470, { size: 92, maxW: 620, family: 'Rye', fill: pl.color, outline: INKS.ink, outlineW: 9, depth: 6, scale: k }); displayText(g, 'THE NEW SHERIFF', 1540, 440, { size: 70, maxW: 600, family: 'Rye', fill: INKS.cream, outline: INKS.ink, outlineW: 8, depth: 6, scale: k }); displayText(g, s.best[winner] ? `Best draw: ${s.best[winner]} ms` : 'Never even drew', 1540, 516, { size: 42, family: 'Rye', fill: INKS.gold, outline: INKS.ink, outlineW: 6, depth: 4, scale: k }); star(g, 380, 340, 58 * k, INKS.gold, Math.sin(t * 2) * 0.2); }
       }
       // Grit in the wind while nobody moves.
       if (still) { g.fillStyle = INKS.gold; for (let i = 0; i < 26; i++) { const x = (rand(i, 1) * 2100 + t * (420 + rand(i, 2) * 500)) % 2100 - 90, y = 640 + rand(i, 3) * 330 + Math.sin(t * 3 + i) * 12; g.globalAlpha = 0.25 + rand(i, 4) * 0.4; g.fillRect(x, y, 16 + rand(i, 5) * 26, 3); } g.globalAlpha = 1; }
@@ -158,7 +163,7 @@ export default defineView2D<State>((v) => {
       } else if (name === 'dong') { swing.kick(swing.v >= 0 ? 3.4 : -3.4); rings.push(0); }
       else if (name === 'signal') { rays = 1; }
       else if (name === 'visitor') guest = { k: d.k, d: d.d, t: 0 };
-      else if (name === 'tally') { tallied = 0; s.p.forEach((p, i) => { if (p.st === 'shot') records[i] = Math.min(records[i]!, p.ms); }); guest = null; }
+      else if (name === 'tally') { tallied = 0; guest = null; }
       else if (name === 'finish') { over = true; winner = d.winners.length === 1 ? v.players.findIndex((p) => p.id === d.winners[0]) : -1; for (const q of actors) if (q.gone) { q.gone = null; q.drop = 0; }
         // Everybody else steps aside, half of them to the left.
         const rest = actors.filter((_, i) => i !== winner), half = Math.ceil(rest.length / 2);

@@ -77,7 +77,7 @@ export default defineView3D<State>((v) => {
 
   // ---- Signs ---------------------------------------------------------------------------------------------------------
   const tmp = new THREE.Vector3(), screen = (x: number, y: number, z: number) => v.project(tmp.set(x, y, z));
-  let pic = -1, overAt = -1, won = -1, lookAt = -1, airAt = -1, growAt = -9, party = 0, goAt = -9, rushAt = -9, ticks = 0;
+  let pic = -1, overAt = -1, won = -1, aloft = false, growAt = -9, party = 0, goAt = -9, rushAt = -9, ticks = 0;
   const plate = (x: number, y: number, w: number, h: number, c: string, r = 26) => { const { g } = v; g.fillStyle = INK; g.beginPath(); g.roundRect(x - 8, y - 8, w + 16, h + 20, r + 7); g.fill(); g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.roundRect(x, y, w, h * 0.42, r); g.fill(); };
 
   /** The inspector's sum, one item after the other. */
@@ -113,7 +113,8 @@ export default defineView3D<State>((v) => {
 
   return {
     frame(s, dt) {
-      const t = v.clock, over = s.phase === 'done', mowing = s.phase === 'mow', key = s.arrows.flat().join();
+      const t = v.clock, over = s.phase === 'done', mowing = s.phase === 'mow', key = s.arrows.flat().join(), since = v.time - s.ends;
+      if (s.phase === 'air' && !aloft) { aloft = true; kit.cam.drift(0); if (since < 1) kit.cam.to(SKY.pos, SKY.look, 1.5, FOV); else kit.cam.set(SKY.pos, SKY.look, FOV); }
       if (key !== dealt) { dealt = key; seatAll(s); }
       if (s.pic !== pic) { growAt = pic < 0 ? -9 : t; for (const l of lawns) l.show(s.pic, pic < 0 ? 9 : 0); pic = s.pic; }
 
@@ -221,8 +222,8 @@ export default defineView3D<State>((v) => {
         const u = t - rushAt, k = ease.outBack(clamp(u / 0.25, 0, 1)) * (1 - ease.inQuad(clamp((u - 2.15) / 0.25, 0, 1)));
         g.save(); g.translate(960, 196); g.scale(k, k); displayText(g, 'Turbo!', 0, 0, { size: 148, fill: '#ffe14d', outline: INK, outlineW: 22, rot: -0.04 }); g.fillStyle = INK; g.beginPath(); g.roundRect(-250, 74, 500, 66, 33); g.fill(); textBox(g, 'The pedal is stuck', -240, 78, 480, 58, { size: 44, weight: 800, color: '#ffffff' }); g.restore();
       }
-      if (lookAt >= 0 && s.phase === 'look') ([0, 1] as const).forEach((l) => bill(l, s, t - lookAt - l * 0.12, l ? 1420 : 500, 128));
-      if (airAt >= 0 && s.phase === 'air') ([0, 1] as const).forEach((l) => { lawns[l]!.glow = Math.max(0, 1 - Math.abs(t - airAt - 1.5) * 4); const u = t - airAt; if (u > 1.9 && u < 4.35) bill(l, s, u - 1.9 - l * 0.15, l ? 1420 : 500, 905); else if (u >= 4.35) { const n = grand(l, s, u - 4.35, l ? 1420 : 500, 905); if (!l && n !== ticks) { ticks = n; v.sfx('score_tick', { vol: 0.5 }); } } });
+      if (s.phase === 'look') ([0, 1] as const).forEach((l) => bill(l, s, since - l * 0.12, l ? 1420 : 500, 128));
+      if (s.phase === 'air') ([0, 1] as const).forEach((l) => { const u = since; lawns[l]!.glow = Math.max(0, 1 - Math.abs(u - 1.5) * 4); if (u > 1.9 && u < 4.35) bill(l, s, u - 1.9 - l * 0.15, l ? 1420 : 500, 905); else if (u >= 4.35) { const n = grand(l, s, u - 4.35, l ? 1420 : 500, 905); if (!l && n !== ticks) { ticks = n; v.sfx('score_tick', { vol: 0.5 }); } } });
       if (over && t - overAt > 1.2) for (const c of crews) for (const r of c.riders) { r.seat.getWorldPosition(tmp); tmp.y += r.tall * 0.45; const p = v.project(tmp), me = won === r.team, size = me ? 40 : 30; v.tag(r.id, p.x + (r.x ? Math.sign(r.x) : r.floor ? 1 : -1) * ((names.get(r.id)! * size) / 60 + (me ? 92 : 62)), p.y, { size }); }
       if (over) displayText(g, won < 0 ? 'Two perfect neighbours!' : `${won ? 'Blue' : 'Orange'} has the nicer lawn!`, 960, 168, { size: 108, fill: won < 0 ? CREAM : PALE[won as 0 | 1], outline: INK, outlineW: 22, maxW: 1560, scale: ease.outBack(clamp((t - overAt - 0.35) / 0.3, 0, 1)) });
     },
@@ -235,7 +236,7 @@ export default defineView3D<State>((v) => {
       } else if (name === 'planted') { const k = marks.find((q) => q.id === d.id); if (k) { kit.fx.burst({ x: k.x1, y: 0.4, z: k.z1 }, { n: 10, kind: 'chunk', color: ['#7ccb3a', '#b8ee5c', '#8a5a33'], speed: 4, size: 0.15 }); const p = screen(k.x1, 1.6, k.z1); v.fx.text(clamp(p.x, 200, 1720), clamp(p.y, 200, 900), 'Returned!', { color: '#ffffff', size: 54, life: 0.9 }); } }
       else if (name === 'jam') { const c = crews[d.lawn]!; c.jam = 1; kit.fx.burst({ x: c.x, y: 1, z: c.z + 0.6 }, { n: 7, kind: 'smoke', color: '#dfe6ee', speed: 1.6, size: 0.55 }); }
       else if (name === 'fence') { const c = crews[d.lawn]!; kit.fx.dust({ x: c.x, y: 0.2, z: c.z }, { n: 5, color: '#e9ddd2', size: 0.4 }); }
-      else if (name === 'inspect') { if (d.last) { airAt = t; kit.cam.drift(0); kit.cam.to(SKY.pos, SKY.look, 1.5, FOV); } else lookAt = t; for (const l of [0, 1]) garden.cheer(l, 0.5, 1.2); }
+      else if (name === 'inspect') for (const l of [0, 1]) garden.cheer(l, 0.5, 1.2);
       else if (name === 'praise') { garden.cheer(d.lawn, 0.8, 1.4); v.fx.text(d.lawn ? 1400 : 520, 214, d.half ? 'Half done!' : 'Nearly there!', { color: PALE[d.lawn as 0 | 1], size: 66, life: 1.3 }); }
       else if (name === 'go') goAt = t;
       else if (name === 'turbo') { rushAt = t; kit.cam.punch(0.5); for (const c of crews) kit.fx.burst({ x: c.x, y: 1.2, z: c.z }, { n: 12, kind: 'smoke', color: ['#4b5060', '#ffb43d'], speed: 3, size: 0.6 }); }

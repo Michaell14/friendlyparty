@@ -172,6 +172,7 @@ export default defineView3D<State>((v) => {
 
   function camera(s: State, dt: number) {
     const [a, b] = s.rafts as [Raft, Raft], front = Math.max(-a.z, -b.z), back = Math.max(Math.min(-a.z, -b.z), front - 15), c = s.course;
+    if (over < 0 && front > len + 0.5) { over = -a.z > -b.z ? 0 : 1; by = Math.max(0, Math.round(len + s.rafts[1 - over]!.z)); if (s.rafts[over]!.st === 'pool') landed = 9; } // switched on after the finish
     if (over >= 0) {
       overAt += dt;
       // Falls with the winners, then comes round to their faces.
@@ -184,7 +185,11 @@ export default defineView3D<State>((v) => {
       return;
     }
     const k = 1 - Math.exp(-5 * dt), mid = (a.x + b.x) / 2;
-    if (!cam.s && !cam.swing) { cam.x = mid; cam.y = 0; cam.s = back; }
+    if (!cam.s && !cam.swing) {
+      cam.x = mid; cam.y = 0; cam.s = back;
+      // In the middle of a race there is nobody to greet.
+      if (v.time > 2) { cam.swing = 1; cam.gap = front - back; cam.y = level(c, back + 1.5); cam.look = middle(c, back + 13 + cam.gap * 0.5) - middle(c, back + 1); }
+    }
     cam.back = damp(cam.back, s.crew.some((q) => q.off && -s.rafts[q.raft]!.z < back + 4) ? 1 : 0, 5, dt);
     cam.gap = damp(cam.gap, front - back, 2.4, dt); cam.s += (back - cam.s) * Math.min(1, k * 1.7);
     cam.x += (mid * 0.62 + middle(c, back + 5) * 0.38 - cam.x) * k * 0.8; cam.y += (level(c, back + 1.5) - cam.y) * k * 0.9;
@@ -290,7 +295,7 @@ export default defineView3D<State>((v) => {
           rafts[d.raft]!.bobV -= d.big ? 7 : 4.5;
           kit.fx.splash({ x: r.x, y: r.y, z: r.z }, { size: k }); kit.fx.ring({ x: r.x, y: r.y + 0.15, z: r.z }, { color: '#fbfff4', to: 4 * k, width: 0.6, life: 0.8 });
           kit.cam.shake(d.big ? 0.9 : 0.3, d.big ? 0.7 : 0.25); for (const p of crew) if (p.seat.raft === d.raft) p.rig.squash(0.45);
-          if (d.big && d.raft === over) v.fx.text(960, 250, by < 1 ? 'By a whisker!' : `First by ${by} m!`, { color: d.raft ? '#c9b2ff' : '#ffd34d', size: 96, life: 2.4 });
+          if (d.big && d.raft === over) v.fx.text(960, 180, by < 1 ? 'By a whisker!' : `First by ${by} m!`, { color: d.raft ? '#c9b2ff' : '#ffd34d', size: 96, life: 2.4 });
           if (d.big && d.raft === over) for (const q of [-1, 1]) kit.fx.burst({ x: r.x + q * 3.4, y: r.y + 0.5, z: r.z - 1 }, { n: 46, kind: 'confetti', color: d.raft ? ['#7c52f0', '#c9b2ff', '#ffffff', '#ffd34d'] : ['#ffa41f', '#ffd34d', '#ffffff', '#ff5f8f'], speed: 12, up: 1.7, size: 0.3 });
           break;
         }

@@ -33,19 +33,21 @@ export default defineView2D<State>((v) => {
   const byId = new Map(actors.map((a) => [a.id, a]));
 
   // ---- Sewn sky and meadow: one per round, cross-faded while the page turns ------------------------------------------
-  let work = sewing('day'), scene: Scene = 'day', ready: HTMLCanvasElement | null = null, old: HTMLCanvasElement | null = null, fade = 1;
+  let work = sewing('day'), coming: Scene = SCENES[1]!, scene: Scene = 'day', ready: HTMLCanvasElement | null = null, old: HTMLCanvasElement | null = null, fade = 1;
   /** One more step on the needlework; `all` finishes it. */
   const stitch = (all = false) => { while (!ready) { const r = work.next(); if (r.done) ready = r.value; if (!all) return; } };
   stitch(true);
   let back = ready!;
   const setScene = (s: Scene) => {
     if (s === scene) return;
+    // A screen that comes on later has the cloth for another round in the frame.
+    if (s !== coming) { ready = null; work = sewing(s); }
     stitch(true);
     old = back; back = ready!; scene = s; fade = 0; ready = null;
     const next = SCENES[SCENES.indexOf(s) + 1];
-    if (next) work = sewing(next); else ready = back;
+    if (next) work = sewing(coming = next); else ready = back;
   };
-  ready = null; work = sewing(SCENES[1]!);
+  ready = null; work = sewing(coming);
 
   const sign = bake(860, 170, (q) => {
     const p = new Path2D(); p.roundRect(14, 14, 832, 134, 30);
@@ -86,7 +88,7 @@ export default defineView2D<State>((v) => {
     // Those that count, in the order they came; what is taken off again comes last.
     const list = herd.map((a) => ({ a, add: worth(r.q, a) || passes(r.q, a), fake: a.k === 's', x: 0, y: 0 })).filter((c) => c.add).sort((p, q) => Number(p.add < 0) - Number(q.add < 0) || p.a.t - q.a.t);
     count = { list, tape: tapeFor(lo, hi, unit), at, answer: r.answer, unit, fakes: list.filter((c) => c.fake).length, verdictAt: verdictAt(extra > 0) }; hoodsOff = false;
-    shownAt = v.time; ticked = 0; verdict = false; needleX = HOOP.side;
+    shownAt = s.phase.at; ticked = 0; verdict = false; needleX = HOOP.side;
     const piles = new Map<number, number>();
     for (const p of r.picks) if (p.n !== null) piles.set(p.n, (piles.get(p.n) ?? 0) + 1);
     // The flock lines up on the meadow wherever nobody stands in front of it.
@@ -260,7 +262,7 @@ export default defineView2D<State>((v) => {
     const c = count!, t = v.time - shownAt, step = Math.min(0.16, 1.2 / Math.max(1, c.list.length));
     const should = clamp(Math.floor((t - TALLY_AT) / step) + 1, 0, c.list.length);
     sinceTick += dt;
-    while (ticked < should) { const q = c.list[ticked]!; ticked++; sinceTick = 0; v.sfx(q.add < 0 ? 'retro_down' : 'score_tick', { vol: 0.5, rate: q.add < 0 ? 0.8 : 0.9 + ticked * 0.035 }); if (q.add < 0) fx.text(q.x, q.y - 110, `−${-q.add}`, { color: '#ff8d7a', size: 44, life: 0.7 }); }
+    while (ticked < should) { const q = c.list[ticked]!; ticked++; sinceTick = 0; if (ticked === should) v.sfx(q.add < 0 ? 'retro_down' : 'score_tick', { vol: 0.5, rate: q.add < 0 ? 0.8 : 0.9 + ticked * 0.035 }); if (q.add < 0) fx.text(q.x, q.y - 110, `−${-q.add}`, { color: '#ff8d7a', size: 44, life: 0.7 }); }
     for (const front of [false, true]) c.list.forEach((q, i) => {
       if (i >= ticked || q.fake !== front || (front && hoodsOff)) return;
       const age = t - TALLY_AT - i * step, pop = ease.outBack(clamp01(age / 0.24)), k = kind(q.a), big = q.a.k === 'g' ? 1.15 : q.a.k === 'c' ? 0.72 : 0.78;

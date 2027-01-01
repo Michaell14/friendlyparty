@@ -67,7 +67,7 @@ export function useDevice() {
     // Keyboards cover the page instead of resizing it (iOS always, Android since 2022).
     const fit = () => {
       const covered = !!vv && vv.scale < 1.05 && window.innerHeight - vv.height > 90;
-      el.style.setProperty('--vh', covered ? `${Math.round(vv.height)}px` : '100dvh');
+      el.style.setProperty('--vh', covered ? `${Math.round(vv.height)}px` : CSS.supports('height', '1dvh') ? '100dvh' : '100%');
       el.style.setProperty('--vt', covered ? `${Math.round(vv.offsetTop)}px` : '0px');
       if (!covered && window.scrollY) window.scrollTo(0, 0);
     };

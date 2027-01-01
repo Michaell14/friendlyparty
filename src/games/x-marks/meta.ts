@@ -18,6 +18,6 @@ export default defineMeta({
   snapHz: 15,
   does: 'Pick a lonely chest',
   howTo: ['Pick the chest nobody else picks.', 'The parrot gossips. Switch, or stay put.'],
-  tips: ['Two at one chest fight, and the parrot takes it.', 'The parrot never lies. It just does not say which chest.', 'Big numbers draw big crowds.'],
+  tips: ['Two at one chest fight, and the parrot takes it.', 'The parrot never lies. It just does not tell you everything.', 'Big numbers draw big crowds.'],
   controls: [{ icon: 'choose', label: 'Pick a chest' }],
 });

@@ -19,6 +19,9 @@ const rooms = (n: number): Shot[] => (n > 6 ? [shot(-1.2, UP + 2, 7.7), shot(3.1
 /** Both landings at once, from wall to wall: as soon as half the guests are down, they want to see themselves as well. */
 const BOTH = shot(0.25, 5.1, 10.2);
 
+/** What the plate says about each door. */
+const PLATES: [string, string][] = [['One at a time', 'And not a word!'], ['Exactly two', 'The lift is very proud of that'], ['One at a time', 'The porter was here already'], ['All together!', 'Lean first. Then go at once']];
+
 interface Actor {
   id: string; i: number; player: boolean; group: THREE.Group; rig: ReturnType<View3D['char']> | null; door: DoorGuest | null; tall: number; size: number;
   p: THREE.Vector3; speed: number; face: number; lean: number; glance: number; next: number; st: Guest['st']; room: number; at: number; from: THREE.Vector3; pull: number; joy: number; eye: number; tip: number; /** when the sign went up */ said: number;
@@ -40,8 +43,8 @@ export default defineView3D<State>((v) => {
 
   kit.cam.set(...HOUSE, FOV); kit.cam.drift(0.18);
   /** One look at the whole house, then in to the guests while the countdown still runs. */
-  const LOOK = 0.9, GLIDE = 1.5;
-  let ROOMS = rooms(6), started = false, both = false, quiet = false, over = -1, won = false, door = 0, doorAt = 0, shake = [0, 0, 0, 0], open = [0, 0, 0, 0], carY = UP, sag = 0, gate = 1, darkness = 0, night = 0, walkX = lampX(LAMPS - 1), said = { text: '', x: 0, y: 0, z: 0, at: -9 }, plateAt = -9, plateFor = 2.6, plate = ['', ''], best = '';
+  let LOOK = 0.9; const GLIDE = 1.5;
+  let ROOMS = rooms(6), started = false, both = false, quiet = false, over = -1, won = false, door = 0, doorAt = 0, shake = [0, 0, 0, 0], open = [0, 0, 0, 0], carY = UP, sag = 0, gate = 1, darkness = 0, night = 0, walkX = lampX(LAMPS - 1), said = { text: '', x: 0, y: 0, z: 0, at: -9 }, plateAt = -9, plateFor = 2.6, plate = PLATES[0]!, best = '';
   const speak = (text: string, x: number, y: number, z: number) => { said = { text, x, y, z, at: v.clock }; };
   const tmp = new THREE.Vector3(), target = new THREE.Vector3();
 
@@ -115,12 +118,13 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.time, c = v.clock;
-      if (!started && c > LOOK) { started = true; ROOMS = rooms(s.guests.length); kit.cam.to(...ROOMS[Math.min(3, s.door)]!, GLIDE, FOV); plate = ['One at a time', 'And not a word!']; plateAt = c + GLIDE - 0.2; plateFor = 3.4; }
       if (!quiet && t > 0) { quiet = true; audio.music(null, { fade: 1.4 }); }
       if (over >= 0) over += dt;
-      if (!actors.size) s.guests.forEach((q, i) => actors.set(q.id, make(q, i)));
+      if (!actors.size) { s.guests.forEach((q, i) => actors.set(q.id, make(q, i))); walkX = lampX(Math.max(0, s.lamps - 1)); }
 
-      if (s.door === 1 && !both && s.guests.filter((q) => q.room > 1).length * 2 >= s.guests.length) { both = true; kit.cam.to(...BOTH, 1.6, FOV); }
+      if (s.door === 1 && !both && s.guests.filter((q) => q.room > 1).length * 2 >= s.guests.length) { both = true; if (started) kit.cam.to(...BOTH, 1.6, FOV); }
+      // Whoever comes on later stands at the door that matters now, without the look at the house. The last one counts heads where the plate would hang.
+      if (!started && (c > LOOK || t > 4)) { started = true; const d = Math.min(3, s.door), late = t > 4; ROOMS = rooms(s.guests.length); const to = d === 1 && both ? BOTH : ROOMS[d]!; if (late) { LOOK = -9; kit.cam.set(...to, FOV); } else kit.cam.to(...to, GLIDE, FOV); if (d < 3) { plate = PLATES[d]!; plateAt = c + (late ? 0.1 : GLIDE - 0.2); plateFor = d ? 2.6 : 3.4; } }
 
       // The lift: down with two, up again with nobody.
       const l = s.lift, p = l.st === 'down' ? clamp((t - l.t) / (RIDE * 0.55), 0, 1) : l.st === 'up' ? 1 - clamp((t - l.t) / (RIDE * 0.45), 0, 1) : 0;
@@ -192,8 +196,7 @@ export default defineView3D<State>((v) => {
       else if (name === 'porter') speak('Going down!', LIFT.x, UP + 1.9, 1);
       else if (name === 'lamp') porter.snuff();
       else if (name === 'door') {
-        door = d.n; doorAt = v.clock; kit.cam.to(...ROOMS[door]!, 1.3, FOV); plateAt = v.clock + 0.85; plateFor = 2.6;
-        plate = door === 1 ? ['Exactly two', 'The lift is very proud of that'] : door === 2 ? ['One at a time', 'The porter was here already'] : ['All together!', 'Lean first. Then go at once'];
+        door = d.n; doorAt = v.clock; kit.cam.to(...ROOMS[door]!, 1.3, FOV); plateAt = v.clock + 0.85; plateFor = 2.6; plate = PLATES[door]!;
       } else if (name === 'bonk') { kit.cam.shake(0.3, 0.25); const q = v.project({ x: WEST + 1.2, y: 2.2, z: 1 }); v.fx.text(Math.max(330, q.x), q.y - 40, `${d.n} of ${d.of}. Again!`, { color: '#ffb3a0', size: 72, life: 1.2 }); kit.fx.burst({ x: WEST + 0.5, y: 1.4, z: 0.6 }, { n: 16, kind: 'star', color: [GOLD, '#ffffff'], speed: 5, size: 0.24 }); }
       else if (name === 'out') { best = d.best; kit.fx.burst({ x: WEST, y: 1.4, z: 0.4 }, { n: 30, kind: 'confetti', speed: 9, up: 1.4, size: 0.24 }); kit.cam.shake(0.5, 0.35); }
       else if (name === 'finish') {

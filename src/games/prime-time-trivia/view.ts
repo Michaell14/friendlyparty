@@ -91,6 +91,21 @@ export default defineView3D<State>((v) => {
     }
   }
 
+  /** A screen that comes on in the middle of the show: answers, light, camera, bets and who was right are all in the state. */
+  function arrive(s: State) {
+    const near = s.n === ROUNDS || s.phase === 'roll' || s.phase === 'show', t = v.clock;
+    if (near) kit.cam.set([0, 4.9, n > 6 ? 20 : 19.2], [0, 3.9, 0], HOME[2]); else kit.cam.set([...HOME[0]], [...HOME[1]], HOME[2]);
+    if (s.q && s.phase !== 'end') board.answers(s.q.a);
+    if (s.ans !== null && s.phase !== 'end') board.right(s.ans);
+    if (s.phase === 'roll') board.worth(String(BASE * (s.n >= PRIME ? 2 : 1)), 'points');
+    [want, party] = [s.phase === 'roll' ? 0.4 : s.phase === 'duel' ? 0.6 : s.phase === 'stakes' || s.phase === 'bet' ? 0.75 : 1, 0]; light = want; kit.dim(want < 1 ? 0.45 + want * 0.4 : 1, 0.1);
+    for (const q of s.p) {
+      const a = by.get(q.id)!; a.at = t - 9;
+      if (s.phase === 'show' || q.turned) a.good = q.pick === s.ans;
+      if (q.doubt && (s.phase === 'ask' || s.phase === 'roll')) chips.push({ from: a, to: by.get(q.doubt)!, at: t - 9, home: null, won: false });
+    }
+  }
+
   const loud = (text: string, kicker: string, sec: number) => { shout = { text, kicker }; until = v.clock + sec; };
   /** Stays with the player while the camera moves in. */
   function drawSolo(t: number) {
@@ -115,6 +130,7 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock, top = Math.max(...s.p.map((x) => x.pts)), asking = s.phase === 'ask' || s.phase === 'bet', left = asking ? clamp01((s.ends - v.time) / s.think) : 0;
+      if (!opened && s.phase !== 'intro') { opened = true; arrive(s); }
       if (!opened) { opened = true; kit.cam.to([...HOME[0]], [...HOME[1]], 2.2, HOME[2]); }
       party -= dt; light = damp(light, want, 7, dt); wall.light(0.35 + 0.65 * light); late.light(0.35 + 0.65 * light);
       if (s.n >= PRIME && late.mat.opacity < 1) { late.mesh.visible = true; late.mat.opacity = Math.min(1, late.mat.opacity + dt * 0.8); }

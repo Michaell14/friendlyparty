@@ -8,6 +8,8 @@ import { FLAVOURS, type Jet, type State } from './logic';
 /** Moments of the crossfire, in seconds after the triggers. */
 const HIT = 1, LAND = 1.65;
 const FONT = 'Bangers', RED = '#e8392f', GOLD = '#ffd23f';
+/** Where a cap of foam sits, as a share of the height: on the hat or the hair, but between these ears and these gills, and clear of the goose's eyes. */
+const CROWN = 0.86, CROWNS: Record<string, number> = { snackula: 0.55, axl: 0.81, honk: 0.98 };
 interface Puff { x: number; y: number; r: number }
 interface Actor {
   x: number; tilt: Spring; sq: Spring;
@@ -99,10 +101,10 @@ export default defineView2D<State>((v) => {
     if (b.e > 0.35) { g.strokeStyle = INK; g.lineWidth = 6; g.lineCap = 'round'; for (const d of [-1, 1]) for (const m of [0, 1]) { const q = 88 + m * 20 + b.e * 10; g.beginPath(); g.arc(a.x, COUNTER - 190 * k, q * k, d > 0 ? -0.34 : Math.PI - 0.34, d > 0 ? 0.34 : Math.PI + 0.34); g.globalAlpha = b.e * (m ? 0.5 : 0.9); g.stroke(); } g.globalAlpha = 1; }
   }
 
-  const headY = COUNTER + 34 - tall * 0.88, index = (id: string) => v.players.findIndex((p) => p.id === id);
+  const crown = (i: number) => CROWNS[v.players[i]!.char] ?? CROWN, index = (id: string) => v.players.findIndex((p) => p.id === id);
   /** Caps on somebody's head: what the spray washes off jumps over to the thief a moment later. */
   const owned = (i: number, s: State) => { if (jetT < 0) return s.b[i]!.caps; let c = purse[i]!; for (const j of jets) { if (jetT > HIT && index(j.to) === i) c -= j.n; if (jetT > LAND && index(j.from) === i) c += j.n; } return c; };
-  const pileAt = (i: number, j: number) => ({ x: actors[i]!.x + Math.sin(v.clock * 2.1 + i + j * 0.16) * j * 1.5, y: headY - 6 - j * 19 });
+  const pileAt = (i: number, j: number) => ({ x: actors[i]!.x + Math.sin(v.clock * 2.1 + i + j * 0.16) * j * 1.5, y: COUNTER + 28 - tall * (crown(i) + 0.02) - j * 19 });
   const flatCap = (x: number, y: number, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(1.12, 0.52); put(g, cap); g.restore(); };
   function pile(i: number, s: State) {
     const m = owned(i, s), up = ease.outBack(clamp(duel - 0.2, 0, 1)); if (up <= 0) return;
@@ -167,8 +169,12 @@ export default defineView2D<State>((v) => {
 
   function finale(dt: number) {
     // A geyser lifts the winner over the counter; the others stand in what is left of their soda.
-    const u = ease.outCubic(clamp((over - 0.15) / 0.9, 0, 1)), h = 236 * u; let side = 0;
-    v.players.forEach((p, i) => { if (i === winner) return; const c = side++, left = c % 2 === 0, m = Math.floor(c / 2), tx = 960 + (left ? -1 : 1) * (400 + m * 146), a = actors[i]!, x = lerp(a.x, tx, ease.inOutCubic(clamp(over / 0.7, 0, 1))); a.foam = damp(a.foam, 0.8, 2, dt); v.char(p.id, { x, y: COUNTER + 32, h: 240, pose: i % 3 === 0 ? 'sad' : i % 3 === 1 ? 'shrug' : 'dance', t: v.clock + i, face: left ? 1 : -1 }); wet(x, COUNTER + 32 - 206, a.foam * 0.9, 120); });
+    const u = ease.outCubic(clamp((over - 0.15) / 0.9, 0, 1)), h = 236 * u;
+    // It rains bottle caps, behind everybody: no face gets one in front of it.
+    if (over > 0.5) for (let j = 0; j < 16; j++) { const q = (over * (0.42 + rand(j, 2) * 0.25) + rand(j, 1)) % 1, x = 960 + (rand(j, 3) - 0.5) * 1500; g.save(); g.translate(x, 100 + q * 960); g.rotate(over * (2 + rand(j, 4) * 4) * (j % 2 ? 1 : -1)); g.scale(1, 0.4 + 0.6 * Math.abs(Math.cos(over * 5 + j))); put(g, cap); g.restore(); }
+    // From the outside in, and whoever dances first of all: waving hands stay behind the faces next to them.
+    const rest = v.players.map((_, i) => i).filter((i) => i !== winner), depth = (i: number) => (i % 3 === 2 ? 9 : 0) + (rest.indexOf(i) >> 1);
+    for (const i of [...rest].sort((a, b) => depth(b) - depth(a))) { const c = rest.indexOf(i), left = c % 2 === 0, m = Math.floor(c / 2), tx = 960 + (left ? -1 : 1) * (400 + m * 146), a = actors[i]!, x = lerp(a.x, tx, ease.inOutCubic(clamp(over / 0.7, 0, 1))); a.foam = damp(a.foam, 0.8, 2, dt); v.char(v.players[i]!.id, { x, y: COUNTER + 32, h: 240, pose: i % 3 === 0 ? 'sad' : i % 3 === 1 ? 'shrug' : 'dance', t: v.clock + i, face: left ? 1 : -1 }); wet(x, COUNTER + 32 - 240 * crown(i), a.foam * 0.9, 120); }
     cloud(foamList);
     for (let j = 0; j < 26; j++) { const q = j / 25, w = 90 + Math.sin(q * Math.PI) * 40; foamList.push({ x: 960 + Math.sin(j * 2.4 + v.clock * 7) * w * (0.5 + q * 0.6), y: COUNTER + 40 - q * h, r: 54 + rand(j, 6) * 26 }); }
     for (let j = 0; j < 9; j++) { const a = Math.PI * (j / 8); foamList.push({ x: 960 + Math.cos(a) * 220 * u, y: COUNTER + 52 - Math.sin(a) * 30, r: 50 + rand(j, 8) * 26 }); }
@@ -176,12 +182,15 @@ export default defineView2D<State>((v) => {
     g.save(); g.lineCap = 'round'; g.strokeStyle = inks().soda; g.lineWidth = 13; g.setLineDash([70, 54]); for (let j = 0; j < 5; j++) { g.lineDashOffset = over * 420 + j * 47; g.beginPath(); for (let q = 0; q <= 8; q++) g.lineTo(960 + (j - 2) * 44 + Math.sin(q * 1.1 - over * 5 + j) * 9, COUNTER + 34 - (h - 40) * (q / 8)); g.stroke(); } g.restore();
     if (winner < 0) return; const p = v.players[winner]!, top = COUNTER + 14 - h + Math.sin(v.clock * 6) * 8;
     v.char(p.id, { x: lerp(actors[winner]!.x, 960, u), y: top, h: lerp(tall, 350, u), pose: 'cheer', t: v.clock, mood: 'happy' });
-    if (over > 0.5) for (let j = 0; j < 16; j++) { const q = (over * (0.42 + rand(j, 2) * 0.25) + rand(j, 1)) % 1, x = 960 + (rand(j, 3) - 0.5) * 1500; g.save(); g.translate(x, 100 + q * 960); g.rotate(over * (2 + rand(j, 4) * 4) * (j % 2 ? 1 : -1)); g.scale(1, 0.4 + 0.6 * Math.abs(Math.cos(over * 5 + j))); put(g, cap); g.restore(); }
   }
 
   return {
     frame(s, dt) {
       dtNow = dt; if (over) over += dt; if (jetT >= 0) jetT += dt;
+      // Bottles that burst before this screen came on are open, and their riders lie on the counter.
+      if (!phase) s.b.forEach((b, i) => { const a = actors[i]!; if (b.st === 'pop') { a.popped = 9; a.foam = s.phase === 'aim' || s.phase === 'spray' ? 0 : 1; a.air = { x: a.x, y: COUNTER + 42, vx: 0, vy: 0, spin: 0, vs: 0, down: true }; } });
+      // The crossfire runs by the clock of the game. Whoever was hit before this screen came on is wet already.
+      if (s.spray && jetT < 0) { ({ jets, caps: purse } = s.spray); jetT = Math.max(0, v.time - s.spray.at); if (jetT > HIT) for (const j of jets) { const a = actors[index(j.to)]!; a.foam = Math.min(1.15, a.foam + (Math.min(jetT, LAND) - HIT) * 1.6); } }
       if (s.phase !== phase) { phase = s.phase; judged = 0; if (phase === 'settle' && actors.every((a) => a.popped < 0)) say('HANDS OFF!', '#2380a8', 1); }
       if (s.phase === 'judge') { judged += dt; line += dt; } else line = 0;
       if (s.round.flavour !== round) { old = round; round = s.round.flavour; turn = 0; } turn = Math.min(1, turn + dt / 0.6);
@@ -196,7 +205,7 @@ export default defineView2D<State>((v) => {
         const sink = ease.inCubic(clamp(duel, 0, 1)), order = v.players.map((_, i) => i);
         if (sink < 1) { const tops = order.map((i) => bottle(i, s, dt, sink)); for (const i of order) { const a = actors[i]!; if (a.popped >= 0) fountain(tops[i]!.mouth.x, tops[i]!.mouth.y, a.popped, k, i); } cloud(foamList); if (!fight) limitLine(s); if (!fight) for (const i of order) rider(i, s, dt, tops[i]!); }
         if (fight) {
-          const guns = order.map((i) => gunner(i, s, dt)); for (const i of order) pile(i, s); order.forEach((i) => { const a = actors[i]!; if (jetT < 0) a.foam = 0; wet(a.x, COUNTER + 34 - tall * 0.86, a.foam, 150); }); cloud(foamList);
+          const guns = order.map((i) => gunner(i, s, dt)); for (const i of order) pile(i, s); order.forEach((i) => { const a = actors[i]!; if (jetT < 0) a.foam = 0; wet(a.x, COUNTER + 34 - tall * crown(i), a.foam, 150); }); cloud(foamList);
           if (jetT >= 0) { jets.forEach((j) => stream(j, guns[index(j.from)]!)); cloud(foamList); loot(); }
         }
         cloud(foamList); fx.draw();
@@ -217,8 +226,7 @@ export default defineView2D<State>((v) => {
         fx.burst({ x: a.x, y, n: 22, kind: 'bubble', color: '#ffffff', speed: 800, size: 34, dir: -Math.PI / 2, spread: 1.2 }); fx.text(a.x, y + 40, 'POP!', { color: GOLD, size: 92 }); if (d.chain === (n > 5 ? 4 : 3)) say('CHAIN REACTION!', '#2380a8', 1.4); fx.shake(d.first ? 0.6 : 0.35, 0.4); if (d.first) fx.hitstop(0.06);
       } else if (name === 'jolt') {
         for (const id of d.ids) { const q = actors[index(id)]!; q.jolt = 1; q.sq.kick(-3.4); q.tilt.kick(v.rng.range(0.7, 1.1) * v.rng.sign()); fx.ring(q.x, COUNTER + 6, { color: CREAM, to: 130, width: 10, flat: 0.22 }); }
-      } else if (name === 'spray') { jets = d.jets; purse = s.b.map((b) => b.caps); jetT = 0; }
-      else if (name === 'finish') { over = 0.001; winner = v.players.findIndex((p) => p.id === d.winners[0]); fx.burst({ x: 960, y: 700, n: 40, kind: 'bubble', color: '#ffffff', speed: 1000, size: 40, life: 1 }); }
+      } else if (name === 'finish') { over = 0.001; winner = v.players.findIndex((p) => p.id === d.winners[0]); fx.burst({ x: 960, y: 700, n: 40, kind: 'bubble', color: '#ffffff', speed: 1000, size: 40, life: 1 }); }
     },
   };
 }, { fonts: [FONT] });

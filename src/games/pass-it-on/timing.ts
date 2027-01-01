@@ -18,6 +18,6 @@ export const WALL = 9.5;
 /** Stamps people can put on their envelope while others are still busy. */
 export const STAMPS = ['FRAGILE', 'URGENT-ISH', 'THIS WAY UP', 'DO NOT BEND', 'CONTAINS CHEESE', 'SMELLS OF SOUP', 'BY SNAIL', 'OPEN TWICE', 'NOT A BOMB', 'PLEASE SMILE', 'MOSTLY TRUE', 'RETURN SPOON'];
 
-export interface Link { by: Pid; hearts: number; /** a guess; a drawing has none */ t?: string }
+export interface Link { by: Pid; /** who sent one, in that order */ hearts: Pid[]; /** a guess; a drawing has none */ t?: string }
 export interface Trip { no: number; from: Pid; text: string; /** where the key word stands in the sentence */ key: [number, number]; links: Link[]; drum: boolean; ok: boolean | null }
 export interface Card { from: Pid; a: string; b: string; ok: boolean; hearts: number; crew: Pid[] }

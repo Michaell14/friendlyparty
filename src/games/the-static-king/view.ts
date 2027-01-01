@@ -85,8 +85,8 @@ export default defineView3D<State>((v) => {
   // One warm lamp follows the crew: everything friendly stands in its light, everything else is cold.
   const lamp = new THREE.SpotLight('#ffdcae', 0, 0, 0.5, 0.75, 0); scene.add(lamp, lamp.target);
   const pool = { x: 0, z: 1.5, r: 9, on: 0 };
-  const pips = { hits: [] as { at: number; color: string }[], done: false, show: 0, at: new THREE.Vector3() };
-  let bar = 1, ghost = 1, shake = 0, staged = -1, best: Pid | null = null, ended = 0, bolt = 0, camX = 0, lose = false;
+  const pips = { fresh: true, hits: [] as { at: number; color: string }[], done: false, show: 0, at: new THREE.Vector3() };
+  let bar = -1, ghost = 0, shake = 0, staged = -1, best: Pid | null = null, ended = 0, bolt = 0, camX = 0, lose = false;
 
   function drawSets(s: State) {
     const ids = new Set(s.sets.map((q) => q.id));
@@ -175,6 +175,7 @@ export default defineView3D<State>((v) => {
 
   /** One lamp for each hit that it takes, all at once, to knock his picture out. They go dark again when nobody follows up. */
   function drawVolley(s: State, dt: number) {
+    if (pips.fresh) { pips.fresh = false; pips.done = s.king.dazed; }
     const k = s.king, g = v.g, shown = k.act === 'open' && ended === 0; pips.show = damp(pips.show, shown ? 1 : 0, shown ? 12 : 20, dt);
     if (pips.show < 0.03) return;
     const now = v.time; while (pips.hits.length && !pips.done && pips.hits[0]!.at < now - VOLLEY) pips.hits.shift();
@@ -195,7 +196,8 @@ export default defineView3D<State>((v) => {
   function drawBar(s: State, dt: number) {
     const k = s.king, g = v.g, W = 700, H = 26, x = 960 - W / 2, y = 1032;
     if (v.time <= 0 || ended > 0.6) return;
-    const now = k.hp / k.max; bar = damp(bar, now, 16, dt); ghost = Math.max(bar, ghost - (ghost - now > 0.002 ? dt * 0.09 : 0)); shake = Math.max(0, shake - dt * 3);
+    const now = k.hp / k.max; if (bar < 0) bar = ghost = now; // the pale part is what was lost just now, not what was lost before the screen came on
+    bar = damp(bar, now, 16, dt); ghost = Math.max(bar, ghost - (ghost - now > 0.002 ? dt * 0.09 : 0)); shake = Math.max(0, shake - dt * 3);
     const inA = clamp01(v.time / 0.6); g.save(); g.globalAlpha = inA; g.translate(Math.sin(v.clock * 70) * shake * 6, (1 - inA) * 60);
     const slab = (px: number, py: number, w: number, h: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.roundRect(px, py, w, h, r); g.fill(); };
     slab(x - 8, y - 8, W + 16, H + 16, 21, '#17122b'); slab(x, y, W, H, 13, '#3a3358');

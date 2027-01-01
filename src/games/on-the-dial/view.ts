@@ -81,8 +81,8 @@ export default defineView2D<State>((v) => {
   function closing(text: string, x: number, y: number, w: number, h: number, t: number, on: number, small = '') {
     if (on <= 0) return; const own = over!.win < 0 || t === over!.win;
     g.save(); g.translate(x + w / 2, y + h / 2); g.scale(1, on); g.fillStyle = own ? CREAM : '#b9a894'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 18); g.fill(); g.fillStyle = meta[t]!; g.beginPath(); g.roundRect(-w / 2, -h / 2, 18, h, [18, 0, 0, 18]); g.fill();
-    g.fillStyle = NIGHT; g.font = font(fitSize(text, w - 90, small ? 56 : own ? 92 : 72, 'Bagel Fat One'), 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 8, small ? -26 : 4);
-    if (small) { g.font = font(fitSize(small, w - 90, 46, 'Gabarito', 800), 'Gabarito', 800); g.fillText(small, 8, 32); } g.restore();
+    g.fillStyle = NIGHT; g.font = font(fitSize(text, w - 90, small ? 56 : own ? 92 : 72, 'Bagel Fat One'), 'Bagel Fat One'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 8, small ? -28 : 4);
+    if (small) { g.font = font(fitSize(small, w - 90, 46, 'Gabarito', 800), 'Gabarito', 800); g.fillText(small, 8, 27); } g.restore();
   }
 
   /** The cloth with the clue. In the last round each team has its own half. */
@@ -184,7 +184,7 @@ export default defineView2D<State>((v) => {
     if (over) {
       const a = v.clock - over.at, won = over.win < 0 || k.t === over.win, z = ease.inOutCubic(clamp01(a / 0.8)), team = sides[k.t]!, i = team.indexOf(k.id) - (team.length - 1) / 2;
       pose = won ? (Math.floor(a / 1.6 + k.i) % 2 ? 'dance' : 'cheer') : 'shrug'; mood = won ? 'happy' : 'normal'; look = undefined;
-      if (over.win >= 0) { x = lerp(k.x, won ? 960 + (k.t ? 70 : -70) + i * Math.min(330, 1180 / team.length) : (k.t ? 1826 : 94) + (k.t ? 1 : -1) * (i - (team.length - 1) / 2) * 112, z); grow = lerp(1, won ? 1.5 : 0.74, z); y = lerp(FEET, won ? 1040 : 1000, z); }
+      if (over.win >= 0) { x = lerp(k.x, won ? 960 + (k.t ? 1 : -1) * (team.length > 3 ? 140 : 70) + i * Math.min(330, 1100 / team.length) : (k.t ? 1812 : 108) + (k.t ? 1 : -1) * (i - (team.length - 1) / 2) * Math.min(150, 448 / team.length), z); grow = lerp(1, won ? 350 / h : 0.74, z); /* the tallest hat at the top of its jump ends below the words on the cloth */ y = lerp(FEET, won ? 1046 : 1000, z); }
     }
     g.fillStyle = 'rgba(24,14,16,.45)'; g.beginPath(); g.ellipse(x + 8, y - 2, 78 * grow, 15 * grow, 0, 0, TAU); g.fill();
     v.char(k.id, { x, y: y + Math.min(0, k.hop.x), h: h * grow, pose, mood, look, face, lean: k.lean, t: v.clock + k.i * 0.41 });
@@ -200,7 +200,7 @@ export default defineView2D<State>((v) => {
       g.drawImage(wall, 0, 0, 1920, 1080);
       solo = damp(solo, last && !(s.ph === 'clue' && t < 0.25) ? 1 : 0, 5.5, dt);
       for (const q of [0, 1]) {
-        const r = s.radios[q]!, own = s.marks.filter((m) => m.on && byId.get(m.id)!.t === q), aim = over ? 50 + Math.sin(v.clock * (v.calm ? 1 : 3.1) + q * 1.9) * (over.win < 0 || q === over.win ? 40 : 14) : r.stop ?? (s.ph === 'tune' && own.length ? own.reduce((a, m) => a + m.x, 0) / own.length : s.ph === 'tune' ? 50 + Math.sin(v.clock * 2) * 1.5 : last && q ? 102.4 : last ? -2.4 : -5.6); // parked beside the scale, out of the way of the question mark
+        const r = s.radios[q]!, own = s.marks.filter((m) => m.on && byId.get(m.id)!.t === q), aim = over ? 50 + Math.sin((v.clock - over.at) * (v.calm ? 1 : 3.1) + q * 1.9) * (over.win < 0 || q === over.win ? 40 : 14) : r.stop ?? (s.ph === 'tune' && own.length ? own.reduce((a, m) => a + m.x, 0) / own.length : s.ph === 'tune' ? 50 + Math.sin(v.clock * 2) * 1.5 : last && q ? 102.4 : last ? -2.4 : -5.6); // parked beside the scale, out of the way of the question mark
         needles[q]!.step(aim, dt); bump[q]!.step(1, dt);
         lit[q] = damp(lit[q]!, tuned ? 1 : s.ph === 'air' ? 0.35 : 0, 6, dt);
         const key = r.left + r.right; if (shownEnds[q] !== key) { shownEnds[q] = key; flip[q] = 0; } flip[q] = clamp01(flip[q]! + dt * 2.2);

@@ -19,6 +19,8 @@ export interface Card { ask: string; opts: Option[] }
 /** st: 0 in the pile, 1 on the table, 2 just decided, 3 only the question is left, 4 already asked */
 export interface Live { st: 0 | 1 | 2 | 3 | 4; by: Pid; say: number }
 export interface Told { id: Pid; /** which option; -1 = nothing at all */ o: number; /** not what most of them said */ odd: boolean; /** has not touched the phone all evening */ nap: boolean }
+/** What they said to one question: the answer of most of them first, then the others. */
+export interface Fact { rows: { o: Option | null; count: number }[] }
 export interface State {
   phase: 'scene' | 'plan' | 'hush' | 'ask' | 'show' | 'whisper' | 'over';
   place: string;
@@ -41,6 +43,12 @@ export interface State {
   blame: Record<Pid, Pid>;
   /** Cannot have done it, says the inspector. */
   cleared: Pid | null;
+  /** How many marks there are in the notebook. Everybody can hear the pencil. */
+  marks: number;
+  /** Only once all panels are open: what most of them said, and what it costs. */
+  verdict: { main: number; odd: Pid[]; cost: number } | null;
+  /** For the front page. */
+  facts: Fact[];
 }
 
 export default defineLogic<State>({
@@ -50,7 +58,7 @@ export default defineLogic<State>({
     const deck: Card[] = rng.shuffle(scene.questions).map((q) => ({ ask: q.ask, opts: rng.shuffle(q.options) }));
     const state: State = {
       phase: 'scene', place: scene.place, line: scene.line, deck, live: deck.map((_, i) => ({ st: 0, by: order[i % n]!, say: -1 })),
-      q: 0, now: null, done: [], told: [], pairs, total: pairs, chance: false, stare: null, blame: {}, cleared: null,
+      q: 0, now: null, done: [], told: [], pairs, total: pairs, chance: false, stare: null, blame: {}, cleared: null, marks: 0, verdict: null, facts: [],
     };
     /** What was decided. Leaves the shared state as soon as the card is turned over. */
     const plan = deck.map(() => -1), marks = new Set<number>(), said = new Map<Pid, number>(), right = new Map<Pid, number>(crew.map((id) => [id, 0])), odd = new Map<Pid, number>(crew.map((id) => [id, 0]));
@@ -89,7 +97,7 @@ export default defineLogic<State>({
     function mark(now: number[]) {
       if (now.some((i) => !marks.has(i))) ctx.sfx('pencil', { vol: 0.5, rate: rng.range(0.9, 1.15) });
       marks.clear(); for (const i of now) marks.add(i);
-      ctx.emit('mark', { n: marks.size }); notebook();
+      state.marks = marks.size; ctx.emit('mark', {}); notebook();
     }
     function deal() {
       const i = dealt++; set(i, { st: 1 });
@@ -128,7 +136,7 @@ export default defineLogic<State>({
       choose(T(HUSH));
     }
     function ask() {
-      state.q++; said.clear(); state.done = []; state.told = [];
+      state.q++; said.clear(); state.done = []; state.told = []; state.verdict = null;
       const last = state.q === QUESTIONS;
       if (last) {
         const who = rng.sample(crew.filter((id) => id !== state.cleared), 4);
@@ -165,7 +173,10 @@ export default defineLogic<State>({
       for (const id of crew) ctx.control(id, { kind: 'info', icon: 'eye', title: 'Compare', body: 'Did you all say the same?', tone: 'calm', key: `see${state.q}` });
       ctx.after(verdict, () => {
         state.pairs = Math.max(0, state.pairs - cost);
-        ctx.emit('verdict', { cost, odd: out.map((a) => a.id), main });
+        state.verdict = { cost, odd: out.map((a) => a.id), main };
+        const rows = state.now!.opts.map((o, k) => ({ o, k, count: count[k]! })).filter((q) => q.count).sort((a, b) => +(b.k === main) - +(a.k === main) || b.count - a.count).map((q) => ({ o: q.o, count: q.count })), none = out.filter((a) => a.o < 0).length;
+        state.facts = [...state.facts, { rows: [...rows, ...(none ? [{ o: null, count: none }] : [])] }];
+        ctx.emit('verdict', { cost, odd: state.verdict.odd });
         if (cost) { ctx.sfx('clank', { vol: 0.8 }); ctx.sfx(out.length > n / 2 ? 'laugh' : 'gasp', { vol: 0.6 }); for (const a of out) ctx.buzz(a.id, 'hit'); } else { ctx.sfx('correct', { vol: 0.7 }); ctx.sfx('applause', { vol: 0.4 }); }
         if (last) { ctx.after(broke ? 2.2 : 1.9, over); return; }
         ends = ctx.time + T(state.q === 1 ? 3.2 : state.q === 3 ? 3.6 : 2.6);
@@ -187,7 +198,7 @@ export default defineLogic<State>({
     function over() {
       if (ctx.finished) return;
       state.phase = 'over'; const free = state.chance ? united && state.q === QUESTIONS : state.pairs > 0;
-      ctx.hud({ label: null }); ctx.finish(result(free), { outro: 6 });
+      ctx.hud({ label: null }); ctx.finish(result(free), { outro: 6, banner: '' });
       for (const id of crew) ctx.control(id, free ? { kind: 'info', icon: 'check', title: 'Free to go', body: 'What a lovely story.', tone: 'good', key: 'over' } : { kind: 'info', icon: 'lock', title: 'Busted', body: 'It was a good story. It was several.', tone: 'bad', key: 'over' });
       ctx.control(solo, free ? { kind: 'info', icon: 'lock', title: 'They walk', body: 'One story, and you have to believe it.', tone: 'bad', key: 'over' } : { kind: 'info', icon: 'check', title: 'Case closed', body: 'You knew it. You always know it.', tone: 'good', key: 'over' });
       ctx.sfx(free ? 'cheer_big' : 'siren', { vol: free ? 0.7 : 0.35 });

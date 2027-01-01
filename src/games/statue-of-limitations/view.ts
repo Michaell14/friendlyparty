@@ -49,6 +49,8 @@ export default defineView2D<State>((v) => {
 
   let ink: InkName = 'safe', under: InkName = 'safe', wipe = 1, st: Look = 'hum', since = 0, notes = 0, line = '', lineFor = 0, lineAt = 0, taken = 0, talk = 0, won: Pid[] | null = null, wonFor = 0;
   let dome = 1, notice: [string, string] = ['', ''], noticeAt = -9;
+  /** The audience of the finale is seen from behind. */
+  const audience = () => { for (const q of v.players) warmChar(q.char, { h: 200, style: 'print', color: q.color, view: 'back' }, ['cheer', 'point', 'think']); };
   const say = (list: string[], sec: number) => { line = list[talk++ % list.length]!; lineFor = sec; lineAt = 0; };
 
   const inkFor = (look: Look): InkName => (look === 'look' ? 'look' : look === 'tell' || look === 'turn' || look === 'squint' ? 'tell' : look === 'alarm' ? (!v.calm && Math.floor(since / 0.65) % 2 ? 'look' : 'tell') : 'safe');
@@ -181,10 +183,13 @@ export default defineView2D<State>((v) => {
     return true;
   }
   const shownGem = new Map<Pid, number>();
+  const run = () => { notice = ['Everybody run!', 'The diamond is gone and the owl is seeing double']; noticeAt = v.clock; };
 
   return {
     frame(s, dt) {
       since += dt;
+      // Gone before this screen came on: an empty cushion, and the glass already lifted.
+      if (!taken && s.thieves.some((t) => t.gem)) { taken = 1; dome = 0; audience(); if (s.owl.st === 'alarm') run(); }
       if (s.owl.st !== st) { st = s.owl.st; since = 0; }
       const want = won ? 'safe' : inkFor(st);
       if (want !== ink) { under = ink; ink = want; wipe = 0; }
@@ -226,9 +231,9 @@ export default defineView2D<State>((v) => {
         if (a.base.x > 0.5) v.fx.burst({ x: p.x, y: p.y - 30, n: 16, kind: 'shard', color: [STOCK, INKS.look], size: 34, speed: 620, dir: -Math.PI / 2, spread: 1.2, floor: p.y + 14, life: 0.9 });
       } else if (name === 'coffee') { say(['AWAKE.', 'SO AWAKE.'], 1.8); owl.startle(); notice = ['The owl found the coffee', 'Shorter naps, more double takes']; noticeAt = v.clock; } else if (name === 'gem') {
         const p = at(d.id); taken = Math.max(taken, d.n);
-        if (d.n === 1) for (const q of v.players) warmChar(q.char, { h: 200, style: 'print', color: q.color, view: 'back' }, ['cheer', 'point', 'think']);
+        if (d.n === 1) audience();
         v.fx.burst({ x: p.x, y: p.y - p.h, n: d.n === 1 ? 34 : 14, kind: 'star', color: ['#ffffff', DIAMOND, '#ffd45e'], speed: 620, size: 40 });
-        if (d.n === 1) { v.fx.shake(0.5); v.fx.ring(p.x, p.y - p.h * 0.6, { color: STOCK, to: 420, width: 22 }); say(['WHAT.', 'MY DIAMOND!'], 1.8); notice = ['Everybody run!', 'The diamond is gone and the owl is seeing double']; noticeAt = v.clock; }
+        if (d.n === 1) { v.fx.shake(0.5); v.fx.ring(p.x, p.y - p.h * 0.6, { color: STOCK, to: 420, width: 22 }); say(['WHAT.', 'MY DIAMOND!'], 1.8); run(); }
       } else if (name === 'finish') { won = d.winners; v.sfx('applause', { vol: 0.7 }); v.sfx('camera'); }
     },
   };

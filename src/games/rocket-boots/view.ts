@@ -74,7 +74,18 @@ export default defineView3D<State>((v) => {
 
   let zoom: { z: number; side: number; t: number; team: number; by: Actor | null; x: number; zz: number } | null = null, bars = 0, over = -1, won = -1, wait = 0, party = 0, spotPower = 0, quiet = 0;
   const call = { text: '', color: '#ffffff', at: -9 };
-  set.screen.words('WHO SCORES', 'FIRST?');
+  /** The board over the stand follows the state, so a screen switched on late says the same. Only the golden ball puts its own words there until the next goal. */
+  let told = '';
+  function board(s: State) {
+    const want = over > 0.05 ? 'end' : s.golden ? 'golden' : `${s.score}`;
+    if (want === told) return;
+    told = want;
+    if (want === 'end') set.screen.final([s.score[0], s.score[1]]);
+    else if (s.golden) { kit.dim(0.82, 0.8); set.screen.words('NEXT GOAL', 'WINS'); }
+    else if (!s.last) set.screen.words('WHO SCORES', 'FIRST?');
+    else if (s.last.by) set.screen.scorer(v.player(s.last.by), s.last.team, s.last.worth > 1 ? 'GOLDEN GOAL' : 'LAST GOAL');
+    else set.screen.words('OWN GOALS', 'COUNT, TOO');
+  }
   const lineup: { a: Actor; x: number; z: number; y: number }[] = [];
 
   function goalText(d: { team: number; by: Pid | null; own: boolean; assist: Pid | null; worth: number; quick: boolean; golden: boolean; x: number; z: number }) {
@@ -135,7 +146,7 @@ export default defineView3D<State>((v) => {
         if (p.st === 'ko') { rig.play(p.alt > 0.3 ? 'fall' : 'dizzy'); rig.mood(p.alt > 0.3 ? 'shock' : 'dead'); }
         else if (fly) { rig.play('fly'); rig.mood('focus'); a.trail.add(p.x, p.alt + 0.35, p.z); if (v.quality !== 'low') kit.fx.burst({ x: p.x, y: p.alt + 0.3, z: p.z }, { n: 1, kind: 'smoke', color: ['#ffffff', '#ffd9a0'], speed: 1, size: 0.55, life: 0.4 }); }
         else if (a.swing > 0) { rig.play('kick'); rig.mood('focus'); }
-        else if (!live && s.phase !== 'set') { const good = zoom && zoom.team === a.team; rig.play(good ? 'cheer' : 'shrug'); rig.mood(good ? 'happy' : 'sad'); }
+        else if (!live && s.phase !== 'set') { const good = s.last?.team === a.team; rig.play(good ? 'cheer' : 'shrug'); rig.mood(good ? 'happy' : 'sad'); }
         else if (a.speed > 0.7) { rig.play('run', { speed: clamp(a.speed / 5, 0.6, 2) }); rig.mood(p.ch > 0 ? 'angry' : 'focus'); } else { rig.play(p.ch > 0 ? 'crouchwide' : 'idle'); rig.mood(p.ch > 0 ? 'angry' : 'normal'); }
         // Whoever scored turns to the camera and lifts off.
         a.turn = damp(a.turn, zoom && zoom.team === a.team && run ? 1 : 0, 9, dt);
@@ -159,6 +170,7 @@ export default defineView3D<State>((v) => {
       if (guide > 0) drawGuide(dt, live);
 
       // ---- Scoreboard
+      board(s);
       const beat = Math.floor(t * 2.4);
       for (let i = 0; i < 26; i++) { const top = i < 13, u = (i % 13) / 12; set.bulbs.set(i, (u - 0.5) * 10.8, top ? 3.66 : 0.24, 0.42, { color: (i + beat) % 3 ? '#8a5a2a' : '#fff0a8', s: (i + beat) % 3 ? 0.85 : 1.25 }); }
       set.bulbs.commit();
@@ -223,14 +235,13 @@ export default defineView3D<State>((v) => {
         kit.fx.burst({ x: d.x, y: 2, z: d.z }, { n: 24, kind: 'star', color: c, speed: 11, size: 0.4 });
         kit.cam.shake(0.7, 0.5);
         if (!d.quick) { const by = d.by && !d.own ? byId.get(d.by)! : null, e = side * (hx + 0.6), x = by ? by.px : side * (hx - 5), zz = by ? by.pz : 0, far = Math.hypot(x - e, zz - d.z), k = Math.min(1, 9 / Math.max(1, far)); zoom = { z: d.z, side, t: 0, team: d.team, by, x: lerp(e, x, k), zz: lerp(d.z, zz, k) }; }
-        if (d.by && !d.own) set.screen.scorer(v.player(d.by), d.team, d.worth > 1 ? 'GOLDEN GOAL' : 'LAST GOAL'); else set.screen.words('OWN GOALS', 'COUNT, TOO');
       } else if (name === 'reset') { guide = 2.6; for (const q of actors) q.rig.squash(1.3); }
-      else if (name === 'golden') { kit.dim(0.82, 0.8); kit.cheer(1, 2.5); set.screen.words('NEXT GOAL', 'WINS'); }
+      else if (name === 'golden') kit.cheer(1, 2.5);
       else if (name === 'call') Object.assign(call, { text: d.text, color: d.color, at: v.clock });
       else if (name === 'rush') { kit.cheer(1, 2); set.screen.words('GOLDEN BALL', 'COUNTS DOUBLE'); } else if (name === 'extra') kit.cheer(1, 2);
       else if (name === 'finish') {
         over = 0; won = s.score[0] === s.score[1] ? (d.winners?.length ? byId.get(d.winners[0])!.team : -1) : s.score[0] > s.score[1] ? 0 : 1;
-        wait = zoom ? 1.85 : 0.7; set.screen.final([s.score[0], s.score[1]]);
+        wait = zoom ? 1.85 : 0.7;
       }
     },
   };

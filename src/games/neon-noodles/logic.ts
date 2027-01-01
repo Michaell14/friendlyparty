@@ -12,7 +12,7 @@ export const KINDS = ['thin', 'fast', 'slurp', 'wrap', 'mirror'] as const;
 export type Kind = (typeof KINDS)[number];
 
 const CELL = 5, COLS = Math.ceil(1920 / CELL), ROWS = Math.ceil(1080 / CELL);
-const TURN = 3, SAMPLE = 5, KEY_SEC = 3;
+const TURN = 3, SAMPLE = 5, KEY_SEC = 1.5;
 const READY = 1.8, LAP = 2.4, ROUND_MAX = 25, SQUEEZE_SEC = 14;
 /** Chopsticks keep this much room between each other. */
 const ELBOW = 92;
@@ -44,6 +44,8 @@ export interface State {
    * Screens that were there from the start use the `t` events. `v` goes up whenever the board is wiped.
    */
   trail: { v: number; p: Record<Pid, string> };
+  /** What came since that record, so that nobody has to steer around tubes they cannot see. */
+  fresh: Record<Pid, string>;
 }
 
 /** The playable rectangle for a given squeeze. */
@@ -79,7 +81,7 @@ export default defineLogic<State>({
     const n = ctx.players.length, SQUEEZE_AT = n > 6 ? 6 : n > 4 ? 8.5 : 10, R = radiusFor(n), SPEED = n <= 4 ? 205 : n <= 6 ? 192 : 180;
     const owner = new Uint8Array(COLS * ROWS), stamp = new Uint32Array(COLS * ROWS);
     const slotOf = new Map(ctx.ids.map((id, i) => [id, i]));
-    const state: State = { round: 1, phase: 'ready', heads: ctx.players.map((p) => ({ id: p.id, x: 0, y: 0, rot: 0, st: 'on', thin: false, fast: false, mirror: false, gap: false, tp: 0 })), inset: { prog: 0 }, wrap: false, items: [], sticks: [], chilis: [], trail: { v: 0, p: {} } };
+    const state: State = { round: 1, phase: 'ready', heads: ctx.players.map((p) => ({ id: p.id, x: 0, y: 0, rot: 0, st: 'on', thin: false, fast: false, mirror: false, gap: false, tp: 0 })), inset: { prog: 0 }, wrap: false, items: [], sticks: [], chilis: [], trail: { v: 0, p: {} }, fresh: {} };
     const bodies = new Map<Pid, Body>(ctx.ids.map((id) => [id, { pts: 0, alive: 0, caught: 0, threads: 0, crashes: 0, steer: 0, thin: 0, fast: 0, spicy: 0, mirror: 0, gapIn: 0, gapFor: 0, gx: 0, gy: 0, graze: 0, pen: false, log: '', cool: 0, think: 0, want: 0, bias: 0, lazy: 0 }]));
     let gaps: { by: Pid; x0: number; y0: number; x1: number; y1: number; used: Pid[] }[] = [];
     let clock = 0, ticks = 0, itemIn = 0, ids = 1, wrapFor = 0, keyIn = KEY_SEC, lastKind: Kind | null = null;
@@ -91,7 +93,7 @@ export default defineLogic<State>({
 
     const hud = () => ctx.hud({ scores: Object.fromEntries(ctx.ids.map((id) => [id, body(id).pts])), out: state.heads.filter((h) => h.st === 'off').map((h) => h.id), label: state.round === ROUNDS ? 'Last round x2' : `Round ${state.round}/${ROUNDS}` });
 
-    function wipe() { owner.fill(0); stamp.fill(0); gaps = []; for (const b of bodies.values()) { b.log = ''; b.pen = false; } state.trail = { v: state.trail.v + 1, p: {} }; }
+    function wipe() { owner.fill(0); stamp.fill(0); gaps = []; for (const b of bodies.values()) { b.log = ''; b.pen = false; } state.trail = { v: state.trail.v + 1, p: {} }; state.fresh = {}; }
 
     /** Everybody on an oval, looking the way they will go, in a new order every round. */
     function deal() {
@@ -111,7 +113,11 @@ export default defineLogic<State>({
     /** Records a point of the noodle for the screens. */
     let batch: number[] = [];
     function point(h: Head, pen: Pen) { body(h.id).log += pack(pen, h.x, h.y); batch.push(slotOf.get(h.id)!, pen, Math.round(h.x), Math.round(h.y)); }
-    const flush = () => { if (batch.length) { ctx.emit('t', { v: state.trail.v, a: batch }); batch = []; } };
+    const flush = () => {
+      if (!batch.length) return;
+      ctx.emit('t', { v: state.trail.v, a: batch }); batch = [];
+      state.fresh = Object.fromEntries(ctx.ids.map((id) => [id, body(id).log.slice(state.trail.p[id]?.length ?? 0)]));
+    };
 
     const cellAt = (x: number, y: number) => (x < 0 || y < 0 || x >= 1920 || y >= 1080 ? -1 : Math.floor(y / CELL) * COLS + Math.floor(x / CELL));
     function fill(x: number, y: number, r: number, who: number) {
@@ -145,7 +151,7 @@ export default defineLogic<State>({
         const b = body(h.id); b.crashes++;
         // Whoever owns the noodle in question gets a bit extra for it.
         const cook = by && by !== h.id ? rest.find((q) => q.id === by) : undefined;
-        ctx.emit('crash', { id: h.id, x: h.x, y: h.y, how: by === h.id ? 'self' : how, by: cook?.id ?? null, n: worth() }); ctx.sfx('zap'); ctx.sfx('glass_break', { vol: 0.6 }); ctx.buzz(h.id, 'lose');
+        ctx.emit('crash', { id: h.id, x: h.x, y: h.y, how: by === h.id ? 'self' : how, by: cook?.id ?? null, n: worth(), last: rest.length < 2 }); ctx.sfx('zap'); ctx.sfx('glass_break', { vol: 0.6 }); ctx.buzz(h.id, 'lose');
         if (cook) { score(cook.id, worth()); body(cook.id).caught++; ctx.buzz(cook.id, 'win'); }
         for (const q of rest) { score(q.id, worth()); ctx.emit('pts', { id: q.id, n: worth() }); }
         unplug(h.id);
@@ -261,7 +267,7 @@ export default defineLogic<State>({
         if (h) { body(h.id).spicy = LASTS.spicy; h.fast = true; ctx.emit('spicy', { id: h.id, x: q.x, y: q.y, by: q.by }); ctx.sfx('burn'); ctx.buzz(h.id, 'hit'); }
         if (h || q.y > 1060) state.chilis.splice(i, 1);
       }
-      if ((keyIn -= dt) <= 0) { keyIn = KEY_SEC; state.trail = { v: state.trail.v, p: Object.fromEntries(ctx.ids.map((id) => [id, body(id).log])) }; }
+      if ((keyIn -= dt) <= 0) { keyIn = KEY_SEC; flush(); state.trail = { v: state.trail.v, p: Object.fromEntries(ctx.ids.map((id) => [id, body(id).log])) }; state.fresh = {}; }
       ctx.hud({ timer: Math.max(0, Math.ceil(ROUND_MAX - clock)) });
       // Time: whoever is still lit shares the round.
       if (clock >= ROUND_MAX) lap(living().length === 1 ? living()[0]! : null);

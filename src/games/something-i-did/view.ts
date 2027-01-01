@@ -3,7 +3,7 @@ import { defineView3D, type View3D } from '@/engine/view';
 import { displayText, font, shade, textWidth } from '@/engine/draw2d';
 import { blink, clamp, damp, dampAngle, ease } from '@/shared/math';
 import type { Pid } from '@/shared/types';
-import { ACTS, AFTER, AWAY, BAND, CARPET, DONT, FINE, FLASH_EVERY, GULP, inPond, LAMPS, POND, rowX, ROW_Z, WORD, type Act } from './garden';
+import { ACTS, AFTER, AWAY, BAND, CARPET, DONT, FINE, FLASH_EVERY, GULP, inPond, LAMPS, POND, ROW_Z, WORD, type Act } from './garden';
 import { picture } from './icons';
 import type { Guest, State } from './logic';
 import { buildGarden, hat, ROW_FRONT, STAND } from './scene';
@@ -67,7 +67,8 @@ export default defineView3D<State>((v) => {
   const CELL = 50, COLS = [0, 1, 2, 2, 2, 3, 3], held: Actor[] = [];
   const inflate = (a: Actor, dt: number) => {
     const swollen = a.gulp ? 84 : 0, k = a.signs.length, want = a.free ? 0 : a.fuse ? 92 + a.fuse * 60 : Math.max(swollen, 42 + k * 11);
-    a.vr += ((want - a.br) * 190 - a.vr * 13) * dt; a.br = Math.max(0, a.br + a.vr * dt);
+    // In small steps: a stiff spring like this one flies apart on a slow screen.
+    for (let left = dt; left > 1e-4; left -= 1 / 60) { const h = Math.min(left, 1 / 60); a.vr += ((want - a.br) * 190 - a.vr * 13) * h; a.br = Math.max(0, a.br + a.vr * h); }
   };
   function balloons(dt: number) {
     held.length = 0;
@@ -110,6 +111,9 @@ export default defineView3D<State>((v) => {
     a.rig.wear(h); a.rig.squash(0.8);
   }
 
+  /** The shoes stay where they are. */
+  const leave = (a: Actor, x: number, z: number) => { a.shoes.position.set(x, inPond(x, z) ? -0.2 : 0.02, z); a.shoes.rotation.y = a.face; a.shoes.visible = true; };
+
   function person(a: Actor, q: Guest, s: State, dt: number) {
     const t = v.clock, rig = a.rig, here = a.root.position;
     a.joy -= dt; a.hurt -= dt; a.pose -= dt;
@@ -119,6 +123,7 @@ export default defineView3D<State>((v) => {
     const wet = inPond(q.x, q.z) && q.alt < 0.1, deep = wet ? -0.52 : 0;
     here.set(q.x, q.alt > 0.02 ? q.alt : damp(Math.min(here.y, 0), deep, 12, dt), q.z);
     a.root.visible = q.st !== 'gone';
+    if (q.st === 'gone' && !a.shoes.visible) leave(a, q.x, q.z); else if (q.st === 'row') a.shoes.visible = false;
     a.face = dampAngle(a.face, a.pose > 0 ? 0.15 : q.st === 'row' || a.speed > 0.7 || (q.st !== 'ok' && q.st !== 'gulp') ? q.dir : q.dir * 0.6, 13, dt);
     rig.group.rotation.y = a.face; dress(a, q.hat);
     // Soot wears off, but a little of it stays as long as nothing can happen any more.
@@ -170,9 +175,9 @@ export default defineView3D<State>((v) => {
   return {
     frame(s, dt) {
       const t = v.clock;
-      if (s.phase !== phase) { phase = s.phase; since = 0; } since += dt;
+      if (s.phase !== phase) { phase = s.phase; since = 0; if (phase === 'after') told(s); } since += dt;
       snap = Math.max(0, snap - dt * 5);
-      if (!met && (t > 1.8 || v.time > 0.05)) { met = true; metAt = t + 1.1; kit.cam.to(...ROW, 1.2, FOV); }
+      if (!met && (t > 1.8 || v.time > 0.05)) { met = true; metAt = t + 1.1; kit.cam.to(...(s.phase === 'party' ? ALL : ROW), 1.2, FOV); }
 
       for (const q of s.guests) { const a = byId.get(q.id)!; if (over < 0 || !champ) person(a, q, s, dt); else party(a, dt); }
       if (over >= 0) over += dt;
@@ -217,8 +222,8 @@ export default defineView3D<State>((v) => {
 
     event(name, d, s) {
       const a = d?.id ? byId.get(d.id) : undefined, at = a?.root.position;
-      if (name === 'brief') { bubbles.length = 0; for (const b of actors) b.shoes.visible = false; if (d.round) { kit.cam.to(...ROW, 1, FOV); metAt = v.clock; } if (d.round === 2) { kit.fx.splash({ x: POND.x, y: 0, z: POND.z }, { size: 2.4, color: '#d6fbff' }); v.sfx('magic'); } }
-      else if (name === 'go') { bubbles.length = 0; kit.cam.to(...ALL, 1, FOV); v.fx.text(960, 420, d.last ? 'Coins double!' : 'Party!', { color: GOLD, size: 150, life: 1 }); }
+      if (name === 'brief') { bubbles.length = 0; if (d.round) { kit.cam.to(...ROW, 1, FOV); metAt = v.clock; } if (d.round === 2) { kit.fx.splash({ x: POND.x, y: 0, z: POND.z }, { size: 2.4, color: '#d6fbff' }); v.sfx('magic'); } }
+      else if (name === 'go') { met = true; bubbles.length = 0; kit.cam.to(...ALL, 1, FOV); v.fx.text(960, 420, d.last ? 'Coins double!' : 'Party!', { color: GOLD, size: 150, life: 1 }); }
       else if (name === 'say') say(d.id, (d.ok ? FINE : DONT)[d.act as Act], { about: d.about, pic: d.act, sec: 1.5 });
       else if (name === 'gulp' && a) { a.gulp = { a: d.act, at: v.clock }; a.last = d.act; }
       else if (name === 'coin' && a && at) {
@@ -230,7 +235,7 @@ export default defineView3D<State>((v) => {
         const p = { x: d.x, y: 1, z: d.z }, c = v.player(a.id).color; a.hat = 0; a.rig.wear(null); a.soot = 0.85;
         kit.fx.explode(p, { size: 0.8, color: c }); kit.fx.burst(p, { n: 46, kind: 'chunk', color: [c, c, '#ffffff', GOLD], speed: 10, size: 0.34, up: 1.5, life: 1.3 }); kit.fx.burst(p, { n: 30, kind: 'confetti', speed: 9, up: 1.8, size: 0.26, life: 1.8 });
         kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 3.4, width: 0.5 }); kit.cam.shake(0.4, 0.3);
-        a.shoes.position.set(d.x, inPond(d.x, d.z) ? -0.2 : 0.02, d.z); a.shoes.rotation.y = a.face; a.shoes.visible = true;
+        leave(a, d.x, d.z);
         for (const id of d.ids as number[]) flying.set(id, { from: new THREE.Vector3(d.x, 1, d.z), at: v.clock, seen: true });
         // Several at once for the same reason share one bubble.
         const same = bubbles.find((b) => b.big && b.pic === d.act && v.clock - b.at < 0.8);
@@ -252,8 +257,6 @@ export default defineView3D<State>((v) => {
       } else if (name === 'bite' && at) { kit.fx.burst({ x: POND.x + (at.x - POND.x) * 0.3, y: 1.5, z: POND.z + (at.z - POND.z) * 0.3 }, { n: 10, kind: 'chunk', color: [GOLD, '#fff4dc', '#f2505d'], speed: 4, size: 0.2 }); if (!d.left) v.fx.text(960, 330, 'Cake is gone!', { color: GOLD, size: 84, life: 1.2 }); }
       else if (name === 'after') {
         bubbles.length = 0; kit.cam.to(...ROW, 1.1, FOV); kit.cheer(0.5, 1);
-        for (const b of actors) b.shoes.visible = false;
-        (d.fuses as { id: Pid; act: Act; free: boolean; knew: Pid | null }[]).forEach((f, i) => { const b = { id: f.id, text: WORD[f.act], pic: f.act, about: null, at: v.clock + 0.9 + i * 0.09, until: v.clock + AFTER + 0.2, color: f.free ? '#ffb3a6' : PAPER, big: false, n: 1, ...(f.knew ? { sub: `${v.player(f.knew).name} knew` } : {}) }; bubbles.push(b); });
       } else if (name === 'finish') {
         over = 0; bubbles.length = 0; champ = byId.get(d.winners[0]) ?? null;
         const c = s.guests.find((q) => q.id === champ?.id); stats = c?.free ? 'popped, and worth it' : 'still in one piece';
@@ -262,10 +265,15 @@ export default defineView3D<State>((v) => {
     },
   };
 
+  /** With the party over, everybody gets a card with the one thing it would have been. */
+  function told(s: State) {
+    const wait = v.clock < 0.5 ? 0.1 : 0.9; // a screen that has only just come on has no bang to wait for
+    s.fuses.forEach((f, i) => bubbles.push({ id: f.id, text: WORD[f.act], pic: f.act, about: null, at: v.clock + wait + i * 0.09, until: v.clock + AFTER + 0.2, color: f.free ? '#ffb3a6' : PAPER, big: false, n: 1, ...(f.knew ? { sub: `${v.player(f.knew).name} knew` } : {}) }));
+  }
   /** One last picture: the winner on a present in the middle, everybody else around. */
   function party(a: Actor, dt: number) {
     const me = a === champ, rest = actors.filter((b) => b !== champ), k = rest.indexOf(a), side = k % 2 ? 1 : -1, u = ease.inOutCubic(clamp((over - 0.1) / 0.7, 0, 1));
-    const x = me ? 0 : side * (n > 5 ? 2.6 + (k >> 1) * 1.85 : 3 + (k >> 1) * 2.9), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = rowX(a.i, n);
+    const x = me ? 0 : side * (n > 5 ? 2.6 + (k >> 1) * 1.85 : 3 + (k >> 1) * 2.9), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = a.px;
     a.root.visible = true; dress(a, me ? 4 : [1, 2, 3, 5][a.i % 4]!); a.soot = damp(a.soot, 0, 2, dt); a.rig.tint('#2b2230', a.soot);
     garden.stand.position.y = (u - 1) * (STAND + 0.05);
     a.root.position.set(fx + (x - fx) * u, me ? Math.sin(u * Math.PI) * 2.2 + STAND * u : 0, ROW_Z + (z - ROW_Z) * u);

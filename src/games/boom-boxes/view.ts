@@ -213,6 +213,8 @@ export default defineView2D<State>((v) => {
       if (s.hall.w !== w) measure(s.hall.w);
       if (s.hall.side !== round) { round = s.hall.side; born = v.clock; grid = s.grid; flames.length = lobs.length = 0; dark = 0; champs = []; }
       compare(s.grid);
+      // Between the two sides the winners stand in the state as well, for screens that were not there when it was called.
+      if (!champs.length && end < 0) { champs = s.dancers.filter((d) => d.st === 'won').map((d) => d.id); if (champs.length) crowned = v.clock; }
       thump = damp(thump, 0, 3, dt); px.clear(); backdrop(bt); dance(bt);
       g.save(); g.beginPath(); g.rect(ox + T, TOP + T, (w - 2) * T, 9 * T); g.clip();
       for (let i = 0; i < 4; i++) { const a = v.clock * 0.33 + i * 1.7; g.globalAlpha = 0.48; g.drawImage(pools[i]!, Math.round(LW / 2 - 66 + Math.sin(a) * (w * 12)), Math.round(150 + Math.cos(a * 1.3) * 100)); }

@@ -53,9 +53,11 @@ export default defineView3D<State>((v) => {
     return a;
   });
 
-  let x = 0, pluck = 0, slack = 0, thump = 0, flash = 0, act = 'pull' as 'pull' | 'eat' | 'over', chew = 0, gape = 0, burp = 0, sneeze = 0, tense = 0, cx = 0, zoom = 1, held = false, dusk = false, spot = false, release = 0, lastTap = 0, heard = 0;
+  let x = 0, pluck = 0, slack = 0, thump = 0, flash = 0, act = 'pull' as 'pull' | 'eat' | 'over', chew = 0, gape = 0, burp = 0, sneeze = 0, tense = 0, cx = 0, zoom = 1, held = false, dusk = false, spot = false, release = 0, lastTap = 0, heard = 0, fresh = true, told = 0;
   const mouth = new THREE.Vector3(0, HEAD + 0.2, -0.75), look: Mood = { x: 0, y: 0, open: 0.1, lid: 0.2, brow: 0, nose: 0, nod: 0 };
   const DIST = big <= 2 ? 15 : big === 3 ? 16.4 : 17.8;
+  /** Where the camera watches the monster eat. */
+  const MEAL: [[number, number, number], [number, number, number], number] = [[0, 3.9, big > 3 ? 17.2 : big > 2 ? 16.2 : 15.4], [0, 2.6, 0], 36];
 
   const head = (a: Actor) => v.project({ x: a.rig.group.position.x, y: a.rig.group.position.y + TALL * 0.8, z: a.rig.group.position.z });
   const say = (a: Actor, text: string, color: string, size: number) => { const q = head(a); v.fx.text(q.x, Math.max(150, q.y - (a.place % 2) * 50), text, { color, size, life: 0.5 }); };
@@ -101,6 +103,13 @@ export default defineView3D<State>((v) => {
       // The rings are the beat: hold the track to game time, except while the clock stands still.
       if (v.time > heard) syncMusic(v.time);
       heard = v.time;
+      while (told < s.pull.won.length) { set.win(told + 1, s.pull.won[told]!); told++; }
+      // A screen that comes on in the middle of the meal finds their places empty.
+      if (fresh && s.pull.phase === 'eat' && act === 'pull') {
+        act = 'eat'; held = true; x = s.rope.x; kit.cam.set(...MEAL);
+        for (const a of actors) if (a.team === s.pull.loser) { a.at = 'eaten'; a.rig.group.visible = false; }
+      }
+      fresh = false;
       // Match point: evening. Last pull: the sun is down and the spotlights come on.
       if (s.pull.no === 2 && !dusk) { dusk = true; kit.dim(0.88, 1, '#ffe2c4'); }
       if (s.pull.no === 3 && !spot) {
@@ -226,11 +235,11 @@ export default defineView3D<State>((v) => {
           break;
         }
         case 'eat': {
-          act = 'eat'; held = true; x = s.rope.x || x; set.win(s.pull.no, 1 - d.team);
+          act = 'eat'; held = true; x = s.rope.x || x;
           const lunch = actors.filter((q) => q.team === d.team).sort((p, q) => p.place - q.place);
           lunch.forEach((q, i) => { q.fly = { t: -i * 0.2, sec: 0.62, from: q.rig.group.position.clone(), to: mouth.clone(), high: 2.4 + i * 0.25, s0: 1, s1: 0.5, end: 'eaten' }; });
           gape = 0.62 + (lunch.length - 1) * 0.2; chew = gape + 1.0;
-          kit.cam.to([0, 3.9, big > 3 ? 17.2 : big > 2 ? 16.2 : 15.4], [0, 2.6, 0], 0.8, 36); kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.08);
+          kit.cam.to(MEAL[0], MEAL[1], 0.8, 36); kit.cam.shake(0.5, 0.4); v.fx.hitstop(0.08);
           break;
         }
         case 'burp': {

@@ -2,6 +2,8 @@
 import type { Pid } from '@/shared/types';
 
 export const LENGTH = 70;
+/** When the music calls. The sign on the booth goes by the same clock. */
+export const CALLS = [12.5, 22, 35.5, 48.5, 58.5];
 /** Everybody in a banana suit, fake or not. */
 export const GUESTS = 40;
 export const FLOOR = { x0: 60, x1: 1860, y0: 404, y1: 1046 };

@@ -73,6 +73,9 @@ export function publicSides(meta: Pick<GameMeta, 'secretRoles'>, teams: Pid[][],
   return meta.secretRoles ? { teams: [teams.flat().sort()], solo: null } : { teams, solo };
 }
 
+/** Who is in the running game. Somebody who came after the casting is in the room and on its list, but the game has never heard of them. */
+export const castOf = <P extends { id: Pid }>(players: readonly P[], teams: Pid[][]): P[] => players.filter((p) => teams.some((t) => t.includes(p.id)));
+
 /** Splits players for a mode. `history` = how often each player has already been the solo player. */
 export function makeTeams(mode: GameMeta['mode'], ids: Pid[], pick: { shuffle<T>(l: readonly T[]): T[] }, soloHistory: Record<Pid, number> = {}, scores: Record<Pid, number> = {}): { teams: Pid[][]; solo: Pid | null } {
   if (mode === 'coop') return { teams: [ids.slice()], solo: null };

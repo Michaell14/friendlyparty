@@ -21,6 +21,8 @@ function slot(c: Cell, k: number, n: number): { x: number; y: number; s: number 
   return { x: c.x + (k < 3 ? k - 1 : k - 3.5) * 92, y: c.y + 60 + (k < 3 ? 0 : 88), s: 98 };
 }
 
+/** The cast from the lowest face to the highest, for the group photo. The crab's eyes sit high, and its claws need the room behind. */
+const LOW = ['snackula', 'morel', 'toastmaster', 'nori', 'prickles', 'tina', 'betty', 'axl', 'zorp', 'finn', 'crabonara', 'honk'];
 const POSES: Pose[] = ['point', 'dance', 'shrug', 'think', 'aim', 'cheer', 'sit', 'fly', 'idle', 'punch', 'carry', 'walk'];
 /** Words on the tape somebody sticks across their own photo. */
 const BOASTS = ['That’s me!', 'Guilty.', 'Obviously.', 'Right here!', 'Who else?', 'Me. Easily.', 'Hello!', 'Yep. Me.'], STARTLED = ['Me?', 'Since when?', 'Oh!', 'Who, me?'];
@@ -78,7 +80,7 @@ export default defineView2D<State>((v) => {
       if (since > b.award && win.includes(kids[i]!.id)) continue; // it has come forward, see award()
       const k = kids[i]!, c = grid[i]!, claimed = open && s.claims.includes(k.id), mine = judged && win.includes(k.id), done = s.done.includes(k.id) && (s.ph === 'ask' || s.ph === 'dare');
       const wrong = judged && claimed && !mine, after = since - b.flash;
-      k.boast = damp(k.boast, claimed && !wrong ? 1 : 0, 9, dt); k.sink = damp(k.sink, wrong && after > 0.45 ? 1 : 0, 2.6, dt); k.tick = damp(k.tick, done ? 1 : 0, 12, dt); k.pop.step(1, dt); k.cx = damp(k.cx, k.votes ? c.cx : 0, 9, dt);
+      k.boast = damp(k.boast, claimed && !wrong ? 1 : 0, 9, dt); k.sink = damp(k.sink, wrong && after > 0.45 ? 1 : 0, 2.6, dt); k.tick = damp(k.tick, done ? 1 : 0, 12, dt); k.pop.step(1, dt); k.cx = damp(k.cx, k.votes || (judged && s.out?.pts[k.id]) ? c.cx : 0, 9, dt);
       const crowdy = judged && s.votes.some(([who, to]) => who === k.id && win.includes(to));
       const stunt = s.pose[k.id]; if (stunt && k.stunt !== stunt) { k.pop.kick(0.9); fx.burst({ x: c.x + k.cx, y: c.y - c.h * 0.6, n: 5, kind: 'star', color: [SILVER, players[i]!.color], size: 22, speed: 380, life: 0.5 }); } k.stunt = stunt ?? '';
       let pose: Pose = stunt ?? POSES[(s.page.no * 5 + i * 7) % POSES.length]!, mood: Mood | undefined;
@@ -180,12 +182,14 @@ export default defineView2D<State>((v) => {
     g.save(); g.translate(960, 560); g.rotate(v.calm ? 0 : v.clock * 0.05); g.fillStyle = withAlpha(GOLD, 0.2 * k); for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1250, (i / 12) * TAU, ((i + 0.5) / 12) * TAU); g.fill(); } g.restore();
     glow(g, 960, 560, 640, GOLD, 0.4 * k);
     const rest = players.filter((p) => !win.slice(0, 3).includes(p.id));
-    // Two rows on both sides, the back row a head higher.
-    const wing = Math.ceil(rest.length / 2), near = m > 1 || wing < 3 ? 570 : 440, gap = wing > 1 ? Math.min(250, (800 - near) / (wing - 1)) : 0;
-    for (const back of [1, 0]) rest.forEach((p, i) => {
-      const side = i % 2 ? 1 : -1, rank = Math.floor(i / 2); if ((wing > 2 ? rank % 2 : 0) !== back) return;
+    // From five people on there are two rows on both sides: low faces in front, clear of the ribbon, tall people and claws a head higher behind them.
+    const many = rest.length > 4, front = many ? (rest.length > 5 ? 4 : 3) : rest.length, near = many ? [455, 560, 720][m - 1]! : 0;
+    if (many) rest.sort((p, q) => LOW.indexOf(p.char) - LOW.indexOf(q.char));
+    for (const back of [true, false]) rest.forEach((p, i) => {
+      if ((i >= front) !== back) return;
+      const k = back ? i - front : i, side = k % 2 ? 1 : -1, out = back ? (k < 2 ? near : 730) : k < 2 ? 630 : 820;
       const pose = (['cheer', 'dance', 'shrug', 'cheer', 'dance', 'point', 'cheer'] as const)[i % 7]!, at = ease.outBack(clamp01((a - 0.25 - i * 0.07) / 0.45));
-      v.char(p.id, { x: 960 + side * (near + rank * gap), y: lerp(1500, back ? 900 : 1050, at), h: 330, pose, t: v.clock + i * 0.4, face: side > 0 ? -1 : 1 });
+      v.char(p.id, { x: 960 + side * out, y: lerp(1500, back ? 880 : 1050, at), h: many ? 310 : 330, pose, t: v.clock + i * 0.4, face: side > 0 ? -1 : 1 });
     });
     win.slice(0, 3).forEach((pid, i) => {
       const at = ease.outBack(clamp01(a / 0.55)), x = 960 + (i - (m - 1) / 2) * 330, h = m > 1 ? 470 : 610, hop = v.calm ? 0 : Math.abs(Math.sin(v.clock * 4.4 + i)) * 26, y = lerp(1700, 960, at) - hop;
@@ -238,8 +242,11 @@ export default defineView2D<State>((v) => {
       for (const k of kids) {
         const c = grid[k.i]!, p = s.out?.pts[k.id] ?? 0; if (!p) continue;
         const big = s.out!.win.includes(k.id) && s.claims.includes(k.id);
-        fx.text(c.x + k.cx, c.y - c.h * 0.4, `+${p}`, { color: big ? GOLD : MINT, size: big ? 130 : 88, life: 1.4 }); k.pop.kick(1.6);
-        if (big) fx.burst({ x: c.x + k.cx, y: c.y - c.h / 2, n: 26, kind: 'star', color: [GOLD, SILVER, PINK], size: 34, speed: 620 });
+        // Never on a face and never on the headline: a badge in the upper corner of a tall print. On a wide one in the free half, below the stickers, or beside the name if those fill it.
+        const rows = Math.max(1, Math.ceil(Math.min(6, k.votes) / 2)), full = rows > 2, size = big && !full ? 108 : 84;
+        const x = c.wide ? c.x + (full ? 150 : 103) : c.x + c.w * 0.37, y = c.y - c.h + (!c.wide ? size * 0.5 - 16 : full ? c.h - 18 : 76 + rows * 80);
+        fx.text(x, y, `+${p}`, { color: big ? GOLD : MINT, size, life: 1.4, rise: 14, tilt: 0 }); k.pop.kick(1.6);
+        if (big) fx.burst({ x, y, n: 26, kind: 'star', color: [GOLD, SILVER, PINK], size: 34, speed: 620 });
       }
     },
   };

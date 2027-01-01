@@ -16,6 +16,6 @@ export default defineMeta({
   duration: 54,
   does: 'Pass the hot potato',
   howTo: ['Do not hold the potato when it blows.', 'Touch someone to pass it. LUNGE to reach.'],
-  tips: ['Faster ticking means less time. Last one standing wins.', 'On the sofa: hit whoever blows up next and take their place.'],
+  tips: ['Faster ticking means less time. Last one standing wins.', 'Six or more? From the sofa, hit who blows up next, and swap.'],
   controls: [{ icon: 'stick', label: 'Run' }, { icon: 'a', label: 'Lunge' }],
 });

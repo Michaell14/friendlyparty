@@ -28,13 +28,18 @@ export interface State {
   verdict: 'some' | 'all' | 'none' | null;
   /** What points are worth in this round: a set that paid nobody makes the next one dearer. */
   stake: number;
+  /** What there is to know about this set, for the sign with its name. */
+  note: string;
   /** The only one still on the way while it hangs on them: arrive and ruin it for everybody, or be the only one who saves it. */
   last: { id: Pid; why: 'spoil' | 'hope' } | null;
+  /** All of them, since the morning. */
+  accidents: number;
 }
 interface Hand { x: number; y: number; /** how long it has been still, until the inspector has looked */ still: number; options: Kind[]; think: number; /** when it last hopped while waiting for the others */ hop: number; goal: { x: number; y: number } | null }
 interface Legs { b: Body; hint: { p: Prop; t: number } | null; plan: number; way: { w: Way; t: number; late: number } | null; wait: number; mat: number; /** the wall it is climbing */ climb: number; /** how hard it tugs at the cord of the exit */ pull: number; said: number; /** which way it last ran, and how often it has changed its mind since */ dir: number; flips: number; /** props of other people it has used on this try */ rode: Prop[]; /** where it last stood safely on a piece of furniture */ safe: { x: number; y: number } }
 
-const ROUNDS = 3, PICK = 6, BUILD = 15, READY = 1.7, RUN = 18, VERDICT = 3.8, BLAME = 2.6, AGAIN = 0.55;
+export const BUILD = 15;
+const ROUNDS = 3, PICK = 6, READY = 1.7, RUN = 18, VERDICT = 3.8, BLAME = 2.6, AGAIN = 0.55;
 /** How much faster the exit falls shut if everybody behind it pulls, and how long the last hope gets, whatever the clock said. A fresh helmet comes with it. */
 const TUG = 0.8, HOPE = 10;
 /** Whoever is out rolls about on the mat and shouts advice. Nobody has to take it, and nothing depends on it. Units and seconds. */
@@ -46,7 +51,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10, snap = (v: number) => Math.ro
 export default defineLogic<State>({
   create(ctx) {
     const rng = ctx.rng, n = ctx.ids.length, shut = r1(4.4 + n * 0.25), points = new Map<Pid, number>(ctx.ids.map((id) => [id, 0])), stats = new Map(ctx.ids.map((id) => [id, { falls: 0, hits: 0, arrived: 0, first: 0 }]));
-    const state: State = { round: 0, ph: 'build', blocks: [], props: [], builders: [], runners: [], ends: 0, gains: {}, shut: null, verdict: null, stake: 1, last: null };
+    const state: State = { round: 0, ph: 'build', blocks: [], props: [], builders: [], runners: [], ends: 0, gains: {}, shut: null, verdict: null, stake: 1, note: '', last: null, accidents: 0 };
     const hands = new Map<Pid, Hand>(), legs = new Map<Pid, Legs>();
     let serial = 0, plans: Plan[] = [], arrived = 0, tick = 0, closing = 0, noise = 0, stake = 1, sentPad = false, /** who earned a point with a prop: it took somebody out, or it got somebody across */ work: Pid[] = [];
 
@@ -121,7 +126,7 @@ export default defineLogic<State>({
       const nasty = rng.shuffle<Kind>(['saw', 'fan', 'cannon']), help = rng.shuffle(KIND_LIST.filter((k) => KINDS[k].board)), store = [help[0]!, nasty[0]!, help[1]!, nasty[1]!, help[2]!, nasty[2]!];
       for (let i = Math.max(0, 6 - n + state.round); i > 0; i--) for (let k = 0; k < 6; k++) { const kind = store[i % store.length]!, at = idea(kind); if (at && commit(make(kind, at.x, at.y, null)) === 'ok') break; }
       // What this set is called and worth, for the board at the foot of the picture.
-      ctx.emit('set', { sub: [...(stake > 1 ? [stake === 2 ? 'Double points' : 'Triple points'] : []), ...(state.round === ROUNDS - 1 ? [`Two props for ${ctx.player(last).name}`] : [])].join('. ') || 'Everybody builds' }); ctx.sfx('sting_reveal', { vol: 0.5 });
+      state.note = [...(stake > 1 ? [stake === 2 ? 'Double points' : 'Triple points'] : []), ...(state.round === ROUNDS - 1 ? [`Two props for ${ctx.player(last).name}`] : [])].join('. ') || 'Everybody builds'; ctx.sfx('sting_reveal', { vol: 0.5 });
       for (const id of ctx.ids) deal(id, state.round === ROUNDS - 1 && id === last ? 2 : 1);
       hud();
     }
@@ -143,7 +148,7 @@ export default defineLogic<State>({
     }
     function out(r: Runner, l: Legs, by: Prop | null, how: string) {
       const last = !r.hat, guilty = by?.by && by.by !== r.id ? by.by : null;
-      r.st = last ? 'out' : 'oops'; r.hat = false; l.mat = 0; stats.get(r.id)!.falls++;
+      r.st = last ? 'out' : 'oops'; r.hat = false; l.mat = 0; state.accidents++; stats.get(r.id)!.falls++;
       if (guilty) { work.push(guilty); stats.get(guilty)!.hits++; }
       ctx.emit('out', { id: r.id, by: guilty, prop: by?.id ?? 0, how, last, x: Math.round(r.x), y: Math.round(r.y) }); ctx.buzz(r.id, 'lose'); if (guilty) ctx.buzz(guilty, 'win');
       if (last) { ctx.control(r.id, matPad(guilty ? `Regards from ${ctx.player(guilty).name}` : 'The mat is soft, at least')); hud(); }
@@ -279,7 +284,8 @@ export default defineLogic<State>({
       }
       if (!b.ground) {
         pad.x = b.wall || (flung ? 1 : Math.sign(b.vx)) || 1; if (b.lock > -0.12) pad.x = l.climb; else if (b.wall) l.climb = b.wall; pad.a = b.wall && b.vy > 0 ? Math.floor(ctx.time * lerp(4, 7, skill)) % 2 === 0 : b.vy < 0; return; }
-      const w = plans[l.plan]!(b.x, b.y, b.vx);
+      // Somebody left in the middle of the run and no computer runner had this plan: borrow one, and only make one if there is none at all.
+      const plan = plans[l.plan] ?? plans.find(Boolean) ?? (plans[l.plan] = survey(state.blocks, state.props, 0.4, () => rng.next())), w = plan(b.x, b.y, b.vx);
       // Lost, on a plank for instance: hop to the right and hope.
       if (!w) { l.way = { w: { move: rng.pick([1, 1, 2, 3]), dir: rng.chance(0.85) ? 1 : -1 }, t: 0, late: rng.range(0, 0.3) }; return; }
       if (w.move) l.flips = 0;

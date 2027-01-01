@@ -25,6 +25,8 @@ export type State = {
   equal: { id: number; x: number; y: number } | null;
   /** Who wears the crown just now. */
   lead: Pid | null;
+  /** Who came over the top of each page, first come first, as far as there are prizes for it. */
+  over: Pid[][];
 } & Record<Slot, Doodle[]>;
 
 interface Body { vx: number; vy: number; t: number; cd: number; best: number; /** centimetres that were not climbed */ extra: number; page: number; stars: number; star: number; safe: number; falls: number; heads: number; ink: number; dir: 1 | -1 }
@@ -36,13 +38,12 @@ export default defineLogic<State>({
     let ids = 0; const id = () => ++ids;
     const state = {
       players: ctx.ids.map((pid, i) => ({ id: pid, x: ((i + 0.5) / ctx.ids.length) * (W - 200) + 100, y: 0, f: i % 2 ? -1 : 1, st: 'up', tp: 0, lives: LIVES, star: false, safe: false })),
-      page: { y: -930, y2: 900 }, planes: [], drops: [], pen: null, equal: null, lead: null,
+      page: { y: -930, y2: 900 }, planes: [], drops: [], pen: null, equal: null, lead: null, over: [],
     } as unknown as State;
     for (let i = 0; i < SLOTS; i++) state[`p${i}`] = writeChunk(rng, i, id);
     const { players, page, planes, drops } = state, gone = new Set<number>(), cracks = new Map<number, number>();
     const bodies = new Map<Pid, Body>(ctx.ids.map((pid) => [pid, { vx: 0, vy: -JUMP * rng.range(0.85, 1), t: 0, cd: 0, best: 0, extra: 0, page: 0, stars: 0, star: 0, safe: 0, falls: 0, heads: 0, ink: 1, dir: 1 }]));
     let written = SLOTS, ended = false, nextPlane = 9, planeId = 0, dropId = 0, lead = 0, equalAt = 0;
-    const arrivals: number[] = [];
 
     const pads = (label: string): ControllerSpec[] => [false, true].map((disabled) => ({ kind: 'pad', stick: 'x', buttons: [{ id: 'a', label, disabled }] }));
     const SLAM = pads('SLAM'), INK = pads('INK').map((p) => ({ ...p, title: 'You are an ink blot' }) as ControllerSpec);
@@ -133,9 +134,10 @@ export default defineLogic<State>({
     function reach(p: Climber, b: Body) {
       b.best = Math.max(b.best, -p.y);
       const n = Math.floor(b.best / PAGE); if (n <= b.page || ended) return;
-      b.page = n; const place = (arrivals[n] ??= 0); arrivals[n]!++;
-      const bonus = PRIZES[place] ?? 0; b.extra += bonus;
+      b.page = n; while (state.over.length <= n) state.over.push([]);
+      const here = state.over[n]!, place = here.length, bonus = PRIZES[place] ?? 0; b.extra += bonus;
       if (!bonus) return;
+      here.push(p.id);
       ctx.emit('over', { id: p.id, n, place, bonus, x: p.x, y: -n * PAGE }); ctx.buzz(p.id, 'win');
       if (place) ctx.sfx('coin', { vol: 0.6 }); else { ctx.sfx('page'); ctx.sfx('fanfare_small', { vol: 0.7 }); }
     }

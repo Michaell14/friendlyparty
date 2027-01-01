@@ -18,6 +18,9 @@ export function load<P = {}>(name: string, get: () => Promise<Page<P>>) {
   return { Screen: lazy(fetch) as unknown as ComponentType<P>, fetch };
 }
 
+/** A piece of a screen that works without it, such as a picture. If it does not come, its place stays empty and the rest goes on. */
+export const part = <P,>(get: () => Promise<Page<P>>) => lazy(() => get().catch((err: unknown): Page<P> => { console.error(err); return { default: () => null }; })) as unknown as ComponentType<P>;
+
 function Broken() {
   const [state, set] = useState<'idle' | 'busy' | 'offline'>('idle');
   const again = async () => { set('busy'); if (await reachable()) location.reload(); else set('offline'); };

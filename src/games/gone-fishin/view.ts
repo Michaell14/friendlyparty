@@ -53,7 +53,7 @@ export default defineView3D<State>((v) => {
 
   kit.cam.set([0, CAM.y, CAM.z], [0, 0, -7], 40); kit.shadowAt(0, -0.5);
   const soon: { t: number; f: () => void }[] = [];
-  let clock = 0, hunts = 0, over = false, lead: Pid | null = null, glow = 0, night = 0, winner: Actor | null = null, trophy = 0;
+  let clock = 0, hunts = 0, over = false, fed = false, lead: Pid | null = null, glow = 0, night = 0, winner: Actor | null = null, trophy = 0;
 
   /** A thin box from a to b. */
   const link = (pool: typeof lines, i: number, a: V, b: V, w: number, color: string) => {
@@ -215,7 +215,8 @@ export default defineView3D<State>((v) => {
       for (let k = airBoot; k < n * 2 + 1; k++) boot3.hide(k);
       for (const p of [fish3, boot3, rods, lines, floats, caps, halo, dots, knots]) p.commit();
 
-      /* fireflies come out as it gets darker */
+      /* fireflies come out as it gets darker; on a screen switched on at night it is dark at once */
+      if (s.feed && !fed) { fed = true; const late = now > FEED_AT + 4; if (late) glow = night = 1; if (!over) kit.dim(0.8, late ? 0 : 4, '#9aa6ff'); }
       glow = damp(glow, s.feed ? 1 : 0.55, 0.8, dt); night = damp(night, s.feed && !over ? 1 : 0, 0.7, dt);
       water.set(clock, night); sky.set(clock, clamp(now / FEED_AT, 0, 1.15), night);
       for (let i = 0; i < FLIES; i++) {
@@ -258,7 +259,6 @@ export default defineView3D<State>((v) => {
         }
       } else if (name === 'carp') { v.fx.text(960, 930, 'The golden carp is up: 12 kg', { color: '#ffd94a', size: 64, life: 2.4, rise: 20, tilt: 0 }); kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffd94a', to: 3.4, width: 0.4, life: 0.9 }); kit.fx.burst({ x: d.x, y: 0.3, z: d.z }, { n: 24, kind: 'star', color: ['#ffd94a', '#fff6c8'], speed: 6, size: 0.36 }); } else if (name === 'feed') {
         v.fx.text(960, 900, 'NIGHT BITE', { color: '#ffb35c', size: 104, life: 2.4, rise: 20, tilt: 0 }); v.fx.text(960, 985, 'The big ones are awake', { color: '#ffffff', size: 48, life: 2.4, rise: 20, tilt: 0 });
-        kit.dim(0.8, 4, '#9aa6ff');
       } else if (name === 'finish') {
         over = true; crown.visible = true;
         const w = byId.get(d.winners[0])!, bag = s.bags[w.id]!;

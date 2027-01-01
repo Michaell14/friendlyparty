@@ -141,6 +141,9 @@ export default defineView2D<State>((v) => {
       const { st, at } = s.phase, { who } = s.turn, age = v.time - at;
       if (s.turn.no !== turn) { turn = s.turn.no; truthAt = -1; line = loose = ''; bubble = 0; burst = -9; act = 0; }
       if (st === 'deal') { truthAt = -1; line = ''; }
+      // A screen that came on after the verdict or the bang takes both from the state.
+      if (st === 'show' && truthAt < 0 && s.turn.truth !== null) { truthAt = v.clock; truth = s.turn.truth; }
+      if (st === 'drop' && s.bang && burst < 0) burst = 0.8;
       if (s.turn.act !== act) { act = s.turn.act; actPop = 1; }
       actPop = Math.max(0, actPop - dt * 3.5); if (burst > 0) burst += dt;
       heat = damp(heat, s.turn.double ? 1 : 0, 2.5, dt);

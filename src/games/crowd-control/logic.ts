@@ -1,11 +1,11 @@
 import { defineLogic, type ControllerSpec, type Pid } from '@/shared/types';
 import { approach, clamp, stick } from '@/shared/math';
-import { BOOTH, FLOOR, GUESTS, LENGTH, LIGHT_R, M, reachOf, TABLE, TABLES, type Call, type State } from './room';
+import { BOOTH, CALLS, FLOOR, GUESTS, LENGTH, LIGHT_R, M, reachOf, TABLE, TABLES, type Call, type State } from './room';
 
 const SPEED = 148, ACCEL = 1100, BODY = 25, SNACK = 0.9, DANCE = 1.7, SLIP = 1.15, HELD = 0.5, RELOAD = 1.1;
 /** The doorman watches for a moment before he may peel, so everybody gets to find themselves. */
 const ARMED = 7;
-const CALLS = [12.5, 22, 35.5, 48.5, 58.5], CALL_SEC = 2.3, DARK_AT = 27, DARK_SEC = 5.8, LATE_AT = 42;
+const CALL_SEC = 2.3, DARK_AT = 27, DARK_SEC = 5.8, LATE_AT = 42;
 /** This long after the lights go out, everybody peeled so far is back in a suit. After that, out is out. */
 const SNEAK = 1.1;
 const LIGHT_SPEED = 1150, HECKLE_CD = 5, HECKLE_GAP = 1.4;
@@ -386,7 +386,7 @@ export default defineLogic<State>({
         }
         if (!live) return;
         ctx.hud({ timer: Math.max(0, Math.ceil(LENGTH - ctx.time)) });
-        if (ctx.time >= LENGTH) end(0);
+        if (ctx.time >= LENGTH) end(fed() >= state.need ? 1 : 0); // the last one may be swallowed on the last bell
       },
       bot(pid, pad, dt) {
         pad.a = false;

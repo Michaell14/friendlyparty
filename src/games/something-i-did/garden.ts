@@ -24,7 +24,7 @@ export const SOLID = [{ x: HATS.x, z: HATS.z, r: 0.75 }, { x: 4.35, z: -0.55, r:
 export const inPond = (x: number, z: number, grow = 0) => ((x - POND.x) / (POND.rx + grow)) ** 2 + ((z - POND.z) / (POND.rz + grow)) ** 2 < 1;
 export const onCarpet = (x: number, z: number) => Math.abs(x - CARPET.x) < CARPET.rx && Math.abs(z - CARPET.z) < CARPET.rz;
 export const nearBand = (x: number, z: number) => Math.hypot(x - BAND.x, (z - BAND.z) * 1.15) < BAND.r;
-/** Between two rounds everybody stands in one row at the front, in the order of the score strip. */
+/** Between two rounds everybody stands in one row at the front. */
 export const rowX = (i: number, n: number) => (i - (n - 1) / 2) * Math.min(3, 19 / n);
 export const ROW_Z = 5;
 

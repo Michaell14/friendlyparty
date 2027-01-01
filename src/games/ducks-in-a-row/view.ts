@@ -123,6 +123,7 @@ export default defineView3D<State>((v) => {
       if (!bays.length) for (const q of s.nests) { const w = inward(q), m = bay(v.player(q.id), -Math.sin(w), -Math.cos(w)); m.position.set(q.x, 0.09, q.z); bays.push(m); scene.add(m); }
       frameNo++; used = gilt = worn = lying = 0; glint = t > glintAt; if (glint) glintAt = t + 0.22;
       for (const h of gleam) h.visible = false;
+      if (frameNo === 1) for (const q of s.nests) piles.get(q.id)!.n = q.ducks; // brought home before this screen came on
       open = damp(open, s.drain === 2 ? 1 : 0, s.drain === 2 ? 2.2 : 4, dt);
       froth = damp(froth, s.foam && !over ? 1 : 0, over ? 3 : 1.6, dt);
       whirl.visible = open > 0.02;
@@ -212,7 +213,7 @@ export default defineView3D<State>((v) => {
 
       // Soap dishes and what is in them
       for (let i = 0; i < n; i++) {
-        const q = s.nests[i]!, p = piles.get(q.id)!, { x, z, w } = shelves[i]!, color = v.player(q.id).color, carry = s.swim[i]!.line.length;
+        const q = s.nests[i]!, p = piles.get(q.id)!, { x, z, w } = ledge(q), color = v.player(q.id).color, carry = s.swim[i]!.line.length;
         p.pop = damp(p.pop, 0, 7, dt);
         const sq = 1 + p.pop * 0.25, mine = over && (champ?.i === i || (z > 0 && Math.abs(x) < 4)); // the one in front would hide the parade
         if (!mine) dishes.set(i, x, TOP - 0.02, z, { ry: w + Math.PI, s: [sq, 1 - p.pop * 0.3, sq], color });
@@ -272,10 +273,9 @@ export default defineView3D<State>((v) => {
       else if (name === 'plop') { const a = byId.get(d.id)!; a.rig.squash(0.6); kit.fx.splash({ x: d.x, y: 0.1, z: d.z }, { size: 1.5, color: '#e9fdff' }); }
       else if (name === 'gold') { pour = 1.1; if (v.clock - wall > 2) shout('GOLDEN DUCKLING', '#ffd42a', 1.5); }
       else if (name === 'gurgle') { kit.fx.ring({ x: 0, y: 0.1, z: 0 }, { color: '#e9fdff', to: 5, life: 1.2 }); plug.visible = true; plugAt = v.clock + GURGLE; plugDir = 1; }
-      else if (name === 'foam') shout('BUBBLE BATH! BRING THEM HOME!', '#ffd0dc', 2.4);
+      else if (name === 'foam') { shout('BUBBLE BATH! BRING THEM HOME!', '#ffd0dc', 2.4); kit.fx.burst({ x: 0, y: 1, z: 0 }, { n: 30, kind: 'snow', color: '#ffffff', speed: 9, size: 0.5, life: 1.6, gravity: 3 }); }
       else if (name === 'plug') { shout('WHO PULLED THE PLUG?', '#8ff0ff', 2); kit.fx.splash({ x: 0, y: 0.1, z: 0 }, { size: 2.2, color: '#e9fdff' }); kit.cam.shake(0.5, 0.4); }
       else if (name === 'plugged') { plug.visible = true; plugAt = v.clock; plugDir = -1; kit.fx.splash({ x: 0, y: 0.1, z: 0 }, { size: 1.6, color: '#e9fdff' }); }
-      else if (name === 'foam') kit.fx.burst({ x: 0, y: 1, z: 0 }, { n: 30, kind: 'snow', color: '#ffffff', speed: 9, size: 0.5, life: 1.6, gravity: 3 });
       else if (name === 'finish') {
         over = true; overAt = v.clock; champ = byId.get(d.winners[0]) ?? null;
         for (const a of actors) a.wake.stop();

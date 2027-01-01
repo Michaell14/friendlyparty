@@ -25,6 +25,8 @@ export interface Swan {
   d: Dance;
   /** Accused and innocent: wears it until the curtain falls. */
   ok: boolean;
+  /** Caught once: the tutu hangs on the line from then on. */
+  bare: boolean;
 }
 export interface State {
   phase: 'show' | 'accuse' | 'curtain' | 'tally' | 'done';

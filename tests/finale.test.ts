@@ -109,6 +109,31 @@ describe('somebody who went home early', () => {
     expect(back(0.5)).toBe(true);
     expect(back(60)).toBe(false);
   });
+
+  it('brings nobody into the table with them who only walked in during the credits', () => {
+    const e = evening([[20, 1, 'here'], [40, 3, 'gone'], [30, 2, 'here']]);
+    e.room.startedAt = Date.now() - 500;
+    const curious = e.room.takeSeat();
+    e.room.present(e.room.seats[1]);
+    const s = e.room.shell() as ShellState;
+    expect(s.players.map((p) => p.id)).toContain(curious.id);
+    expect(s.finale!.order).toEqual([e.ids[1], e.ids[2], e.ids[0]]);
+    expect(placeOf(s.finale!, curious.id)).toBe(0);
+  });
+});
+
+it('whoever has a line in the credits keeps a seat as long as they run, also somebody who never got past the door', () => {
+  const room = new Room('TEST', { games: TINY, loadLogic: async () => { throw new Error('no games here'); }, timings: FAST }) as any;
+  for (const score of [20, 40, 30, 10]) Object.assign(room.addSeat(true), { score });
+  room.phase = 'guide'; // ended here, so there is no game anybody is in
+  const shy = Object.assign(room.takeSeat(), { bot: false });
+  const made = Object.assign(room.addSeat(false), { entered: false, door: { was: null, run: 0 }, score: 50, wins: 3 });
+  room.toFinale();
+  room.release(shy); room.release(made);
+  const s = room.shell() as ShellState;
+  for (const id of [...s.finale!.order, ...s.finale!.awards.map((a) => a.pid)]) expect(s.players.find((p) => p.id === id)).toMatchObject({ bot: true, connected: true });
+  room.toLobby();
+  expect(room.seats).toHaveLength(4);
 });
 
 describe('the awards night', () => {

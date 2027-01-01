@@ -59,7 +59,7 @@ export default defineView3D<State>((v) => {
     return [p.id, { id: p.id, root, rig, size, x: (i - (n - 1) / 2) * G.CELL, slot: i, lean: 0, flat: 0, cheer: 0, grand: 1, up: 0, from: new THREE.Vector3() }];
   }));
 
-  let over = false, width = n, title = { text: '', sub: '', from: -9, to: -9 }, line = '', lineAt = -9, look = 0, rise = 0, heat = 0, spin = 0, dip = 0, duo = 0;
+  let over = false, width = n, placed = false, title = { n: 0, text: '', sub: '', from: -9, to: -9 }, line = '', lineAt = -9, look = 0, rise = 0, heat = 0, spin = 0, dip = 0, duo = 0;
   const pop = new Spring(0, 3.2, 0.45), q3 = new THREE.Vector3(), winners = new Set<Pid>();
   const slotX = (i: number, m: number) => (i - (m - 1) / 2) * G.CELL;
   const say = (text: string) => { line = text; lineAt = v.clock; };
@@ -178,8 +178,9 @@ export default defineView3D<State>((v) => {
   }
 
   function drawRow(s: State, dt: number) {
-    const w = s.walls[0], row = over ? [] : (w ? w.cells.map((q) => q.id) : s.ps.filter((p) => p.st !== 'out').map((p) => p.id));
-    if (w && v.time < w.hit) { width = w.cells.length; w.cells.forEach((q, i) => { actors.get(q.id)!.slot = i; }); } else if (!w && v.time < 1) width = n;
+    const w = s.walls[0], dry = s.ps.filter((p) => p.st !== 'out'), row = over ? [] : (w ? w.cells.map((q) => q.id) : dry.map((p) => p.id));
+    if (w && (v.time < w.hit || !placed)) { width = w.cells.length; w.cells.forEach((q, i) => { actors.get(q.id)!.slot = i; }); } else if (!w && !placed) { width = dry.length; dry.forEach((p, i) => { actors.get(p.id)!.slot = i; }); }
+    placed = true;
     const pool = s.ps.filter((p) => p.st === 'out');
     s.ps.forEach((p, i) => drawPlayer(p, actors.get(p.id)!, s, dt, i, pool.indexOf(p), pool.length));
     s.ps.forEach((p, i) => {
@@ -193,8 +194,12 @@ export default defineView3D<State>((v) => {
     tiles.commit(); hearts.commit(); rings.commit();
   }
 
-  function overlay(dt: number) {
-    const g = v.g, t = v.time;
+  function overlay(s: State, dt: number) {
+    const g = v.g, t = v.time, next = s.walls.at(-1);
+    if (next && next.n !== title.n) {
+      const w = s.walls.find((q) => q.n === next.n)!;
+      title = { n: w.n, text: NAME[w.kind], sub: w.cells.some((c) => c.gold) ? 'GOLD RIM: A HEART BACK' : `WALL ${w.n}`, from: w.n > 1 ? w.go : 0, to: w.show - 0.2 }; pop.set(0);
+    }
     // Title card, only while there is nothing to read on the wall.
     const on = !over && t > title.from && t < title.to, k = pop.step(on ? 1 : 0, dt);
     if (k > 0.02 && title.text) {
@@ -230,15 +235,14 @@ export default defineView3D<State>((v) => {
       for (const e of eyes) { e.pupil.position.set(Math.sin(t * 0.8) * 0.5 - e.q * 0.3, -0.35, 1.3); e.lid.position.y = 1.55 - mad * 0.4 - heat * 0.35; e.lid.rotation.z = -e.q * 0.16 + e.q * heat * 0.42; e.g.position.y = high + 1.3 + Math.sin(t * 2 + e.q) * 0.08; }
       for (let i = 0; i < BULBS; i++) { const lit = (Math.floor(t * (s.twice ? 5 : 3)) + i) % 3 === 0; bulbs.set(i, (i - (BULBS - 1) / 2) * 1.1, 0.24, EDGE - 0.1, { s: lit ? 1.15 : 0.85, color: lit ? '#fff7c2' : '#ff9f1c' }); }
       bulbs.commit();
-      for (let i = 0; i < 5; i++) if (i < wet * 2) ducks.hide(i); else ducks.set(i, ((i * 9.7 + t * 0.35) % 40) - 20, WATER + 0.05 + Math.sin(t * 2 + i) * 0.07, 4.2 + ((i * 3) % 4) * 0.9, { ry: Math.sin(t * 0.6 + i) * 0.7 + 0.8, rz: Math.sin(t * 2.2 + i) * 0.08, s: 0.8 });
+      for (let i = 0; i < 5; i++) if (over || i < wet * 2) ducks.hide(i); else ducks.set(i, ((i * 9.7 + t * 0.35) % 40) - 20, WATER + 0.05 + Math.sin(t * 2 + i) * 0.07, 4.2 + ((i * 3) % 4) * 0.9, { ry: Math.sin(t * 0.6 + i) * 0.7 + 0.8, rz: Math.sin(t * 2.2 + i) * 0.08, s: 0.8 });
       ducks.commit();
-      overlay(dt);
+      overlay(s, dt);
     },
     event(ev, d, s) {
       const a = d?.id ? actors.get(d.id) : undefined;
       const pick = (l: string[]) => l[v.rng.int(0, l.length - 1)]!;
-      if (ev === 'launch') { const w = s.walls.find((q) => q.n === d.n); title = { text: NAME[d.kind as Kind], sub: d.golden ? 'GOLD RIM: A HEART BACK' : `WALL ${d.n}`, from: v.time, to: (w?.show ?? v.time + 1.3) - 0.2 }; pop.set(0); }
-      else if (ev === 'show') { const w = s.walls.find((q) => q.id === d.wall); if (w && place(w, v.time, spot)) w.cells.forEach((_, i) => kit.fx.burst({ x: slotX(i, w.cells.length), y: 2, z: spot.z + 0.6 }, { n: 7, kind: 'chunk', color: ['#ffffff', '#fff4dc'], speed: 6, size: 0.24 })); }
+      if (ev === 'show') { const w = s.walls.find((q) => q.id === d.wall); if (w && place(w, v.time, spot)) w.cells.forEach((_, i) => kit.fx.burst({ x: slotX(i, w.cells.length), y: 2, z: spot.z + 0.6 }, { n: 7, kind: 'chunk', color: ['#ffffff', '#fff4dc'], speed: 6, size: 0.24 })); }
       else if (ev === 'turn') { if (d.by.length) say(`${name(d.by[0])} flipped that one from the pool.`); else say(pick(['The wall changed its mind.', 'A late idea from the wall.', 'Other side, please.'])); }
       else if (ev === 'pose' && a) { a.rig.squash(d.pose === 'crouch' ? 0.6 : -0.6); kit.fx.dust({ x: a.x, y: 0.1, z: 0.2 }, { n: 3, color: '#ffffff', size: 0.22 }); }
       else if (ev === 'pass' && a) {

@@ -113,7 +113,7 @@ export function Intro({ s }: { s: ShellState }) {
   const decided = s.twist?.k === 'allin' ? s.twist.decided : null, marked = (p: RoomPlayer) => (decided ? decided.includes(p.id) : p.ready);
 
   useEffect(() => {
-    void import('@/ui/GameScreen').then((m) => m.preloadGame(g.id));
+    void import('@/ui/GameScreen').then((m) => m.preloadGame(g.id)).catch(() => { /* asked for again when it is time */ });
     const id = window.setTimeout(() => void audio.say(`title_${g.id}`), 500);
     return () => clearTimeout(id);
   }, [g.id]);

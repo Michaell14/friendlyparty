@@ -106,6 +106,38 @@ describe('a connection that hangs', () => {
     expect(net.status.value).toBe('online');
   });
 
+  it('is not dialled again by a phone nobody looks at, and that time does not count as waiting', async () => {
+    await join();
+    sleepPhone();
+    socks[0]!.drop(); // the server gave up on a sleeping phone
+    await pass(90_000);
+    expect(socks).toHaveLength(1);
+    expect(net.waiting.value).toBe(0);
+    wakePhone();
+    expect(socks).toHaveLength(2);
+    await pass(100);
+    expect(net.status.value).toBe('online');
+  });
+
+  it('is dialled again even if the browser never says that somebody is back', async () => {
+    await join();
+    doc.hidden = true;
+    socks[0]!.drop();
+    await pass(5000);
+    doc.hidden = false;
+    await pass(1200);
+    expect(net.status.value).toBe('online');
+  });
+
+  it('of a TV is dialled again in any case', async () => {
+    net.watchParty('krxh');
+    await pass(100);
+    doc.hidden = true;
+    socks[0]!.drop();
+    await pass(1000);
+    expect(net.status.value).toBe('online');
+  });
+
   it('reloads the page once at most, and only if the server is there', async () => {
     mood = 'hang';
     serverUp = false;

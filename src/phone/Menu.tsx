@@ -1,9 +1,10 @@
 /** Sheets that can cover any screen: menu, leave, end the party, a player's card, party settings. */
-import { lazy, Suspense } from 'preact/compat';
-import { useContext, useState } from 'preact/hooks';
+import { Suspense } from 'preact/compat';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import { easy, leftHanded, setEasy, setLeftHanded } from '@/controller/comfort';
 import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
 import { navigate, route, showPicture } from '@/route';
+import { load } from '@/screen';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
 import { LENGTHS, minutes } from '@/shell/season';
 import { Button } from '@/ui/Button';
@@ -143,7 +144,7 @@ const EndSheet = () => (
 
 function PlayerSheet({ pid }: { pid: string }) {
   const p = shell.value?.players.find((x) => x.id === pid);
-  if (!p || pid === me.value?.id) return null;
+  if (!p || pid === me.value?.id) return <Gone />;
   return (
     <Sheet title={p.name || 'New player'}>
       <div class="rm-sheet-who"><Who p={p} /></div>
@@ -154,12 +155,14 @@ function PlayerSheet({ pid }: { pid: string }) {
 }
 
 // With the pictures of all games, so it comes when somebody asks for it.
-const GamesSheet = lazy(() => import('./Games').then((m) => ({ default: m.Games })));
+const games = () => import('./Games');
+const { Screen: GamesSheet } = load('games', () => games().then((m) => ({ default: m.Games })));
 const SURPRISES = { off: 'none at all', some: 'about every third game', lots: 'more often than not' } as const;
 
 function SettingsSheet() {
-  const set = shell.value!.settings;
+  const set = shell.value!.settings, [failed, setFailed] = useState(false);
   const patch = (p: Partial<PartySettings>) => ui({ a: 'settings', patch: p });
+  const browse = () => { setFailed(false); games().then(() => { if (sheet.peek() === 'settings') openSheet('games'); }, () => setFailed(true)); };
   const lengths = LENGTHS.some((l) => l.rounds === set.rounds) ? [...LENGTHS] : [...LENGTHS, { rounds: set.rounds, name: 'Custom' }].sort((a, b) => a.rounds - b.rounds);
   const packs = Object.keys(PACKS) as PackId[], only = packs.filter((p) => set.packs[p]).length === 1;
   return (
@@ -174,7 +177,7 @@ function SettingsSheet() {
           </button>
         ))}</div>
       </div>
-      <div class="rm-rows"><Row icon="guide" label="Just one game" sub={`Any of the ${GAMES.length}, right away.`} onPress={() => openSheet('games')} /></div>
+      <div class="rm-rows"><Row icon="guide" label="Just one game" sub={failed ? 'That did not load. Try again.' : `Any of the ${GAMES.length}, right away.`} onPress={browse} /></div>
       <Pick label={`Surprises, ${SURPRISES[set.surprises]}`} value={set.surprises} options={[{ v: 'off', name: 'Off' }, { v: 'some', name: 'Some' }, { v: 'lots', name: 'Lots' }]} set={(surprises) => patch({ surprises })} />
       <Pick label="CPU players" value={set.bots} options={[{ v: 'easy', name: 'Easy' }, { v: 'normal', name: 'Normal' }, { v: 'hard', name: 'Hard' }]} set={(bots) => patch({ bots })} />
       <div class="rm-rows"><Switch label="Family filter" sub="Keeps rude words off the TV." on={set.family} set={(family) => patch({ family })} /><PartyComfort /></div>
@@ -183,13 +186,19 @@ function SettingsSheet() {
   );
 }
 
+/** What was open has lost its reason: that player has left, or somebody else runs the menus now. An open sheet locks the remote below it, so one that shows nothing has to close. */
+function Gone() {
+  useEffect(() => { sheet.value = null; });
+  return null;
+}
+
 export function Sheets() {
-  const which = sheet.value;
+  const which = sheet.value, desk = isVip.value && shell.value?.phase === 'lobby';
   if (!which) return null;
-  if (typeof which === 'object') return isVip.value ? <PlayerSheet pid={which.player} key={which.player} /> : null;
-  if (which === 'settings') return isVip.value && shell.value?.phase === 'lobby' ? <SettingsSheet /> : null;
-  if (which === 'games') return isVip.value && shell.value?.phase === 'lobby' ? <Suspense fallback={null}><GamesSheet key="games" /></Suspense> : null;
-  if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : null;
+  if (typeof which === 'object') return isVip.value ? <PlayerSheet pid={which.player} key={which.player} /> : <Gone />;
+  if (which === 'settings') return desk ? <SettingsSheet /> : <Gone />;
+  if (which === 'games') return desk ? <Suspense fallback={null}><GamesSheet key="games" /></Suspense> : <Gone />;
+  if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : <Gone />;
   if (which === 'comfort') return <ComfortSheet key="comfort" />;
   if (which === 'leave') return <LeaveSheet key="leave" />;
   if (which === 'end') return <EndSheet key="end" />;

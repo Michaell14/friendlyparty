@@ -18,8 +18,8 @@ export default defineView2D<State>((v) => {
 
   const actor = keyed(() => ({ path: [] as number[], next: 0, tp: 0, squash: new Spring(1, 4.5, 0.28), vy: 0, y: 0, st: 'up', since: 0, spin: 0 }));
   const coils = new Map<number, number>(), cracks = new Set<number>(), strikes: { y: number; at: number }[] = [], rubbed: { id: Pid; x: number; y: number; at: number }[] = [];
-  /** Who came over the top of which page, and the words written lately, so they do not pile up. */
-  const overs = keyed(() => [] as Pid[]), words: { x: number; y: number; at: number }[] = [];
+  /** The words written lately, so they do not pile up. */
+  const words: { x: number; y: number; at: number }[] = [];
   /** News comes on a slip of paper at the lower edge, where everything is rubbed out already. */
   let memo: { text: string; sub: string; red?: boolean; at: number } | null = null;
   let same: { x0: number; y0: number; x: number; y: number; color: string; at: number } | null = null;
@@ -82,8 +82,8 @@ export default defineView2D<State>((v) => {
   }
 
   /** The top of a page, with what the first three get for being there. */
-  function summit(n: number) {
-    const y = -n * PAGE, here = overs(n);
+  function summit(n: number, here: readonly Pid[]) {
+    const y = -n * PAGE;
     g.drawImage(edges[n % 4]!, 0, y - 40, W, 100);
     displayText(g, `page ${n + 1}`, 300, y - 74, { size: 76, fill: RED, outline: null, depth: 0, family: HAND, weight: 400, rot: -0.04 });
     PRIZES.forEach((q, i) => { const x = 700 + i * 260, who = here[i]; g.drawImage(gold, x - 46, y - 116, 92, 92); if (who) { g.fillStyle = v.player(who).color; g.beginPath(); g.arc(x, y - 70, 34, 0, TAU); g.fill(); } displayText(g, who ? v.player(who).name.slice(0, 9) : `+${q}`, x + 56, y - 68, { size: who ? 44 : 60, fill: INK, outline: '#ffffff', depth: 0, family: HAND, weight: 400, align: 'left' }); });
@@ -143,7 +143,7 @@ export default defineView2D<State>((v) => {
       for (let i = Math.floor(-bottom / 330) - 1; i <= Math.floor(-cam / 330) + 1; i++) { if (i < 0 || ((i * 330 + 420) % PAGE) < 330) continue; const k = Math.floor(rand(i, 21) * NOTES.length), x = 200 + ((i * 0.618) % 1) * 1300; g.drawImage(notes[k]!, x, -i * 330 - 420, 420, 290); }
       for (let c = Math.ceil(-bottom / CM / 50); c * 50 * CM < -cam; c++) { if (c < 1) continue; const y = -c * 50 * CM; g.strokeStyle = 'rgba(217,37,47,.5)'; g.lineWidth = 4; g.setLineDash([18, 14]); g.beginPath(); g.moveTo(150, y); g.lineTo(W, y); g.stroke(); g.setLineDash([]); displayText(g, `${c * 50} cm`, 82, y - 26, { size: 40, fill: RED, outline: PAPER, depth: 0, family: HAND, weight: 400, rot: -0.05 }); }
 
-      for (let n = Math.max(1, Math.floor(-bottom / PAGE)); n * PAGE < -cam + 100; n++) summit(n);
+      for (let n = Math.max(1, Math.floor(-bottom / PAGE)); n * PAGE < -cam + 100; n++) summit(n, s.over[n] ?? []);
       for (const p of s.players) trail(p, dt);
       fx.draw('back');
       // Prizes and dangers go on top of the platforms: nobody should lose to something they could not see.
@@ -179,7 +179,7 @@ export default defineView2D<State>((v) => {
       else if (name === 'thump') { fx.ring(d.x, d.y, { color: INK, to: 150, width: 12, life: 0.32, flat: 0.35 }); fx.shake(0.22, 0.2); } else if (name === 'squish') fx.burst({ x: d.x, y: d.y, n: 14, kind: 'drop', color: [INK, '#4a5ab8'], size: 30, speed: 480, gravity: 1200 }); else if (name === 'knock') { if (d.text) say(d.x, d.y - 120, d.text, RED, 52); fx.burst({ x: d.x, y: d.y - 50, n: 7, kind: 'star', color: [RED, '#ffd84a'], size: 26, speed: 360 }); } else if (name === 'head') fx.burst({ x: d.x, y: d.y, n: 5, kind: 'star', color: '#ffd84a', size: 24, speed: 280 });
       else if (name === 'star') { say(d.x, d.y - 40, `+${STAR}`, '#e08a00', 84, true); fx.burst({ x: d.x, y: d.y, n: 14, kind: 'star', color: ['#ffc21a', '#ffe37a'], size: 34, speed: 460 }); } else if (name === 'board') say(d.x, d.y - 130, 'FIRST CLASS', '#2c79b8', 52); else if (name === 'hop') fx.burst({ x: d.x, y: d.y + 20, n: 10, kind: 'confetti', color: ['#ffffff', '#cfd9ee', INK], size: 26, speed: 300 });
       else if (name === 'erased') { rubbed.push({ id: d.id, x: d.x, y: d.y, at: v.clock }); if (rubbed.length > 6) rubbed.shift(); fx.burst({ x: d.x, y: d.y - 20, n: 20, kind: 'dot', color: ['#ff8fa8', '#e86a88', v.player(d.id).color], size: 20, speed: 420, dir: -Math.PI / 2, spread: 1.1, gravity: 900 }); say(d.x, d.y - 90, d.last ? `${v.player(d.id).name} is ink now` : `-${d.n}`, d.last ? INK : '#d14a6c', d.last ? 60 : 76, true); fx.shake(0.25, 0.25); } else if (name === 'redraw') { const p = s.players.find((q) => q.id === d.id); if (p) say(p.x, s.page.y2 - 270, ['', 'last draft', 'second draft', 'good as new'][p.lives]!, INK, 50); } else if (name === 'strike') { strikes.push({ y: d.y, at: v.clock }); if (strikes.length > 3) strikes.shift(); fx.shake(0.45, 0.35); } else if (name === 'splat') fx.burst({ x: d.x, y: d.y, n: 14, kind: 'drop', color: INK, size: 30, speed: 420, gravity: 1100 }); else if (name === 'loot') { const c = v.player(d.to).color; say(d.x, d.y - 60, `+${STEAL}`, INK, 72, true); fx.burst({ x: d.x, y: d.y, n: 8, kind: 'drop', color: [c, INK], size: 28, speed: 300, to: { x: s.players.find((q) => q.id === d.to)?.x ?? d.x, y: s.page.y + 170 }, life: 0.7 }); }
-      else if (name === 'over') { overs(d.n)[d.place] = d.id; const c = v.player(d.id).color; say(d.x, d.y - 190, `+${d.bonus}`, '#e08a00', d.place ? 64 : 96, true); fx.burst({ x: d.x, y: d.y - 40, n: d.place ? 8 : 26, kind: 'star', color: ['#ffc21a', c], size: 32, speed: 520 }); if (!d.place) fx.ring(d.x, d.y - 60, { color: c, to: 320, width: 20, life: 0.6 }); }
+      else if (name === 'over') { const c = v.player(d.id).color; say(d.x, d.y - 190, `+${d.bonus}`, '#e08a00', d.place ? 64 : 96, true); fx.burst({ x: d.x, y: d.y - 40, n: d.place ? 8 : 26, kind: 'star', color: ['#ffc21a', c], size: 32, speed: 520 }); if (!d.place) fx.ring(d.x, d.y - 60, { color: c, to: 320, width: 20, life: 0.6 }); }
       else if (name === 'sign') fx.burst({ x: s.equal?.x ?? 960, y: s.page.y + 830, n: 16, kind: 'star', color: ['#ffd84a', '#ffffff'], size: 30, speed: 420 });
       else if (name === 'unequal') fx.burst({ x: d.x, y: d.y, n: 14, kind: 'dot', color: ['#ff8fa8', '#ffd84a'], size: 20, speed: 340 });
       else if (name === 'equal') { const c = v.player(d.id).color; same = d.to ? { x0: d.x0, y0: d.y0, x: d.x, y: d.y, color: c, at: v.clock } : null; say(d.x, Math.max(s.page.y + 240, d.y - 210), d.to ? `= ${v.player(d.to).name}` : `+${STEAL}`, INK, 88, true); fx.hitstop(0.08); for (const [x, y] of [[d.x0, d.y0], [d.x, d.y]] as const) fx.burst({ x, y: y - 60, n: 14, kind: 'star', color: ['#ffd84a', c], size: 32, speed: 460 }); fx.ring(d.x, d.y - 60, { color: '#ffd84a', to: 260, width: 22, life: 0.5 }); }
