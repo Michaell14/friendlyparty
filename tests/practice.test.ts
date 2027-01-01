@@ -1,9 +1,12 @@
-/** Trying a game out before it counts: who plays, what it costs in time, and that nothing of it is left in the real one. */
+/** The practice beside the rules: everybody is in it, nothing of it counts, and it is over when all are ready. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client, host, sleep, tinyLogic, tinyMeta, type Host } from './serverKit';
 import type { PartyOptions } from '../server/app';
 import type { RoomTimings } from '../server/room';
+import { ROSTER } from '@/characters/roster';
 import { simulate } from '@/dev/simulate';
+import { loadLogic } from '@/games/logics';
+import { gameMeta } from '@/games/registry';
 import { GameRunner } from '@/shared/runner';
 import { defineLogic } from '@/shared/types';
 
@@ -24,61 +27,27 @@ async function reading(n: number, timings: Partial<RoomTimings> = {}, opts: Part
 afterEach(async () => { vi.restoreAllMocks(); for (const c of clients.splice(0)) c.vanish(); await h?.stop(); });
 
 describe('practice', () => {
-  it('runs the game for those who ask for it, and the computer plays the others', async () => {
+  it('begins by itself, and everybody is at their own controls', async () => {
     const { screen, people: [a, b, c] } = await reading(3);
-    a!.ui({ a: 'practice', on: true });
-    await a!.until(() => a!.ctl, 'the controller');
-    await screen.until(() => screen.state?.bots?.length === 3, 'the picture');
+    for (const p of [a, b, c]) await p!.until(() => p!.ctl, 'the controller');
+    await screen.until(() => screen.state?.t > 0, 'the picture');
     expect(screen.phase).toBe('intro');
-    expect(screen.shell!.practice).toMatchObject({ pids: [a!.you], teams: screen.shell!.game!.teams });
-    expect(screen.state.bots).not.toContain(a!.you);
-    // Somebody who is still reading has no hands on it, whatever their phone sends.
+    expect(screen.shell!.practice!.teams).toEqual(screen.shell!.game!.teams);
+    expect(screen.state.bots).toEqual(screen.shell!.players.filter((p) => p.bot).map((p) => p.id));
     a!.send({ t: 'p', x: 1, y: 0, b: 0, at: Date.now() }); b!.send({ t: 'p', x: -1, y: 0, b: 0, at: Date.now() });
-    await screen.until(() => screen.state.xs[a!.you!] === 1, 'the stick');
-    expect(screen.state.xs[b!.you!]).not.toBe(-1);
-    b!.ui({ a: 'practice', on: true });
-    await screen.until(() => !screen.state.bots.includes(b!.you), 'b takes over');
-    a!.ui({ a: 'practice', on: false });
-    await screen.until(() => screen.state.bots.includes(a!.you), 'the computer takes over');
-    expect(screen.shell!.practice!.pids).toEqual([b!.you]);
-    expect(screen.state.bots).toContain(c!.you);
+    await screen.until(() => screen.state.xs[a!.you!] === 1 && screen.state.xs[b!.you!] === -1, 'both sticks');
   });
 
-  it('gives everybody the long time, also when somebody who is ready was the first to try', async () => {
-    const { people: [a, b], left, screen } = await reading(4, { intro: 8, practice: 60, practiceMore: 9 });
-    a!.ui({ a: 'ready' }); a!.ui({ a: 'practice', on: true });
-    await a!.until(() => a!.ctl, 'the controller');
-    expect(left()).toBeLessThan(8);
-    b!.ui({ a: 'practice', on: true });
-    await screen.until(() => screen.shell!.practice?.pids.length === 2, 'both');
-    expect(left()).toBeGreaterThan(50);
-  });
-
-  it('waits a moment for a phone that drops out, and ends when it stays away', async () => {
-    const { people: [a], left, screen } = await reading(3, { intro: 8, practice: 60, mostReady: 1, dropToBot: 0.6 });
-    a!.ui({ a: 'practice', on: true });
-    await a!.until(() => a!.ctl, 'the controller');
-    a!.vanish();
-    await screen.until(() => screen.shell!.players.some((p) => !p.connected), 'the phone to be gone');
-    expect(left()).toBeGreaterThan(50);
-    expect(screen.shell!.practice).toBeTruthy();
-    await screen.until(() => !screen.shell!.practice, 'the end of practice');
-    expect(left()).toBeLessThan(9);
-    expect(screen.phase).toBe('intro');
-  });
-
-  it('ends with the last one, and everybody is back at the rules', async () => {
-    const { screen, people: [a] } = await reading(2);
-    a!.ui({ a: 'practice', on: true });
-    await a!.until(() => a!.ctl, 'the controller');
-    a!.ui({ a: 'practice', on: false });
-    await a!.until(() => !a!.ctl && !a!.shell!.practice, 'the rules');
-    expect(screen.phase).toBe('intro');
+  it('leaves a moment for the title, and no longer than that', async () => {
+    const { screen } = await reading(2, { practice: 0.5 });
+    await screen.until(() => screen.shell!.practice, 'practice');
+    expect(screen.shell!.practice!.goAt - Date.now()).toBeGreaterThan(200);
+    await screen.until(() => screen.state?.t > 0, 'the start');
+    expect(Date.now()).toBeGreaterThanOrEqual(screen.shell!.practice!.goAt - 20);
   });
 
   it('begins again when it is over, and nothing of it counts', async () => {
     const { screen, people } = await reading(2, {}, { sec: 0.15 });
-    people[0]!.ui({ a: 'practice', on: true });
     await screen.until(() => screen.shell!.practice, 'practice');
     const first = screen.shell!.practice!.run;
     await screen.until(() => (screen.shell!.practice?.run ?? 0) >= first + 2, 'the third try');
@@ -90,67 +59,57 @@ describe('practice', () => {
     expect(screen.phases).toEqual(['lobby', 'intro', 'play', 'results']);
   });
 
-  it('is over as soon as everybody is ready, also those in the middle of it', async () => {
-    const { screen, people } = await reading(3);
-    people[0]!.ui({ a: 'practice', on: true });
-    await people[0]!.until(() => people[0]!.ctl, 'the controller');
-    const run = screen.shell!.game!.run, before = people[0]!.ctls;
-    people.forEach((p) => p.ui({ a: 'ready' }));
+  it('begins again after a while, so that whoever is out gets another go. A calm game is played to its end', async () => {
+    for (const countdown of [undefined, false] as const) {
+      const { screen } = await reading(2, { again: 0.3 }, { games: [tinyMeta('ffa', 'ffa', { countdown })] });
+      await screen.until(() => screen.state?.t > 0, 'the first try');
+      const first = screen.shell!.practice!.run;
+      await sleep(900);
+      expect(screen.shell!.practice!.run > first, `countdown ${countdown}`).toBe(countdown === undefined);
+      expect(screen.phase).toBe('intro');
+      if (countdown === undefined) { for (const c of clients.splice(0)) c.vanish(); await h.stop(); }
+    }
+  });
+
+  it('goes on for those who are ready, and is over as soon as everybody is', async () => {
+    const { screen, people } = await reading(3, { intro: 30, mostReady: 20 }), [a, b, c] = people;
+    for (const p of people) await p.until(() => p.ctl, 'the controller');
+    const run = screen.shell!.game!.run, tried = screen.shell!.practice!.run, before = a!.ctls;
+    a!.ui({ a: 'ready' }); b!.ui({ a: 'ready' });
+    await screen.until(() => screen.player(a!.you)!.ready && screen.player(b!.you)!.ready, 'two are ready');
+    a!.send({ t: 'p', x: 1, y: 0, b: 0, at: Date.now() });
+    await screen.until(() => screen.state?.xs[a!.you!] === 1, 'a still plays');
+    expect(screen.phase).toBe('intro'); expect(screen.shell!.practice!.run).toBe(tried);
+    c!.ui({ a: 'ready' });
     await screen.inPhase('play');
     expect(screen.shell!.game!.run).toBe(run);
     await screen.until(() => screen.state?.t > 0, 'the real one runs');
     // The old controller was taken away before the new one came, so no key is left pressed.
-    expect(people[0]!.ctls).toBe(before + 2);
-    // Everybody is at their own controls now.
-    expect(screen.state.bots).toEqual(screen.shell!.players.filter((p) => p.bot).map((p) => p.id));
+    expect(a!.ctls).toBe(before + 2);
   });
 
-  it('takes its time once, and no longer than it must', async () => {
-    const { screen, people: [a, b, c], left } = await reading(3, { intro: 10, practice: 60, practiceMore: 20, mostReady: 3 });
-    expect(left()).toBeLessThan(10.1);
-    a!.ui({ a: 'practice', on: true });
-    await screen.until(() => left() > 55, 'time to practise');
-    // Nobody can keep the room waiting by going in and out.
-    a!.ui({ a: 'practice', on: false });
-    await screen.until(() => left() < 10.1, 'the old end');
-    a!.ui({ a: 'practice', on: true });
-    await screen.until(() => screen.shell!.practice, 'practice');
-    expect(left()).toBeLessThan(10.1);
-    // The second one gets enough for a try.
-    b!.ui({ a: 'practice', on: true });
-    await screen.until(() => left() > 15 && left() < 20.1, 'a little more');
-    c!.ui({ a: 'ready' });
-    await screen.until(() => screen.player(c!.you)?.ready, 'c is ready');
-    expect(left()).toBeGreaterThan(14);
-  });
-
-  it('waits for the last ones as long as a try takes', async () => {
-    const { screen, people: [a, b, c], left } = await reading(3, { practice: 60, practiceMore: 20, mostReady: 3 });
-    a!.ui({ a: 'practice', on: true });
-    await screen.until(() => left() > 55, 'time to practise');
-    b!.ui({ a: 'ready' }); c!.ui({ a: 'ready' });
-    await screen.until(() => left() < 20.1, 'most are ready');
-    expect(left()).toBeGreaterThan(15);
-    // Ready and still in there: that changes nothing about the time.
-    b!.ui({ a: 'practice', on: true });
-    await screen.until(() => screen.shell!.practice?.pids.includes(b!.you!), 'b plays along');
-    expect(screen.player(b!.you)!.ready).toBe(true);
-    expect(left()).toBeLessThan(20.1);
+  it('does not keep the room waiting: the time is up with or without the last one', async () => {
+    const { screen, people: [a, b], left } = await reading(3, { intro: 30, mostReady: 1 });
+    expect(left()).toBeGreaterThan(25); expect(left()).toBeLessThan(30.1);
+    a!.ui({ a: 'ready' }); b!.ui({ a: 'ready' });
+    await screen.until(() => left() < 1.1, 'most are ready');
+    await screen.inPhase('play');
   });
 
   it('is not there for a game nobody may know yet', async () => {
-    const { screen, people } = await reading(3);
-    const room = h.party.rooms.get(screen.code) as any;
-    room.twist = { k: 'pirate' };
-    people[0]!.ui({ a: 'practice', on: true });
-    await sleep(60);
-    expect(room.practice).toBeUndefined();
+    const { screen, room } = await reading(3, { pirate: 5 });
+    // The first game of a party has no surprises, so this one is made by hand.
+    const r = room(); r.stopGame(); r.arrange = (id: string) => { r.twist = { k: 'pirate' }; return id; }; r.toIntro('ffa');
+    await screen.until(() => screen.shell!.twist, 'the pirates');
+    await sleep(80);
+    expect(r.phase).toBe('intro'); expect(r.practice).toBeUndefined(); expect(r.runner).toBeNull();
+    expect(screen.shell!.practice).toBeUndefined();
   });
 
   it('goes on when somebody comes, goes or falls asleep', async () => {
-    const { screen, people: [a, b], room } = await reading(4, {}, { games: [tinyMeta('ffa', 'ffa')] });
-    a!.ui({ a: 'practice', on: true }); b!.ui({ a: 'practice', on: true });
-    await screen.until(() => screen.shell!.practice?.pids.length === 2 && screen.state, 'both');
+    const { screen, people: [, b], room } = await reading(4);
+    await b!.until(() => b!.ctl, 'the controller');
+    await screen.until(() => screen.state, 'the picture');
     const token = b!.token!;
     b!.vanish();
     await screen.until(() => screen.state.bots.includes(b!.you), 'the computer plays for b');
@@ -160,13 +119,26 @@ describe('practice', () => {
     const late = await Client.player(h.port, screen.code, 'Lou'); clients.push(late);
     await screen.until(() => screen.shell!.practice!.teams.flat().includes(late.you!), 'the newcomer is in');
     expect(screen.shell!.practice!.teams.flat().sort()).toEqual(screen.shell!.game!.teams.flat().sort());
-    expect(room().runner.ctx.isBot(late.you)).toBe(true);
+    await late.until(() => late.ctl, 'a controller for the newcomer');
+    await screen.until(() => room().runner && !room().runner.ctx.isBot(late.you), 'the newcomer plays');
+  });
+
+  it('takes nobody for ready who is still choosing a character', async () => {
+    const { screen, people } = await reading(2, { intro: 30 });
+    const door = await Client.player(h.port, screen.code); clients.push(door);
+    await screen.until(() => screen.player(door.you), 'somebody at the door');
+    door.ui({ a: 'ready' });
+    door.ui({ a: 'react', emoji: '👏' }); people[0]!.ui({ a: 'ready' });
+    await screen.until(() => screen.player(people[0]!.you)!.ready, 'the other one');
+    expect(screen.player(door.you)!.ready).toBe(false);
   });
 
   it('that breaks costs no more than the game', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { screen, people } = await reading(2, {}, { games: [tinyMeta('ffa', 'ffa')], loadLogic: async () => { throw new Error('no such file'); } });
-    people[0]!.ui({ a: 'practice', on: true });
+    let broken = false;
+    const { screen, room } = await reading(2, {}, { loadLogic: async () => { if (broken) throw new Error('no such file'); return tinyLogic(30); } });
+    await screen.until(() => screen.shell!.practice, 'practice');
+    broken = true; room().rehearse();
     await screen.until(() => screen.phase !== 'intro', 'something else');
     expect(screen.shell!.practice).toBeUndefined();
     expect(log).toHaveBeenCalled();
@@ -174,10 +146,29 @@ describe('practice', () => {
 
   it('draws another odd one out than the round that counts, and says so to nobody', async () => {
     const secret = defineLogic({ create(ctx) { const state = { solo: 0 }; ctx.control('all', { kind: 'pad', buttons: [{ id: 'a', label: 'GO' }] }); return { state, tick() {}, bot() {} }; } });
-    const { screen, people, room } = await reading(4, {}, { games: [tinyMeta('who', '1vAll', { secretRoles: true })], loadLogic: async () => secret });
+    const { screen, room } = await reading(4, {}, { games: [tinyMeta('who', '1vAll', { secretRoles: true })], loadLogic: async () => secret });
+    await screen.until(() => screen.shell!.practice, 'practice');
+    expect(screen.shell!.practice!.solo).toBeNull();
     const odd = new Set<string>();
-    for (let i = 0; i < 24; i++) { people[0]!.ui({ a: 'practice', on: true }); await screen.until(() => screen.shell!.practice, 'practice'); odd.add(room().practice.solo); expect(screen.shell!.practice!.solo).toBeNull(); people[0]!.ui({ a: 'practice', on: false }); await screen.until(() => !screen.shell!.practice, 'rules'); }
+    for (let i = 0; i < 24; i++) { room().rehearse(); odd.add(room().practice.solo); }
     expect(odd.size).toBeGreaterThan(1);
+  });
+});
+
+describe('a job that takes long', () => {
+  // People read for 45 seconds at most. In that time practice has to get past the writing and drawing, also if nobody does anything.
+  it.each(['punch-line', 'bad-art-gallery', 'quick-on-the-draw', 'fake-news', 'on-the-dial', 'pass-it-on'])('is a short one in the practice of %s', async (id) => {
+    const meta = gameMeta(id)!, logic = await loadLogic(id);
+    const players = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `p${i}`, name: `P${i}`, char: ROSTER[i]!.id, color: '#ffffff', shape: 'circle', slot: i, bot: i > 3 })) as any[];
+    for (const part of ['practice', 'show'] as const) {
+      const seen = new Map<string, Set<string>>();
+      const runner = new GameRunner({ meta, logic, players, teams: meta.mode === 'teams' ? [['p0', 'p1', 'p4'], ['p2', 'p3', 'p5']] : players.map((p) => [p.id]), solo: null, seed: 5, stock: { part, by: 1 }, hooks: { control(pid, s) { if (s.kind !== 'info') seen.set(pid, (seen.get(pid) ?? new Set()).add(s.kind)); }, event() {}, buzz() {} } });
+      expect(runner.ctx.practice).toBe(part === 'practice');
+      runner.begin();
+      while (runner.time < 41) runner.step();
+      const moved = [...seen.values()].some((kinds) => kinds.size > 1);
+      if (part === 'practice') expect(moved, 'the next thing to do').toBe(true);
+    }
   });
 });
 

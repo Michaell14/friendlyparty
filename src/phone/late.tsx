@@ -13,7 +13,7 @@ export const preloadSurprises = () => { for (const f of [loadSurprises, loadFina
 /** Once per evening, at the very end. */
 export const { Screen: Finale } = load('finale', () => loadFinale().then((m) => ({ default: m.Finale as ComponentType })));
 
-export const Pirate = late('Pirate'), MissionCard = late('MissionCard'), Bets = late('Bets'), DuelScreen = late('DuelScreen');
+export const Pirate = late('Pirate'), DuelScreen = late('DuelScreen');
 
 const Key = late('GoldenKey');
 /** Only for people who are in the game; whether there is anything to grab the key works out itself. */

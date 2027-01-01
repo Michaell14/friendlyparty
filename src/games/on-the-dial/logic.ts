@@ -31,7 +31,8 @@ export interface State {
   even?: boolean;
 }
 
-const WRITE = 40, TUNE = 21, BET = 11;
+/** `TRY`: for the clue, in practice. */
+const TRY = 16, WRITE = 40, TUNE = 21, BET = 11;
 /** What is left for the last clue once the other one is in (shorter if nobody else has work), for the last hand on a dial, and for second thoughts about a bet. */
 const SECOND = 20, HURRY = 12, LAST_HAND = 6, THINK_TWICE = 3;
 /** Jammers keep typing until the clues are in, up to this many words each. */
@@ -104,7 +105,7 @@ export default defineLogic<State>({
       state.radios = [0, 1].map((t) => ({ id: t, left: secret[t]!.set.left, right: secret[t]!.set.right, tuner: teams[t]![(no - 1) % teams[t]!.length]!, clue: null, jam: null, target: null, stop: null, got: null }));
       state.marks = [0, 1].flatMap((t) => mates(t).map((id) => ({ id, x: 50, on: false, set: false })));
       state.bets = {}; state.traps = [0, 0];
-      phase('clue', WRITE * ctx.patience);
+      phase('clue', (ctx.practice ? TRY : WRITE) * ctx.patience);
       for (const pid of ids) { const h = hand(pid); h.text = null; h.next = 0; h.words = []; h.say = null; h.want = state.radios[side(pid)]!.tuner === pid ? Number(rng.chance(0.5)) : 1 + Math.floor(rng.next() * 1.6 + ctx.skill(pid) * 1.2); h.tries = 0; h.plan = ctx.time + rng.range(4, 8.5) + (1 - ctx.skill(pid)) * 3 + (state.radios[side(pid)]!.tuner === pid ? 1.5 : 0); }
       ctx.sfx(last ? 'sting_reveal' : 'channel_flip', { vol: 0.7 }); ctx.sfx('static_burst', { vol: 0.35 });
       if (last) ctx.banner('ONE RADIO FOR ALL', { sub: 'Same spot. The closest team takes three extra.', color: '#ffd98a', sec: 2.2 });

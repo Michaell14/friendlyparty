@@ -31,7 +31,7 @@ async function preload() {
   await loadCast();
   preloadController();
   const later = await show().catch(() => null);
-  later?.preloadLesson(); later?.preloadPictures(); preloadSurprises();
+  later?.preloadPictures(); preloadSurprises();
 }
 /** For the rare phone that gets here before its download: nothing for a moment, then the usual face. */
 function Soon() {
@@ -59,7 +59,7 @@ function Screen({ editing, edit }: { editing: boolean; edit: (on: boolean) => vo
   switch (s.phase) {
     case 'lobby': return editing ? <Profile key="edit" done={() => edit(false)} /> : <Lobby edit={() => edit(true)} />;
     case 'guide': return <Guide />;
-    case 'intro': return practising(s, m.id) ? <Play /> : <Intro />;
+    case 'intro': return <Intro />;
     case 'play': return <Play />;
     case 'results': return <Results />;
     case 'standings': return <Standings />;
@@ -112,7 +112,7 @@ export function Remote({ tools, mirror }: { tools?: ComponentChildren; /** the l
 
   const seated = !!s && !!m && st !== 'failed';
   const look = m ? PLAYER_COLORS[m.slot] : null;
-  const screen = !seated ? 'join' : !m.entered || (editing && s.phase === 'lobby') ? 'profile' : practising(s, m.id) ? 'play' : s.phase; // in practice it is the remote of the game, as it will be
+  const screen = !seated ? 'join' : !m.entered || (editing && s.phase === 'lobby') ? 'profile' : practising(s, m.id) ? 'play' : s.phase; // while the rules are on it is the remote of the game already
   return (
     <div class={`rm rm-is-${screen}`} ref={box} style={look ? { '--me': look.color, '--me-dark': look.dark } : { '--me': 'var(--cyan)', '--me-dark': '#0a8792' }} data-screen={screen}>
       <div class="rm-in" inert={!!sheet.value}>

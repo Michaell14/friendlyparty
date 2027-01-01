@@ -90,7 +90,7 @@ export function fitsGame(k: TwistKind, m: GameMeta): boolean {
   switch (k) {
     case 'pirate': return canPirate(m);
     // A second secret would drown the first.
-    case 'mission': return !m.secretRoles;
+    case 'mission': return !m.secretRoles && !m.secretCards;
     // It flies over the top of the picture, and that is where a quiz writes its question.
     case 'antenna': return m.duration >= 40 && !READING.has(m.category);
     default: return true;

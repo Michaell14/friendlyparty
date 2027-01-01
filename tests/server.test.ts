@@ -28,8 +28,6 @@ describe('the instructions', () => {
     await screen.until(() => !!screen.shell!.game?.keys, 'keys');
     expect(screen.shell!.game!.keys!.crew).toEqual({ kind: 'pad', stick: true, buttons: [{ id: 'a', label: 'GO' }] });
     expect(!!screen.shell!.game!.keys!.solo).toBe(!!screen.shell!.game!.solo);
-    // Only looking: nobody holds a controller yet.
-    expect(people.every((p) => p.ctl === null)).toBe(true);
     const late = await tv(screen.code);
     expect(late.shell!.game!.keys).toEqual(screen.shell!.game!.keys);
   });

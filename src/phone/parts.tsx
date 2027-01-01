@@ -6,7 +6,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import type { Mood, Pose } from '@/characters/paint';
 import { audio } from '@/engine/audio';
 import { calmNow } from '@/engine/calm';
-import { me, partyNow, shell, ui, vibrate } from '@/engine/net';
+import { me, note, partyNow, shell, ui, vibrate } from '@/engine/net';
 import { nudges, practising } from '@/shared/intro';
 import { DUEL_CUES, duelOutcomeAt, resultCues } from '@/shared/night';
 import { REACTIONS, type RoomPlayer, type ShellState } from '@/shared/protocol';
@@ -19,7 +19,7 @@ import { Icon, type IconName } from './icons';
 import { ordinal } from './words';
 
 /** Which sheet covers the remote. One at a time. */
-export type SheetName = 'menu' | 'comfort' | 'leave' | 'end' | 'settings' | 'games' | 'album' | { player: Pid };
+export type SheetName = 'menu' | 'mission' | 'comfort' | 'leave' | 'end' | 'settings' | 'games' | 'album' | { player: Pid };
 export const sheet = signal<SheetName | null>(null);
 export function openSheet(s: SheetName) { audio.unlock(); audio.sfx('ui_open'); sheet.value = s; }
 export function closeSheet() { if (sheet.value) audio.sfx('ui_close'); sheet.value = null; }
@@ -58,12 +58,13 @@ export function useStanding(m: RoomPlayer | null, s: ShellState | null): { score
 export function TopBar({ slim, tools }: { slim?: boolean; tools?: ComponentChildren }) {
   const m = me.value, s = shell.value, { score, rank } = useStanding(m, s);
   const gold = s?.phase === 'play' && s.twist?.k === 'antenna' && s.twist.by === m?.id;
-  if (m && s && practising(s, m.id)) return <TryBar s={s} m={m} tools={tools} />;
+  const fresh = useMoments([3]) < 1 && s?.phase === 'play' && trying.value?.run === s.game?.run;
+  if (m && s && practising(s, m.id)) return <ReadyBar s={s} m={m} tools={tools} />;
   return (
     <header class={`rm-top${slim ? ' rm-top-slim' : ''}`}>
       {m && <Bust char={m.char} color={m.color} class="rm-top-face" />}
-      <p class={`rm-top-name${m && m.name.length > 9 ? ' is-long' : ''}`}>{m?.entered && m.name ? <><b>{m.name}</b><Shape shape={m.shape} color={m.color} /></> : <><b>Party {s?.code}</b></>}</p>
-      {!!m?.entered && !!s && s.round > 0 && s.phase !== 'finale' && (!slim || gold) && <p class="rm-top-score"><b>{score}</b> <small>{score === 1 ? 'pt' : 'pts'}</small>{gold ? <i class="is-gold"><Icon name="antenna" /><span class="sr">Golden antenna: </span>+{WORTH.antenna}</i> : rank !== null && <i>{ordinal(rank)}</i>}</p>}
+      {fresh ? <p class="rm-top-now display" role="status">{trying.value!.secret ? 'New secret: peek!' : 'Now it counts!'}</p> : <p class={`rm-top-name${m && m.name.length > 9 ? ' is-long' : ''}`}>{m?.entered && m.name ? <><b>{m.name}</b><Shape shape={m.shape} color={m.color} /></> : <><b>Party {s?.code}</b></>}</p>}
+      {!fresh && !!m?.entered && !!s && s.round > 0 && s.phase !== 'finale' && (!slim || gold) && <p class="rm-top-score"><b>{score}</b> <small>{score === 1 ? 'pt' : 'pts'}</small>{gold ? <i class="is-gold"><Icon name="antenna" /><span class="sr">Golden antenna: </span>+{WORTH.antenna}</i> : rank !== null && <i>{ordinal(rank)}</i>}</p>}
       {tools}
       <button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button>
     </header>
@@ -71,25 +72,31 @@ export function TopBar({ slim, tools }: { slim?: boolean; tools?: ComponentChild
 }
 
 /** True once everybody else is waiting for this person: their own phone says so before the TV tells the room. It also buzzes. */
-export function useCalled(s: ShellState, m: RoomPlayer, cast = true): boolean {
+export function useCalled(s: ShellState, m: RoomPlayer): boolean {
   const others = s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.ready);
-  const slow = useMoments([nudges(s).phone]) > 0 && cast && !m.ready && others, called = useRef(slow);
+  const slow = useMoments([nudges(s).phone]) > 0 && !m.ready && others, called = useRef(slow);
   useEffect(() => { if (slow && !called.current) { called.current = true; vibrate([60, 80, 60]); audio.sfx('ding'); } }, [slow]);
   return slow;
 }
-export const getReady = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
+export const getReady = () => { audio.unlock(); audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
+/** All or nothing: the answer is what makes somebody ready, and it can be changed until the last one is. */
+export const BETS = [{ id: 'safe', name: 'Play safe', color: 'var(--cyan)' }, { id: 'all', name: 'All in', color: 'var(--magenta)' }] as const;
 
-/** The bar while the coming game is being tried out. It leads on: back to the rules, or ready for the round that counts. */
-function TryBar({ s, m, tools }: { s: ShellState; m: RoomPlayer; tools?: ComponentChildren }) {
-  const slow = useCalled(s, m), leave = press(() => ui({ a: 'practice', on: false }), 'ui_close');
+/** The game that is tried out with this remote, as far as the bar has to know it: the instructions tell, since names and rules come with them. When it is on for real, the bar says so. */
+export const trying = signal<{ run: number; role?: string; secret?: boolean } | null>(null);
+
+/** The bar while the rules are on: below it is the remote of the coming game, and nothing counts until everybody has pressed Ready. */
+function ReadyBar({ s, m, tools }: { s: ShellState; m: RoomPlayer; tools?: ComponentChildren }) {
+  const slow = useCalled(s, m), mission = s.twist?.k === 'mission' && note.value.mission, [read, setRead] = useState(false);
+  const bet = s.twist?.k === 'allin' ? note.value.bet ?? 'none' : null, role = trying.value?.run === s.game!.run && trying.value.role;
   return (
-    <header class="rm-top rm-top-slim rm-top-try">
-      <button type="button" class="rm-try-back" aria-label="Back to the rules" onClick={leave}><Icon name="left" /><span>Rules</span></button>
-      <b class="rm-try-name">Practice</b>
-      {m.ready ? <p class="rm-try-ok" role="status"><Icon name="check" />Ready</p>
-        // All or nothing: the answer is the way to get ready, and it is asked next to the rules.
-        : s.twist?.k === 'allin' ? <button type="button" class={`rm-try-go${slow ? ' is-slow' : ''}`} onClick={leave}>Your bet</button>
-        : <button type="button" class={`rm-try-go${slow ? ' is-slow' : ''}`} onClick={() => { audio.unlock(); getReady(); }}>Ready</button>}
+    <header class={`rm-top rm-top-slim rm-top-try${slow ? ' is-slow' : ''}`}>
+      {bet ? <div class="rm-bets" role="radiogroup" aria-label="Play safe or go all in">{BETS.map((b) => (
+        <button type="button" role="radio" key={b.id} aria-checked={bet === b.id} class="rm-try-go" style={{ '--c': b.color }} onClick={press(() => ui({ a: 'bet', v: b.id }), 'ui_lock')}>{bet === b.id && <Icon name="check" />}{b.name}</button>
+      ))}</div> : <>
+        {mission ? <button type="button" class={`rm-try-job${read ? '' : ' is-new'}`} aria-haspopup="dialog" onClick={() => { setRead(true); openSheet('mission'); }}><Icon name="mask" />Mission</button> : <b class={`rm-try-name${role ? ' is-part' : ''}`}>{role ? <><small>Practice {s.game!.solo === m.id ? 'as' : 'with'}</small>{role.replace(/^the /i, '')}</> : 'Practice'}</b>}
+        {m.ready ? <p class="rm-try-ok" role="status"><Icon name="check" />Ready</p> : <button type="button" class="rm-try-go" onClick={getReady}>Ready</button>}
+      </>}
       {tools}
       <button type="button" class="rm-top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => openSheet('menu')}><Icon name="menu" /></button>
     </header>

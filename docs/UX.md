@@ -38,8 +38,7 @@ How long and how loud a party is, and what comes in which order: [PACING.md](PAC
 | --- | --- | --- |
 | Lobby | TV: code, who is here | Phone: my name and character |
 | Vote | Phone: three cards | TV: the same cards, who has voted, time left |
-| Instructions | TV: goal and picture | Phone: my control, "Practice" and "Ready" |
-| Practice | TV: the game at five sixths of its size, the goal, who is ready | Phone: the control exactly as in the game; above it back to the rules, and "Ready" |
+| Instructions with practice | TV: the running game at two thirds of its size, beside it the goal and the keys, below it who is ready. On the frame: "Practice"; no label lies in the picture | Phone: the control exactly as in the game, and above it which part is mine and one key: "Ready" |
 | Play | TV. Writing, drawing and secrets: phone | Phone: only the control. TV during writing: who is done |
 | Results, standings, finale | TV | Phone: my own result, never before the TV shows it; reactions |
 | Break | TV: time left, standings, QR and code | Phone: the same time; the host can skip or add a minute |
@@ -114,7 +113,7 @@ How long and how loud a party is, and what comes in which order: [PACING.md](PAC
 ### 2.7 Waiting
 - Waiting is a complaint that keeps coming back in reviews of party games (Weak, Q2). For each game, go through every phase and every role: what does this person do?
 - **End a phase as soon as everyone active is done.** No clock keeps running for nobody.
-- **After "Ready" or "Sent"** there is still something to touch: reactions, your character, or a round of practice. Say who is missing, by face and name. Remind the slow phone first, then show it on the TV.
+- **After "Ready" or "Sent"** there is still something to touch: reactions, your character, or the practice, which goes on until the last one is ready. Say who is missing, by face and name. Remind the slow phone first, then show it on the TV.
 - A phone that is gone for 4 seconds: a computer player takes over, and hands back as soon as it returns.
 - **Out of a game:** within 1 second the phone turns into another role, such as a ghost, explained in 6 words. No buttons that do nothing.
 - Nothing longer than 3 seconds that cannot be skipped. In the finale one press goes one moment further, a second of holding goes to the final table, and while the winner is up

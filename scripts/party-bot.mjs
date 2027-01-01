@@ -9,7 +9,7 @@
  *          --rounds 5    length for --start: 5, 8, 14 or 22
  *          --surprise K  every round but the first gets this surprise: pirate, envelope, mission, allin, antenna, duel (dev server only)
  *          --idle        join only: no votes, no ready, no play        --no-ready   leave the intro to its timer
- *          --practice    try every game out first, and get ready half a minute later; the last one never does
+ *          --practice    take their time over the practice: ready only after half a minute, and the last one never
  *          --finale N    the first player ends the party after N games  --secs 600  leave after this time
  * Stop with Ctrl+C: the players keep their seats for a while, as phones with a dead battery would.
  * scripts/soak.mjs borrows fiddle() from here; the party itself only starts when this file is run by hand.
@@ -92,7 +92,7 @@ async function player(i, room) {
     await sleep(rnd(500, 3200));
     if (!still()) return;
     if (s.phase === 'guide' && s.guide && (!s.guide.chooser || s.guide.chooser === me)) ui({ a: 'vote', id: pick(s.guide.options) });
-    if (s.phase === 'intro' && has('practice')) { ui({ a: 'practice', on: true }); await sleep(20_000 + 4000 * i); if (!still() || i === n - 1) return; }
+    if (s.phase === 'intro' && has('practice')) { await sleep(20_000 + 4000 * i); if (!still() || i === n - 1) return; }
     if (s.phase === 'intro' && !has('no-ready')) ui(s.twist?.k === 'allin' ? { a: 'bet', v: pick(['safe', 'all']) } : { a: 'ready' });
     if (s.phase === 'duel' && s.duel?.pids.includes(me)) { await sleep(rnd(2000, 6000)); if (still()) ui({ a: 'duel', v: pick(['split', 'steal']) }); }
     if (s.phase === 'results' && Math.random() < 0.5) ui({ a: 'react', emoji: pick(['😂', '🔥', '👏', '😱', '💀', '😭']) });
@@ -106,7 +106,7 @@ async function player(i, room) {
   ui({ a: 'profile', name: NAMES[i % NAMES.length], done: true });
   done = true;
   void (async function play() {
-    for (;;) await sleep((shell?.phase === 'play' || shell?.practice?.pids.includes(me)) && spec && !shell.paused && !has('idle') ? fiddle(ws, spec, Date.now() + offset) : 400);
+    for (;;) await sleep((shell?.phase === 'play' || shell?.practice) && spec && !shell.paused && !has('idle') ? fiddle(ws, spec, Date.now() + offset) : 400);
   })();
   return { ws, ui, ready: () => done };
 }

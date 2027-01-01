@@ -180,6 +180,7 @@ export class GameRunner {
         hooks.event({ e: 'fx', name: 'finish', data: { winners, winner: result.winner ?? null, success: result.success ?? null } });
       },
       patience: opts.patience ?? 1,
+      practice: opts.stock?.part === 'practice',
       isBot: (pid) => self.autos.has(pid),
       skill: (pid) => self.skills.get(pid) ?? 0.5,
     };

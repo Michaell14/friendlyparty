@@ -2,7 +2,7 @@
 import { Suspense } from 'preact/compat';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { easy, leftHanded, setEasy, setLeftHanded } from '@/controller/comfort';
-import { isVip, leaveParty, me, setView, shell, ui, you } from '@/engine/net';
+import { isVip, leaveParty, me, note, setView, shell, ui, you } from '@/engine/net';
 import { navigate, route, showPicture } from '@/route';
 import { load } from '@/screen';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
@@ -96,7 +96,7 @@ function MenuSheet() {
       else { await navigator.clipboard.writeText(url); setShared(true); }
     } catch { /* closed the share sheet, or no clipboard: the code is on screen anyway */ }
   };
-  const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? (s.practice ? 'Start the game now' : 'Skip instructions') : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
+  const skip = s?.phase === 'intro' && s.twist?.k !== 'pirate' ? (s.practice ? 'Start the game now' : 'Skip ahead') : s?.phase === 'guide' ? 'Stop voting now' : 'Skip ahead';
   const then = (fn: () => void) => () => { closeSheet(); fn(); };
   return (
     <Sheet title="Menu" key="menu">
@@ -186,6 +186,20 @@ function SettingsSheet() {
   );
 }
 
+/** Read once behind your hand, and closed again. */
+function MissionSheet() {
+  const job = note.value.mission, hide = () => { if (document.hidden) closeSheet(); };
+  // A phone that is put away or handed round shows nothing.
+  useEffect(() => { document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide); }, []);
+  if (!job) return <Gone />;
+  return (
+    <Sheet title="Secret mission">
+      <div class="rm-job"><p><b class="display">{job.title}</b>{job.text}</p><i class="display">+{job.points}</i></div>
+      <Button wide color="yellow" onPress={closeSheet}>Got it</Button>
+    </Sheet>
+  );
+}
+
 /** What was open has lost its reason: that player has left, or somebody else runs the menus now. An open sheet locks the remote below it, so one that shows nothing has to close. */
 function Gone() {
   useEffect(() => { sheet.value = null; });
@@ -199,6 +213,7 @@ export function Sheets() {
   if (which === 'settings') return desk ? <SettingsSheet /> : <Gone />;
   if (which === 'games') return desk ? <Suspense fallback={null}><GamesSheet key="games" /></Suspense> : <Gone />;
   if (which === 'album') return shell.value?.phase === 'finale' ? <Suspense fallback={null}><AlbumSheet key="album" /></Suspense> : <Gone />;
+  if (which === 'mission') return <MissionSheet key="mission" />;
   if (which === 'comfort') return <ComfortSheet key="comfort" />;
   if (which === 'leave') return <LeaveSheet key="leave" />;
   if (which === 'end') return <EndSheet key="end" />;

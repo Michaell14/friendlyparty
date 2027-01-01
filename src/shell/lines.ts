@@ -20,7 +20,7 @@ export type Occasion =
   | 'pirate' | 'pirateoff' | 'envelope' | 'timesone' | 'timestwo' | 'timesthree' | 'mission' | 'missiondone' | 'missionfail' | 'allin' | 'allinwon' | 'allinlost' | 'antenna'
   | 'duel' | 'duelsplit' | 'duelsteal' | 'duelboth'
   // between the games
-  | 'practice' | 'forreal' | 'votetie' | 'remote' | 'zapping' | 'breather' | 'breakover' | 'lastdouble' | 'lasttriple' | 'lastfour';
+  | 'practice' | 'forreal' | 'redeal' | 'votetie' | 'remote' | 'zapping' | 'breather' | 'breakover' | 'lastdouble' | 'lasttriple' | 'lastfour';
 
 /** How a line is printed: the recording script is written with typewriter apostrophes. */
 export const said = (l: Line): string => l.text.replaceAll("'", '’');

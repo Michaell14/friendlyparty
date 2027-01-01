@@ -4,7 +4,8 @@ import { DOT, LATE, REPLAY, UNVEIL } from './timing';
 import { AT_WORK, botPainting, pack, REMARKS, STATEMENTS, TITLES } from './art';
 
 /** Seconds to paint, to invent a title, to guess, and to buy. A phase ends early once everybody is done. */
-const DRAW = 72, TITLE = 28, GUESS = 18, SALE = 15;
+/** `TRY`: in practice. */
+const TRY = { draw: 18, title: 10 }, DRAW = 72, TITLE = 28, GUESS = 18, SALE = 15;
 /** Seconds that are left once everybody waits for one person. */
 const HURRY = { draw: 15, title: 9, guess: 6, sale: 6 };
 /** Paintings under the hammer: all of them with four players. Large parties have more titles to read, so they get three. The rest is shown afterwards. */
@@ -132,7 +133,7 @@ export default defineLogic<State>({
       state[`art_${artist}`] = arts.get(artist)!;
       fakes = new Map(); picks = new Map();
       const others = ctx.ids.filter((id) => id !== artist);
-      begin('title', T(TITLE) + UNVEIL + REPLAY * 0.6, others);
+      begin('title', T(ctx.practice ? TRY.title : TITLE) + UNVEIL + REPLAY * 0.6, others);
       state.slots = Math.max(MIN_LABELS, others.length + 1);
       ctx.hud({ label: stake() > 1 ? 'Last lot ×2' : `Lot ${state.lot}/${state.lots}` });
       if (stake() > 1) { ctx.banner('Last lot!', { sub: 'Double money', sec: 1.3 }); ctx.sfx('bell'); }
@@ -305,9 +306,10 @@ export default defineLogic<State>({
       } else if (state.phase === 'title') { ctx.hud({ timer: null }); guess(); } else if (state.phase === 'guess') reveal(); else if (state.phase === 'sale') sell();
     }
 
-    begin('draw', T(DRAW), ctx.ids);
+    const draw = T(ctx.practice ? TRY.draw : DRAW);
+    begin('draw', draw, ctx.ids);
     for (const id of ctx.ids) deal(id, { kind: 'draw', prompt: `Draw ${prompts.get(id)!.text}`, endsAt: ends, maxStrokes: 120, key: 'draw' });
-    ctx.hud({ label: 'Paint!', timer: Math.ceil(T(DRAW)) }); showScores();
+    ctx.hud({ label: 'Paint!', timer: Math.ceil(draw) }); showScores();
 
     /* ----------------------------------------------------------------- bots */
 
@@ -316,7 +318,7 @@ export default defineLogic<State>({
       const key = `${state.phase}${state.lot}`;
       let p = plans.get(id);
       if (p?.key !== key) {
-        const quick = ctx.skill(id), [a, b] = state.phase === 'draw' ? [17, 35] : state.phase === 'title' ? [UNVEIL + REPLAY + 2, 15] : state.phase === 'guess' ? [3, 8] : [4.5, 8.5];
+        const quick = ctx.skill(id), [a, b] = state.phase === 'draw' ? (ctx.practice ? [7, 16] : [17, 35]) : state.phase === 'title' ? [UNVEIL + REPLAY + 2, 15] : state.phase === 'guess' ? [3, 8] : [4.5, 8.5];
         plans.set(id, p = { key, at: Math.min(ends - 1.5, ctx.time + a + (b - a) * Math.min(1, Math.max(0, rng.range(0, 1) * 0.75 + (1 - quick) * 0.3))), chat: ctx.time + rng.range(3, 9) });
       }
       return p;

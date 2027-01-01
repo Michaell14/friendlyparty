@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 58,
   title: 'Fake News',
   tagline: 'One headline is true. The rest is your fault.',
+  secretCards: true,
   mode: 'ffa',
   category: 'words',
   view: '2d',

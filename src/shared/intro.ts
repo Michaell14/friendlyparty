@@ -1,5 +1,5 @@
 /** The timing and the wording of the instructions, the same on the TV and on every phone. */
-import type { Pid } from './types';
+import type { GameMeta, Pid } from './types';
 import type { RoomPlayer, ShellState } from './protocol';
 
 /* ---------------------------------------------------------- the demonstration */
@@ -33,10 +33,12 @@ export const unready = (s: Pick<ShellState, 'players'>): RoomPlayer[] => s.playe
 
 /* ---------------------------------------------------------- trying it out */
 
-/** What is being played right now, if anything: the game itself or, during the instructions, the run in which people try it out. */
+/** What is being played right now, if anything: the game itself or, during the instructions, the run beside them. */
 export const onAir = (s: Pick<ShellState, 'phase' | 'game' | 'practice'>) => (s.phase === 'play' ? s.game : s.phase === 'intro' ? s.practice ?? null : null);
-/** Whether this person is trying it out. Everybody else is still reading, and the computer plays their character meanwhile. */
-export const practising = (s: Pick<ShellState, 'phase' | 'practice'>, id: Pid | undefined): boolean => s.phase === 'intro' && !!id && !!s.practice?.pids.includes(id);
+/** Whether this person has the remote of the coming game in their hands while the rules are on. Not those who came after the casting or are still choosing a character, and of a pirate broadcast nobody knows a thing. */
+export const practising = (s: Pick<ShellState, 'phase' | 'game' | 'twist' | 'players'>, id: Pid | undefined): boolean => s.phase === 'intro' && s.twist?.k !== 'pirate' && s.players.some((p) => p.id === id && p.entered) && !!s.game?.teams.some((t) => t.includes(id!));
+/** The part somebody plays in a game with two. Nobody is told which one in a game with a secret. */
+export const roleOf = (meta: GameMeta, game: Pick<NonNullable<ShellState['game']>, 'solo'>, id: Pid) => (!meta.secretRoles && meta.roles ? (game.solo === id ? meta.roles.solo : meta.roles.crew) : null);
 
 /* ---------------------------------------------------------- words */
 

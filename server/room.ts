@@ -49,12 +49,14 @@ export const TIMINGS = {
   oneMissing: 5,
   /** Time to enjoy which channel won. */
   reveal: PICK_CUES.total,
-  /** Instructions wait for everyone to press ready, but not forever. */
+  /** The rules, with the game beside them to practise. They wait for everyone to press ready, but not forever. */
   intro: 45, introAlone: 6,
   /** ... shorter for a game this room has played before, and nobody waits longer than this once most are ready. */
-  introAgain: 20, mostReady: 15,
-  /** From the moment the first one tries the game out. Whoever joins them for the first time has at least `practiceMore` left; once most people are ready, nobody has more than that. */
-  practice: 120, practiceMore: 30,
+  introAgain: 20, mostReady: 10,
+  /** The first try starts when the title has been read out and the picture is there; every later one after `opening`. */
+  practice: 2.4,
+  /** Games of skill begin again after this long, so whoever is out gets another go. The calm ones are played to the end. */
+  again: 20,
   countdown: COUNTDOWN_SEC, opening: 1.2,
   results: 8.5, standings: 7,
   /** Standings late in a long party when nobody changed places. */
@@ -170,13 +172,8 @@ export class Room {
   private snapN = 0;
   private snapWait = 0;
   private acc = 0;
-  /** The coming game being tried out, see ShellState.practice, and when the instructions would have ended without that. */
+  /** The coming game being tried out, see ShellState.practice. */
   private practice: (NonNullable<ShellState['practice']> & { seed: number }) | undefined;
-  private introEnds = 0;
-  /** Who has tried it out already: only the first time buys more time, or one prankster could keep everybody waiting. */
-  private tried = new Set<Pid>();
-  /** Somebody who was not ready has tried it, and with that everybody got the long time. */
-  private granted = false;
   private rng = createRng(randomInt(2 ** 31));
   private freePlay = false;
   private loading = false;
@@ -282,7 +279,7 @@ export class Room {
   }
 
   /** Whether this person is at the controls of what is running, and not the computer. */
-  private plays(seat: Seat) { return !seat.bot && seat.connected && seat.entered && (!this.practice || this.practice.pids.includes(seat.id)); }
+  private plays(seat: Seat) { return !seat.bot && seat.connected && seat.entered; }
 
   private absent(seat: Seat, since: number) {
     seat.connected = false; seat.droppedAt = since;
@@ -356,7 +353,7 @@ export class Room {
       if (this.seats.length >= MAX_PLAYERS) return undefined;
       seat = this.addSeat(false);
       seat.door = { was: null, run: 0 };
-      if (this.phase === 'intro' && this.enlist(seat.id)) { seat.door.run = this.game!.run; if (this.practice) this.rehearse(this.practice.pids); }
+      if (this.phase === 'intro' && this.enlist(seat.id)) { seat.door.run = this.game!.run; if (this.practice) this.rehearse(); }
     }
     // The character's own name until they have typed one: that is who the TV shows anyway.
     seat.name = botName(seat.char); seat.entered = false; seat.ready = false;
@@ -400,8 +397,7 @@ export class Room {
     } else if (this.phase === 'intro' && g && run === g.run) {
       g.teams = g.teams.map((t) => t.filter((id) => id !== seat.id)).filter((t) => t.length);
       this.removeSeat(seat);
-      const pids = this.practice?.pids.filter((id) => id !== seat.id);
-      if (pids?.length) this.rehearse(pids); else if (pids) this.stopGame();
+      if (this.practice) this.rehearse();
     } else if (plays) {
       seat.bot = seat.filler = seat.passing = seat.entered = seat.ready = seat.connected = true; seat.token = ''; seat.name = botName(seat.char); seat.droppedAt = 0;
       this.runner?.setAuto(seat.id, true);
@@ -555,7 +551,6 @@ export class Room {
         if (this.phase === 'lobby') this.removeSeat(target);
         else if (target.door) this.release(target);
         else if (!target.bot) {
-          this.stopTrying(target);
           // The seat plays on as a bot under a bot's name: the old one may be the reason for the kick.
           target.bot = true; target.left = true; target.token = ''; target.conn = null; target.name = botName(target.char); target.entered = true; target.ready = true;
           if (this.guide) delete this.guide.votes[target.id];
@@ -585,17 +580,12 @@ export class Room {
         return;
       }
       case 'ready':
-        if (!seat || this.phase !== 'intro' || this.twist?.k === 'pirate') return;
+        if (!seat?.entered || this.phase !== 'intro' || this.twist?.k === 'pirate') return; // nobody is ready at the door
         if (this.twist?.k === 'allin' && !this.bets[seat.id]) this.bet(seat, 'safe');
         seat.ready = true; this.dirty = true; this.hurry();
         return;
-      case 'practice':
-        // Of a pirate broadcast nobody may know more than that it is one.
-        if (!seat?.entered || this.paused || this.phase !== 'intro' || this.twist?.k === 'pirate' || !this.game?.teams.some((t) => t.includes(seat.id))) return;
-        if (u.on) this.tryOut(seat); else this.stopTrying(seat);
-        return;
       case 'bet': {
-        if (!seat || this.phase !== 'intro' || this.twist?.k !== 'allin' || (u.v !== 'safe' && u.v !== 'all')) return;
+        if (!seat?.entered || this.phase !== 'intro' || this.twist?.k !== 'allin' || (u.v !== 'safe' && u.v !== 'all')) return;
         this.bet(seat, u.v);
         seat.ready = true; this.hurry();
         return;
@@ -650,7 +640,7 @@ export class Room {
         if (!seat) return;
         if (this.phase === 'lobby') this.removeSeat(seat);
         else if (seat.door) this.release(seat);
-        else { this.stopTrying(seat); seat.conn = null; conn.pid = null; this.absent(seat, LEFT); } // a bot plays on for them from now
+        else { seat.conn = null; conn.pid = null; this.absent(seat, LEFT); } // a bot plays on for them from now
         if (conn.isTv) this.welcome(conn, undefined);
         return;
       }
@@ -667,9 +657,7 @@ export class Room {
     if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.every((s) => g.votes[s.id])) cut(this.t.allVoted);
     else if (this.phase === 'guide' && g && !g.picked && !g.chooser && here.length >= 3 && here.filter((s) => !g.votes[s.id]).length === 1) cut(patient(this.t.oneMissing));
     else if (this.phase === 'intro' && here.every((s) => s.ready)) cut(this.t.allReady);
-    else if (this.phase === 'intro' && here.filter((s) => s.ready).length > here.length / 2) cut(patient(this.practice ? this.t.practiceMore : this.t.mostReady));
-    // Whoever wanted to practise is done: back to the time everybody had for reading.
-    else if (this.phase === 'intro' && this.tried.size && !this.trying(false)) cut(Math.max(patient(this.t.mostReady), (this.introEnds - this.clock()) / 1000));
+    else if (this.phase === 'intro' && here.filter((s) => s.ready).length > here.length / 2) cut(patient(this.t.mostReady));
     else if (this.phase === 'duel' && this.duel && !this.duel.outcome && this.duel.pids.every((id) => this.duel!.decided.includes(id) || !here.some((s) => s.id === id))) cut(this.t.duelHush);
   }
 
@@ -780,11 +768,9 @@ export class Room {
     const { teams, solo } = makeTeams(meta.mode, ids, this.rng, this.soloCount, scores);
     this.game = { id, teams, solo, seed: this.rng.int(1, 2 ** 31 - 2), run: ++this.runId, goAt: null };
     for (const s of this.seats) s.ready = s.bot;
-    this.tried.clear(); this.granted = false;
     this.dealSecrets(meta);
     for (const s of late) if (this.enlist(s.id)) s.door!.run = this.game.run;
     this.go('intro', this.twist?.k === 'pirate' ? this.t.pirate : this.people ? (this.history.has(id) ? this.t.introAgain : this.t.intro) * this.patience : this.t.introAlone);
-    this.introEnds = this.endsAt!;
     this.sendNotes();
     // Warm the code up while people read, so the first round of a game does not start with a hiccup. And see which keys it will hand out.
     const game = this.game;
@@ -793,6 +779,8 @@ export class Room {
       const keys = gameKeys({ meta, logic, players: this.infoOf(game), teams, solo, seed: game.seed });
       if (keys) { game.keys = keys; this.dirty = true; }
     }).catch(() => { /* reported when it is needed */ });
+    // Of a pirate broadcast nobody may know more than that it is one.
+    if (this.twist?.k !== 'pirate') this.rehearse(this.t.practice);
   }
 
   /** The seats of a game, as the game sees them. */
@@ -811,12 +799,13 @@ export class Room {
       const logic = await this.deps.loadLogic(game.id);
       // Loading takes a moment, and in that moment people quit, leave and end parties.
       if (this.closed || this.game !== game || this.phase !== 'intro') return;
-      this.stopGame(); // it may still be tried out
-      this.launch(meta, logic, game, this.tried.size ? 'show' : undefined);
+      const tried = !!this.practice;
+      this.stopGame();
+      this.launch(meta, logic, game, tried ? 'show' : undefined);
       // Somewhere in the middle, when everybody is busy.
       this.antenna = { at: this.twist?.k === 'antenna' ? meta.duration * this.rng.range(0.3, 0.6) : Infinity, ends: 0, bot: 0 };
       for (const s of this.seats) for (const who of [s, s.door?.was]) if (who && !who.bot) who.left = !who.connected;
-      game.goAt = this.clock() + (meta.countdown === false ? this.t.opening : this.t.countdown) * 1000;
+      game.goAt = this.clock() + (meta.countdown === false ? this.t.opening * (tried ? 2 : 1) : this.t.countdown) * 1000;
       this.go('play', null);
     } catch (err) {
       if (this.closed || this.game !== game) return;
@@ -839,7 +828,7 @@ export class Room {
           this.events.push(m);
           if (ev.e === 'fx' && ev.name === 'finish') this.ending = m;
         },
-        buzz: (pid, p) => { if (!this.practice || this.practice.pids.includes(pid)) send(pid, { t: 'buzz', p }); },
+        buzz: (pid, p) => send(pid, { t: 'buzz', p }),
       },
       // A game that throws every tick would fill the log 60 times a second.
       onError: (err, where) => { if (++faults <= 3) console.error(`[game ${meta.id}] ${where}`, err); },
@@ -854,47 +843,18 @@ export class Room {
 
   /* ------------------------------------------------------------- practice */
 
-  /** Somebody wants to try the coming game out. The first one starts it, everybody after that takes their character over from the computer. */
-  private tryOut(seat: Seat) {
-    const p = this.practice;
-    if (p?.pids.includes(seat.id)) return;
-    if (!seat.ready && !this.tried.has(seat.id)) {
-      this.endsAt = Math.max(this.endsAt ?? 0, this.clock() + (this.granted ? this.t.practiceMore : this.t.practice) * this.patience * 1000);
-      this.granted = true;
-    }
-    this.tried.add(seat.id);
-    if (p) { p.pids.push(seat.id); this.runner?.setAuto(seat.id, false); } else this.rehearse([seat.id]);
-    this.dirty = true;
-    this.hurry();
-  }
-
-  /** Whether anybody is practising, or comes back to it in a moment: a phone that drops out for a second costs nobody the run. `ready`: also those who only play on for fun. */
-  private trying(ready: boolean) {
-    return !!this.practice && this.seats.some((s) => this.practice!.pids.includes(s.id) && (ready || !s.ready) && (s.connected || Date.now() - s.droppedAt < this.t.dropToBot * 1000));
-  }
-
-  /** Back to the instructions. When the last one goes, the picture goes too. */
-  private stopTrying(seat: Seat) {
-    const p = this.practice;
-    if (!p?.pids.includes(seat.id)) return;
-    p.pids = p.pids.filter((id) => id !== seat.id);
-    if (p.pids.length) this.runner?.setAuto(seat.id, true); else this.stopGame();
-    this.dirty = true;
-    this.hurry();
-  }
-
-  /** A run in which nothing counts, and another one after it, for as long as somebody is there to play. Also when the cast has changed. */
-  private rehearse(pids: Pid[]) {
+  /** Beside the rules runs the game itself, and everybody's remote works: a run in which nothing counts, and another one after it, until the real one starts. Also when the cast has changed. */
+  private rehearse(wait = this.t.opening) {
     const game = this.game!, meta = this.metas.get(game.id)!;
     this.stopGame();
     // In a game with a secret, practice must not give away who has it.
     const { teams, solo } = meta.secretRoles ? makeTeams(meta.mode, game.teams.flat(), this.rng) : { teams: game.teams.map((t) => t.slice()), solo: game.solo };
-    const p = this.practice = { run: ++this.runId, teams, solo, pids, goAt: this.clock() + this.t.opening * 1000, seed: this.rng.int(1, 2 ** 31 - 2) };
+    const goAt = this.clock() + wait * 1000, p = this.practice = { run: ++this.runId, teams, solo, goAt, seed: this.rng.int(1, 2 ** 31 - 2) };
     this.dirty = true;
     this.deps.loadLogic(game.id).then((logic) => {
       if (this.closed || this.practice !== p) return;
       this.launch(meta, logic, p, 'practice');
-      p.goAt = this.clock() + this.t.opening * 1000;
+      p.goAt = Math.max(goAt, this.clock() + this.t.opening * 1000);
       this.dirty = true;
     }).catch((err) => { if (!this.closed && this.practice === p) this.scrapGame(err); });
   }
@@ -1213,7 +1173,6 @@ export class Room {
     this.startedAt += d;
     if (this.game?.goAt) this.game.goAt += d;
     if (this.practice) this.practice.goAt += d;
-    this.introEnds += d;
     if (this.twist?.k === 'antenna' && this.twist.state === 'live') { this.twist.at += d; this.twist.until += d; }
     this.lastBeat = 0;
     this.runner?.forgetTaps();
@@ -1270,7 +1229,8 @@ export class Room {
       this.sendSnapshot(runner, now);
     }
     if (!this.practice) this.watchAntenna(runner, now);
-    if (runner.phase === 'done') { this.sendEvents(); if (this.practice) this.rehearse(this.practice.pids); else this.toResults(); }
+    else if (this.metas.get(this.game.id)!.countdown !== false && runner.time > this.t.again && !runner.result) { this.rehearse(); return; }
+    if (runner.phase === 'done') { this.sendEvents(); if (this.practice) this.rehearse(); else this.toResults(); }
   }
 
   private sendEvents() { for (const ev of this.events.splice(0)) this.toViews(ev); }
@@ -1309,8 +1269,6 @@ export class Room {
       else if (this.runner && gone > this.t.dropToBot && !this.runner.ctx.isBot(s.id)) this.runner.setAuto(s.id, true);
       if (s.id === this.vip) this.electVip();
     }
-    // Whoever practised is gone for good. The computer needs no practice.
-    if (this.practice && !this.paused && !this.trying(true)) { this.stopGame(); this.dirty = true; this.hurry(); }
     // Nobody can see the action: hold it until a screen is back.
     if (this.phase !== 'lobby' && !seen && !this.paused) this.pause('noscreen', '');
     else if (this.paused?.reason === 'noscreen' && seen) this.resume();
@@ -1328,7 +1286,7 @@ export class Room {
       })),
       vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds, finaleFactor: lastGameFactor(this.rounds),
-      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...this.sidesOf(this.game) }, practice: this.practice && { run: this.practice.run, goAt: this.practice.goAt, pids: this.practice.pids, ...this.sidesOf(this.practice) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
+      paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...this.sidesOf(this.game) }, practice: this.practice && { run: this.practice.run, goAt: this.practice.goAt, ...this.sidesOf(this.practice) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
     };
   }
 

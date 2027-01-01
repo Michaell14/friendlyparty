@@ -11,7 +11,7 @@ import { calm, listNames, metaOf, nameOf, remoteWord, useClock, useCues, useLoop
 import { line } from '../lines';
 import { CoverBack } from '../parts/Cover';
 import { Skull } from '../parts/Skull';
-import { Floor, lineup } from './Intro';
+import { Floor, lineup } from './Floor';
 import './pirate.css';
 
 /** Seconds: the picture tears, letters, notes, the stamp. */
@@ -64,7 +64,7 @@ export function Pirate({ s }: { s: ShellState }) {
         <p style={{ '--at': `${NOTES + 0.45}s`, '--r': '1.1deg' }}>Look at your {remoteWord()}. Work it out.</p>
       </div>
       <p class="pi-stamp display" style={{ '--at': `${STAMP}s` }}><span>Double</span><span>points</span></p>
-      {who && <><div class="pi-floor" aria-hidden="true" /><Floor line={who} sides={['#c6ff1a', '#ff4438']} style="toon" marked={() => false} wait={late ? 0 : 1.4} /></>}
+      {who && <><div class="pi-floor" aria-hidden="true" /><Floor line={who} sides={['#c6ff1a', '#ff4438']} style="toon" wait={late ? 0 : 1.4} /></>}
       {who && !who.slabs.length && <p class="pi-side pill">{meta.mode === 'coop' ? 'All on the same side' : 'Everyone for themselves'}</p>}
       {who && who.slabs.length > 0 && <p class="sr">{who.slabs.map((b) => `${b.label}: ${listNames(who.spots.filter((o) => o.side === b.side).map((o) => nameOf(o.p)))}`).join('. ')}</p>}
       {!late && !calm.value && old && cues < 4 && <div class={cues > 0 ? 'pi-tear is-torn' : 'pi-tear'}><OldShow id={old} half="l" clock={clock} /><OldShow id={old} half="r" clock={clock} /></div>}

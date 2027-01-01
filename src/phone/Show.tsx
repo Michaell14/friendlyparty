@@ -5,6 +5,6 @@
  */
 export { Break } from './Break';
 export { Guide, preloadPictures } from './Guide';
-export { Intro, preloadLesson } from './Intro';
+export { Intro } from './Intro';
 export { Sheets } from './Menu';
 export { Results, Standings } from './Results';

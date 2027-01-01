@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 19,
   title: 'Bounce House of Cards',
   tagline: 'High stakes. Low pressure. Lots of hot air.',
+  secretCards: true,
   mode: 'ffa',
   category: 'luck',
   view: '2d',

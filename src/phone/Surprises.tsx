@@ -11,7 +11,7 @@ import { audio } from '@/engine/audio';
 import { hasKeys } from '@/engine/device';
 import { controller, me, note, shell, ui, vibrate } from '@/engine/net';
 import type { RoomPlayer } from '@/shared/protocol';
-import { WORTH, type Duel, type DuelChoice, type Mission } from '@/shared/surprises';
+import { WORTH, type Duel, type DuelChoice } from '@/shared/surprises';
 import { Skull } from '@/shell/parts/Skull';
 import { Shape, TimeBar } from '@/ui/bits';
 import { Figure } from '@/ui/Portrait';
@@ -30,8 +30,6 @@ const said = (text: string) => fits(text, { keys: hasKeys(), picture: false });
 
 const Art = ({ children, class: cls = '' }: { children: ComponentChildren; class?: string }) => <svg class={`rm-art ${cls}`} viewBox="0 0 64 64" aria-hidden="true">{children}</svg>;
 const ART = {
-  safe: <Art><path class="l" d="M32 32v17a6.500 6.500 0 0 0 13 0" /><path class="w" d="M32 7v5" /><path class="t" d="M6 35a26 24 0 0 1 52 0q-6.500-7-13 0-6.500-7-13 0-6.500-7-13 0-6.500-7-13 0z" /><path class="w" d="M19 35q0-15 13-24 13 9 13 24-6.500-7-13 0-6.500-7-13 0z" /></Art>,
-  all: <Art>{[46, 35, 24].map((y, i) => <g key={y}><path class={i % 2 ? 'w' : 'y'} d={`M${9 + i * 2} ${y}v7a21 8 0 0 0 42 0v-7z`} /><path class="n" d={`M${19 + i * 2} ${y + 7}v7M${30 + i * 2} ${y + 8}v7M${41 + i * 2} ${y + 7}v7`} /><ellipse class={i % 2 ? 'w' : 'y'} cx={30 + i * 2} cy={y} rx="21" ry="8" /></g>)}<path class="n" d="M34 20l-4 4 4 4 4-4z" /></Art>,
   split: <Art><path class="y" d="M28 9a23 23 0 0 0 0 46l-4-12 7-8-7-9z" /><path class="y" d="M38 9a23 23 0 0 1 0 46l-4-12 7-8-7-9z" /><path class="s" d="M14 24a16 16 0 0 0 0 16M52 24a16 16 0 0 1 0 16" /></Art>,
   steal: <Art><path class="k" d="M5 27l-3 14M59 27l3 14" /><path class="k" d="M4 24q28-11 56 0 3 21-13 23-9 1-15-9-6 10-15 9Q1 45 4 24z" /><path class="e" d="M13 32q8-6 15 3-8 7-15-3zM51 32q-8-6-15 3 8 7 15-3z" /><circle class="p" cx="23" cy="34" r="2.200" /><circle class="p" cx="43" cy="34" r="2.200" /></Art>,
 };
@@ -61,49 +59,6 @@ function Fates<T extends string>({ label, options, value, pick }: { label: strin
         </button>
       ))}
     </div>
-  );
-}
-
-/** All in: stands where the ready key would be, and choosing means ready. */
-export function Bets({ sides }: { sides: boolean }) {
-  const bet = note.value.bet, m = me.value!;
-  return (
-    <>
-      <Fates label="Play safe or go all in" value={bet} pick={(v) => ui({ a: 'bet', v })} options={[
-        { v: 'safe', name: 'Play safe', text: 'Points as usual.', color: 'var(--phosphor)', art: ART.safe },
-        { v: 'all', name: 'All in', text: sides ? 'Win: double. Lose: half.' : 'Top half: double. The rest: half.', color: 'var(--magenta)', art: ART.all },
-      ]} />
-      <p class="rm-fate-note" role="status">{bet && m.ready ? 'Ready. You can still change your mind.' : 'Pick one and you are ready.'}</p>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ secret mission */
-
-const OPEN_MS = 7000;
-/** Covered until tapped and covered again soon after: the neighbours have eyes. */
-export function MissionCard({ m }: { m: Mission }) {
-  const [open, setOpen] = useState(false), [read, setRead] = useState(false), timer = useRef(0);
-  const hide = () => { clearTimeout(timer.current); setOpen(false); };
-  const flip = () => {
-    audio.unlock(); audio.sfx(open ? 'card' : 'peel'); vibrate([12]);
-    if (open) { hide(); return; }
-    setOpen(true); setRead(true); timer.current = window.setTimeout(hide, OPEN_MS);
-  };
-  useEffect(() => {
-    // A phone that is put away or handed round shows nothing.
-    const away = () => { if (document.hidden) hide(); };
-    document.addEventListener('visibilitychange', away);
-    return () => { clearTimeout(timer.current); document.removeEventListener('visibilitychange', away); };
-  }, []);
-  return (
-    <button type="button" class={`rm-mission${open ? ' is-open' : ''}`} aria-expanded={open} aria-label={open ? undefined : `Secret mission, plus ${m.points} points. ${said('Tap to read it.')}`} onClick={flip}>
-      <span class="rm-mission-in" aria-live="polite">
-        <span class={open ? '' : 'is-hushed'}><b class="display">{m.title}</b><span>{m.text}</span></span><i class={`display${open ? '' : ' is-hushed'}`}>+{m.points}</i>
-        {open && <span class="rm-mission-time" aria-hidden="true"><i /></span>}
-      </span>
-      <span class="rm-mission-cover" aria-hidden="true"><Icon name="mask" /><span><b class="display">Secret mission</b><small>{read ? said('Tap to read it again.') : <>{said('Tap to read.')}<span> Let nobody see.</span></>}</small></span></span>
-    </button>
   );
 }
 

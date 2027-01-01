@@ -33,9 +33,9 @@
 
 /* Loud paper under the cast: ink outlines need something to stand on. */
 .pi-floor { position: absolute; left: calc(var(--u) * -600); right: calc(var(--u) * -600); top: calc(var(--u) * 836); height: calc(var(--u) * 900); background: #6d5be0; clip-path: polygon(0 3%, 24% 0, 25% 1.4%, 49% 0.4%, 50% 2%, 77% 0.2%, 78% 1.6%, 100% 0, 100% 100%, 0 100%); animation: in-up 360ms 1.45s var(--out) both; }
-.pirate .it-floor { top: calc(var(--u) * 644); }
-.tv .tv-frame:has(.pirate) .tv-tap { right: calc(var(--u) * 84); top: calc(var(--u) * 664); }
-.pirate .it-slab { color: var(--ink); }
+.pirate .fl { top: calc(var(--u) * 644); }
+.tv[data-phase='intro'] .tv-frame:not(.is-practice) .tv-tap { left: auto; right: calc(var(--u) * 84); bottom: auto; top: calc(var(--u) * 664); }
+.pirate .fl-slab { color: var(--ink); }
 
 .pi-side { position: absolute; left: 0; right: 0; width: fit-content; margin: 0 auto; top: calc(var(--u) * 690); font-size: calc(var(--u) * 32); white-space: nowrap; animation: in-up 320ms 1.6s var(--out) both; background: var(--ink-3); }
 .is-late .pi-side { animation: none; }

@@ -87,6 +87,8 @@ export interface GameMeta {
   roles?: { solo: Role; crew: Role };
   /** For 1vAll: who plays alone is itself the secret. Screens, phones and the view then see one team and `solo: null` until the results; the logic still knows and tells the player through `secret`. */
   secretRoles?: boolean;
+  /** The remote shows a secret card at some point (ControllerBase.secret). Such a game gets no secret missions on top. */
+  secretCards?: boolean;
   /** Default 4 and 8. */
   minPlayers?: number;
   maxPlayers?: number;
@@ -309,6 +311,8 @@ export interface GameCtx {
   readonly time: number;
   /** 1, or 1.5 when the party asked for more time. Multiply every deadline for reading, writing, drawing and choosing by it; never the action. */
   readonly patience: number;
+  /** Practice beside the rules. All of it has to fit into the 40 seconds people read, so long writing and drawing is a short try here. Nothing else may differ. */
+  readonly practice: boolean;
 
   pad(pid: Pid): Pad;
 

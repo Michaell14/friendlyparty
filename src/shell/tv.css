@@ -46,8 +46,6 @@
 
 .tv[data-phase='finale'] .tv-tap { bottom: auto; top: calc(var(--u) * 12); }
 .tv[data-phase='results'] .tv-tap { left: auto; right: calc(var(--u) * 40); bottom: auto; top: calc(var(--u) * 36); }
-/* Straddles the top edge of the how-to card, above its text. */
-.tv[data-phase='intro'] .tv-tap { left: auto; right: calc(var(--u) * 120); bottom: auto; top: calc(var(--u) * 12); border: calc(var(--u) * 4) solid var(--phosphor); }
 /* Between the faces that have not voted yet and Cathy's shoes. */
 .tv[data-phase='guide'] .tv-tap { left: auto; right: calc(var(--u) * 262); }
 .tv[data-phase='standings'] .tv-tap { left: auto; right: calc(var(--u) * 80); }

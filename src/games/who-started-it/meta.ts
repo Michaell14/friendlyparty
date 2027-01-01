@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 96,
   title: 'Who Started It?',
   tagline: 'A serious ballet. Somebody keeps doing the chicken.',
+  secretCards: true,
   mode: '1vAll',
   category: 'social',
   view: '2d',

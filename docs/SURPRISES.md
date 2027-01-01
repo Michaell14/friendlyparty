@@ -22,7 +22,7 @@ finale, and the server forgets them with the next party.
 - Never before the first game and, from 8 games up, not before the second either. Never in the last game, which counts more already.
 - All kinds once in random order, then again. The same kind never comes twice running.
 - Pirates only in the second half, and not with "Calmer picture". They only bring games that can be worked out with the thumbs (`canPirate`).
-- No missions in games with secret roles, and no antenna in games where the TV shows something to read (`fitsGame`).
+- No missions in games with secret roles or a secret card of their own, and no antenna in games where the TV shows something to read (`fitsGame`).
 
 ## Ground rules
 - **They add laughs, not arguments.** One is worth 2 to 6 points, a win is worth 10. The better player still usually wins.

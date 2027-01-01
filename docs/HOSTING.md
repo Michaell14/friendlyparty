@@ -123,7 +123,7 @@ On the internet, put something in front that provides https, for example [Caddy]
 
 Of the 15 MB, 4.5 are the pictures of the games, 1.8 what happens in them, 1.6 everything for the eight phones together, and 7 the envelopes around 27 packets a second.
 
-Practice costs exactly what a game costs. A group that practises before every game has one running for about four fifths of the time instead of two thirds, so count on a fifth more per hour.
+Since practice runs beside the rules of every game, one is on for four fifths of the time instead of two thirds. Count on a fifth more than in the table: a second measurement gave 18 MB per party-hour.
 
 - **Over time:** two and a half hours of parties at ten times the speed, ten that stay and one new one every minute. Memory in use grows for about an hour and a half, while games are loaded for the first time, and then stays at 50 MB (213 MB taken from the system at most). Another hour and a half on the same server added nothing.
 - **Full house:** whoever wants to open one more party reads "The studio is fully booked. Try again in a minute." Running parties notice nothing. The place of a party that everybody has left is free again after a minute.

@@ -186,76 +186,13 @@ button.rm-chair:active { transform: scale(0.95); }
 }
 @container rm (max-width: 22.39rem) { .rm-listing { grid-template-columns: 4.4rem minmax(0, 1fr); } .rm-listing-text { padding-inline: 0.65rem 0.4rem; } .rm-listing-text > b { font-size: 1.3rem; } .rm-listing-text > span:not(.rm-faces) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } }
 
-/* ------------------------------------------------------------------ how to play */
-.rm-intro .rm-head { min-height: 2.9rem; }
-.rm-intro .rm-head h1 { font-size: 1.9rem; line-height: 1; text-wrap: balance; }
-.rm-intro .rm-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; margin-top: 0.2rem; line-height: 1.15; }
-.rm-factor { padding: 0.12rem 0.6rem 0.18rem; border-radius: 9em; background: var(--ink); color: var(--yellow); font-size: 0.98rem; font-weight: 750; white-space: nowrap; }
-.rm-intro .rm-brief { flex: none; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.rm-intro .rm-brief.is-open { flex: 0 1 auto; }
-.rm-brief-text { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y pinch-zoom; display: grid; gap: 0.5rem; padding: 0.8rem 1rem 0.75rem; }
-.rm-goal { font-size: 1.55rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
-.rm-brief > .rm-goal { padding: 0.9rem 1rem 1rem; }
-.rm-role { justify-self: start; background: var(--ink); color: var(--phosphor); font-size: 1.3rem; padding: 0.3rem 0.65rem 0.38rem; border-radius: 0.7rem; }
-.rm-more { flex: none; min-height: 3rem; display: flex; align-items: center; justify-content: center; gap: 0.45rem; background: var(--phosphor-2); border-top: 0.16rem solid var(--ink); font-size: 1.08rem; font-weight: 750; }
-.rm-more .rm-ic { width: 0.95rem; height: 0.95rem; stroke-width: 4; rotate: 180deg; } .is-open .rm-more .rm-ic { rotate: none; }
-.rm .rm-more:focus-visible { outline-offset: -0.35rem; box-shadow: none; }
-.rm-rest { display: grid; gap: 0.5rem; font-size: 1.08rem; font-weight: 600; line-height: 1.2; animation: rm-rise 200ms var(--out-back); }
-.rm-rest > p { text-wrap: pretty; }
-.rm-team { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0.55rem; } .rm-team > b { min-width: 4rem; } .rm-team > span:last-child { overflow-wrap: anywhere; line-height: 1.1; }
-/* The keys stand on the field, as they will in a moment. The room for them is kept while they are still on their way. */
-.rm-ctl { flex: none; height: 9.1rem; display: grid; align-items: center; font-size: 1.05rem; --art: 5.4rem; }
-.rm-ctl .te { gap: 0.4rem; } .rm-ctl .te-word { line-height: 1.05; }
+/* ------------------------------------------------------------------ before a game */
 /* Faces and names by side, on the pirates' screen. */
 .rm-sides { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 1.08rem; font-weight: 600; min-height: 2.1rem; }
 .rm-sides b { font-weight: 800; } .rm-sides > p { min-width: 0; overflow-wrap: anywhere; }
 .rm-sides .rm-face:nth-child(n + 5) { display: none; }
-.rm-ready { flex: none; margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-.rm-ready .btn-l { font-size: 2.1rem; }
-/* Practise first, or go: side by side, the one that goes on is the big one. */
-.rm-two { display: flex; gap: 0.6rem; align-items: stretch; } .rm-two > .btn-wide { flex: 1; min-width: 0; width: auto; } .rm-two > .rm-react { flex: 1; min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); } .rm-two > .rm-react button:nth-child(n + 5) { display: none; }
-.rm-try { flex: none; } .rm-try .btn-face { height: 100%; gap: 0.35rem; } .rm-try .rm-ic { width: 1.1em; height: 1.1em; }
-.rm-ready .is-slow { animation: rm-slow 420ms ease-in-out 2; }
-@keyframes rm-slow { 0%, 100% { rotate: 0deg; } 25% { rotate: -1.6deg; } 75% { rotate: 1.6deg; } }
-.rm-slow { justify-self: center; padding: 0.25rem 0.9rem 0.32rem; border-radius: 9em; background: var(--ink); color: var(--phosphor); font-size: 1.1rem; font-weight: 750; animation: rm-rise 260ms var(--out-back); }
-.rm-ready-ok { min-height: 4rem; display: flex; align-items: center; gap: 0.8rem; background: var(--ink); color: var(--phosphor); border-radius: 1.4rem; padding: 0.5rem 1.1rem; font-size: 1.05rem; line-height: 1.15; }
-.rm-ready-ok > span:not(.rm-faces) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rm-ready-ok > .rm-ic { flex: none; width: 2.2rem; height: 2.2rem; color: var(--green); }
-.rm-ready-ok b { display: block; font-size: 1.5rem; }
-.rm-ready-ok .rm-face { border-color: var(--phosphor); } .rm-ready-ok .rm-face:nth-child(n + 5) { display: none; }
-.rm-two > .rm-slow { flex: 1; min-width: 0; display: grid; place-items: center; padding: 0.2rem 0.7rem; border-radius: 1.2rem; font-size: 1rem; line-height: 1.1; text-align: center; text-wrap: balance; }
-.rm-two > .rm-still { flex: 1; min-width: 0; line-height: 1.1; } .rm-two > .rm-try:only-child { flex: 1; }
-.rm-still { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-weight: 700; } .rm-still .rm-face:nth-child(n + 4) { display: none; }
-/* Whatever room is left above the button belongs to the character, waiting on top of it. */
-.rm-wait { flex: 1.4 1 0; min-height: 0; margin-bottom: -0.85rem; container-type: size; display: flex; align-items: flex-end; }
-.rm-wait canvas { width: 100%; height: min(100%, 78cqw); }
-@container (max-height: 3.6rem) { .rm-wait canvas { visibility: hidden; } }
-@container rm (max-width: 22.39rem) { .rm-intro .rm-head h1 { font-size: 1.75rem; } .rm-goal { font-size: 1.4rem; } .rm-ctl { --art: 4.9rem; height: 8.6rem; font-size: 1rem; } }
-@container rm (max-width: 22.99rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } .rm-two > .rm-still .rm-face:nth-child(n + 3) { display: none; } }
-/* Somebody who wants to read more does not look at the keys, and a small phone has no room for both. */
-@container rm (max-height: 44rem) and (max-aspect-ratio: 5/4) { .is-open ~ :is(.rm-ctl, .rm-wait) { display: none; } }
-/* Ready is two lines taller than its button: on a short phone the keys leave that room from the start, so nothing jumps. */
-@container rm (max-height: 37rem) and (max-aspect-ratio: 5/4) { .rm-intro { gap: 0.55rem; } .rm-ctl { --art: 4.2rem; height: 6.8rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; line-height: 1.05; } .rm-two > .rm-try .btn-face { padding-block: 0.3rem; } }
-@container rm (max-height: 31rem) and (max-aspect-ratio: 5/4) {
-  .rm-intro { gap: 0.5rem; } .rm-intro .rm-head h1 { font-size: 1.5rem; } .rm-intro .rm-head { min-height: 0; }
-  .rm-goal { font-size: 1.25rem; } .rm-brief-text { padding: 0.5rem 0.8rem; gap: 0.3rem; } .rm-role { font-size: 1.1rem; } .rm-more { min-height: 2.75rem; }
-  .rm-ctl { --art: 3.4rem; height: 6rem; font-size: 0.98rem; } .rm-ready .btn-l { font-size: 1.6rem; } .rm-ready-ok { min-height: 3.4rem; padding-block: 0.3rem; }
-}
-@container rm (min-aspect-ratio: 5/4) and (min-width: 30rem) {
-  .rm-intro { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.1fr) minmax(0, 1fr); gap: 0.6rem 1rem; }
-  .rm-intro .rm-head { grid-area: 1 / 1; } .rm-intro .rm-brief { grid-area: 2 / 1 / 4 / 2; align-self: start; max-height: 100%; }
-  .rm-ctl { grid-area: 1 / 2 / 3 / 3; height: auto; align-self: center; } .rm-ready { grid-area: 3 / 2; }
-  .rm-wait { display: none; }
-}
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) {
-  .rm-ready .btn-l { font-size: 1.7rem; } .rm-ready-ok { min-height: 3.2rem; padding-block: 0.3rem; } .rm-ctl { --art: 4.6rem; font-size: 1rem; } .rm-goal { font-size: 1.4rem; }
-}
-/* On its side there is room for one row of reactions under the keys, not for two. */
-@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 49rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } }
-@container rm (max-height: 24rem) and (max-aspect-ratio: 5/4) {
-  .rm-intro .rm-head p { display: none; } .rm-goal { font-size: 1rem; } .rm-brief-text { padding: 0.35rem 0.7rem; } .rm-role { font-size: 0.95rem; }
-  .rm-ctl { --art: 2.6rem; height: 4.6rem; font-size: 0.95rem; } .rm-ready .rm-react { display: none; }
-}
+/* What a secret mission asks for. */
+.rm-job { display: flex; align-items: center; gap: 1rem; } .rm-job p { flex: 1; font-size: 1.2rem; font-weight: 650; line-height: 1.25; text-wrap: pretty; } .rm-job b { display: block; margin-bottom: 0.3rem; font-size: 1.6rem; font-weight: 400; } .rm-job i { font-size: 2.2rem; font-style: normal; }
 
 /* ------------------------------------------------------------------ playing */
 .rm-is-play .rm-in { gap: 0.4rem; }

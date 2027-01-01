@@ -5,8 +5,8 @@ import { defineLogic, type ControllerSpec, type Pid, type Stroke } from '@/share
 import { insist, nearMiss, performance, wildGuess, type Piece } from './bots';
 import { GRADES, isDuel, PAGE, PAGES, ROUNDS, WORTH, type Grade } from './class';
 
-/** Seconds to choose a word, to draw and guess, and to laugh about it. */
-const PICK = 9, SKETCH = 42, REVEAL = 6.2;
+/** Seconds to laugh about it. */
+const REVEAL = 6.2;
 /** After a duel: seconds to vote for the better drawing, and to enjoy the verdict. */
 const JURY = 3.8, VERDICT_SEC = 3.6;
 /** Seconds left once only one guesser is still in the dark. */
@@ -59,7 +59,7 @@ const isLetter = (c: string) => /[a-z0-9]/i.test(c);
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng } = ctx, T = (s: number) => s * ctx.patience;
+    const { rng } = ctx, T = (s: number) => s * ctx.patience, [PICK, SKETCH] = ctx.practice ? [5, 17] : [9, 42]; // to choose a word, to draw and guess
     const score = new Map<Pid, number>(ctx.ids.map((id) => [id, 0]));
     const tally = new Map(ctx.ids.map((id) => [id, { right: 0, first: 0 }]));
     const state: State = { phase: 'pick', round: 0, artists: [ctx.ids[0]!], level: 0, pot: 0, hint: '', solved: [], said: {}, fee: 0, grade: null, wrongs: [], prize: null };
@@ -296,7 +296,7 @@ export default defineLogic<State>({
         let m = minds.get(id);
         if (!m) {
           const [a, b] = ([[0, 0], [6, 17], [8, 23], [12, 33]] as const)[state.level]!, luck = rng.range(0, 1) * 0.72 + (1 - skill) * 0.42;
-          minds.set(id, m = { solveAt: started + a + (b - a) * luck + (rng.chance(0.07) ? 99 : 0), nextAt: started + rng.range(3, 8), near: rng.chance(0.3) });
+          minds.set(id, m = { solveAt: started + (a + (b - a) * luck) * (ctx.practice ? 0.45 : 1) + (rng.chance(0.07) ? 99 : 0), nextAt: started + rng.range(3, 8), near: rng.chance(0.3) });
         }
         if (!inks[0]!.length && !inks[1]!.length) { m.solveAt += 1 / 30; return; }
         if (ctx.time >= m.solveAt) { pad.act({ k: 'text', v: word.word }); return; }

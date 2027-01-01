@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 97,
   title: 'Piece of Cake',
   tagline: 'One wedding cake, many hands, very bad wiring.',
+  secretCards: true,
   mode: 'ffa',
   category: 'social',
   view: '2d',

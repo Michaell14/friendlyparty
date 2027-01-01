@@ -37,27 +37,19 @@ describe('styles of the screens', () => {
   });
 });
 
-describe('a picture while somebody practises', () => {
-  const look = async (page: 'tv' | 'join', as: string | null, pids: string[]) => {
-    const { rehearsing } = await import('@/shell/lib'), { shell, you } = await import('@/engine/net'), { route } = await import('@/route');
-    const player = (id: string) => ({ id, name: id, bot: false, connected: true, entered: true, ready: false });
-    route.value = { page, code: 'ABCD' }; you.value = as;
-    shell.value = { phase: 'intro', players: [player('a'), player('b')], practice: { run: 2, goAt: 0, pids, teams: [], solo: null } } as never;
-    const shown = rehearsing(shell.value!);
-    shell.value = null; you.value = null; route.value = { page: 'home' };
-    return shown;
-  };
-  it('shows the game on the screen of the room, whoever started it', async () => {
-    expect(await look('tv', null, ['a'])).toBe(true);
-    expect(await look('tv', 'b', ['a']), 'a laptop that is the television as well').toBe(true);
+describe('practice', () => {
+  it('puts the remote in the hands of everybody who is in the game, and of nobody in a pirate broadcast', async () => {
+    const { practising } = await import('@/shared/intro');
+    const s = (o: object) => ({ phase: 'intro', game: { id: 'ffa', teams: [['a'], ['b'], ['door']] }, players: ['a', 'b', 'late', 'door'].map((id) => ({ id, entered: id !== 'door' })), ...o }) as never;
+    expect(practising(s({}), 'a')).toBe(true);
+    expect(practising(s({}), 'late')).toBe(false); expect(practising(s({}), 'door')).toBe(false); expect(practising(s({}), undefined)).toBe(false);
+    expect(practising(s({ twist: { k: 'pirate' } }), 'a')).toBe(false); expect(practising(s({ phase: 'play' }), 'a')).toBe(false);
   });
-  it('leaves the rules on somebody’s own screen until they try the game themselves', async () => {
-    expect(await look('join', 'b', ['a'])).toBe(false);
-    expect(await look('join', 'b', ['a', 'b'])).toBe(true);
-  });
-  it('starts on a laptop with a key that no game and no mission uses', () => {
+  it('is left on a laptop with keys that no game uses', () => {
     const controllers = Object.values(import.meta.glob('../src/controller/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n');
     const strip = Object.values(import.meta.glob('../src/phone/Strip.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)[0];
-    expect(strip).toContain("code === 'KeyT'"); expect(controllers).toContain("'KeyP'"); expect(controllers).not.toMatch(/\bKeyT\b/);
+    expect(strip).toContain("code !== 'KeyR'"); expect(strip).toContain("keys={['R', 'T']}");
+    expect(controllers).not.toMatch(/\bKey[RT]\b/);
+    expect(controllers).toContain("'KeyP'");
   });
 });

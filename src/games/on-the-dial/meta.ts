@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 64,
   title: 'On the Dial',
   tagline: 'One knows the spot. The rest get a clue. If it is not bleeped.',
+  secretCards: true,
   mode: 'teams',
   category: 'social',
   view: '2d',

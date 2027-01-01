@@ -5,6 +5,7 @@ export default defineMeta({
   channel: 25,
   title: 'Pane Management',
   tagline: 'One pane per row is real. Good luck.',
+  secretCards: true,
   mode: 'ffa',
   category: 'luck',
   view: '3d',

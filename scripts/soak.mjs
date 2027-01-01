@@ -6,7 +6,7 @@
  *   node scripts/soak.mjs --games hot-spud,pin-drop
  * --games a,b | all      --skip a,b leaves some out         --players 4..8 (one phone page, the rest are bots)
  * --parallel N           independent parties, each with its own browser; 2 is plenty for 4 cores
- * --practice SEC         only tries every game out: after so many seconds of practice the next one follows. Pictures of the TV and the phone
+ * --practice SEC         only practises: nobody gets ready, and after so many seconds of practice the next game follows. Pictures of the TV and the phone
  * --fast N               server, pages and bots live N times as fast; the rules still run in steps of 1/60 s
  * --repeat N             the whole list N times, to tell a cache from a leak
  * --out DIR              pictures, contact sheets, report.json and report.txt (default .shots/soak)
@@ -263,9 +263,9 @@ function lookAtPhone() {
       under: top && !el.contains(top) && !(top.contains(el) && (ct ?? el.parentElement).contains(top)) ? String(top.className?.baseVal ?? top.className ?? top.tagName).slice(0, 60) : null };
   };
   if (ct) for (const [name, sel] of Object.entries(PARTS)) { const l = [...ct.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 4); if (l.length) parts[name] = l.map(spot); }
-  const ready = q('.rm-ready .btn-l'), try_ = q('.rm-try'), keys = [...(parts.key ?? []), ...(parts.opt ?? [])];
+  const ready = q('.rm-try-go'), keys = [...(parts.key ?? []), ...(parts.opt ?? [])];
   return {
-    size: `${W}x${H}`, screen: rm?.dataset.screen ?? null, over: q('.rm-paused')?.textContent ?? null, kind, locked, parts, ready: ready && spot(ready), try: try_ && spot(try_),
+    size: `${W}x${H}`, screen: rm?.dataset.screen ?? null, over: q('.rm-paused')?.textContent ?? null, kind, locked, parts, ready: ready && spot(ready),
     idle: !ct || kind === 'info' || locked || (keys.length > 0 && !parts.stick && !parts.btn && keys.every((p) => p.off)),
     words: [...(rm?.querySelectorAll('.ct-glyph') ?? [])].map((e) => e.textContent).filter((t) => /^[a-z]{3,}$/.test(t)),
     want: window.soak.ctl === undefined ? null : window.soak.ctl?.kind ?? null, wantFor: window.soak.now() - window.soak.ctlAt, sent: window.soak.sent,
@@ -536,7 +536,7 @@ class Party {
       let ready = 0;
       while (this.alive) {
         const s = this.shell;
-        if (s?.phase === 'intro' && ready !== s.phaseId) { ready = s.phaseId; await nap(rnd(500, 3000)); me.ui(PRACTICE ? { a: 'practice', on: true } : { a: 'ready' }); }
+        if (!PRACTICE && s?.phase === 'intro' && ready !== s.phaseId) { ready = s.phaseId; await nap(rnd(500, 3000)); me.ui({ a: 'ready' }); }
         await nap((s?.phase === 'play' || s?.practice) && me.spec && this.time > 0 && !s.paused ? fiddle(me.ws, me.spec, Date.now() * FAST + me.offset) : 300);
       }
     })();
@@ -549,8 +549,8 @@ class Party {
     while (this.alive) {
       let v;
       try { v = await within(this.phone.page.evaluate(lookAtPhone), 20_000, 'phone'); } catch (err) { if (this.alive) { this.find('error', 'phone hangs', err instanceof Stuck ? 'No answer for 20 s' : String(err.message).slice(0, 200)); await sleep(2000); } continue; }
-      const rec = this.rec, playing = v.screen === 'play' && (this.shell?.phase === 'play' || this.shell?.practice) && rec, go = PRACTICE ? v.try : v.ready;
-      if (v.screen === 'intro' && go && !go.off) {
+      const rec = this.rec, playing = v.screen === 'play' && (this.shell?.phase === 'play' || this.shell?.practice) && rec, go = PRACTICE ? null : v.ready;
+      if (this.shell?.phase === 'intro' && go && !go.off) {
         await nap(rnd(700, 2500));
         if (go.under) this.find('error', 'phone covered', `${go.word} lies under .${go.under}`);
         await this.hand.tap(go); await nap(500);
@@ -648,8 +648,8 @@ class Party {
         if (!await until(() => this.shell.practice && this.time > 0, 20_000)) { this.find('error', 'never starts', 'Nobody can practise'); return; }
         await until(() => this.time > PRACTICE, 30_000);
         await this.keep('mid'); await this.keep('phone', this.phone);
-        const frame = await this.tv.page.evaluate(() => { const r = (q) => document.querySelector(q)?.getBoundingClientRect(), a = r('.pr-pic'), b = r('.pr-pic canvas'), rule = document.querySelector('.pr-rule'); return { fits: !!a && !!b && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2, rule: !rule || rule.scrollWidth <= rule.clientWidth + 1 }; });
-        if (!frame.fits) this.find('error', 'practice', 'The picture does not fill its frame'); if (!frame.rule) this.find('error', 'practice', 'The rule is too long for its line');
+        const frame = await this.tv.page.evaluate(() => { const r = (q) => document.querySelector(q)?.getBoundingClientRect(), a = r('.it-pic .gamescreen'), b = r('.it-pic canvas'), side = r('.it-side'); return { fits: !!a && !!b && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2, out: [...document.querySelectorAll('.it-side *')].filter((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.right > side.right + 1 || q.bottom > side.bottom + 1); }).length }; });
+        if (!frame.fits) this.find('error', 'practice', 'The picture does not fill its frame'); if (frame.out) this.find('error', 'practice', 'The rules do not fit beside the picture');
         this.screen.ui({ a: 'quitGame' });
         await until(() => this.shell.phase === 'lobby', 20_000); await nap(800);
         return;

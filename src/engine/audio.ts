@@ -19,6 +19,8 @@ export interface AudioEngine {
   sfx(name: SfxName, o?: { vol?: number; rate?: number; pan?: number }): void;
   /** Crossfades. null fades out. Restarting the playing track is a no-op. Called before unlock, it starts then. */
   music(track: TrackName | null, o?: { fade?: number; vol?: number }): void;
+  /** How loud music is whose `vol` nobody gives: 1, and less while a game only runs beside its rules. */
+  usual: number;
   /** Speed the music up slightly for the last seconds. 1 = normal; every new track starts at 1. */
   musicRate(rate: number): void;
   /** Announcer line by id (public/audio/voice/<id>.mp3); music ducks while it plays. A new line cuts off the previous one. Resolves when finished; unknown ids resolve at once. */
@@ -127,6 +129,7 @@ class Engine implements AudioEngine {
   private ducks: Duck[] = [];
   private mouth: GainNode | null = null;
 
+  usual = 1;
   private wanted: { name: TrackName; vol: number; fade: number } | null = null;
   private playing: Playing | null = null;
   private tracks: Promise<Record<string, TrackInfo> | null> | null = null;
@@ -356,7 +359,7 @@ class Engine implements AudioEngine {
   /* ---------------------------------------------------------------- music */
 
   music(name: TrackName | null, o: { fade?: number; vol?: number } = {}) {
-    const vol = o.vol ?? 1, fade = o.fade ?? (name ? 0.9 : 0.7);
+    const vol = o.vol ?? this.usual, fade = o.fade ?? (name ? 0.9 : 0.7);
     if (name && this.wanted?.name === name) {
       this.wanted.vol = vol;
       const p = this.playing;

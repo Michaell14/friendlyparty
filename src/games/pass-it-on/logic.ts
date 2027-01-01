@@ -27,7 +27,7 @@ interface Chain { from: Pid; prompt: DoodlePrompt; key: string; crew: Pid[]; art
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids } = ctx, n = ids.length, T = (sec: number) => sec * ctx.patience;
+    const { rng, ids } = ctx, n = ids.length, T = (sec: number) => sec * ctx.patience, pace = ctx.practice ? 0.45 : 1;
     const prompts = rng.sample(ctx.stock(DRAW_PROMPTS), n);
     const chains: Chain[] = ids.map((from, i) => ({ from, prompt: prompts[i]!, key: keyOf(prompts[i]!.text), crew: [0, 1, 2, 3].map((k) => ids[(i + k) % n]!), art: [[], []], touch: [[], []], say: ['', ''], seen: [], hearts: [0, 0, 0, 0] }));
     const state: State = { now: { st: 'pass', at: 0, step: -1 }, done: [], last: [], stamps: Object.fromEntries(ids.map((id) => [id, []])), trip: null, trips: 0, wall: [], hearts: Object.fromEntries(ids.map((id) => [id, 0])), best: null };
@@ -52,7 +52,7 @@ export default defineLogic<State>({
       go('work', step); state.done = []; state.last = []; desk.clear(); budget = false; whole = -1;
       for (const id of ids) state.stamps[id] = [];
       state.stamps = { ...state.stamps };
-      adding.clear(); ends = ctx.time + T(STEP[step]!);
+      adding.clear(); ends = ctx.time + T(STEP[step]!) * pace;
       ctx.hud({ label: `Step ${step + 1}/4`, hidePlates: true });
       for (const id of ids) ctx.control(id, step % 2 ? ask(id) : paper(id));
       ctx.buzz('all', 'tick'); ctx.sfx(step % 2 ? 'page' : 'pencil');
@@ -215,7 +215,7 @@ export default defineLogic<State>({
         let p = plans.get(id);
         if (!p || p.key !== key) {
           const [a, b] = st !== 'work' ? [0.5, 2.6] : adding.has(id) ? [2, 6.5] : done ? [2.5, 8] : step % 2 ? [6, 13] : step ? [12, 25] : [14, 30];
-          p = { key, at: t + rng.range(a, b) * (st === 'work' ? 1.1 - skill * 0.2 : 1) }; plans.set(id, p);
+          p = { key, at: t + rng.range(a, b) * (st === 'work' ? (1.1 - skill * 0.2) * pace : 1) }; plans.set(id, p);
         }
         if (t < p.at) return;
         p.at = Infinity;

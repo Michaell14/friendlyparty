@@ -15,7 +15,6 @@ import { openShutter } from '@/shell/albumShutter';
 import { line, said } from '@/shell/lines';
 import { LogoMark } from '@/shell/parts/Logo';
 import { Antenna, Banner, Countdown, GameHud } from '@/shell/overlay';
-import '@/shell/screens/practice.css';
 
 /** Starts downloading a game's code and then its music while the instructions are on screen, so play begins without a wait. */
 export function preloadGame(id: string) {
@@ -25,10 +24,10 @@ export function preloadGame(id: string) {
   if (meta.view === '3d') import('@/engine/stage3d').catch(() => { /* asked for again right after the game itself */ });
 }
 
-/** The game that was last tried out on this screen, so that Cathy can say when it counts. */
+/** The run that was tried out on this screen. When it comes on for real somebody has to say so: Cathy does in the first game of a party, and always where no 3-2-1 does. */
 let tried = 0;
 
-/** `practice`: the run in which people try the coming game out. Nothing of it is kept, and nobody counts it in. */
+/** `practice`: the run beside the rules. Nothing of it is kept, nobody counts it in, and its music keeps in the background. */
 export function GameScreen({ practice }: { practice?: boolean }) {
   const box = useRef<HTMLDivElement>(null), live = useRef<Stage | null>(null);
   const s = shell.value!;
@@ -36,16 +35,17 @@ export function GameScreen({ practice }: { practice?: boolean }) {
   const meta = gameMeta(game.id)!, cast = castOf(s.players, game.teams);
   const [failed, setFailed] = useState(false);
   // Until somebody is in, their character goes by its own name.
-  const [now, setNow] = useState(() => (!practice && tried === game.run && meta.countdown !== false && !((game.goAt ?? Infinity) <= serverNow()) ? line('forreal', s.phaseId) : null));
+  const counted = meta.countdown !== false;
+  const [now, setNow] = useState(() => (!practice && tried === game.run && (s.round <= 1 || !counted) && !((game.goAt ?? Infinity) <= serverNow()) ? line(meta.secretRoles ? 'redeal' : 'forreal', s.phaseId) : null));
   useEffect(() => {
-    if (practice) { tried = s.game!.run; return; }
+    if (practice) { tried = s.game!.run; audio.usual = 0.55; return () => { audio.usual = 1; }; }
     tried = 0; // said once, also if this screen has to start over
     const id = now && window.setTimeout(() => void audio.say(now.id), 250);
     return () => { if (id) clearTimeout(id); };
   }, []);
   const rename = () => live.current?.rename((shell.peek()?.players ?? []).filter((p) => p.entered));
   const [hud] = useState(() => signal<HudState>({}));
-  const [banner] = useState(() => signal<(Extract<GameEvent, { e: 'banner' }> & { key: number }) | null>(null));
+  const [banner] = useState(() => signal<(Extract<GameEvent, { e: 'banner' }> & { key: number }) | null>(now && !counted ? { e: 'banner', text: 'Now it counts!', sub: meta.secretRoles ? 'And the secrets are new' : undefined, sec: 2.2, key: 0 } : null));
 
   useEffect(() => {
     let stage: Stage | null = null, dead = false, bannerKey = 0;
@@ -89,8 +89,8 @@ export function GameScreen({ practice }: { practice?: boolean }) {
       <GameHud hud={hud} players={cast} teams={game.teams} solo={game.solo} meta={meta} />
       {!practice && s.twist?.k === 'antenna' && <Antenna twist={s.twist} players={s.players} paused={!!s.paused} n={s.phaseId} />}
       <Banner banner={banner} />
-      {now && <p class="gs-now in-pop"><LogoMark class="gs-mark" />{said(now)}</p>}
-      {!practice && meta.countdown !== false && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} onBeat={(n) => { if (!n) setNow(null); }} />}
+      {now && counted && <p class="gs-now in-pop"><LogoMark class="gs-mark" />{said(now)}</p>}
+      {!practice && counted && <Countdown goAt={s.paused ? null : game.goAt} now={serverNow} onBeat={(n) => { if (!n) setNow(null); }} />}
       {failed && <p class="display" role="alert" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--phosphor)', fontSize: 'calc(var(--u) * 60)' }}>Lost the picture. Hang on…</p>}
     </div>
   );

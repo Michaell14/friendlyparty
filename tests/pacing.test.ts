@@ -39,7 +39,7 @@ describe('pacing', () => {
     vip.ui({ a: 'skip' }); await tv.inPhase('intro'); expect(left()).toBeGreaterThan(40);
     const ready = async (n: number) => { ps.slice(0, n).forEach((p) => p.ui({ a: 'ready' })); await tv.until(() => tv.shell!.players.filter((p) => p.ready).length === n, `${n} ready`); };
     await ready(2); expect(left()).toBeGreaterThan(40);
-    await ready(3); expect(left()).toBeLessThan(15.1); expect(left()).toBeGreaterThan(13);
+    await ready(3); expect(left()).toBeLessThan(10.1); expect(left()).toBeGreaterThan(8);
     await ready(4); await tv.until(() => tv.shell!.round === 2 && tv.phase === 'guide', 'round 2', 8000);
     await vote(4); await tv.until(() => tv.phase === 'intro', 'the same game again'); expect(left()).toBeLessThan(20.1);
   }, 30_000);

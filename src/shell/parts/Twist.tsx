@@ -73,13 +73,15 @@ const NOTES: Record<Told, { title: string; text: (sides: boolean) => string }> =
   mission: { title: 'Secret missions', text: () => `Yours is on your ${remoteWord()}: ${WORTH.mission} extra points. Tell nobody.` },
   allin: { title: 'Safe, or all in?', text: (sides) => (sides ? 'All in: double points if your side wins, half if it loses.' : 'All in: double points for the top half, half for the rest.') },
 };
+/** A big game goes up beside the rules just now and can hold up a slow TV for seconds: then the words come later, but they come. */
+export const BUSY = 4;
 /** The surprise that the instructions have to mention. The golden antenna is one nobody is told about. */
 export const toldTwist = (s: ShellState): Told | null => (s.twist && s.twist.k !== 'pirate' && s.twist.k !== 'antenna' ? s.twist.k : null);
 
 export function TwistNote({ k, s, sides }: { k: Told; s: ShellState; sides: boolean }) {
   const clock = useClock(s);
   // Lands after the title has been read out; the voice waits its turn as well.
-  useCues(clock, [1.15, 2.5], (i) => (i ? void audio.say(line(k, s.phaseId).id) : audio.sfx(k === 'envelope' ? 'stamp' : k === 'mission' ? 'whisper' : 'coin_many', { vol: 0.7 })));
+  useCues(clock, [1.15, 2.5], (i) => (i ? void audio.say(line(k, s.phaseId).id) : audio.sfx(k === 'envelope' ? 'stamp' : k === 'mission' ? 'whisper' : 'coin_many', { vol: 0.7 })), BUSY);
   return (
     <div class={`tw tw-${k}`} role="note">
       {k === 'envelope' ? <Envelope class="tw-art" /> : k === 'mission' ? <Agent /> : <Chips />}

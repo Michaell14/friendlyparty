@@ -123,14 +123,13 @@ describe('broken games', () => {
     ['throws while starting', () => defineLogic({ create() { throw new Error('boom'); } })],
     ['has a state that cannot be sent', () => defineLogic({ create() { const s: any = {}; s.self = s; return { state: s, tick() {} }; } })],
   ])('a game that %s is replaced and not offered again', async (_what, bad) => {
-    quiet();
+    const log = quiet();
     const games = ['bad1', 'ok1', 'ok2', 'ok3'].map((id) => tinyMeta(id, 'ffa'));
     await start({ games, loadLogic: async (id) => (id === 'bad1' ? bad() : tinyLogic(0.1)) });
     const { screen, people } = await gather(1);
     people[0]!.eager();
     screen.ui({ a: 'playGame', id: 'bad1' });
-    await screen.until(() => screen.phase === 'intro', 'intro');
-    await screen.until(() => screen.phase === 'lobby', 'back in the lobby');
+    await screen.until(() => log.mock.calls.length > 0 && screen.phase === 'lobby', 'back in the lobby'); // it breaks while people still read, in the practice beside the rules
     screen.ui({ a: 'start' });
     await screen.inPhase('guide');
     expect(screen.shell!.guide!.options).not.toContain('bad1');
@@ -182,6 +181,7 @@ describe('what happens in a game', () => {
     screen.ws.on('message', (raw) => {
       const m = JSON.parse(raw.toString()) as ServerMsg;
       heard.push(m.t === 'shell' ? m.s.phase : m.t);
+      if ((m.t === 'ev' || m.t === 'snap') && m.g !== screen.shell?.game?.run) return; // the practice before it
       if (m.t === 'ev' && m.ev.e === 'fx' && m.ev.name === 'tick') ticks.push(m.ev.data as number);
       if (m.t === 'snap' && m.d.n) shown.push([m.d.n as number, ticks.length]);
     });
@@ -196,7 +196,7 @@ describe('what happens in a game', () => {
     const logic = defineLogic({ create: (ctx) => ({ state: { level: 'static' }, tick() { if (ctx.time > 0.1) ctx.finish({ scores: Object.fromEntries(ctx.ids.map((id, i) => [id, i])) }, { outro: 1 }); } }) });
     await start({ loadLogic: async () => logic });
     const { screen, people } = await gather(4);
-    const hears = (c: Client) => { const heard: string[] = []; c.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()) as ServerMsg; if (m.t === 'snap' && m.full) heard.push('picture'); if (m.t === 'ev' && m.ev.e === 'fx') heard.push(`${m.ev.name} ${(m.ev.data as { winners: string[] }).winners}`); }); return heard; };
+    const hears = (c: Client) => { const heard: string[] = []; c.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()) as ServerMsg; if ((m.t === 'snap' || m.t === 'ev') && m.g !== screen.shell!.game?.run) return; /* practice */ if (m.t === 'snap' && m.full) heard.push('picture'); if (m.t === 'ev' && m.ev.e === 'fx') heard.push(`${m.ev.name} ${(m.ev.data as { winners: string[] }).winners}`); }); return heard; };
     const first = hears(screen), end = `finish ${people[3]!.you}`;
     people.forEach((p) => p.eager());
     screen.ui({ a: 'playGame', id: 'ffa' });
@@ -383,6 +383,8 @@ describe('the building', () => {
     await start({ games: [tinyMeta('long', 'ffa', { duration: 60 })], loadLogic: async () => chatty });
     const { screen, people } = await gather(2);
     people[0]!.ui({ a: 'playGame', id: 'long' });
+    people.forEach((p) => p.eager());
+    await screen.inPhase('play');
     await screen.until(() => screen.state?.t > 0, 'running');
     expect(h.party.stats().connections).toBe(3);
     people[1]!.ws.pause(); deaf = people[1]!.you!;

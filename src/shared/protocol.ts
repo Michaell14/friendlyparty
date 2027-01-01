@@ -102,10 +102,10 @@ export interface ShellState {
   game?: { id: string; teams: Pid[][]; solo: Pid | null; seed: number; run: number; /** server ms when the countdown ends */ goAt: number | null;
     /** The keys people are about to get, to draw them in the instructions. Arrives a moment after the phase does; missing for games without keys. */ keys?: GameKeys };
   /**
-   * During the instructions, as long as somebody tries the game out: a run of its own, in which nothing counts. `pids` are at the controls
-   * themselves, the computer plays everybody else. Who is the odd one out in a game with a secret is drawn anew for the round that counts.
+   * During the instructions, except those of a pirate broadcast: the game itself, running beside the rules, and everybody can play. Nothing in
+   * it counts, and when it is over it starts again. Who is the odd one out in a game with a secret is drawn anew for the round that counts.
    */
-  practice?: { run: number; teams: Pid[][]; solo: Pid | null; goAt: number; pids: Pid[] };
+  practice?: { run: number; teams: Pid[][]; solo: Pid | null; goAt: number };
   results?: { gameId: string; result: GameResult; points: RoundPoints; teams: Pid[][]; solo: Pid | null;
     /** What `points` were multiplied by: last game, pirate broadcast, sealed envelope. */
     multiplier: number;
@@ -145,8 +145,6 @@ export type UiAction =
   | { a: 'start' }
   | { a: 'vote'; id: string }
   | { a: 'ready' }
-  /** Try the coming game out, or go back to reading about it. Neither changes whether somebody is ready. */
-  | { a: 'practice'; on: boolean }
   /** All in: counts as ready. */
   | { a: 'bet'; v: 'safe' | 'all' }
   /** The golden antenna. */

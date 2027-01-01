@@ -5,10 +5,9 @@ import { calm } from '@/engine/calm';
 import { isVip, me, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
-import { practising } from '@/shared/intro';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import { listNames } from '@/shared/text';
-import type { CharStyle2D, GameCategory, GameMeta, GameMode, Pid } from '@/shared/types';
+import type { GameCategory, GameMeta, GameMode, Pid } from '@/shared/types';
 import { INK, luminance, mix, PHOSPHOR } from '@/ui/color';
 
 export { calm } from '@/engine/calm';
@@ -29,8 +28,6 @@ export const reader = (s: ShellState): RoomPlayer | null => {
   const m = me.value;
   return m && (route.value.page !== 'tv' || !s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.entered)) ? m : null;
 };
-/** The picture shows the practice round: always on the screen of a room, on somebody's own only once they take part themselves. Until then it keeps the rules they are reading. */
-export const rehearsing = (s: ShellState): boolean => { const own = reader(s); return !!s.practice && (!own || practising(s, own.id)); };
 /** The same for a line that comes with a game. */
 export const forRemote = (text: string) => text.replace(/\bphone(?=s?\b)/g, remoteWord());
 
@@ -61,10 +58,6 @@ export const metaOf = (id: string): GameMeta => gameMeta(id) ?? {
   id, channel: 0, title: 'Surprise show', tagline: 'The listing got lost in the post.', mode: 'ffa', category: 'action', view: '2d', look: 'Unknown', charStyle: 'toon', color: '#12d6df', color2: '#ffd60a', music: 'guide', duration: 60, does: 'Play along', howTo: ['Watch the screen and your phone.'], controls: [],
 };
 
-/** Intro cards are drawn in 2D: games with 3D characters fall back to the house style. */
-const FLAT: Record<CharStyle2D, 1> = { toon: 1, flat: 1, pixel: 1, gameboy: 1, paper: 1, neon: 1, ghost: 1, chalk: 1, shadow: 1, blueprint: 1, comic: 1, sticker: 1, sketch: 1, stitch: 1, glass: 1, print: 1 };
-export const style2d = (m: GameMeta): CharStyle2D => (m.charStyle in FLAT ? (m.charStyle as CharStyle2D) : 'toon');
-
 export const byId = (s: ShellState, pid: Pid | null | undefined) => s.players.find((p) => p.id === pid);
 /** Repeatable "random" pick, so every screen in the room shows the same joke. */
 export const pickBy = <T,>(list: readonly T[], n: number): T => list[(((n * 2654435761) >>> 0) >>> 7) % list.length]!;
@@ -78,8 +71,8 @@ export function useClock(s: ShellState, from = s.startedAt): () => number {
   return useRef(() => (partyNow() - start.current) / 1000).current;
 }
 
-/** How many of these moments (seconds on `clock`, ascending) have passed. `on` hears about each one as it happens; what was over before this screen opened stays quiet. */
-export function useCues(clock: () => number, times: number[], on?: (i: number) => void): number {
+/** How many of these moments (seconds on `clock`, ascending) have passed. `on` hears about each one as it happens; what was over before this screen opened stays quiet, and so does what comes more than `late` seconds after its time. */
+export function useCues(clock: () => number, times: number[], on?: (i: number) => void, late = 0.4): number {
   const list = useRef(times), hear = useRef(on), time = useRef(clock), told = useRef(0);
   list.current = times; hear.current = on; time.current = clock;
   const count = () => { const t = time.current(); let n = 0; while (n < list.current.length && t >= list.current[n]!) n++; return n; };
@@ -88,7 +81,7 @@ export function useCues(clock: () => number, times: number[], on?: (i: number) =
     // Looks at the clock instead of setting timers: a pause, a skip or a better idea of the server's time cannot leave it behind.
     const look = () => {
       const k = count();
-      for (; told.current < k; told.current++) if (time.current() - list.current[told.current]! < 0.4) hear.current?.(told.current);
+      for (; told.current < k; told.current++) if (time.current() - list.current[told.current]! < late) hear.current?.(told.current);
       set(k);
     };
     look();
