@@ -50,13 +50,13 @@ export const TIMINGS = {
   /** Time to enjoy which channel won. */
   reveal: PICK_CUES.total,
   /** The rules, with the game beside them to practise. They wait for everyone to press ready, but not forever. */
-  intro: 45, introAlone: 6,
+  intro: 60, introAlone: 6,
   /** ... shorter for a game this room has played before, and nobody waits longer than this once most are ready. */
-  introAgain: 20, mostReady: 10,
+  introAgain: 30, mostReady: 15,
   /** The first try starts when the title has been read out and the picture is there; every later one after `opening`. */
   practice: 2.4,
   /** Games of skill begin again after this long, so whoever is out gets another go. The calm ones are played to the end. */
-  again: 20,
+  again: 30,
   countdown: COUNTDOWN_SEC, opening: 1.2,
   results: 8.5, standings: 7,
   /** Standings late in a long party when nobody changed places. */

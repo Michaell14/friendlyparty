@@ -35,9 +35,9 @@ export default defineLogic<State>({
   `stick(pad)` from `@/shared/math` applies the deadzone.
 - Discrete controllers (choice, text, draw, swipe, …) arrive in `onAction`, already validated against the controller the player is looking at.
 - Private information goes **only** into `ctx.control` (`secret`, `note`, `info`), never into `state` (a game with `secret` sets `secretCards: true` in its `meta.ts`): the state is on the shared screen's machine for all to see, and laptop players receive it.
-- **People try the game out first.** It runs beside the rules, at two thirds of its size, and begins again when it is over, a fast game after 20 s at the latest. Practice is the same game with its own seed, so there is nothing to build, except that it must not give anything away: draw questions, words and prompts from
+- **People try the game out first.** It runs beside the rules, at two thirds of its size, and begins again when it is over, a fast game after 30 s at the latest. Practice is the same game with its own seed, so there is nothing to build, except that it must not give anything away: draw questions, words and prompts from
   `ctx.stock(LIST)` instead of `LIST`. Practice gets a quarter of them, the round that counts the rest. If you need one of each kind, name the kind: `ctx.stock(TRIVIA, (t) => t.cat)`.
-  If the first thing people do takes longer than 25 s (writing, drawing), give them 15 to 20 s when `ctx.practice` is set, or nobody ever sees what comes after it.
+  If the first thing people do takes longer than 35 s (writing, drawing), give them 20 to 30 s when `ctx.practice` is set, or nobody ever sees what comes after it.
 - Use `ctx.rng`, `ctx.after`, `ctx.every`, `ctx.time`. Never `Math.random`, `Date`, `setTimeout`. Runs must be deterministic.
 - `ctx.hud({ timer, label, scores, out, teamScores })` draws the house HUD. Update `scores` when they change, `timer` every tick is fine: it is rounded to tenths and sent only when it changes. The clock leaves by itself when the game ends.
   Keep scores short: a number, or up to about 6 characters with the unit ("77%", "35/42"). The strip makes longer ones smaller, and with 8 players that gets hard to read from the sofa. The crown goes to whoever leads in `scores`; in 1vAll it goes round among the others only, because the lone player counts something else.

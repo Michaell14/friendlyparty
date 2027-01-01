@@ -27,7 +27,7 @@ interface Chain { from: Pid; prompt: DoodlePrompt; key: string; crew: Pid[]; art
 
 export default defineLogic<State>({
   create(ctx) {
-    const { rng, ids } = ctx, n = ids.length, T = (sec: number) => sec * ctx.patience, pace = ctx.practice ? 0.45 : 1;
+    const { rng, ids } = ctx, n = ids.length, T = (sec: number) => sec * ctx.patience, pace = ctx.practice ? 0.6 : 1;
     const prompts = rng.sample(ctx.stock(DRAW_PROMPTS), n);
     const chains: Chain[] = ids.map((from, i) => ({ from, prompt: prompts[i]!, key: keyOf(prompts[i]!.text), crew: [0, 1, 2, 3].map((k) => ids[(i + k) % n]!), art: [[], []], touch: [[], []], say: ['', ''], seen: [], hearts: [0, 0, 0, 0] }));
     const state: State = { now: { st: 'pass', at: 0, step: -1 }, done: [], last: [], stamps: Object.fromEntries(ids.map((id) => [id, []])), trip: null, trips: 0, wall: [], hearts: Object.fromEntries(ids.map((id) => [id, 0])), best: null };

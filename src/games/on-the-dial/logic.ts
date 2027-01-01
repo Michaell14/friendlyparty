@@ -32,7 +32,7 @@ export interface State {
 }
 
 /** `TRY`: for the clue, in practice. */
-const TRY = 16, WRITE = 40, TUNE = 21, BET = 11;
+const TRY = 23, WRITE = 40, TUNE = 21, BET = 11;
 /** What is left for the last clue once the other one is in (shorter if nobody else has work), for the last hand on a dial, and for second thoughts about a bet. */
 const SECOND = 20, HURRY = 12, LAST_HAND = 6, THINK_TWICE = 3;
 /** Jammers keep typing until the clues are in, up to this many words each. */

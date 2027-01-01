@@ -36,12 +36,12 @@ describe('pacing', () => {
     const vote = async (n: number) => { ps.slice(0, n).forEach((p) => p.ui({ a: 'vote', id: 'g0' })); await tv.until(() => Object.keys(tv.shell!.guide!.votes).length === n, `${n} votes`); };
     await tv.inPhase('guide'); await vote(2); expect(left()).toBeGreaterThan(12);
     await vote(3); expect(left()).toBeLessThan(5.1); expect(left()).toBeGreaterThan(4);
-    vip.ui({ a: 'skip' }); await tv.inPhase('intro'); expect(left()).toBeGreaterThan(40);
+    vip.ui({ a: 'skip' }); await tv.inPhase('intro'); expect(left()).toBeGreaterThan(55);
     const ready = async (n: number) => { ps.slice(0, n).forEach((p) => p.ui({ a: 'ready' })); await tv.until(() => tv.shell!.players.filter((p) => p.ready).length === n, `${n} ready`); };
-    await ready(2); expect(left()).toBeGreaterThan(40);
-    await ready(3); expect(left()).toBeLessThan(10.1); expect(left()).toBeGreaterThan(8);
+    await ready(2); expect(left()).toBeGreaterThan(50);
+    await ready(3); expect(left()).toBeLessThan(15.1); expect(left()).toBeGreaterThan(13);
     await ready(4); await tv.until(() => tv.shell!.round === 2 && tv.phase === 'guide', 'round 2', 8000);
-    await vote(4); await tv.until(() => tv.phase === 'intro', 'the same game again'); expect(left()).toBeLessThan(20.1);
+    await vote(4); await tv.until(() => tv.phase === 'intro', 'the same game again'); expect(left()).toBeLessThan(30.1);
   }, 30_000);
 
   it.concurrent('calm and more time can be switched during a party, the rest cannot; more time stretches the vote', async ({ expect }) => {

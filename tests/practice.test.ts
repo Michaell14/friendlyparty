@@ -156,7 +156,7 @@ describe('practice', () => {
 });
 
 describe('a job that takes long', () => {
-  // People read for 45 seconds at most. In that time practice has to get past the writing and drawing, also if nobody does anything.
+  // The instructions last 60 seconds at most. In that time practice has to get past the writing and drawing, also if nobody does anything.
   it.each(['punch-line', 'bad-art-gallery', 'quick-on-the-draw', 'fake-news', 'on-the-dial', 'pass-it-on'])('is a short one in the practice of %s', async (id) => {
     const meta = gameMeta(id)!, logic = await loadLogic(id);
     const players = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `p${i}`, name: `P${i}`, char: ROSTER[i]!.id, color: '#ffffff', shape: 'circle', slot: i, bot: i > 3 })) as any[];
@@ -165,7 +165,7 @@ describe('a job that takes long', () => {
       const runner = new GameRunner({ meta, logic, players, teams: meta.mode === 'teams' ? [['p0', 'p1', 'p4'], ['p2', 'p3', 'p5']] : players.map((p) => [p.id]), solo: null, seed: 5, stock: { part, by: 1 }, hooks: { control(pid, s) { if (s.kind !== 'info') seen.set(pid, (seen.get(pid) ?? new Set()).add(s.kind)); }, event() {}, buzz() {} } });
       expect(runner.ctx.practice).toBe(part === 'practice');
       runner.begin();
-      while (runner.time < 41) runner.step();
+      while (runner.time < 50) runner.step();
       const moved = [...seen.values()].some((kinds) => kinds.size > 1);
       if (part === 'practice') expect(moved, 'the next thing to do').toBe(true);
     }

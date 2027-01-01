@@ -6,7 +6,7 @@ import { BRISK, FOOL, LAUGH, LETTERS, MAX_FAKE, NEWS, PAGE, readers, ROUNDS, TRU
 
 /** Longest time for each job. It ends as soon as everybody is done, and soon after when only one is missing. */
 /** `TRY`: to write, in practice. */
-const WRITE = 38, TRY = 18, VOTE = 24, LAST_LAUGH = 5;
+const WRITE = 38, TRY = 25, VOTE = 24, LAST_LAUGH = 5;
 /** The last one missing gets this much more, but never less than so long in all. */
 const STRAGGLER = 9, FAIR = { write: 25, vote: 16 };
 const INTRO = 1.6, EXTRA = 2.2, PRINT = 2.1, REST = 0.6;
@@ -231,7 +231,7 @@ export default defineLogic<State>({
     function mind(id: Pid): Mind {
       let m = minds.get(id); if (m) return m;
       const sk = ctx.skill(id), writingNow = state.phase === 'write';
-      m = { at: writingNow ? (rng.range(8, 14) + (1 - sk) * rng.range(0, 7)) * (ctx.practice ? 0.6 : 1) : 2.4 + entries.length * 0.42 + rng.range(0, 3.6) * (1.3 - sk), laughAt: rng.range(1.3, 3.2), text: '' };
+      m = { at: writingNow ? (rng.range(8, 14) + (1 - sk) * rng.range(0, 7)) * (ctx.practice ? 0.8 : 1) : 2.4 + entries.length * 0.42 + rng.range(0, 3.6) * (1.3 - sk), laughAt: rng.range(1.3, 3.2), text: '' };
       if (writingNow) m.text = rng.chance(0.06) ? '?' : spare.pop() ?? rng.pick(story().decoys);
       minds.set(id, m); return m;
     }

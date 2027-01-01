@@ -5,7 +5,7 @@ import { beltFor, CORNER, CORNER_NAME, favouriteFor, FAVOURITES, fightTime, knoc
 
 /** Longest time for each job; everything ends as soon as everybody is done. */
 /** Seconds to write, and in practice. */
-const WRITE = 75, TRY = 20, VOTE = 15, WRITE_FINAL = 40, VOTE_FINAL = 24;
+const WRITE = 75, TRY = 28, VOTE = 15, WRITE_FINAL = 40, VOTE_FINAL = 24;
 /** What the last one missing gets on top, and the least they have had in all by then. */
 const STRAGGLER = 5, FAIR = { write: 50, vote: 9, final: 26, poll: 14 };
 const INTRO = 1.7;
@@ -199,7 +199,7 @@ export default defineLogic<State>({
     const draw = (list: number[], w: (i: number) => number) => { const all = list.map((i) => ({ i, w: w(i) })); let r = rng.next() * all.reduce((a, b) => a + b.w, 0); return all.find((x) => (r -= x.w) <= 0)?.i ?? list[0]!; };
     function mind(id: Pid): Mind {
       let m = minds.get(id); if (m) return m; const sk = ctx.skill(id), read = state.text.length + state.a.join('').length;
-      if (state.phase === 'write') m = { at: (rng.range(6, 10.5) + (1 - sk) * rng.range(0, 5)) * (ctx.practice ? 0.5 : 1), text: coach(jobs.get(id)![row(id).wrote]!.quip) };
+      if (state.phase === 'write') m = { at: (rng.range(6, 10.5) + (1 - sk) * rng.range(0, 5)) * (ctx.practice ? 0.7 : 1), text: coach(jobs.get(id)![row(id).wrote]!.quip) };
       else if (state.phase === 'final') m = { at: rng.range(6, 12) + (1 - sk) * rng.range(0, 3), text: coach(last) };
       else m = { at: 0.9 + read / (state.phase === 'poll' ? 60 : 42) + rng.range(0, 2.2) * (1.3 - sk), text: '' };
       minds.set(id, m); return m;
