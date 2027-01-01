@@ -68,7 +68,7 @@ export function Lobby({ s }: { s: ShellState }) {
   const vip = byId(s, s.vip), mine = !!vip && vip.id === you.value;
   const who = mine ? 'You run the show' : vip?.entered ? `${nameOf(vip)} starts the show` : 'First one in runs the show';
   const note = !n ? '4 to 8 players. Every phone is a remote.'
-    : choosing ? `${choosing === 1 ? 'Someone is' : `${choosing} people are`} picking a character`
+    : choosing ? (choosing === 1 && byId(s, you.value)?.entered === false ? 'Pick your character' : `${choosing === 1 ? 'Someone is' : `${choosing} people are`} picking a character`)
     : missing ? missing === 1 ? 'A CPU player will join in' : `${missing} CPU players will join in`
     : n >= MAX_PLAYERS ? 'Full house' : `Room for ${MAX_PLAYERS - n} more`;
   const length = `${s.settings.rounds} games, ${minutes(s.settings)} min`;
@@ -97,7 +97,7 @@ export function Lobby({ s }: { s: ShellState }) {
         {row.spots.map((spot) => <Seat key={spot.slot} p={s.players.find((p) => p.slot === spot.slot)} spot={spot} gap={row.gap} vip={s.vip} sit={spot.slot === sitAt} />)}
       </ul>
 
-      <div class="lb-desk" ref={desk}>
+      <div class="lb-desk" ref={desk} tabIndex={-1}>
         {runs ? (
           <div class="lb-keys" role="toolbar" aria-label="Host controls">
             <button type="button" class="lb-key" aria-expanded={!!page && page !== 'sound'} onClick={() => toggle('home')}><Icon name="gear" /><span><b>Settings</b><i>{length}</i></span></button>

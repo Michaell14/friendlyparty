@@ -5,13 +5,15 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PadStrip, Secret } from '@/controller';
+import { Caps } from '@/controller/look';
+import { teach } from '@/controller/teach';
 import { audio } from '@/engine/audio';
 import { controller, me, note, shell, ui, vibrate } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { undecided } from '@/shared/between';
 import { cues, placeOf } from '@/shared/night';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
-import { boss } from '@/shell/lib';
+import { boss, reader } from '@/shell/lib';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
@@ -76,19 +78,22 @@ function Vote({ s, m }: { s: ShellState; m: RoomPlayer }) {
   return <Say title={own ? 'You hold the remote' : 'Your vote'}>Press {g.options.length > 2 ? '1, 2 or 3' : '1 or 2'}, or click a card.</Say>;
 }
 
-/** Who you are and Ready. The keys of the coming game are in the picture, drawn as they lie on this keyboard. */
+/** Who you are and Ready. The keys of the coming game are in the picture. If that is the TV of a whole room, it shows the keys of their phones, and those of this keyboard stand here. */
 function Learn({ s, m }: { s: ShellState; m: RoomPlayer }) {
   const game = s.game!, meta = gameMeta(game.id);
   const pirate = s.twist?.k === 'pirate', bets = s.twist?.k === 'allin', mission = s.twist?.k === 'mission' ? note.value.mission : null;
   const cast = game.teams.some((t) => t.includes(m.id));
+  const solo = game.solo === m.id, role = !meta?.secretRoles && meta?.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
+  // All in is answered with 1 and 2, so a game that uses them as well would only confuse.
+  const keys = !meta || reader(s) ? [] : teach(role?.controls ?? meta.controls, solo ? game.keys?.solo : game.keys?.crew, m.color).filter((t) => t.caps.length && !(bets && t.caps.includes('1')));
   const ready = () => { audio.sfx('ready'); vibrate('tick'); ui({ a: 'ready' }); };
   useShortcut((code) => { if (code !== 'Enter' || m.ready || !cast || pirate || bets || s.paused) return false; audio.unlock(); ready(); return true; });
   if (!meta) return null;
   if (!cast) return <Say title="Cast without you">You are in from the next game.</Say>;
   if (pirate) return <Say title="No keys yet">They turn up here with the game.</Say>;
-  const solo = game.solo === m.id, role = !meta.secretRoles && meta.roles ? (solo ? meta.roles.solo : meta.roles.crew) : null;
   return <>
     {role && <Say title={role.name}>{solo ? 'That is you.' : 'You are one of them.'}</Say>}
+    {keys.length > 0 && <ul class="lap-learn" aria-label="Your keys">{keys.map((t) => <li key={t.icon + t.label}><Caps keys={t.caps} /><span>{t.label}</span></li>)}</ul>}
     {mission && <div class="cs lap-secret"><Secret label={`Secret mission, +${mission.points}`} text={mission.text} /></div>}
     {bets ? <Picks label="Play safe or go all in" open={!s.paused} value={note.value.bet} pick={(v) => ui({ a: 'bet', v: v as 'safe' | 'all' })} list={[{ id: 'safe', name: 'Play safe', color: 'var(--cyan)' }, { id: 'all', name: 'All in', color: 'var(--magenta)' }]} /> : m.ready ? <p class="lap-ok display" role="status"><Icon name="check" />Ready</p>
       : <Button class="lap-ready" color="yellow" sound={null} onPress={ready}>Ready<kbd class="ct-cap">Enter</kbd></Button>}

@@ -87,6 +87,10 @@ export default function LaptopApp() {
   const was = useRef(editing);
   useEffect(() => { if (was.current === editing) return; was.current = editing; root.current?.querySelector<HTMLElement>(editing ? '.rm-cast [aria-checked=true]' : '.lap-now button')?.focus({ preventScroll: true }); }, [editing]);
 
+  // The form with the name is gone as well, once it is filled in. Settings and the start are next then.
+  const named = useRef(m?.entered);
+  useEffect(() => { if (m?.entered && named.current === false && s?.phase === 'lobby') root.current?.querySelector<HTMLElement>('.lb-desk')?.focus({ preventScroll: true }); named.current = m?.entered; }, [m?.entered]);
+
   const run = s?.phase === 'play' ? s.game?.run ?? -1 : -1, panelRun = useRef(-1), meta = run >= 0 ? gameMeta(s!.game!.id) : undefined, solo = !!m && s?.game?.solo === m.id;
   const cast = !!m && !!s?.game?.teams.some((t) => t.includes(m.id));
   const hints = cast ? meta?.roles?.[solo ? 'solo' : 'crew'].controls ?? meta?.controls : [];

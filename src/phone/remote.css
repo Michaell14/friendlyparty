@@ -150,7 +150,7 @@ html.rm-lock, html.rm-lock body { position: fixed; inset: 0; width: 100%; height
 .rm-pick button b { display: block; font-weight: 750; font-size: 1rem; }
 .rm-pick button small { display: block; font-size: 0.95rem; font-weight: 600; margin-top: 0.1rem; }
 .rm-pick button[aria-checked='true'] { background: var(--yellow); box-shadow: inset 0 -0.25rem 0 var(--ink); }
-@container rm (max-width: 23rem) { .rm-pick > div { gap: 0.3rem; } .rm-pick button { padding-inline: 0.05rem; letter-spacing: -0.03em; } .rm-pick button small { font-size: 0.86rem; } .rm-packs button { padding-inline: 0.5rem 0.35rem; letter-spacing: 0; } .rm-packs button small { font-size: 0.95rem; } }
+@container rm (max-width: 23rem) { .rm-pick > div { gap: 0.3rem; } .rm-pick button { padding-inline: 0.05rem; letter-spacing: -0.03em; } .rm-pick button:not(:has(small)) { padding-inline: 0.5rem; } .rm-pick button small { font-size: 0.86rem; } .rm-packs button { padding-inline: 0.5rem 0.35rem; letter-spacing: 0; } .rm-packs button small { font-size: 0.95rem; } }
 .rm-packs > div { display: grid; grid-template-columns: 1fr 1fr; }
 .rm-packs button { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; text-align: left; padding: 0.45rem 0.6rem; min-height: 3.6rem; }
 .rm-packs button:disabled { cursor: default; }

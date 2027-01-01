@@ -405,11 +405,13 @@ export class Room {
     const usedChars = new Set(this.seats.map((s) => s.char));
     const char = this.rng.pick(ROSTER.filter((c) => !usedChars.has(c.id)));
     const colors = PLAYER_COLORS[slot]!;
+    // In with as many points as whoever is last, and in that place: a newcomer has not fallen from the top.
     const lowest = this.seats.length ? Math.min(...this.seats.map((s) => s.score)) : 0;
+    const place = this.phase === 'lobby' ? 1 : 1 + this.seats.filter((s) => s.score > lowest).length;
     const seat: Seat = {
       id: `p${randomBytes(4).toString('hex')}`, token: bot ? '' : newToken(),
       name: bot ? botName(char.id) : '', char: char.id, color: colors.color, shape: colors.shape, slot, bot, filler, door: null, passing: false,
-      connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: 1, prevRank: 1, gained: 0,
+      connected: true, entered: bot, ready: bot, score: this.phase === 'lobby' ? 0 : lowest, wins: 0, rank: place, prevRank: place, gained: 0,
       conn: null, droppedAt: 0, stats: {}, outings: [], lastReact: 0, lastPhoto: 0, streak: { win: 0, last: 0, seconds: 0 },
     };
     this.seats.push(seat);

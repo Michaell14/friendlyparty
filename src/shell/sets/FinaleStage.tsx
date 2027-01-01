@@ -143,7 +143,8 @@ export function FinaleStage({ night, order, photos = 0, clock, spill }: FinaleSt
     const shut = t < q.podium - 1 ? 1 - ease.inOutCubic(clamp((t - 0.7) / 1.3)) : t < q.podium ? ease.inOutCubic(clamp((t - q.podium + 0.62) / 0.6)) : 1 - ease.inOutCubic(clamp((t - q.podium - 0.25) / 0.9));
     // After the winner's moment it closes once more: the wall for the photos, and the cast steps in front of it.
     const slow = (from: number, sec: number) => (calm.value ? +(t >= from) : ease.inOutCubic(clamp((t - from) / sec)));
-    const wall = photos ? slow(q.album - 1, 0.9) : 0, end = night.bye === null ? 0 : slow(night.bye, 0.9), bow = q.album + photos * q.photo;
+    // In calm mode there is no closing to see, so it is simply there when the first photo is.
+    const wall = photos ? slow(calm.value ? q.album : q.album - 1, 0.9) : 0, end = night.bye === null ? 0 : slow(night.bye, 0.9), bow = q.album + photos * q.photo;
     curtain(g, wall || end || (calm.value ? 0 : shut), time, spill, wall ? ALBUM_SEAM : W / 2);
     // For the goodbye it hangs evenly again.
     if (wall && end) { g.save(); g.globalAlpha = end; curtain(g, 1, time, spill); g.restore(); }
@@ -163,8 +164,8 @@ export function FinaleStage({ night, order, photos = 0, clock, spill }: FinaleSt
     if (!p) return;
     const at = t - q.awards - i * q.each, winner = order.find((o) => o.id === p.pid)!;
     if (at < q.reveal) {
-      // 14 steps with growing gaps; the last one is the winner
-      const step = Math.min(13, Math.floor(14 * (1 - (1 - clamp(at / (q.reveal - 0.35))) ** 1.9))), who = step === 13 ? winner : order[(step + i * 3) % order.length]!;
+      // 14 steps with growing gaps; the last one is the winner. A calm picture changes four times instead of flickering.
+      const last = calm.value ? 4 : 13, step = Math.min(last, Math.floor((last + 1) * (1 - (1 - clamp(at / (q.reveal - 0.35))) ** 1.9))), who = step === last ? winner : order[(step + i * 3) % order.length]!;
       paintChar(g, who.char, { x, y, h: 520, style: 'shadow', pose: 'think', t: 0.5 + step * 0.3, face: -1 });
       label(g, '?', x + 6, y - 230, { size: 210, color: '#ffd60a', outline: 26 });
       return;
@@ -250,7 +251,8 @@ export function FinaleStage({ night, order, photos = 0, clock, spill }: FinaleSt
     order.map((p, i) => ({ p, i, slot: (i % 2 ? -1 : 1) * Math.ceil(i / 2) + shift })).reverse().forEach(({ p, i, slot }) => {
       const x = blend(690 + slot * step[0], 960 + slot * step[1]), arrive = calm.value ? 1 : ease.outBack(clamp((since - 0.5 - Math.abs(slot) * 0.09) / 0.5));
       if (arrive <= 0) return;
-      const won = night.places[i] === 1, h = blend(Math.min(180, step[0] * 1.15), Math.min(250, step[1] * 1.15)) * (won ? 1.12 : 1), feet = blend(928, 906), down = (1 - arrive) * 400;
+      // Between the photos and the note about them. Two lines of names need more room.
+      const won = night.places[i] === 1, two = n > 6, h = blend(Math.min(180, step[0] * 1.15), two ? 208 : Math.min(228, step[1] * 1.15)) * (won ? 1.12 : 1), feet = blend(928, two ? 880 : 912), down = (1 - arrive) * 400;
       g.fillStyle = 'rgb(23 18 43 / 0.4)'; g.beginPath(); g.ellipse(x, feet, h * 0.32 * Math.min(1, arrive), 13 * Math.min(1, arrive), 0, 0, 7); g.fill();
       // Everybody waves for a while, then the evening comes to rest.
       const rest = bye > 7 + (i % 4) * 0.5;

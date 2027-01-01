@@ -152,6 +152,7 @@
 .ct-opt.dim { opacity: 0.42; }
 .ct-opt:disabled { cursor: not-allowed; opacity: 0.42; }
 .ct-opt:disabled b { text-decoration: line-through; text-decoration-thickness: 0.12em; }
+.ct-choice.is-closed .ct-opt { opacity: 0.66; } .ct-choice.is-closed .ct-opt b { text-decoration: none; }
 .ct-opt-cap { position: absolute; right: 0.5rem; bottom: 0.45rem; }
 .ct-opt-bust { width: auto; height: 100%; max-height: 6.4rem; aspect-ratio: 1; flex: none; }
 .ct-choice[data-layout='grid'] .ct-opt-face { flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0.35rem 0.5rem; }
@@ -174,6 +175,7 @@
 .ct-choice[data-layout='big'] .ct-opt-bust { flex: 0 1 auto; min-height: 0; height: 60%; max-height: 9rem; }
 .ct-choice[data-layout='big'] .ct-tickmark { position: absolute; right: 0.6rem; top: 0.6rem; }
 .ct.short .ct-choice[data-layout='big'] .ct-opt-text b { font-size: 1.6rem; }
+.ct .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { font-size: 4.2rem; } .ct.short .ct-choice.is-letters[data-layout='big'] .ct-opt-text b { font-size: 3rem; }
 .ct.short .ct-choice[data-layout='list'] .ct-options { gap: 0.6rem 0.75rem; }
 .ct.short .ct-opt-text b { font-size: 1.12rem; }
 .short .ct-choice[data-layout='grid'] .ct-opt:not(.face) .ct-opt-face { flex-direction: row; justify-content: flex-start; gap: 0.6rem; padding: 0.2rem 0.6rem 0.2rem 0.45rem; }

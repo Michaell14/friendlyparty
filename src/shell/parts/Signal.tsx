@@ -1,6 +1,7 @@
 /** Connection trouble, told as television trouble. */
+import { useEffect } from 'preact/hooks';
 import { createParty, lineDead, netError, type NetStatus } from '@/engine/net';
-import { navigate, route } from '@/route';
+import { navigate, remember, route } from '@/route';
 import type { ShellState } from '@/shared/protocol';
 import { Bars } from '@/ui/bits';
 import { Button } from '@/ui/Button';
@@ -9,8 +10,9 @@ import { LogoMark } from './Logo';
 function startNew() { history.replaceState(null, '', '/tv'); createParty(); }
 
 export function Signal({ s, status }: { s: ShellState | null; status: NetStatus }) {
-  const err = netError.value;
-  if (status === 'failed' || err?.code === 'closed' || err?.code === 'no-room') {
+  const err = netError.value, ended = err?.code === 'closed' || err?.code === 'no-room';
+  useEffect(() => { if (ended) remember(''); }, [ended]); // no way back from the front page to a party that is over
+  if (status === 'failed' || ended) {
     // 'full': no room for another party right now, or too many screens on this one.
     const gone = err?.code === 'no-room', full = err?.code === 'full';
     return (

@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { shell, status } from '@/engine/net';
-import { route } from '@/route';
+import { remember, route } from '@/route';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
 import { needsTap, useTvDevice } from './device';
@@ -90,8 +90,8 @@ export default function TvApp() {
   // Sitting down at the TV swaps this whole tree for the laptop's, with the same tune: only go quiet if nothing took over.
   useEffect(() => { mounted++; return () => { mounted--; setTimeout(() => { if (!mounted) audio.music(null); }, 100); }; }, []);
 
-  // Refreshing the TV must come back to the same party, so its code goes into the address.
-  useEffect(() => { if (s?.code && route.value.page === 'tv') history.replaceState(null, '', `/tv/${s.code}`); }, [s?.code]);
+  // Refreshing the TV must come back to the same party, so its code goes into the address. The front page knows it too, for a closed tab.
+  useEffect(() => { if (s?.code && route.value.page === 'tv') { history.replaceState(null, '', `/tv/${s.code}`); remember(`tv/${s.code}`); } }, [s?.code]);
 
   // Fetch what the first game will need while everyone is still choosing a character.
   useEffect(() => { const id = window.setTimeout(() => { void import('@/ui/GameScreen'); void pirate(); void duel(); void finale(); }, 2500); return () => clearTimeout(id); }, []);

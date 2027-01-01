@@ -32,6 +32,9 @@
 .te-row { margin: calc(var(--u) * 10) 0 0; padding: calc(var(--u) * 8) calc(var(--u) * 24); background: var(--phosphor-2); font-size: calc(var(--u) * 40); --art: calc(var(--u) * 108); }
 .te-row > li { flex: 0 1 auto; min-width: min-content; flex-direction: row; gap: calc(var(--u) * 16); }
 .te-row .te-word { text-align: left; }
+/* Three or more: a little smaller, in two lines at most. */
+.te-row:has(> :nth-child(3)) { padding-inline: calc(var(--u) * 16); gap: calc(var(--u) * 14); font-size: calc(var(--u) * 36); --art: calc(var(--u) * 88); }
+.te-row:has(> :nth-child(3)) > li { gap: calc(var(--u) * 12); }
 
 .it-floor { position: absolute; left: 0; right: 0; top: calc(var(--u) * 570); height: calc(var(--u) * 410); }
 .it-cast { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1920 / 358; }

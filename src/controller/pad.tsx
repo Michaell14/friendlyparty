@@ -148,8 +148,8 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
     el.classList.toggle('glide', glide);
     el.style.transform = `translate(${x}px, ${y}px)`;
   };
-  // The stick waits at its home position until a thumb lands somewhere.
-  useLayoutEffect(() => { if (s.id < 0) put(L.home.x, L.home.y, false); }, [L.home.x, L.home.y, w, h, stick]);
+  // The stick waits at its home position until a thumb lands somewhere. Somebody who would rather not tilt gets it in the middle of a game.
+  useLayoutEffect(() => { if (s.id < 0) put(L.home.x, L.home.y, false); }, [L.home.x, L.home.y, w, h, stick, !gauge]);
 
   const hit = (x: number, y: number): number => {
     const { L, w } = live.current;

@@ -1,0 +1,25 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'piece-of-cake',
+  channel: 97,
+  title: 'Piece of Cake',
+  tagline: 'One wedding cake, many hands, very bad wiring.',
+  mode: 'ffa',
+  category: 'social',
+  view: '2d',
+  look: 'Cut-paper castle, lit from behind like a lantern',
+  charStyle: 'paper',
+  color: '#8a3b5c',
+  color2: '#ffc56b',
+  music: 'spooky',
+  duration: 70,
+  maxTime: 120,
+  snapHz: 20,
+  noise: 2,
+  words: 1,
+  does: 'Nibble in the dark',
+  howTo: ['Hold to carry. Let go to eat.', 'Eat in the dark. Back before the light.'],
+  tips: ['The cake arrives: most bites win. It falls: fewest bites win.', 'If fewer than half are carrying, a tier slides off.', 'Cream on the nose: that one ate most in the last blackout.'],
+  controls: [{ icon: 'a', label: 'Hold, or tap to switch' }],
+});

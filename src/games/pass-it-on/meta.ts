@@ -1,0 +1,25 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'pass-it-on',
+  channel: 79,
+  title: 'Pass It On',
+  tagline: 'The post always arrives. What arrives is another matter.',
+  mode: 'ffa',
+  category: 'drawing',
+  view: '2d',
+  look: 'Well-travelled scrapbook',
+  charStyle: 'sticker',
+  color: '#1f8a8c',
+  color2: '#f2b134',
+  music: 'cozy',
+  duration: 160,
+  maxTime: 420,
+  countdown: false,
+  minPlayers: 4,
+  snapHz: 15,
+  does: 'Draw, guess, pass on',
+  howTo: ['Draw a sentence. The next one guesses it.', 'Then everyone hearts the funniest mix-ups.'],
+  tips: ['Before you guess, you may add one thing to the picture.', 'Hearts are points. You have three for every letter.', 'If the key word survives the trip, its whole crew gets two hearts.'],
+  controls: [{ icon: 'draw', label: 'Draw' }, { icon: 'type', label: 'Say what you see' }, { icon: 'choose', label: 'Send hearts' }],
+});

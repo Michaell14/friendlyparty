@@ -86,6 +86,13 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 .lap-pick .ct-cap { transition: transform 80ms var(--out); }
 .lap-pick:hover:not(:disabled) { background: rgb(23 18 43 / 0.14); }
 .lap-pick:disabled { opacity: 0.5; cursor: default; }
+/* Whatever finds no room is left out whole: a key without its word helps nobody. */
+.lap-learn { flex: 1 1 0; min-width: 0; height: 3rem; display: flex; flex-wrap: wrap; gap: 1rem 1.3rem; overflow: hidden; margin: 0; padding: 0; list-style: none; }
+.lap-learn li { height: 3rem; max-width: 100%; display: flex; align-items: center; gap: 0.5rem; }
+.lap-learn li > span:last-child { max-width: 9.5rem; font-size: 1.05rem; font-weight: 700; line-height: 1.1; text-wrap: balance; }
+/* During the instructions this is the one thing to do, so it looks like it. */
+[data-phase=intro] .lap-pick { padding-inline: 0.6rem; border: 0.2rem solid var(--ink); background: var(--phosphor); box-shadow: 0 0.22rem 0 var(--ink); }
+[data-phase=intro] .lap-pick:hover:not(:disabled) { background: var(--yellow); }
 /* The key that counts stays pressed down, in ink, so it is told by more than a colour. */
 .lap-pick[aria-checked=true] { background: var(--ink); color: var(--phosphor); }
 .lap-pick[aria-checked=true] .ct-cap { transform: translateY(0.12em); background: var(--c, var(--yellow)); border-bottom-width: 0.16em; }
@@ -107,6 +114,12 @@ html.rm-lock:has(.lap[data-dock='side']) { font-size: 16px; }
 /* Instructions and games need the middle for keys: the emoji give way first, half of them and then all. */
 @media (max-width: 1439px) { .lap-strip.is-busy .rm-react, .lap-strip[data-phase=guide] .rm-react { grid-template-columns: repeat(4, 2.75rem); } :is(.lap-strip.is-busy, .lap-strip[data-phase=guide]) .rm-react button:nth-child(n + 5) { display: none; } }
 @media (max-width: 1239px) { .lap-strip.is-busy .rm-react { display: none; } .lap-strip:not(.is-busy) .rm-react { grid-template-columns: repeat(4, 2.75rem); } .lap-strip:not(.is-busy) .rm-react button:nth-child(n + 5) { display: none; } }
+/* A part to play and up to three keys: that line is for learning. */
+@media (min-width: 960px) and (max-width: 1439px) {
+  .lap-strip[data-phase=intro]:has(.lap-say + .lap-learn) .rm-react { display: none; }
+  .lap-say + .lap-learn:has(li:nth-child(3)) { column-gap: 0.9rem; }
+  .lap-say + .lap-learn:has(li:nth-child(3)) li > span:last-child { max-width: 6.2rem; }
+}
 /* Half a screen: two lines, the keys below. */
 @media (max-width: 959px) {
   .lap-strip { flex-wrap: wrap; height: auto; min-height: 5.25rem; padding-block: 0.6rem; }

@@ -236,6 +236,8 @@ button.rm-chair:active { transform: scale(0.95); }
 @container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) {
   .rm-ready .btn-l { font-size: 1.7rem; } .rm-ready-ok { min-height: 3.2rem; padding-block: 0.3rem; } .rm-ctl { --art: 4.6rem; font-size: 1rem; } .rm-goal { font-size: 1.4rem; }
 }
+/* On its side there is room for one row of reactions under the keys, not for two. */
+@container rm (min-aspect-ratio: 5/4) and (max-height: 24rem) and (max-width: 49rem) { .rm-ready .rm-react-row button:nth-child(n + 5) { display: none; } }
 @container rm (max-height: 24rem) and (max-aspect-ratio: 5/4) {
   .rm-intro .rm-head p { display: none; } .rm-goal { font-size: 1rem; } .rm-brief-text { padding: 0.35rem 0.7rem; } .rm-role { font-size: 0.95rem; }
   .rm-ctl { --art: 2.6rem; height: 4.6rem; font-size: 0.95rem; } .rm-ready .rm-react { display: none; }

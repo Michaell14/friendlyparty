@@ -4,9 +4,7 @@ import { paintChar } from '@/characters/paint';
 import { hasKeys } from '@/controller/core';
 import { teach } from '@/controller/teach';
 import { audio } from '@/engine/audio';
-import { me } from '@/engine/net';
 import { INK } from '@/engine/tag';
-import { route } from '@/route';
 import { factorLabel } from '@/shared/between';
 import { beyond, demoAt, demoTimes, nudges, unready } from '@/shared/intro';
 import { ease } from '@/shared/math';
@@ -14,7 +12,7 @@ import type { RoomPlayer, ShellState } from '@/shared/protocol';
 import type { CharStyle2D, GameMeta } from '@/shared/types';
 import { Shape, TimeBar } from '@/ui/bits';
 import { Taught } from '@/ui/Taught';
-import { byId, calm, forRemote, metaOf, MODE_NAMES, nameOf, remoteWord, sideColors, someNames, style2d, textOn, useClock, useCues, useLoop } from '../lib';
+import { byId, calm, forRemote, metaOf, MODE_NAMES, nameOf, reader, remoteWord, sideColors, someNames, style2d, textOn, useClock, useCues, useLoop } from '../lib';
 import { Emblem } from '../parts/Cover';
 import { Fit } from '../parts/Fit';
 import { Icon, ModeIcon } from '../parts/icons';
@@ -108,9 +106,6 @@ export function Floor({ line: { spots, slabs, step }, sides, style, marked, wait
   );
 }
 
-/** Somebody reads this on the computer they play on: then the keys of that keyboard are the ones to show, and their part is marked. A TV is for everybody. */
-const ownScreen = () => (route.peek().page === 'tv' ? null : me.value);
-
 export function Intro({ s }: { s: ShellState }) {
   const g = s.game!, meta = metaOf(g.id), ink = textOn(meta.color), twist = toldTwist(s), clock = useClock(s);
   const line = lineup(s, meta), sides = sideColors(meta), late = useRef(clock() > 1.5).current;
@@ -127,7 +122,7 @@ export function Intro({ s }: { s: ShellState }) {
   // The slow phones have asked their owners by now; if that did not help, the room may.
   const due = useCues(clock, [nudges(s).tv]) > 0, called = due ? missing : [];
 
-  const roles = meta.mode === '1vAll' && !meta.secretRoles ? meta.roles : undefined, self = ownScreen(), caps = !!self && hasKeys();
+  const roles = meta.mode === '1vAll' && !meta.secretRoles ? meta.roles : undefined, self = reader(s), caps = !!self && hasKeys();
   const field = self?.color ?? FIELD, lessons = (roles ? [teach(roles.solo.controls, g.keys?.solo, field), teach(roles.crew.controls, g.keys?.crew, field)] : [teach(meta.controls, g.keys?.crew, field)]);
   const count = lessons.reduce((n, l) => n + l.length, 0), demo = demoAt(useCues(clock, calm.value ? [] : demoTimes(count)), count);
   const more = beyond(meta.howTo[1] ?? '', meta.controls);
@@ -168,7 +163,7 @@ export function Intro({ s }: { s: ShellState }) {
       <Floor line={line} sides={sides} style={style2d(meta)} marked={marked} clock={clock} called={called} unnamed={!!roles} />
 
       <footer class="it-foot">
-        <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? 'have chosen' : 'are ready'}` : self ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : ask(twist)}</p>
+        <p class="pill" aria-live="polite">{!humans.length ? 'Starting in a moment' : !missing.length ? (decided ? 'Everyone has chosen' : 'Everyone is ready') : due ? `Waiting for ${missing.length > 3 ? `${missing.length} more` : someNames(missing.map(nameOf))}` : ready ? `${ready} of ${humans.length} ${decided ? 'have chosen' : 'are ready'}` : self ? (humans.length > 1 ? `Nobody ${decided ? 'has chosen' : 'is ready'} yet` : decided ? 'It’s up to you' : 'Ready when you are') : ask(twist)}</p>
         <TimeBar startedAt={s.startedAt} endsAt={s.endsAt} paused={!!s.paused} class="it-bar" />
       </footer>
     </section>

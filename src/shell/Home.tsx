@@ -112,7 +112,7 @@ function JoinForm() {
       <CodeField class="hj-box" id="home-code" help="home-code-help" field={input} code={code} onCode={read} again={misses} wrong={state === 'wrong'} />
       <p id="home-code-help" role="status">{message}</p>
       {state === 'offline' && <button type="submit" class="hj-back">Try again</button>}
-      {back && state === 'idle' && !code && <button type="button" class="hj-back" onClick={() => navigate(`/${back}`)}>Back to party {back}</button>}
+      {back && state === 'idle' && !code && <button type="button" class="hj-back" onClick={() => navigate(`/${back.path}`)}>Back to party {back.code}</button>}
     </form>
   );
 }

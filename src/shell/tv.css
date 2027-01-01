@@ -51,8 +51,8 @@
 /* Between the faces that have not voted yet and Cathy's shoes. */
 .tv[data-phase='guide'] .tv-tap { left: auto; right: calc(var(--u) * 262); translate: none; }
 .tv[data-phase='standings'] .tv-tap { left: auto; right: calc(var(--u) * 80); translate: none; }
-/* Over a running game nothing may stay: it says it once, then the picture belongs to the players. */
-.tv[data-phase='play'] .tv-tap { animation: in-pop 340ms 1.2s var(--out-back) both, tv-tap-off 200ms 6s var(--in) forwards; }
+/* Over a running game nothing may stay, nor over the heads that watch a duel: it says it once, then the picture belongs to the players. */
+.tv:is([data-phase='play'], [data-phase='duel']) .tv-tap { animation: in-pop 340ms 1.2s var(--out-back) both, tv-tap-off 200ms 6s var(--in) forwards; }
 @keyframes tv-tap-off { to { opacity: 0; } }
 /* The lobby says it on its own sound key; a guest's laptop has none. */
 .tv[data-phase='lobby']:has(.lb-keys) .tv-tap { display: none; }

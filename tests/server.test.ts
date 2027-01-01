@@ -300,6 +300,18 @@ describe('seats', () => {
     expect(screen.player(fifth.you)!.gained).toBeGreaterThan(0);
   });
 
+  it('newcomers start with the points and the place of whoever is last', async () => {
+    await start({ sec: 0.3, timings: { results: 30 } });
+    const { screen, people } = await gather(4);
+    people.forEach((p) => p.eager());
+    screen.ui({ a: 'start' });
+    await screen.inPhase('results');
+    const last = Math.min(...screen.shell!.players.map((p) => p.score)), place = Math.max(...screen.shell!.players.map((p) => p.rank));
+    expect(place).toBeGreaterThan(1);
+    const late = await player(screen.code);
+    expect(late.me).toMatchObject({ score: last, rank: place, prevRank: place });
+  });
+
   it('can be left for good: the bot plays on, and the seat opens up in a full party', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(8);

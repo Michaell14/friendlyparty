@@ -15,18 +15,17 @@ export function navigate(path: string, replace = false) {
   history[replace ? 'replaceState' : 'pushState'](null, '', path);
   route.value = parse(path);
 }
-/** The party this device opened last, so the front page can offer the way back after a closed tab. */
+/** The party this device showed or joined last, as an address, so the front page can offer the way back after a closed tab. */
 const LAST = 'fp:last', FRESH = 3 * 3600_000;
-export function lastParty(): string | null {
+export function remember(path: string) { try { localStorage.setItem(LAST, `${path}|${Date.now()}`); } catch { /* private mode */ } }
+export function lastParty(): { path: string; code: string } | null {
   try {
-    const [code = '', at = '0'] = (localStorage.getItem(LAST) ?? '').split('|');
-    return Date.now() - Number(at) < FRESH && localStorage.getItem(`fp:seat:${code}`) ? code : null;
+    const [path = '', at = '0'] = (localStorage.getItem(LAST) ?? '').split('|'), code = path.slice(-4);
+    // A TV has no seat; everybody else only gets their own back.
+    return Date.now() - Number(at) < FRESH && (path.startsWith('tv/') || localStorage.getItem(`fp:seat:${code}`)) ? { path, code } : null;
   } catch { return null; }
 }
-effect(() => {
-  const r = route.value;
-  if (r.page === 'join') try { localStorage.setItem(LAST, `${r.code}|${Date.now()}`); } catch { /* private mode */ }
-});
+effect(() => { const r = route.value; if (r.page === 'join') remember(r.code); });
 addEventListener('popstate', () => { route.value = parse(location.pathname); });
 
 /** The server is a computer in this very home, not one on the internet. */

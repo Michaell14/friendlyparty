@@ -70,8 +70,12 @@ let bytes = 0, count = 0, clock = 0, winAt = -1e9, winMs = 0, winN = 0, strain =
 
 /** The largest drawing that had to wait: a big winner goes before the crowd in the next frame. */
 let eager = 0, eagerAt = -1e9;
+let free = false;
+/** For screenshots, where hours of game time pass without a display frame: every drawing is made at once. */
+export const bakeFreely = (on: boolean) => { free = on; };
 /** A few milliseconds of drawing per display frame; everything beyond that waits its turn. */
 function mayBake(limit: number, size = 0) {
+  if (free) return limit > 1;
   const now = performance.now();
   if (now - winAt > 14) { winAt = now; winMs = 0; winN = 0; }
   const first = eager > size * 1.5 && now - eagerAt < 150;

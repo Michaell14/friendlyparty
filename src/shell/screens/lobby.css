@@ -73,6 +73,8 @@
 
 /* The producer's desk */
 .lb-desk { position: absolute; inset: calc(var(--u) * 948) calc(var(--u) * 60) 0; display: flex; align-items: center; gap: calc(var(--u) * 26); padding-bottom: calc(var(--u) * 18); color: var(--phosphor); z-index: 2; }
+/* Somebody who just typed their name here goes on from this place with the Tab key. */
+.lb-desk:focus { outline: none; }
 .lb-desk::before { content: ''; position: absolute; inset: 0 calc(var(--u) * -900) calc(var(--u) * -900); background: var(--ink); z-index: -1; }
 .lb-keys { flex: none; display: flex; gap: calc(var(--u) * 10); }
 .lb-key { display: flex; align-items: center; gap: calc(var(--u) * 16); height: calc(var(--u) * 92); padding: 0 calc(var(--u) * 26) 0 calc(var(--u) * 22); background: var(--ink-3); border-radius: calc(var(--u) * 28); text-align: left; white-space: nowrap; }

@@ -8,6 +8,7 @@ import '@/styles/base.css';
 import { signal } from '@preact/signals';
 import { h, render } from 'preact';
 import { GameHud } from '@/shell/overlay';
+import { bakeFreely } from '@/characters/paint';
 import { ROSTER } from '@/characters/roster';
 import { Stage } from '@/engine/stage';
 import { gameMeta, GAMES } from '@/games/registry';
@@ -26,6 +27,8 @@ const n = Number(q.get('players') ?? 6);
 const seed = Number(q.get('seed') ?? 1);
 const manual = q.has('manual');
 const human = q.has('me');
+// Steps of game time without display frames in between: no drawing may wait for the next one.
+if (manual) bakeFreely(true);
 
 /** &names=long: the worst case for tags and plates; or a list of your own, separated by commas. */
 const NAMES = q.get('names') === 'long' ? ['Maximiliane', 'Bartholomew', 'Wilhelmina M', 'MMMMMMMMMMMM', 'Jo', 'Anastasija W', 'Christopher', 'Guggenheimer'] : q.get('names')?.split(',') ?? ['Michael', 'Priya', 'Tomás', 'Jo', 'Aisha', 'Bartholomew', 'Kenji', 'Lu'];

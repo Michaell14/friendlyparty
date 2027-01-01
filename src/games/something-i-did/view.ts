@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import { defineView3D, type View3D } from '@/engine/view';
+import { displayText, font, textWidth } from '@/engine/draw2d';
+import { blink, clamp, damp, dampAngle, ease } from '@/shared/math';
+import type { Pid } from '@/shared/types';
+import { AFTER, AWAY, BAND, CARPET, DONT, FINE, FLASH_EVERY, GULP, inPond, LAMPS, POND, rowX, ROW_Z, WORD, type Act } from './garden';
+import { picture } from './icons';
+import type { Guest, State } from './logic';
+import { buildGarden, hat, ROW_FRONT } from './scene';
+
+const INK = '#3a2748', PAPER = '#fff8ec', GOLD = '#ffc93c';
+const SIZE = 1.34, BEAT = (Math.PI * 2 * 110) / 60 / 2;
+/** A long lens from a low hill: people stay big, front to back. */
+const PITCH = 0.56, FOV = 16.2;
+const shot = (x: number, y: number, z: number, dist: number, pitch = PITCH): [[number, number, number], [number, number, number]] => [[x, y + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist], [x, y, z]];
+
+interface Actor {
+  id: Pid; i: number; rig: ReturnType<View3D['char']>; root: THREE.Group; shoes: THREE.Group; size: number; tall: number;
+  px: number; pz: number; speed: number; face: number; tp: number; hat: number; hats: Map<number, THREE.Group>; joy: number; hurt: number; pose: number; soot: number; fuse: number; gulp: { a: Act; at: number } | null; st: Guest['st']; /** small change not shown yet */ sum: number; sumAt: number;
+}
+interface Coin { from: THREE.Vector3; at: number; seen: boolean }
+interface Bubble { id: Pid; text: string; pic: Act | null; about: Pid | null; at: number; until: number; color: string; big: boolean; n: number; /** a second line */ sub?: string; /** stays where it happened */ spot?: { x: number; z: number } }
+
+export default defineView3D<State>((v) => {
+  const { kit, scene, g } = v, n = v.players.length;
+  kit.env('day', { top: '#3fb4ea', bottom: '#ffe9c9', low: '#8fdc6a', fog: '#ffeccb', fogNear: 80, fogFar: 260, horizon: 'none', below: 'none', clouds: false, shadowArea: 17, sun: [-0.6, 1, 0.62], sunColor: '#fff0cf', sunPower: 1.12, ambient: 1.08 });
+  const garden = buildGarden(kit, scene);
+
+  const actors: Actor[] = v.players.map((p, i) => {
+    const rig = v.char(p.id, { castShadow: true }), root = new THREE.Group(), shoes = new THREE.Group(), size = SIZE * Math.min(1, 1.9 / rig.height);
+    rig.group.scale.setScalar(size); root.add(rig.group); scene.add(root, shoes); kit.blob(0.62).follow(root, 0.03);
+    for (const s of [-1, 1]) { kit.box(0.3, 0.24, 0.52, p.color, { x: s * 0.26, y: 0.12, z: 0.06, ry: s * 0.25, round: 0, parent: shoes }); kit.box(0.3, 0.08, 0.56, '#ffffff', { x: s * 0.26, y: 0.03, z: 0.07, ry: s * 0.25, round: 0, parent: shoes }); }
+    kit.bake(shoes); shoes.visible = false;
+    return { id: p.id, i, rig, root, shoes, size, tall: rig.height * size, px: 0, pz: 0, speed: 0, face: 0, tp: -1, hat: 0, hats: new Map(), joy: 0, hurt: 0, pose: 0, soot: 0, fuse: 0, gulp: null, st: 'row', sum: 0, sumAt: 0 };
+  });
+  const byId = new Map(actors.map((a) => [a.id, a]));
+  const pool = kit.pool(kit.geo.box(0.46, 0.46, 0.13, 0), GOLD, 72), inner = kit.pool(kit.geo.box(0.22, 0.22, 0.17, 0), '#fff0b8', 72);
+  const flying = new Map<number, Coin>(), bubbles: Bubble[] = [];
+  const swing = LAMPS.map(() => ({ a: 0, v: 0 })), hop = [0, 0, 0];
+
+  const far = clamp(20 + n * 2.4, 29, 39), ALL = shot(0, 1.3, -2.25, 48.5), ROW = shot(0, far * 0.1, ROW_Z, far, 0.17);
+  // First the whole garden with everything there is to do, then the guests.
+  kit.cam.set(...ALL, FOV); kit.cam.drift(0.25);
+  let phase: State['phase'] = 'brief', since = 0, over = -1, shutter = false, met = false, champ: Actor | null = null, snap = 0, metAt = 0, stats = '';
+
+  const say = (id: Pid, text: string, o: Partial<Bubble> & { sec?: number } = {}) => {
+    for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i]!.id === id) bubbles.splice(i, 1);
+    bubbles.push({ id, text, pic: null, about: null, at: v.clock, color: PAPER, big: false, n: 1, until: v.clock + (o.sec ?? 1.8), ...o });
+  };
+  /** How many others stand right here: in a crowd the numbers stay small, or nobody sees the people. */
+  const crowd = (a: Actor) => { let k = 0; for (const b of actors) if (b !== a && b.st !== 'gone' && Math.hypot(b.px - a.px, b.pz - a.pz) < 2.4) k++; return k; };
+  const word = (a: Actor, text: string, color: string, size: number, up = 0.4) => { const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall + up, z: a.root.position.z }); v.fx.text(clamp(q.x, 130, 1790), clamp(q.y, 160, 1000), text, { color, size, life: size > 60 ? 1.1 : 0.7 }); };
+
+  /** Small change is counted together, so nobody disappears behind a column of numbers. */
+  const change = (a: Actor, k: number) => { if (!a.sum) a.sumAt = v.clock + 0.8; a.sum += k; };
+
+  function dress(a: Actor, k: number) {
+    if (a.hat === k) return;
+    a.hat = k;
+    if (!k) { a.rig.wear(null); return; }
+    let h = a.hats.get(k);
+    if (!h) { h = new THREE.Group(); const real = kit.bake(hat(kit, k)); real.scale.setScalar(0.72); real.position.y = -0.06; h.add(real); a.hats.set(k, h); }
+    a.rig.wear(h); a.rig.squash(0.8);
+  }
+
+  function person(a: Actor, q: Guest, s: State, dt: number) {
+    const t = v.clock, rig = a.rig, here = a.root.position;
+    a.joy -= dt; a.hurt -= dt; a.pose -= dt;
+    if (a.sum && t > a.sumAt) { if (crowd(a) < 2) word(a, `+${a.sum}`, '#ffffff', 42, -a.tall - 0.5); a.sum = 0; }
+    if (a.tp !== q.tp) { a.tp = q.tp; a.px = q.x; a.pz = q.z; a.speed = 0; }
+    const moved = Math.hypot(q.x - a.px, q.z - a.pz) / Math.max(dt, 1e-3); a.speed = damp(a.speed, moved, 12, dt); a.px = q.x; a.pz = q.z; a.st = q.st;
+    const wet = inPond(q.x, q.z) && q.alt < 0.1, deep = wet ? -0.52 : 0;
+    here.set(q.x, q.alt > 0.02 ? q.alt : damp(Math.min(here.y, 0), deep, 12, dt), q.z);
+    a.root.visible = q.st !== 'gone';
+    a.face = dampAngle(a.face, a.pose > 0 ? 0.15 : q.st === 'row' || a.speed > 0.7 || (q.st !== 'ok' && q.st !== 'gulp') ? q.dir : q.dir * 0.6, 13, dt);
+    rig.group.rotation.y = a.face; dress(a, q.hat);
+    // Soot wears off, but a little of it stays as long as nothing can happen any more.
+    a.soot = damp(a.soot, q.free ? 0.3 : 0, 1.1, dt); rig.tint('#2b2230', a.soot);
+    a.fuse = q.st === 'fuse' ? a.fuse + dt : 0;
+    const puff = a.fuse ? 1 + Math.min(1, a.fuse / 0.6) * 0.42 + Math.sin(t * 46) * 0.03 : 1; rig.group.scale.set(a.size * puff, a.size * (1 + (puff - 1) * 0.5), a.size * puff);
+    if (a.fuse) { if (v.quality !== 'low' || Math.sin(t * 40) > 0) kit.fx.burst({ x: q.x, y: here.y + a.tall * 1.05, z: q.z }, { n: 2, kind: 'spark', color: ['#ffffff', GOLD, '#ff8f3d'], speed: 4, size: 0.16, life: 0.3 }); rig.play('tpose'); rig.mood('shock'); return; }
+    if (q.st === 'gulp') { rig.play('idle', { speed: 0.3 }); rig.mood('shock'); return; }
+    if (q.alt > 0.05) { rig.play(q.alt > 2.5 ? 'skydive' : 'jump'); rig.mood(q.free && q.alt > 2.5 ? 'dead' : 'happy'); return; }
+    if (a.pose > 0) { rig.play((['star', 'cheer', 'point', 'armsup'] as const)[a.i % 4]!); rig.mood(a.i % 2 ? 'smug' : 'happy'); return; }
+    if (a.hurt > 0) { rig.play('hit'); rig.mood('angry'); return; }
+    rig.mood(q.free ? 'smug' : a.joy > 0 ? 'happy' : 'normal');
+    if (a.speed > 0.7) { rig.play(wet ? 'push' : 'run', { speed: clamp(a.speed / 5.2, 0.6, 1.5) }); if (wet && Math.sin(t * 9 + a.i) > 0.93) kit.fx.splash({ x: q.x, y: 0, z: q.z }, { size: 0.4, color: '#d6fbff' }); } else if (s.phase === 'after' && since > 0.9) rig.play(q.free ? 'shrug' : 'cheer'); else rig.play(a.joy > 0 ? 'dance' : s.phase === 'brief' ? 'idle' : a.i % 2 ? 'dance2' : 'idle');
+  }
+
+  /** Speech bubbles on top of everything; whoever speaks later moves up if there is somebody in the way. */
+  const taken: { x: number; y: number; w: number; h: number }[] = [];
+  function speech(s: State) {
+    taken.length = 0;
+    for (let i = bubbles.length - 1; i >= 0; i--) if (v.clock > bubbles[i]!.until) bubbles.splice(i, 1);
+    for (const b of bubbles) {
+      const a = byId.get(b.id)!, age = v.clock - b.at, size = b.big ? 52 : 38, ph = (b.big ? 88 : 62) + (b.sub ? 38 : 0), row = s.phase !== 'party', k = ease.outBack(clamp(age / 0.18, 0, 1)) * clamp((b.until - v.clock) / 0.12, 0, 1);
+      const who = b.about ? v.player(b.about) : null, head = who ? `${who.name}, ` : '', wText = textWidth(head + b.text, size), w = Math.max(wText + (b.pic ? size * 1.5 : 0), b.sub ? textWidth(b.sub, 32) : 0) + 40;
+      const q = v.project({ x: b.spot?.x ?? a.root.position.x, y: (b.spot ? 0 : Math.max(0, a.root.position.y)) + a.tall + 0.55, z: b.spot?.z ?? a.root.position.z });
+      const x = clamp(q.x, w / 2 + 24, 1896 - w / 2); let y = Math.max(190, q.y - (row ? 16 : 70) - ph / 2);
+      for (let guard = 0; guard < 6; guard++) { const hit = taken.find((r) => Math.abs(r.x - x) < (r.w + w) / 2 + 6 && Math.abs(r.y - y) < (r.h + ph) / 2 + 6); if (!hit) break; y = hit.y - (hit.h + ph) / 2 - 10; }
+      if (y < 150) y = 150; taken.push({ x, y, w, h: ph });
+      if (k <= 0) continue;
+      g.save(); g.translate(x, y + ph / 2); g.scale(k, k); g.translate(0, -ph / 2);
+      const tail = clamp(q.x - x, -w / 2 + 30, w / 2 - 30);
+      g.fillStyle = INK; g.beginPath(); g.roundRect(-w / 2 - 6, -ph / 2 - 6, w + 12, ph + 12, 12); g.moveTo(tail - 24, ph / 2); g.lineTo(tail, ph / 2 + 30); g.lineTo(tail + 24, ph / 2); g.fill();
+      g.fillStyle = b.color; g.beginPath(); g.roundRect(-w / 2, -ph / 2, w, ph, 8); g.moveTo(tail - 15, ph / 2 - 1); g.lineTo(tail, ph / 2 + 19); g.lineTo(tail + 15, ph / 2 - 1); g.fill();
+      const line = b.sub ? -18 : 0; let at = -(wText + (b.pic ? size * 1.5 : 0)) / 2; if (b.pic) { g.drawImage(picture(b.pic), at - 6, line - size * 0.68, size * 1.36, size * 1.36); at += size * 1.5; }
+      g.font = font(size); g.textAlign = 'left'; g.textBaseline = 'middle';
+      if (who) { g.fillStyle = INK; g.fillText(head, at, line + 3); at += textWidth(head, size); }
+      g.fillStyle = INK; g.fillText(b.text, at, line + 3); if (b.sub) { g.fillStyle = '#8a4a5a'; g.font = font(32); g.textAlign = 'center'; g.fillText(b.sub, 0, 32); } g.restore();
+    }
+  }
+
+  function plate(text: string, sub: string, y: number, k: number) {
+    const w = Math.max(textWidth(text, 74, 'Bagel Fat One'), textWidth(sub, 42)) + 110;
+    g.save(); g.translate(960, y); g.scale(k, k); g.fillStyle = INK; g.fillRect(-w / 2 - 8, -78, w + 16, 156); g.fillStyle = PAPER; g.fillRect(-w / 2, -70, w, 140); g.fillStyle = '#ffe3ad'; g.fillRect(-w / 2, 52, w, 18);
+    displayText(g, text, 0, -24, { size: 74, fill: INK, outline: null, depth: 0 }); g.fillStyle = INK; g.font = font(42); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sub, 0, 30); g.restore();
+  }
+
+  return {
+    frame(s, dt) {
+      const t = v.clock;
+      if (s.phase !== phase) { phase = s.phase; since = 0; } since += dt;
+      snap = Math.max(0, snap - dt * 5);
+      if (!met && (t > 1.8 || v.time > 0.05)) { met = true; metAt = t + 1.1; kit.cam.to(...ROW, 1.2, FOV); }
+
+      for (const q of s.guests) { const a = byId.get(q.id)!; if (over < 0 || !champ) person(a, q, s, dt); else party(a, dt); }
+      if (over >= 0) over += dt;
+
+      // Lamps, band, photographer, ducks.
+      garden.lamps.forEach((l, i) => {
+        const w = swing[i]!, on = v.time >= s.lamps[i]!; w.v += (-w.a * 60 - w.v * 2.6) * dt; w.a += w.v * dt; l.hang.rotation.z = w.a + Math.sin(t * 1.3 + i) * 0.04;
+        l.on.visible = l.glow.visible = on; l.off.visible = !on; l.glow.scale.setScalar(1.2 + Math.sin(t * 3 + i * 2) * 0.1);
+      });
+      garden.band.forEach((m, i) => { hop[i] = Math.max(0, hop[i]! - dt * 2.4); m.g.position.y = m.y + Math.abs(Math.sin(t * BEAT + i * 0.5)) * 0.1 + Math.sin(hop[i]! * Math.PI) * 0.8; m.g.rotation.z = Math.sin(t * BEAT + i) * 0.06; m.g.rotation.x = -hop[i]! * 0.2; });
+      const load = s.phase === 'party' ? clamp(1 - (s.flash - v.time) / FLASH_EVERY, 0, 1) : 0; garden.bulb.scale.setScalar(0.25 + load * 0.7 + snap * (v.calm ? 1 : 3.4));
+      garden.photographer.position.y = load > 0.85 ? -0.08 : 0;
+      garden.ducks.forEach((d, i) => { const w = t * 0.35 + i * 2.1, r = s.cake ? 0.86 : 0.55 + i * 0.1; d.position.set(POND.x + Math.cos(w) * POND.rx * r, -0.16 + Math.sin(t * 2 + i) * 0.04, POND.z + Math.sin(w) * POND.rz * r); d.rotation.y = -w; });
+      // The cake comes up out of the water before the last round.
+      garden.cakeAt.visible = s.cake > 0 || garden.cakeAt.position.y > -2.5;
+      garden.cakeAt.position.y = damp(garden.cakeAt.position.y, s.cake > 0 ? 0.05 : -3, s.cake > 0 ? 3 : 2, dt); garden.cakeAt.rotation.y = Math.sin(t * 0.6) * 0.25;
+      garden.cake.forEach((c, i) => { for (const m of c) m.visible = i < s.cake; });
+      if (s.cake && v.quality === 'high' && Math.sin(t * 7) > 0.97) kit.fx.burst({ x: POND.x + v.rng.range(-1, 1), y: 1.6, z: POND.z }, { n: 1, kind: 'star', color: '#fff3c0', speed: 1, size: 0.24, life: 0.8, gravity: -1 });
+
+      // Coins: first through the air, then turning on the lawn.
+      let k = 0;
+      for (const c of s.coins) {
+        let f = flying.get(c.id); if (!f) flying.set(c.id, (f = { from: new THREE.Vector3(c.x, 0, c.z), at: -9, seen: true }));
+        f.seen = true; const u = clamp((t - f.at) / 0.7, 0, 1), y = u < 1 ? Math.sin(u * Math.PI) * 3.4 + f.from.y * (1 - u) : Math.abs(Math.sin(t * 2.5 + c.id)) * 0.12, low = inPond(c.x, c.z) ? 0.05 : 0;
+        const x = f.from.x + (c.x - f.from.x) * u, z = f.from.z + (c.z - f.from.z) * u, ry = t * (u < 1 ? 14 : 2.6) + c.id;
+        pool.set(k, x, y + 0.42 - low, z, { ry }); inner.set(k, x, y + 0.42 - low, z, { ry }); k++;
+      }
+      for (; k < 72; k++) { pool.hide(k); inner.hide(k); } pool.commit(); inner.commit();
+      for (const [id, f] of flying) { if (!f.seen) flying.delete(id); f.seen = false; }
+
+      if (over >= 0) { ending(); return; }
+      for (const a of actors) if (a.st !== 'gone' && a.root.position.y < 4) { const tell = s.phase !== 'party' && (s.phase === 'after' ? since > 0.8 : met && t > metAt); if (s.phase === 'brief' && !tell) continue; if (!tell) v.tag3(a.id, { x: a.root.position.x, y: Math.max(0, a.root.position.y) + a.tall + 0.25, z: a.root.position.z }, { size: 30 }); else { const q = v.project({ x: a.root.position.x, y: -0.1, z: a.root.position.z }); v.tag(a.id, q.x, q.y + 74 + (n > 5 && a.i % 2 ? 48 : 0), { size: 30, fixed: true }); } }
+      // The held breath: a picture, and nobody knows yet.
+      for (const a of actors) if (a.gulp) {
+        const u = (t - a.gulp.at) / GULP; if (u > 1.1 || (a.st !== 'gulp' && u > 0.3)) { a.gulp = null; continue; }
+        const q = v.project({ x: a.root.position.x, y: a.root.position.y + a.tall + 0.9, z: a.root.position.z }), r = 46 * ease.outBack(clamp(u * 4, 0, 1)), y = Math.max(200, q.y - 40);
+        g.save(); g.translate(q.x + (v.calm ? 0 : Math.sin(t * 34) * 3), y); g.fillStyle = INK; g.fillRect(-r - 7, -r - 7, r * 2 + 14, r * 2 + 14); g.fillStyle = blink(t) ? '#ffe3ad' : PAPER; g.fillRect(-r, -r, r * 2, r * 2); g.drawImage(picture(a.gulp.a), -r * 0.86, -r * 0.86, r * 1.72, r * 1.72); g.restore();
+      }
+      speech(s);
+      if (s.phase === 'brief') { if (met) plate(s.round === 2 ? 'Golden cake, and coins double!' : 'Psst! Look at your phone.', s.round === 2 ? 'Read your gossip. Then talk.' : 'It knows something about somebody else. Talk!', 205, ease.outBack(clamp(Math.min(since, t - metAt + 0.7) / 0.3, 0, 1))); }
+      else if (s.phase === 'after') plate('So that is what it was!', 'Your one thing, and who knew', 205, ease.outBack(clamp((since - 0.5) / 0.3, 0, 1)));
+    },
+
+    event(name, d, s) {
+      const a = d?.id ? byId.get(d.id) : undefined, at = a?.root.position;
+      if (name === 'brief') { bubbles.length = 0; for (const b of actors) b.shoes.visible = false; if (d.round) { kit.cam.to(...ROW, 1, FOV); metAt = v.clock; } if (d.round === 2) { kit.fx.splash({ x: POND.x, y: 0, z: POND.z }, { size: 2.4, color: '#d6fbff' }); v.sfx('magic'); } }
+      else if (name === 'go') { bubbles.length = 0; kit.cam.to(...ALL, 1, FOV); v.fx.text(960, 420, d.last ? 'Coins double!' : 'Party!', { color: GOLD, size: 150, life: 1 }); }
+      else if (name === 'say') say(d.id, (d.ok ? FINE : DONT)[d.act as Act], { about: d.about, pic: d.act, sec: 1.5 });
+      else if (name === 'gulp' && a) a.gulp = { a: d.act, at: v.clock };
+      else if (name === 'coin' && a && at) {
+        const big = d.n >= 3; a.joy = big ? 1.4 : 0.5; if (!big) { change(a, d.n); return; } word(a, `+${d.n}`, d.why === 'cake' ? '#fff3c0' : GOLD, crowd(a) > 1 ? 46 : 62, 1.05);
+        a.rig.squash(1.25); kit.fx.burst({ x: at.x, y: at.y + a.tall, z: at.z }, { n: 8, kind: 'star', color: [GOLD, '#ffffff'], speed: 4, size: 0.24, up: 1.2 });
+      } else if (name === 'pick' && a) change(a, 1);
+      else if (name === 'fuse' && a) { a.fuse = 0.001; a.gulp = null; }
+      else if (name === 'pop' && a) {
+        const p = { x: d.x, y: 1, z: d.z }, c = v.player(a.id).color; a.hat = 0; a.rig.wear(null); a.soot = 0.85;
+        kit.fx.explode(p, { size: 0.8, color: c }); kit.fx.burst(p, { n: 46, kind: 'chunk', color: [c, c, '#ffffff', GOLD], speed: 10, size: 0.34, up: 1.5, life: 1.3 }); kit.fx.burst(p, { n: 30, kind: 'confetti', speed: 9, up: 1.8, size: 0.26, life: 1.8 });
+        kit.fx.ring({ x: d.x, y: 0.1, z: d.z }, { color: '#ffffff', to: 3.4, width: 0.5 }); kit.cam.shake(0.4, 0.3);
+        a.shoes.position.set(d.x, inPond(d.x, d.z) ? -0.2 : 0.02, d.z); a.shoes.rotation.y = a.face; a.shoes.visible = true;
+        for (const id of d.ids as number[]) flying.set(id, { from: new THREE.Vector3(d.x, 1, d.z), at: v.clock, seen: true });
+        // Several at once for the same reason share one bubble.
+        const same = bubbles.find((b) => b.big && b.pic === d.act && v.clock - b.at < 0.8);
+        if (same) { same.n++; same.text = `It was the ${WORD[d.act as Act]}! x${same.n}`; } else say(a.id, `It was the ${WORD[d.act as Act]}!`, { pic: d.act, sec: AWAY + 0.9, color: '#ffb3a6', big: true, spot: { x: d.x, z: d.z } });
+      } else if (name === 'knew' && a) { say(a.id, `${d.pop ? 'I knew' : 'Told you'}, ${v.player(d.about).name}! +${d.n}`, { sec: d.pop ? 1.9 : 1.4, color: '#ffe38a' }); a.joy = 2; a.rig.squash(1.3); }
+      else if (name === 'back' && a) a.rig.squash(1.3);
+      else if (name === 'land' && a && at) { a.rig.squash(0.5); a.shoes.visible = false; kit.fx.dust({ x: at.x, y: 0.1, z: at.z }, { n: 10, color: '#6b5a78', size: 0.55 }); }
+      else if (name === 'jump' && a && at) { a.rig.squash(1.25); kit.fx.dust({ x: at.x, y: 0.05, z: at.z }, { n: 4, color: '#ffffff', size: 0.3 }); }
+      else if (name === 'lamp') { const l = LAMPS[d.i]!; swing[d.i]!.v = 7; kit.fx.burst({ x: l.x, y: 2.8, z: l.z }, { n: 12, kind: 'spark', color: [GOLD, '#ffffff'], speed: 5, size: 0.18 }); }
+      else if (name === 'honk' && a && at) {
+        a.rig.squash(0.75); kit.fx.ring({ x: at.x, y: a.tall * 0.7, z: at.z }, { color: '#ffffff', to: 1.5, life: 0.3 });
+        if (d.band) { const i = at.x < -0.8 ? 0 : at.x > 0.8 ? 2 : 1; hop[i] = 1; const q = v.project({ x: BAND.x + (i - 1) * 2, y: 3.5, z: -5.4 }); v.fx.text(q.x, q.y, ['Toot!', 'Oom-pah!', 'Boom!'][i]!, { color: '#ffffff', size: 46, life: 0.7 }); } else word(a, 'Honk!', '#ffffff', 42);
+      } else if (name === 'flash') {
+        snap = 1; for (const id of d.ids as Pid[]) byId.get(id)!.pose = 0.9;
+        kit.fx.ring({ x: CARPET.x, y: 0.12, z: CARPET.z }, { color: '#fff8dc', to: 2.8, width: 0.4, life: 0.4 });
+      } else if (name === 'bump') {
+        const p = { x: d.x, y: 1.1, z: d.z }; kit.fx.burst(p, { n: 9, kind: 'star', color: [GOLD, '#ffffff'], speed: 5, size: 0.24 });
+        for (const id of [d.a, d.b] as Pid[]) { const b = byId.get(id)!; b.hurt = 0.28; b.rig.squash(0.75); }
+      } else if (name === 'bite' && at) { kit.fx.burst({ x: POND.x + (at.x - POND.x) * 0.3, y: 1.5, z: POND.z + (at.z - POND.z) * 0.3 }, { n: 10, kind: 'chunk', color: [GOLD, '#fff4dc', '#f2505d'], speed: 4, size: 0.2 }); if (!d.left) v.fx.text(960, 330, 'Cake is gone!', { color: GOLD, size: 84, life: 1.2 }); }
+      else if (name === 'after') {
+        bubbles.length = 0; kit.cam.to(...ROW, 1.1, FOV); kit.cheer(0.5, 1);
+        for (const b of actors) b.shoes.visible = false;
+        (d.fuses as { id: Pid; act: Act; free: boolean; knew: Pid | null }[]).forEach((f, i) => { const b = { id: f.id, text: WORD[f.act], pic: f.act, about: null, at: v.clock + 0.9 + i * 0.09, until: v.clock + AFTER + 0.2, color: f.free ? '#ffb3a6' : PAPER, big: false, n: 1, ...(f.knew ? { sub: `${v.player(f.knew).name} knew` } : {}) }; bubbles.push(b); });
+      } else if (name === 'finish') {
+        over = 0; bubbles.length = 0; champ = byId.get(d.winners[0]) ?? null;
+        const c = s.guests.find((q) => q.id === champ?.id); stats = c?.free ? 'popped, and worth it' : 'still in one piece';
+        garden.stand.visible = true; kit.cam.to(...shot(0, 2.3, ROW_Z, clamp(19 + n * 2.5, 28, 38.5), 0.15), 1, FOV);
+      }
+    },
+  };
+
+  /** One last picture: the winner on a present in the middle, everybody else around. */
+  function party(a: Actor, dt: number) {
+    const me = a === champ, rest = actors.filter((b) => b !== champ), k = rest.indexOf(a), side = k % 2 ? 1 : -1, u = ease.inOutCubic(clamp((over - 0.1) / 0.7, 0, 1));
+    const x = me ? 0 : side * (2.1 + (k >> 1) * 2), z = me ? ROW_FRONT : ROW_Z - 0.5 + (k >> 1) * 0.1, fx = rowX(a.i, n);
+    a.root.visible = true; dress(a, me ? 4 : [1, 2, 3, 5][a.i % 4]!); a.soot = damp(a.soot, 0, 2, dt); a.rig.tint('#2b2230', a.soot);
+    garden.stand.position.y = -0.95 + 0.95 * u;
+    a.root.position.set(fx + (x - fx) * u, me ? Math.sin(u * Math.PI) * 2.2 + 0.9 * u : 0, ROW_Z + (z - ROW_Z) * u);
+    a.face = dampAngle(a.face, me ? 0 : -side * 0.18, 8, dt); a.rig.group.rotation.y = a.face; a.rig.group.scale.setScalar(a.size * (me ? 1 + 0.16 * u : 1));
+    a.rig.play(u < 1 && me ? 'jump' : me ? 'cheer' : (['star', 'cheer', 'armsup', 'point'] as const)[a.i % 4]!); a.rig.mood('happy');
+  }
+  function ending() {
+    if (!champ) return;
+    if (over > 1.5 && snap === 0 && !shutter) { shutter = true; snap = 1; v.sfx('camera'); v.sfx('cheer_big', { vol: 0.6 }); kit.fx.burst({ x: 0, y: 4, z: ROW_Z }, { n: 60, kind: 'confetti', speed: 9, up: 1.2, size: 0.28, life: 3 }); }
+    for (const a of actors) { const q = v.project({ x: a.root.position.x, y: a === champ ? 0.1 : -0.1, z: a.root.position.z }); if (over > 0.9 && a !== champ) v.tag(a.id, q.x, q.y + 66 + (n > 5 && Math.round(Math.abs(a.root.position.x) / 2) % 2 ? 0 : 46), { size: 30, fixed: true }); }
+    if (!shutter) return;
+    // The print: a white frame slides in around the party.
+    const u = ease.outCubic(clamp((over - 1.55) / 0.4, 0, 1)), e = 34 * u, foot = 168 * u;
+    g.fillStyle = PAPER; g.fillRect(0, 90, e, 990); g.fillRect(1920 - e, 90, e, 990); g.fillRect(0, 90, 1920, e); g.fillRect(0, 1080 - foot, 1920, foot);
+    displayText(g, `${v.player(champ.id).name} wins the party!`, 960, 1080 - foot + 66, { size: 88, fill: INK, outline: null, depth: 0, maxW: 1700 });
+    g.fillStyle = '#8a5a6a'; g.font = font(42); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(stats, 960, 1080 - foot + 132);
+  }
+});

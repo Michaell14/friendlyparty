@@ -44,6 +44,9 @@ function Sides({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
     : <><p>With <b>{mates.length > 3 ? plural(mates.length, 'other') : listNames(mates.map((p) => p.name))}</b><br />against {rivals.length > 2 ? plural(rivals.length, 'player') : listNames(rivals.map((p) => p.name))}</p><Faces list={mates} /></>;
 }
 
+/** Their names if they fit into one line, otherwise how many they are: the faces are right next to it, and the TV has the names. */
+const namesOr = (who: RoomPlayer[], room: number, many: string) => { const names = listNames(who.map((p) => p.name)); return names.length > room ? many : names; };
+
 /** Who you are up against, in one line under the title. */
 function company(meta: GameMeta, side: number, mates: RoomPlayer[], rivals: RoomPlayer[]): string {
   if (side < 0) return MODE_NAME[meta.mode];
@@ -51,7 +54,7 @@ function company(meta: GameMeta, side: number, mates: RoomPlayer[], rivals: Room
   if (meta.mode === 'ffa' || meta.mode === 'coop') return MODE_NAME[meta.mode];
   if (!mates.length) return `You against ${rivals.length > 1 ? rivals.length : rivals[0]?.name ?? 'nobody'}`;
   if (meta.mode === '1vAll') return `All against ${rivals[0]?.name ?? 'one'}`;
-  return `With ${mates.length > 3 ? plural(mates.length, 'other') : listNames(mates.map((p) => p.name))}`;
+  return `With ${namesOr(mates, 26, plural(mates.length, 'other'))}`;
 }
 
 /** True for a moment after this turned true, not if it already was. */
@@ -121,7 +124,7 @@ function Brief({ game, meta }: { game: NonNullable<ShellState['game']>; meta: Ga
           ? <><Suspense fallback={null}><Bets sides={meta.mode === 'teams' || meta.mode === '1vAll'} /></Suspense>{m.ready && missing.length > 0 && <p class="rm-still"><Faces list={missing} />still choosing</p>}</>
           : !m.ready ? <Button wide size="l" color="yellow" sound={null} class={slow ? 'is-slow' : ''} onPress={ready}>Ready</Button>
           : <>
-            <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{!missing.length ? 'Here we go.' : missing.length > 2 ? `Waiting for ${missing.length}` : `Waiting for ${listNames(missing.map((p) => p.name))}`}</span>{missing.length > 0 && <Faces list={missing} />}</p>
+            <p class="rm-ready-ok" role="status"><Icon name="check" /><span><b class="display">Ready</b>{missing.length ? `Waiting for ${namesOr(missing, 14, String(missing.length))}` : 'Here we go.'}</span>{missing.length > 0 && <Faces list={missing} />}</p>
             <Reactions row />
           </>}
       </div>

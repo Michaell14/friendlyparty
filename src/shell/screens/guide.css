@@ -7,7 +7,7 @@
 .gd-sub .pill { font-size: calc(var(--u) * 40); }
 .gd-clock { flex: none; display: grid; place-items: center; width: calc(var(--u) * 170); height: calc(var(--u) * 150); padding-bottom: 0.04em; background: var(--phosphor); border: calc(var(--u) * 6) solid var(--ink); border-radius: calc(var(--u) * 48); font-size: calc(var(--u) * 104); box-shadow: 0 calc(var(--u) * 8) 0 var(--ink); }
 .gd-clock.is-low { background: var(--red); animation: in-pop 260ms var(--out-back); }
-.gd-clock.is-done { padding: 0; background: var(--green); animation: in-pop 260ms var(--out-back); } .is-done .tvi { stroke-width: 4; }
+.gd-clock.is-done { padding: 0; background: var(--green); animation: in-pop 260ms var(--out-back); } .gd-clock.is-done .tvi { stroke-width: 4; }
 .gd .gd-sub .gd-factor { background: var(--red); color: var(--ink); box-shadow: inset 0 0 0 calc(var(--u) * 5) var(--ink); font-size: calc(var(--u) * 42); font-weight: 800; }
 
 .gd-slot { position: absolute; top: calc(var(--u) * 224); width: calc(var(--u) * 490); }
@@ -26,8 +26,8 @@
 button.gd-card:hover { transform: translateY(calc(var(--u) * -8)); }
 .gd-card.is-mine { outline: calc(var(--u) * 8) solid var(--blue); outline-offset: calc(var(--u) * 6); }
 .is-hot .gd-card { transform: translateY(calc(var(--u) * -16)) scale(1.02); }
-.is-hot { z-index: 2; }
-.is-won { z-index: 3; }
+.gd-slot.is-hot { z-index: 2; }
+.gd-slot.is-won { z-index: 3; }
 .is-won .gd-card { animation: gd-won 620ms var(--out-back) both; }
 .is-lost .gd-card { animation: gd-lost 460ms var(--in) both; }
 @keyframes gd-won { 0% { transform: none; } 45% { transform: translate(calc(var(--u) * var(--to) * 0.6), calc(var(--u) * -40)) rotate(-4deg) scale(1.08); } 100% { transform: translate(calc(var(--u) * var(--to)), calc(var(--u) * -30)) scale(1.1); } }

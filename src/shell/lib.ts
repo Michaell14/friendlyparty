@@ -2,7 +2,7 @@
 import { computed } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { calm } from '@/engine/calm';
-import { isVip, partyNow, you } from '@/engine/net';
+import { isVip, me, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -20,6 +20,14 @@ export const boss = computed(() => route.value.page === 'tv' || isVip.value);
 
 /** What people hold in front of this picture. Whoever plays on this very computer has the keys next to the picture, so "phone" would be wrong. */
 export const remoteWord = () => (route.peek().page === 'tv' && !you.value ? 'phone' : 'remote');
+/**
+ * The player this picture talks to, if it is theirs alone: they joined with this computer, or sat down at it and nobody else is here.
+ * Then it may show the keys of their keyboard. A picture for a whole room shows what most of them hold, and the strip below it the rest.
+ */
+export const reader = (s: ShellState): RoomPlayer | null => {
+  const m = me.value;
+  return m && (route.value.page !== 'tv' || !s.players.some((p) => p.id !== m.id && !p.bot && p.connected && p.entered)) ? m : null;
+};
 /** The same for a line that comes with a game. */
 export const forRemote = (text: string) => text.replace(/\bphone(?=s?\b)/g, remoteWord());
 /** What a finger does to this picture, a mouse calls something else. */
@@ -44,9 +52,9 @@ export const tone = (hex: string, amount = 0.14) => (luminance(hex) > 0.12 ? mix
 
 /** Colours of the two sides; the same pair the scoreboard uses during the game, lifted so it stands out from the field. */
 export function sideColors(m: Pick<GameMeta, 'color' | 'color2'>): [string, string] {
-  let t = 0.34, first = mix(m.color, PHOSPHOR, t);
-  while (luminance(first) < 0.22 && t < 0.7) first = mix(m.color, PHOSPHOR, t += 0.04); // side names are written on it in ink
-  return [first, m.color2];
+  // The names of the sides are written on it in ink, so a dark colour becomes lighter until they can be read.
+  const lift = (c: string, t: number) => { let to = t ? mix(c, PHOSPHOR, t) : c; while (luminance(to) < 0.22 && t < 0.7) to = mix(c, PHOSPHOR, t += 0.04); return to; };
+  return [lift(m.color, 0.34), lift(m.color2, 0)];
 }
 
 /* ------------------------------------------------------------------ words */

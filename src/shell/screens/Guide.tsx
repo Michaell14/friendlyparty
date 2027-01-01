@@ -8,7 +8,7 @@ import type { GameMeta } from '@/shared/types';
 import { useCountdown } from '@/ui/bits';
 import { Bust } from '@/ui/Portrait';
 import { useBeside } from '../beside';
-import { byId, calm, metaOf, MODE_NAMES, nameOf, remoteWord, useClock, useCues } from '../lib';
+import { byId, calm, metaOf, MODE_NAMES, nameOf, reader, remoteWord, useClock, useCues } from '../lib';
 import { lastRound, line as say } from '../lines';
 import { showsCode } from '../parts/CodePlate';
 import { Cover } from '../parts/Cover';
@@ -47,11 +47,11 @@ function useReveal(s: ShellState, spinning: boolean): { hot: number; stage: Stag
 function headline(s: ShellState, stage: Stage, waiting: number): [title: string, sub: string] {
   const g = s.guide!, t = tally(g), chooser = byId(s, g.chooser), shuffle = s.settings.pick === 'shuffle';
   if (stage === 'draw') return t.cast ? ['It’s a tie!', 'The TV decides'] : ['No votes?', 'Then the TV decides'];
-  if (g.picked && stage !== 'open') return ['Up next', shuffle ? 'Picked by the TV' : chooser ? `Picked by ${nameOf(chooser)}` : !t.cast ? 'Picked by the TV' : t.top.length > 1 ? 'A tie, and the TV decided' : t.most === t.cast && t.cast > 1 ? 'Everybody agrees' : `${t.most} of ${t.cast} votes`];
+  if (g.picked && stage !== 'open') return ['Up next', shuffle ? 'Picked by the TV' : chooser ? `Picked by ${nameOf(chooser)}` : !t.cast ? 'Picked by the TV' : t.top.length > 1 ? 'A tie, and the TV decided' : t.cast === 1 ? `Picked by ${nameOf(byId(s, Object.keys(g.votes)[0]))}` : t.most === t.cast ? 'Everybody agrees' : `${t.most} of ${t.cast} votes`];
   const title = shuffle ? 'The TV is choosing' : s.finaleRound ? 'The last game' : 'What’s on next?';
   if (shuffle) return [title, 'Hands off the remote'];
   if (chooser) return [title, `${nameOf(chooser)} holds the remote`];
-  if (!t.cast) return [title, `Vote on your ${remoteWord()}`];
+  if (!t.cast) return [title, reader(s) ? 'Pick one of these' : `Vote on your ${remoteWord()}`];
   const last = undecided(s)[0];
   return [title, !waiting ? 'All votes are in' : waiting > 1 ? `Waiting for ${waiting} more votes` : t.top.length > 1 ? `It’s up to ${nameOf(last)}` : `Waiting for ${nameOf(last)}`];
 }
@@ -103,7 +103,7 @@ export function Guide({ s }: { s: ShellState }) {
           </div>
         );
       })}
-      {!shuffle && !chooser && waiting > 0 && !g.picked && <p class="gd-wait in" style={{ '--i': 6, left: `calc(var(--u) * ${92 + waiting * 104})` }}>{cast ? 'still thinking' : 'one vote each'}</p>}
+      {!shuffle && !chooser && waiting > 0 && voters.length > 1 && !g.picked && <p class="gd-wait in" style={{ '--i': 6, left: `calc(var(--u) * ${92 + waiting * 104})` }}>{cast ? 'still thinking' : 'one vote each'}</p>}
       {chooser && !over && (
         <div class="gd-chooser in" style={{ '--i': 5, '--me': chooser.color }}><Bust char={chooser.char} color={chooser.color} mood="smug" live /><b>{nameOf(chooser)}</b></div>
       )}

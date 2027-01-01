@@ -76,6 +76,8 @@ function ChoiceBody(p: WidgetProps<'choice'>) {
     return true;
   });
 
+  // Everything closed at once is a moment to wait, not a list of wrong answers: people still want to read it.
+  const closed = options.every((o) => o.disabled), letters = options.every((o) => o.label.length < 3 && !o.sub && !o.char && !o.icon);
   const layout = spec.layout ?? autoLayout(options), keys = hasKeys(), tones = accents(field);
   // Few options sit at the bottom, near the thumbs. Many start at the top and scroll.
   const [box, w, h] = useSize<HTMLDivElement>();
@@ -88,7 +90,7 @@ function ChoiceBody(p: WidgetProps<'choice'>) {
     setOver(o);
   }, [w, h, layout, options.length]);
   return (
-    <div class="ct-choice" data-layout={layout} data-n={options.length}>
+    <div class={`ct-choice${closed ? ' is-closed' : ''}${letters ? ' is-letters' : ''}`} data-layout={layout} data-n={options.length}>
       {spec.prompt && <p class={`ct-prompt ${promptSize(spec.prompt)}`}>{spec.prompt}</p>}
       <div class="ct-options" ref={box} data-over={over ? '' : undefined} role="group" aria-label={spec.prompt ?? spec.title ?? 'Options'}>
         {options.map((o, i) => {
