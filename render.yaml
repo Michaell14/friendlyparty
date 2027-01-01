@@ -10,8 +10,9 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
-        value: "22"
+        value: "24"
       - key: FP_TRUST_PROXY
         value: cf-connecting-ip
+      # About as many as a tenth of a processor carries smoothly. On a paid plan: 60.
       - key: FP_MAX_ROOMS
-        value: "20"
+        value: "10"

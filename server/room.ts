@@ -157,6 +157,11 @@ export class Room {
   private dirty = true;
   private runner: GameRunner | null = null;
   private encoder = new DeltaEncoder();
+  /**
+   * What happened in the game since the last picture. It travels with the next one: screens show both only when their clock, which runs
+   * more than one picture behind, gets there, and a packet for each would weigh more than what is in it.
+   */
+  private events: ServerMsg[] = [];
   private runId = 0;
   private snapN = 0;
   private snapWait = 0;
@@ -769,14 +774,14 @@ export class Room {
       if (this.closed || this.game !== game || this.phase !== 'intro') return;
       const players = this.infoOf(game);
       const send = (pid: Pid, m: ServerMsg) => { const c = this.seats.find((s) => s.id === pid)?.conn; if (c) this.sendTo(c, m); };
-      this.encoder = new DeltaEncoder(meta.view === '2d'); this.snapN = 0; this.snapWait = 0; this.acc = 0;
+      this.encoder = new DeltaEncoder(meta.view === '2d'); this.events = []; this.snapN = 0; this.snapWait = 0; this.acc = 0;
       let runner: GameRunner | null = null, faults = 0;
       runner = new GameRunner({
         meta, logic, players, teams: game.teams, solo: game.solo, seed: game.seed,
         clean: (text) => cleanText(text, this.settings.family), patience: this.patience,
         hooks: {
           control: (pid, spec) => send(pid, { t: 'ctl', spec, time: runner?.time ?? 0 }),
-          event: (ev) => this.toViews({ t: 'ev', g: game.run, time: runner?.time ?? 0, ev }),
+          event: (ev) => this.events.push({ t: 'ev', g: game.run, time: runner?.time ?? 0, ev }),
           buzz: (pid, p) => send(pid, { t: 'buzz', p }),
         },
         // A game that throws every tick would fill the log 60 times a second.
@@ -1167,10 +1172,13 @@ export class Room {
       this.sendSnapshot(runner, now);
     }
     this.watchAntenna(runner, now);
-    if (runner.phase === 'done') this.toResults();
+    if (runner.phase === 'done') { this.sendEvents(); this.toResults(); }
   }
 
+  private sendEvents() { for (const ev of this.events.splice(0)) this.toViews(ev); }
+
   private sendSnapshot(runner: GameRunner, now: number) {
+    this.sendEvents();
     const delta = this.encoder.encode(runner.snapshot());
     // Nothing moved and the clock stands still (countdown, pause): only screens that lack the picture need a message.
     const still = delta === '{}' && (runner.phase === 'ready' || this.paused !== null);

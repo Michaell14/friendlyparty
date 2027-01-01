@@ -106,7 +106,7 @@ export function attachParty(server: Server, overrides: Partial<PartyOptions> = {
     if (!doorman.enter(ip)) { refuse(socket, '429 Too Many Requests'); return; }
     let entered = false;
     socket.once('close', () => { if (!entered) doorman.leave(ip); });
-    wss.handleUpgrade(req, socket, head, (ws) => { entered = true; onSocket(ws, ip); });
+    wss.handleUpgrade(req, socket, head, (ws) => { entered = true; onSocket(ws, socket, ip); });
   });
 
   function refuse(socket: Duplex, status: string) {
@@ -132,13 +132,16 @@ export function attachParty(server: Server, overrides: Partial<PartyOptions> = {
     return rooms.delete(oldest.code);
   }
 
-  function onSocket(ws: WebSocket, ip: string | null) {
+  function onSocket(ws: WebSocket, socket: Duplex, ip: string | null) {
     const now = Date.now();
+    let held = false;
     const conn: Conn = {
       id: nextId++, pid: null, view: false, isTv: false, needFull: true, fullAt: 0, heardAt: now,
       send: (data) => {
         if (ws.readyState !== ws.OPEN) return;
         if (ws.bufferedAmount > DEAF_BYTES) { ws.terminate(); return; }
+        // What is said in one breath goes out in one packet.
+        if (!held) { held = true; socket.cork(); process.nextTick(() => { held = false; socket.uncork(); }); }
         ws.send(data, { binary: false, compress: data.length >= COMPRESS_FROM });
       },
       backlog: () => ws.bufferedAmount,

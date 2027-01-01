@@ -32,7 +32,7 @@ if (args.includes('--crowd')) crowd(opt('crowd')); else await test();
 /** The process with the TVs and phones of up to 40 parties. */
 function crowd(base) {
   const sockets = [];
-  let gaps = [], kinds = {}, messages = 0, counting = false, failed = 0, packed = 0;
+  let gaps = [], kinds = {}, packets = 0, counting = false, failed = 0, packed = 0;
 
   // What a message weighed on the line is only known here, just before its text is handed on.
   const { decompress } = PerMessageDeflate.prototype;
@@ -41,7 +41,6 @@ function crowd(base) {
     const size = packed || raw.length;
     packed = 0;
     if (!counting) return;
-    messages++;
     const kind = `${ws.kind} ${/^\{"t":"(\w+)"/.exec(raw.toString('latin1', 0, 24))?.[1]}`;
     const k = (kinds[kind] ??= { bytes: 0, n: 0 });
     k.bytes += size + (size < 126 ? 2 : 4); k.n++;
@@ -55,7 +54,7 @@ function crowd(base) {
     ws.say = (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
     sockets.push(ws);
     ws.ping2 = setInterval(() => ws.say({ t: 'ping', c: performance.now() }), 2000);
-    return new Promise((r) => { ws.on('open', () => r(ws)); ws.on('close', () => r(ws)); });
+    return new Promise((r) => { ws.on('open', () => { ws._socket.on('data', () => { if (counting) packets++; }); r(ws); }); ws.on('close', () => r(ws)); });
   }
 
   /** Resolves with null when the server takes no more parties. */
@@ -123,8 +122,8 @@ function crowd(base) {
     } else if (word.go) { for (const room of rooms) setTimeout(room.go, rnd(0, word.go)); process.send({}); } else if (word.count !== undefined) {
       counting = word.count;
       const used = process.cpuUsage(cpu), now = performance.now();
-      process.send({ tv: read('tv'), phone: read('phone'), gaps, kinds, messages, failed, cpuPct: (used.user + used.system) / 10 / (now - at) });
-      gaps = []; kinds = {}; messages = 0; cpu = process.cpuUsage(); at = now;
+      process.send({ tv: read('tv'), phone: read('phone'), gaps, kinds, packets, failed, cpuPct: (used.user + used.system) / 10 / (now - at) });
+      gaps = []; kinds = {}; packets = 0; cpu = process.cpuUsage(); at = now;
     } else if (word.leave) { const room = rooms.pop(); for (const ws of [room.ws, ...room.phones]) ws.close(); process.send({}); }
   });
   process.on('disconnect', () => process.exit(0));
@@ -170,7 +169,7 @@ async function test() {
 
   const mean = (k) => sum(seen.map((s) => s[k])) / seen.length, peak = (k) => Math.max(...seen.map((s) => s[k]));
   const cpu = mean('cpuPct'), rss = peak('rssMb'), mb = (bytes) => bytes / 1e6 / hours / open;
-  const tvMb = mb(sum(last.map((c, i) => c.tv - first[i].tv))), phoneMb = mb(sum(last.map((c, i) => c.phone - first[i].phone))), wireMb = mb(sum(last.map((c) => c.messages)) * 74);
+  const tvMb = mb(sum(last.map((c, i) => c.tv - first[i].tv))), phoneMb = mb(sum(last.map((c, i) => c.phone - first[i].phone))), wireMb = mb(sum(last.map((c) => c.packets)) * 74);
   const kinds = {};
   for (const c of last) for (const [k, { bytes, n }] of Object.entries(c.kinds)) { kinds[k] ??= { bytes: 0, n: 0 }; kinds[k].bytes += bytes; kinds[k].n += n; }
   const gaps = Float64Array.from(last.flatMap((c) => c.gaps)).sort(), pct = (p) => gaps[Math.floor(gaps.length * p)]?.toFixed(1);
@@ -180,7 +179,7 @@ async function test() {
   console.log(`minigame on    ${f((mean('playing') / open) * 100, 0)} % of the time`);
   console.log(`memory         ${f(before.rssMb, 0)} MB empty, ${lobby ? `${f(lobby.rssMb, 0)} MB with everyone in the lobby, ` : ''}${f(rss, 0)} MB peak${url ? '' : ` (heap ${f(peak('heapMb'), 0)})`}; ${f((rss - before.rssMb) / open, 2)} MB per party`);
   if (seen.length >= 60) console.log(`  over time    ${Array.from({ length: 12 }, (_, i) => f(Math.max(...seen.slice(Math.floor((i * seen.length) / 12), Math.floor(((i + 1) * seen.length) / 12)).map((s) => s.rssMb)), 0)).join(' ')}`);
-  console.log(`traffic out    ${f(tvMb + phoneMb)} MB per party-hour: TV ${f(tvMb)}, phones ${f(phoneMb)} together; about ${f(tvMb + phoneMb + wireMb)} with TCP and TLS overhead`);
+  console.log(`traffic out    ${f(tvMb + phoneMb)} MB per party-hour: TV ${f(tvMb)}, phones ${f(phoneMb)} together; about ${f(tvMb + phoneMb + wireMb)} with TCP and TLS overhead (${f(sum(last.map((c) => c.packets)) / hours / 3600 / open)} packets a second)`);
   console.log(`  of that      ${Object.entries(kinds).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 8).map(([k, { bytes, n }]) => `${k} ${f(mb(bytes), 2)} (${f(n / hours / 3600 / open)}/s)`).join(', ')}`);
   console.log(`pictures late  95 % under ${pct(0.95)} ms, 99 % under ${pct(0.99)}, 99.9 % under ${pct(0.999)}, worst ${f(gaps.at(-1) ?? 0, 0)}; server clock ${f(mean('lagMs'))} ms late, ${f(peak('lagMs'))} at worst${failed ? `; ${failed} FAILED CONNECTIONS` : ''}`);
   if (busiest > 80) console.log(`The TVs and phones were busy themselves (${f(busiest, 0)} % of a core): the delays say more about them than about the server.`);

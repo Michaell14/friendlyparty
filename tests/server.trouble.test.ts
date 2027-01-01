@@ -1,8 +1,10 @@
 /** What goes wrong at a party: pauses, screens that vanish, broken games, hostile clients, restarts. Real WebSockets throughout. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { Client, eventually, host, sleep, tinyLogic, tinyMeta, type Host } from './serverKit';
 import type { PartyOptions } from '../server/app';
+import type { ServerMsg } from '@/shared/protocol';
 import { defineLogic } from '@/shared/types';
 
 let h: Host;
@@ -165,6 +167,33 @@ describe('broken games', () => {
   });
 });
 
+describe('what happens in a game', () => {
+  it('reaches the screens once, before the picture that shows it, and all of it before the results', async () => {
+    const noisy = defineLogic({ create(ctx) {
+      const state = { n: 0 };
+      return { state, tick() {
+        if (ctx.time > 0.5) { ctx.finish({ scores: Object.fromEntries(ctx.ids.map((id) => [id, 1])) }, { outro: 0.05 }); return; }
+        ctx.emit('tick', ++state.n);
+      } };
+    } });
+    await start({ games: [tinyMeta('noisy', 'ffa')], loadLogic: async () => noisy });
+    const { screen } = await gather(1);
+    const heard: string[] = [], ticks: number[] = [], shown: [number, number][] = [];
+    screen.ws.on('message', (raw) => {
+      const m = JSON.parse(raw.toString()) as ServerMsg;
+      heard.push(m.t === 'shell' ? m.s.phase : m.t);
+      if (m.t === 'ev' && m.ev.e === 'fx' && m.ev.name === 'tick') ticks.push(m.ev.data as number);
+      if (m.t === 'snap' && m.d.n) shown.push([m.d.n as number, ticks.length]);
+    });
+    screen.ui({ a: 'playGame', id: 'noisy' });
+    await screen.inPhase('results');
+    expect(ticks.length).toBeGreaterThan(10);
+    expect(ticks).toEqual(ticks.map((_, i) => i + 1)); // nothing lost, nothing twice
+    expect(shown.filter(([n, told]) => n !== told)).toEqual([]); // no picture shows what has not been said yet
+    expect(heard.lastIndexOf('ev')).toBeLessThan(heard.indexOf('results'));
+  });
+});
+
 describe('strangers', () => {
   it('garbage from several sockets does not disturb a running party', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -305,6 +334,40 @@ describe('the building', () => {
     await second.until(() => second.errors.length, 'an answer');
     expect(second.errors[0]).toMatchObject({ code: 'full', text: 'The studio is fully booked. Try again in a minute.' });
   });
+
+  it('gives the place of a party that everybody left to the next one when full', async () => {
+    await start({ maxRooms: 1 });
+    const gone = await tv();
+    gone.vanish();
+    const old = h.party.rooms.get(gone.code)!;
+    await eventually(() => !old.conns.size, 'nobody there');
+    const early = await Client.open(h.port); clients.push(early);
+    early.send({ t: 'create', view: true });
+    await early.until(() => early.errors.length, 'an answer');
+    expect(early.errors[0]!.code).toBe('full'); // they may only be reloading the page
+    old.emptySince -= 61_000;
+    const next = await tv();
+    expect([...h.party.rooms.keys()]).toEqual([next.code]);
+    expect(next.code).not.toBe(gone.code);
+  });
+
+  it('hangs up on a device that has stopped reading, and on nobody else', async () => {
+    // A new key layout on every tick, far more than any device gets, so that the pipes fill up quickly.
+    const chatty = defineLogic({ create(ctx) {
+      const state = { t: 0 };
+      return { state, tick() { state.t = ctx.time; for (const id of ctx.ids) ctx.control(id, { kind: 'info', body: randomBytes(150_000).toString('base64') }); } };
+    } });
+    await start({ games: [tinyMeta('long', 'ffa', { duration: 60 })], loadLogic: async () => chatty });
+    const { screen, people } = await gather(2);
+    people[0]!.ui({ a: 'playGame', id: 'long' });
+    await screen.until(() => screen.state?.t > 0, 'running');
+    expect(h.party.stats().connections).toBe(3);
+    people[1]!.ws.pause();
+    await eventually(() => h.party.stats().connections === 2, 'hung up');
+    const before = people[0]!.ctls;
+    await people[0]!.until(() => people[0]!.ctls > before + 5, 'the other phone still gets its mail');
+    expect(screen.phase).toBe('play');
+  }, 60_000);
 
   it('protects the running party when it cannot keep up, and opens again afterwards', async () => {
     const calm = tinyLogic(60);

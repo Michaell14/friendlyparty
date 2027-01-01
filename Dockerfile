@@ -1,5 +1,5 @@
 # Build: everything needed to make dist/, none of which ends up in the final image.
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY scripts/audio/lines.json ./scripts/audio/lines.json
 RUN npm run build
 
 # Run: Node and dist/, nothing else. The server bundle needs no node_modules.
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000
 COPY package.json ./

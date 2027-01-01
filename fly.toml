@@ -8,7 +8,7 @@ kill_timeout = 5
 [env]
   PORT = "3000"
   FP_TRUST_PROXY = "fly-client-ip"
-  FP_MAX_ROOMS = "60"
+  FP_MAX_ROOMS = "30"       # this machine carries so many for about an hour and a half; bigger ones: docs/HOSTING.md
 
 [http_service]
   internal_port = 3000
