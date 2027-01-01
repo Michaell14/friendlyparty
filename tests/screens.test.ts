@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { GAMES } from '@/games/registry';
+import { EMBLEMS } from '@/shell/parts/emblems';
 
 vi.stubGlobal('location', { pathname: '/', search: '', host: 'party', protocol: 'https:' });
 vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
@@ -10,6 +11,12 @@ const { sideColors } = await import('@/shell/lib');
 
 const light = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => { const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255; return sum + w * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); }, 0);
 const onInk = (hex: string) => (light(hex) + 0.05) / (light('#17122b') + 0.05);
+
+describe('title cards', () => {
+  it('every minigame has its own picture', () => {
+    expect(GAMES.map((g) => g.id).filter((id) => id !== 'smoke' && !EMBLEMS[id])).toEqual([]);
+  });
+});
 
 describe('the two sides of a game', () => {
   it.each(GAMES.filter((m) => m.mode === 'teams' || m.mode === '1vAll').map((m) => [m.id, m] as const))('%s has names that can be read on both', (_, meta) => {
