@@ -138,10 +138,10 @@ const Plate = memo(function Plate({ p, i, hud, top, seam = false }: { p: HudPlay
     m.v = v;
     el.classList.toggle('no-score', v === undefined);
     if (v === undefined) { node.textContent = ''; node.dataset.pips = ''; } else fitScore();
-    const now = performance.now(), rapid = now - m.changed < 200;
+    const now = performance.now(), rapid = now - m.changed < 350;
     m.changed = now;
     // Scores that tick many times a second (distance, area) would twitch non-stop, so only real events pop.
-    if (before === undefined || v === undefined || rapid || now - m.popped < 260 || calmNow()) return;
+    if (before === undefined || v === undefined || rapid || now - m.popped < 360 || calmNow()) return;
     m.popped = now;
     const { pop } = m, tilt = pop > 1.2 ? -6 : -1.5;
     const a = worth(before), b = worth(v), down = a !== null && b !== null && b < a;

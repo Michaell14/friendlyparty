@@ -236,8 +236,8 @@ export default defineLogic<State>({
         } else if (d === 3 && state.rush.t >= 0) for (const b of bodies) if (b.missed >= 3 && idle(b) && t > state.rush.t + 0.3) go(b);
 
         if (left <= 0 && !state.end) {
-          state.end = 'lost'; ctx.sfx('powerdown'); ctx.after(0.8, () => ctx.sfx('aww')); ctx.emit('lost', {});
-          ctx.finish(result(false), { outro: 5, banner: '' });
+          state.end = 'lost'; ctx.sfx('powerdown'); ctx.emit('lost', {});
+          ctx.finish(result(false), { outro: 5, banner: '' }); ctx.after(0.8, () => ctx.sfx('aww'));
         }
       },
       bot(pid, pad) {

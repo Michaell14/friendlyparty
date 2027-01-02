@@ -43,7 +43,7 @@ const TOGETHER = 0.74, HEAVE = 0.5;
 
 const COMBO = ['combo1', 'combo2', 'combo3', 'combo4', 'combo5'] as const;
 
-const LEAN: ControllerSpec = { kind: 'tilt', label: 'Lean with the ship' };
+const LEAN: ControllerSpec = { kind: 'tilt', axis: 'x', label: 'Lean with the ship' };
 
 export default defineLogic<State>({
   create(ctx) {

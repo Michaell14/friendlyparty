@@ -224,8 +224,9 @@ export default defineLogic<State>({
       const top = Math.max(...ctx.ids.map((id) => bodies.get(id)!.total)), level = ctx.ids.filter((id) => bodies.get(id)!.total === top);
       if (level.length > 1) ctx.emit('level', { top, cm: Math.round(Math.min(...level.map((id) => bodies.get(id)!.cm))) });
       const shown = (id: Pid) => { const b = bodies.get(id)!; return b.cm < 900 && ctx.ids.some((o) => o !== id && bodies.get(o)!.total === b.total) ? `${b.total} (${b.cm.toFixed(b.cm < 10 ? 1 : 0)} cm)` : `${b.total}`; };
-      ctx.sfx('drumroll'); ctx.after(1.25, () => { ctx.sfx('fanfare_big'); ctx.sfx('applause'); });
+      ctx.sfx('drumroll');
       ctx.finish({ scores: final(), display: Object.fromEntries(ctx.ids.map((id) => [id, shown(id)])), stats: Object.fromEntries(ctx.ids.map((id) => [id, { correct: bodies.get(id)!.ten, falls: bodies.get(id)!.off, hits: bodies.get(id)!.bumps }])) }, { outro: 5.4 });
+      ctx.after(1.25, () => { ctx.sfx('fanfare_big'); ctx.sfx('applause'); });
     }
 
     setUp();

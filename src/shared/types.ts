@@ -192,7 +192,7 @@ export type ControllerSpec = ControllerBase &
     | { kind: 'pin'; prompt: string; /** built-in picture to pin on */ picture: 'world' | 'grid'; aspect: number; pinned?: { x: number; y: number }; submitted?: boolean }
     | { kind: 'order'; prompt: string; items: { id: string; label: string; icon?: string }[]; submitted?: boolean }
     | { kind: 'lanes'; /** rhythm lanes, left to right */ lanes: { label: string; color: string }[] }
-    | { kind: 'tilt'; label?: string; /** falls back to a stick when motion is unavailable */ buttons?: PadButton[] }
+    | { kind: 'tilt'; label?: string; /** only left and right count: no arrows up and down on the stick, no W and S on a laptop */ axis?: 'x'; /** falls back to a stick when motion is unavailable */ buttons?: PadButton[] }
     | { kind: 'shake'; label?: string; icon?: string }
     | { kind: 'info'; icon?: string; body?: string; /** colours the card */ tone?: 'good' | 'bad' | 'calm' | 'secret' }
   );

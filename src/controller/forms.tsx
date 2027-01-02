@@ -11,7 +11,7 @@ import { Button } from '@/ui/Button';
 import { Bust, Figure } from '@/ui/Portrait';
 import { Shape } from '@/ui/bits';
 import { textOn } from '@/ui/color';
-import { capture, dropQueue, eyes, feel, type Holder, keepDraft, readDraft, send, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
+import { capture, dropQueue, eyes, feel, type Holder, keepDraft, readDraft, send, useKeys, useLastCall, useLifted, useSent, useSize, type WidgetProps } from './core';
 import { canLock } from './hints';
 import { Icon } from './icons';
 import { paintStrokes } from './ink';
@@ -283,7 +283,10 @@ export function Slider(p: WidgetProps<'slider'>) {
 
   const thumb = 64, travel = Math.max(1, w - thumb);
   const at = (e: PointerEvent) => { const b = zone.current!.getBoundingClientRect(); set(min + clamp((e.clientX - b.left - thumb / 2) / travel, 0, 1) * range); };
+  // The first finger keeps it: a palm that touches down beside it neither moves the thumb nor lets go of it.
   const dragging = useRef<Holder>(null);
+  const letGo = (e: PointerEvent) => { if (e.pointerId === dragging.current) dragging.current = null; };
+  useLifted(() => { dragging.current = null; });
   const hold = useRef(0);
   const nudge = (dir: number) => {
     audio.unlock();
@@ -309,8 +312,8 @@ export function Slider(p: WidgetProps<'slider'>) {
       {spec.prompt && <p class={`ct-prompt ${promptSize(spec.prompt)}`}>{spec.prompt}</p>}
       <div class="ct-slide-main">
         <div class="ct-slide-zone" ref={zone}
-          onPointerDown={(e) => { if (sent) return; dragging.current = e.pointerId; capture(e); audio.unlock(); at(e); }} onPointerMove={(e) => { if (e.pointerId === dragging.current) at(e); }}
-          onPointerUp={() => { dragging.current = null; }} onPointerCancel={() => { dragging.current = null; }}>
+          onPointerDown={(e) => { if (sent || dragging.current !== null) return; dragging.current = e.pointerId; capture(e); audio.unlock(); at(e); }} onPointerMove={(e) => { if (e.pointerId === dragging.current) at(e); }}
+          onPointerUp={letGo} onPointerCancel={letGo}>
           <div class="ct-track"><i style={{ transform: `scaleX(${f})` }} /></div>
           <div class="ct-thumb" role="slider" tabIndex={0} aria-valuemin={min} aria-valuemax={max} aria-valuenow={v} aria-valuetext={label} aria-label={spec.prompt ?? spec.title ?? 'Value'} style={{ transform: `translateX(${f * travel}px)` }}>
             <output class="ct-bubble display" style={{ transform: `translateX(calc(-50% + ${(0.5 - f) * Math.min(64, label.length * 9)}px))` }}>{label}</output>

@@ -180,8 +180,9 @@ export class Stage {
         const gone = Math.min(1, (now - this.last) / 1000), dt = Math.min(0.1, gone);
         this.last = now;
         if (gone > dt) this.catchUp?.(gone - dt);
-        this.tick(dt);
+        // First the size, then the picture: a canvas that gets a new size is empty until something is drawn on it.
         this.govern(dt);
+        this.tick(dt);
       };
       this.raf = requestAnimationFrame(loop);
     }

@@ -254,7 +254,7 @@ export function createKit3D(env: { scene: THREE.Scene; camera: THREE.Perspective
     sign(text, o = {}) { const s = signs.make(text, o); (o.parent ?? scene).add(s); return s; },
 
     pool(g, color, count, o = {}) {
-      prepare(g);
+      owned.add(prepare(g));
       const base = mats.get(color, o, o.pattern ? [1, 1] : undefined), rec = base.userData.kit as KitRec, tint = (base as THREE.MeshToonMaterial).color;
       const m = new THREE.InstancedMesh(g, mats.twin(rec.family), count);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

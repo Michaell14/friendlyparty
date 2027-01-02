@@ -8,7 +8,7 @@ export interface PadShape { stick: Stick; buttons: PadButton[] }
 export function padShape(spec: ControllerSpec): PadShape {
   switch (spec.kind) {
     case 'pad': return { stick: spec.stick ?? false, buttons: spec.buttons ?? [] };
-    case 'tilt': return { stick: true, buttons: spec.buttons ?? [] };
+    case 'tilt': return { stick: spec.axis ?? true, buttons: spec.buttons ?? [] };
     case 'tap': return { stick: false, buttons: [{ id: 'a', label: spec.label, icon: spec.icon, disabled: spec.disabled, press: spec.press }] };
     case 'alternate': return { stick: false, buttons: [{ id: 'a', label: spec.left }, { id: 'b', label: spec.right }] };
     default: return { stick: false, buttons: [] };

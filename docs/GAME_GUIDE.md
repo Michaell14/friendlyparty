@@ -15,7 +15,7 @@ Do **not** edit anything outside your game folders. If shared code has a bug, wo
 Between the vote and the first move people have about half a minute, and they use it to talk. So (reasons in `docs/UX.md`, tests enforce it):
 - `does`: what you do, 2 to 4 words with a verb, for the voting card. "Dodge the wall".
 - `howTo`: the goal in at most 8 words, then at most one more line of 8. Nothing else is shown on the TV.
-- `tips`: up to three finer points of 14 words, only for those who press "More" on the phone.
+- `tips`: up to three finer points of 14 words, shown with the game in the channel guide on the TV.
 - `roles` (1vAll): `howTo` is that side's goal in at most 8 words, `tip` one finer point.
 - Keys by the word on them, in capitals ("Hold DRIFT"), never "press A": no key is called A on a phone or a laptop. The labels in `controls` say the same words as the pad.
 - If two lines are not enough, the game is too complicated or its first ten seconds do not explain themselves. Fix that, not the text.
@@ -39,6 +39,7 @@ export default defineLogic<State>({
   `ctx.stock(LIST)` instead of `LIST`. Practice gets a quarter of them, the round that counts the rest. If you need one of each kind, name the kind: `ctx.stock(TRIVIA, (t) => t.cat)`.
   If the first thing people do takes longer than 35 s (writing, drawing), give them 20 to 30 s when `ctx.practice` is set, or nobody ever sees what comes after it.
 - Use `ctx.rng`, `ctx.after`, `ctx.every`, `ctx.time`. Never `Math.random`, `Date`, `setTimeout`. Runs must be deterministic.
+  `ctx.finish()` drops every timer that is still waiting, so the cheer or the fanfare of an ending is timed after it, not before.
 - `ctx.hud({ timer, label, scores, out, teamScores })` draws the house HUD. Update `scores` when they change, `timer` every tick is fine: it is rounded to tenths and sent only when it changes. The clock leaves by itself when the game ends.
   Keep scores short: a number, or up to about 6 characters with the unit ("77%", "35/42"). The strip makes longer ones smaller, and with 8 players that gets hard to read from the sofa. The crown goes to whoever leads in `scores`; in 1vAll it goes round among the others only, because the lone player counts something else.
 - `ctx.banner(text, { sub, color, sec })` stands in the middle of the picture. One sent from `create()` or during "GO!" waits until the picture is free (only the last of them is kept), so no timer is needed for the opening line.

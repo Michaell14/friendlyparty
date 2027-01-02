@@ -45,6 +45,7 @@ export function Tilt({ spec, player, field }: WidgetProps<'tilt'>) {
     let x = -ux / FULL, y = uy / FULL;
     const a = screen.orientation?.angle ?? (window as any).orientation ?? 0;
     if (a === 90) [x, y] = [y, -x]; else if (a === 270 || a === -90) [x, y] = [-y, x]; else if (a === 180) { x = -x; y = -y; }
+    if (spec.axis === 'x') y = 0;
     const m = Math.hypot(x, y), k = m < DEAD ? 0 : Math.min(1, (m - DEAD) / (1 - DEAD)) / m;
     // Hands always tremble: only pass on changes that matter, which also keeps the radio quiet.
     const nx = x * k, ny = y * k;

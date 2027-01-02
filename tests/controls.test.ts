@@ -273,6 +273,7 @@ describe('what a laptop says', () => {
     const spec: ControllerSpec = { kind: 'choice', title: 'Tap the liar', prompt: 'Who looks at your phone?', options: [{ id: 'x', label: 'Tap it' }], secret: { label: 'Tap it', text: 'Eyes on the TV' } };
     expect(worded(spec, lap)).toEqual({ ...spec, title: 'Click the liar' });
     expect(worded(spec, { picture: false, keys: false })).toBe(spec);
+    expect(worded({ kind: 'slider', prompt: 'Eyes on the TV', min: 0, max: 9 }, lap)).toMatchObject({ prompt: 'Watch the show' });
   });
 });
 

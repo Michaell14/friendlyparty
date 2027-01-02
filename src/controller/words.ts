@@ -41,5 +41,6 @@ export function worded(spec: ControllerSpec, at: Place): ControllerSpec {
   for (const f of ['title', 'note', 'body', 'placeholder']) turn(f);
   if (LABELLED.has(spec.kind)) turn('label');
   if (typeof out.prompt === 'string' && /^(?:Tap|Swipe) /.test(out.prompt)) turn('prompt', { ...at, picture: false });
+  if (typeof out.prompt === 'string' && /^Eyes on the TV\b/.test(out.prompt)) turn('prompt', { ...at, keys: false });
   return out as unknown as ControllerSpec;
 }
