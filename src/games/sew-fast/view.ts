@@ -1,16 +1,17 @@
 import { defineView2D } from '@/engine/view';
-import { bake, displayText, keyed, pattern, shade, Spring, texture, withAlpha } from '@/engine/draw2d';
+import { bake, displayText, keyed, mix, pattern, shade, Spring, texture, withAlpha } from '@/engine/draw2d';
 import { warmChar, type Mood, type Pose } from '@/characters/paint';
 import { blink, clamp, clamp01, damp, ease, lerp, TAU } from '@/shared/math';
-import { buttonsOf, LENGTH, linesOf, STRIP, STRIPS, WIDE } from './course';
+import { buttonsOf, closeness, LENGTH, linesOf, STRIP, STRIPS, WIDE } from './course';
 import { asleep, cart, foot, knob, mat, needle, paw as pawArt, pin, put, ridge, SEAT } from './kit';
-import { AIM, BEHIND, HOT, REST, WILD, type Needle, type State } from './logic';
+import { AIM, BEHIND, COUNT, HOT, QUILT, REST, WILD, type Needle, type State } from './logic';
 import { BIG, CREAM, PICS, ribbon, SEAM, SHEET, TALL, tile, whole } from './quilt';
 
 const W = 1920, H = 1080, Z = 0.86;
 /** One stitch every so often along the way. */
 const STITCH = 27;
-const ORDER = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+/** What a stitch has to be worth to look like one. */
+const TIDY = 0.5;
 /** The angle of the arm of the cat. */
 const REACH = 0.9;
 /** The last picture: the whole quilt, and how far it is shrunk. */
@@ -37,6 +38,12 @@ export default defineView2D<State>((v) => {
   const at = (i: number, k: number) => { const x = k < 0 ? NaN : sewn[i]![k]!; return Number.isNaN(x) ? lines!.x(i, k * STITCH) : x; };
   /** The seam at any point of the way. */
   const seam = (i: number, d: number) => { const k = Math.floor(d / STITCH), u = d / STITCH - k; return at(i, k) * (1 - u) + at(i, k + 1) * u; };
+
+  /** Neat enough to look like a seam, like in the rules: on the line, or on the buttons. */
+  const tidy = (i: number, k: number) => {
+    const d = k * STITCH, x = sewn[i]![k]!; if (Number.isNaN(x)) return true;
+    const b = lines!.bridge(i, d); return closeness(Math.abs(x - lines!.x(i, d)) * Math.cos(Math.atan(lines!.slope(i, d)))) > TIDY || (b !== null && Math.abs(x - b) < 42);
+  };
 
   /* ---------------------------------------------------------------- the cloth */
 
@@ -70,9 +77,15 @@ export default defineView2D<State>((v) => {
     const from = Math.max(0, Math.floor((cam - (H - EYE) / Z) / STITCH) - 1), to = Math.ceil((cam + EYE / Z) / STITCH); g.lineCap = 'round';
     const order = [...s.run].sort((a, b) => a.d - b.d);
     for (const r of order) {
-      const i = lane.get(r.id)!, c = v.player(r.id).color, path = new Path2D(), end = Math.min(to, Math.floor(r.d / STITCH));
-      for (let k = from; k < end; k++) { const x0 = at(i, k), x1 = at(i, k + 1), d = k * STITCH; path.moveTo(X(x0 + (x1 - x0) * 0.12), Y(d + STITCH * 0.12)); path.lineTo(X(x0 + (x1 - x0) * 0.84), Y(d + STITCH * 0.84)); }
+      const i = lane.get(r.id)!, c = v.player(r.id).color, path = new Path2D(), loose = new Path2D(), end = Math.min(to, Math.floor(r.d / STITCH));
+      for (let k = from; k < end; k++) {
+        const x0 = at(i, k), x1 = at(i, k + 1), d = k * STITCH;
+        // Off the line the stitches come out crooked, and everybody can see where points were lost.
+        if (!tidy(i, k)) { const side = k % 2 ? 1 : -1; loose.moveTo(X(x0 - side * 7), Y(d + STITCH * 0.1)); loose.lineTo(X(x0 + side * 11), Y(d + STITCH * 0.5)); loose.lineTo(X(x1 - side * 7), Y(d + STITCH * 0.9)); continue; }
+        path.moveTo(X(x0 + (x1 - x0) * 0.12), Y(d + STITCH * 0.12)); path.lineTo(X(x0 + (x1 - x0) * 0.84), Y(d + STITCH * 0.84));
+      }
       if (r.st === 'sew' || r.st === 'done') { const k = Math.max(0, end), d = k * STITCH; if (r.d - d > 3 && end < to) { path.moveTo(X(at(i, k)), Y(d)); path.lineTo(X(r.x), Y(r.d)); } }
+      g.lineJoin = 'round'; g.lineWidth = 11; g.strokeStyle = SEAM; g.stroke(loose); g.lineWidth = 5.5; g.strokeStyle = mix(c, CREAM, 0.45); g.stroke(loose);
       g.save(); g.translate(1.5, 4); g.lineWidth = 15; g.strokeStyle = withAlpha(SEAM, 0.4); g.stroke(path); g.restore(); g.lineWidth = 14; g.strokeStyle = SEAM; g.stroke(path); g.lineWidth = 9.5; g.strokeStyle = c; g.stroke(path); g.save(); g.translate(-1.5, -1.5); g.lineWidth = 2.6; g.strokeStyle = shade(c, 0.55); g.stroke(path); g.restore();
     }
     for (const k of s.knots) if (k.by && Y(k.d) > -40 && Y(k.d) < H + 40) put(g, art.get(k.by)!.ridge, X(k.x), Y(k.d), 0, 1);
@@ -94,23 +107,22 @@ export default defineView2D<State>((v) => {
     // The reel rolls along the seam, a few steps behind, and swings out in the bends.
     const d0 = r.d - TOW / Z, want = seam(i, d0); a.cx = Number.isNaN(a.cx) || Math.abs(a.cx - want) > 160 ? want : damp(a.cx, want, 16, dt);
     const cx = X(a.cx) + rattle, cy = y + TOW - beat * (v.calm ? 0 : 3), ly = cy - lift, lean = r.st === 'snap' ? Math.sin(v.clock * 9 + slot) * 0.1 : clamp((x - cx) / TOW, -0.5, 0.5) * 0.7, c = v.player(r.id).color;
-    // The winner grows on the spot, so that nobody has to read anything.
-    const big = r.st === 'done' && r.place === 1 ? 1 + 0.34 * ease.outBack(clamp01((9 - a.joy) / 0.5)) : 1;
     // Two reins of thread from the reel to the needle.
     g.lineCap = 'round'; for (const side of [-1, 1]) { g.beginPath(); g.moveTo(cx + side * 40, ly - 44); g.quadraticCurveTo(cx + side * 62, y + TOW * 0.42, x + side * 24, y + 8); g.lineWidth = 11; g.strokeStyle = SEAM; g.stroke(); g.lineWidth = 6; g.strokeStyle = c; g.stroke(); }
     put(g, look.foot, x, y + 2, 0, 1); put(g, look.needle, x + rattle, y - up, r.dir * 0.34);
     // The loose end after a snap.
     if (r.st === 'snap') { g.beginPath(); g.moveTo(x + 4, y - up - 20); for (let j = 1; j < 12; j++) g.lineTo(x + 4 + j * 7, y - up - 20 + Math.sin(j * 1.3 + v.clock * 12) * 12 - j * 2); g.lineJoin = g.lineCap = 'round'; g.lineWidth = 10; g.strokeStyle = SEAM; g.stroke(); g.lineWidth = 5; g.strokeStyle = c; g.stroke(); }
-    g.fillStyle = withAlpha(SEAM, 0.28); g.beginPath(); g.ellipse(cx + 3, cy + 6, 70 * big, 17, 0, 0, TAU); g.fill();
-    g.save(); g.translate(cx, ly); g.rotate(lean); g.scale(big, big);
+    g.fillStyle = withAlpha(SEAM, 0.28); g.beginPath(); g.ellipse(cx + 3, cy + 6, 70, 17, 0, 0, TAU); g.fill();
+    g.save(); g.translate(cx, ly); g.rotate(lean);
     for (const side of [-1, 1]) put(g, look.knob, side * 53, -8, side * r.d * 0.02, 0.46);
     put(g, look.cart, 0, 0);
     let pose: Pose = 'sit', mood: Mood = 'focus';
-    if (r.st === 'done') { pose = r.place === 1 ? 'cheer' : r.place <= 3 ? 'dance' : r.place === n ? 'shrug' : 'idle'; mood = r.place <= 3 ? 'happy' : 'normal'; } else if (r.st === 'snap') { pose = a.rip > 0 ? 'hit' : 'push'; mood = a.rip > 0 ? 'shock' : 'angry'; } else if (a.jolt > 0) { pose = 'fall'; mood = 'shock'; } else if (s.paw?.for === r.id) mood = 'shock'; else if (a.joy > 0 || r.combo > 0.97) mood = 'happy'; else if (r.pedal) { pose = 'drive'; mood = heat > 0.6 ? 'angry' : r.place === 1 ? 'smug' : 'focus'; }
+    // Being home is not winning yet: first all stitches are counted.
+    if (r.st === 'done') { const k = s.home.findIndex((h) => h.id === r.id); pose = k === 0 ? 'cheer' : k < 3 ? 'dance' : 'idle'; mood = 'happy'; } else if (r.st === 'snap') { pose = a.rip > 0 ? 'hit' : 'push'; mood = a.rip > 0 ? 'shock' : 'angry'; } else if (a.jolt > 0) { pose = 'fall'; mood = 'shock'; } else if (s.paw?.for === r.id) mood = 'shock'; else if (a.joy > 0 || r.combo > 0.97) mood = 'happy'; else if (r.pedal) { pose = 'drive'; mood = heat > 0.6 ? 'angry' : r.place === 1 ? 'smug' : 'focus'; }
     v.char(r.id, { x: 0, y: -SEAT + 4, h: tall, pose, mood, t: v.clock + slot * 0.3, lean: -r.dir * 0.12, squash: a.jolt > 0 ? 1.1 : 1 - beat * 0.03, look: { x: clamp(r.dir, -1, 1), y: -0.5 }, face: r.dir < -0.05 ? -1 : 1 });
     g.restore();
     if (r.pedal && r.st === 'sew' && !v.calm) fx.burst({ x: x + 6, y: y + 4, n: dt * 16, kind: 'confetti', color: [v.player(r.id).color, CREAM], size: 7, speed: 190, dir: Math.PI / 2, spread: 1, life: 0.4, gravity: 300 });
-    return { id: r.id, x: cx, y: v.time > 3.4 && r.st !== 'done' ? ly : cy, big, place: r.st === 'done' ? r.place : 0 };
+    return { id: r.id, x: cx, y: v.time > 3.4 && r.st !== 'done' ? ly : cy, home: r.st === 'done' };
   }
 
   /** First a shadow and a wiggle, then the whole arm. It comes from the top corner and stays behind everybody until it lands: nobody should lose sight of themselves because of a cat that is after somebody else. */
@@ -147,17 +159,39 @@ export default defineView2D<State>((v) => {
     for (let i = 1; i < STRIPS; i++) { g.setLineDash([]); g.lineWidth = 6; g.strokeStyle = withAlpha(SEAM, 0.55); g.beginPath(); g.moveTo((i * SHEET.w) / 4, 0); g.lineTo((i * SHEET.w) / 4, SHEET.h); g.stroke(); }
     g.restore(); return u;
   }
+  /** A number on a piece of linen, digit by digit: so counting up does not ask for a new picture of every number. */
+  function patch(text: string, x: number, y: number, size: number, k = 1, color = CREAM) {
+    if (k <= 0) return; const w = size * (0.62 * text.length + 0.75), h = size * 1.28;
+    g.save(); g.translate(x, y); g.scale(k, k); g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, h * 0.3); g.lineWidth = 11; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = color; g.fill();
+    g.setLineDash([9, 7]); g.lineCap = 'butt'; g.lineWidth = 3.5; g.strokeStyle = withAlpha(SEAM, 0.45); g.beginPath(); g.roundRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16, h * 0.22); g.stroke(); g.setLineDash([]);
+    [...text].forEach((c, i) => displayText(g, c, (i - (text.length - 1) / 2) * size * 0.62, 2, { size, fill: SEAM, outline: null, depth: 0 })); g.restore();
+  }
+  /** First the stitches are counted, then the bonus drops in, and only then the winner steps forward. */
   function podium(s: State) {
-    const t = ended - 2.7, order = [...s.run].sort((a, b) => a.place - b.place); if (t < 0) return;
-    const nap = ease.outBack(clamp01((t - 0.5) / 0.5)); if (nap > 0) put(g, asleep, 300, FAR.y + 14 - (1 - nap) * 260, 0, 0.72, 0.72 * (1 + Math.sin(v.clock * 1.6) * 0.012));
-    const step = Math.min(214, 1302 / Math.max(1, n - 1)), row = (i: number) => 1290 - (i + 0.5) * step;
-    order.slice(1).forEach((r, i) => { const k = ease.outBack(clamp01((t - 0.25 - i * 0.07) / 0.45)), x = row(i); if (k > 0) v.char(r.id, { x, y: 1018 + (1 - k) * 330, h: 176, pose: i === 0 ? 'cheer' : i % 3 === 1 ? 'dance' : 'idle', mood: i < 3 ? 'happy' : 'normal', t: v.clock + i * 0.4, look: { x: 0.4, y: -0.6 } }); });
-    const k = ease.outBack(clamp01(t / 0.55)), best = order[0]!; v.char(best.id, { x: 1580, y: 1040 + (1 - k) * 620 - Math.abs(Math.sin(v.clock * 5)) * 16 * clamp01(t - 0.5), h: 470, pose: 'cheer', mood: 'happy', t: v.clock });
-    v.tag(best.id, 1580, 1046, { size: 52, fixed: true }); order.slice(1).forEach((r, i) => { if (t > 0.5 + i * 0.07) v.tag(r.id, row(i), 1052, { size: 30 }); });
-    // Places on little buttons, over every head.
-    order.slice(1).forEach((r, i) => { const q = ease.outBack(clamp01((t - 0.55 - i * 0.07) / 0.3)); if (q > 0) { const x = row(i) + 62, y = 874; g.beginPath(); g.arc(x, y, 31 * q, 0, TAU); g.lineWidth = 9; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = v.player(r.id).color; g.fill(); displayText(g, String(r.place), x, y + 2, { size: 42, scale: q, fill: CREAM, outline: SEAM, depth: 0 }); } });
-    const pop = ease.outBack(clamp01((t - 0.1) / 0.45)); if (pop > 0) { g.save(); g.translate(W / 2, 148); g.scale(pop, pop); banner.draw(`It was ${PICS[s.picture]!.name} the whole time!`); g.restore(); }
-    if (!v.calm && t < 3.6) fx.burst({ x: v.rng.range(200, 1720), y: 190, n: dt2 * 26, kind: 'confetti', color: [v.player(best.id).color, CREAM, '#f2b544'], size: 16, speed: 90, gravity: 260, life: 2.2 });
+    const t = ended - QUILT; if (t < 0) return;
+    const nap = ease.outBack(clamp01((t - 0.3) / 0.5)); if (nap > 0) put(g, asleep, 300, FAR.y + 14 - (1 - nap) * 260, 0, 0.72, 0.72 * (1 + Math.sin(v.clock * 1.6) * 0.012));
+    const order = [...s.run].sort((a, b) => a.place - b.place), best = order[0]!, seats = [...s.run].sort((a, b) => v.player(a.id).slot - v.player(b.id).slot), won = clamp01((t - COUNT.win) / 0.5), first = Math.min(300, 1700 / n), then = Math.min(214, 1302 / Math.max(1, n - 1));
+    for (const r of order) {
+      const i = seats.indexOf(r), j = order.indexOf(r) - 1, here = ease.outBack(clamp01((t - 0.1 - i * 0.04) / 0.4)); if (here <= 0) continue;
+      const a = W / 2 + (i - (n - 1) / 2) * first, x = j < 0 ? a : lerp(a, 1290 - (j + 0.5) * then, ease.inOutCubic(won)), extra = s.home.find((h) => h.id === r.id)?.bonus ?? 0, neat = r.pts - extra;
+      const u = clamp01((t - COUNT.neat) / 0.95), got = clamp01((t - COUNT.fast) / 0.25), points = Math.round(neat * ease.outCubic(u)) + (got >= 1 ? extra : 0), y = 1018 + (1 - here) * 330;
+      // The winner ducks out of the row and comes up again, much larger.
+      const gone = j < 0 ? clamp01((t - COUNT.win) / 0.22) : 0;
+      if (gone < 1) v.char(r.id, { x, y: y + gone * 300, h: 176, pose: won < 1 ? 'idle' : j === 0 ? 'cheer' : j % 3 === 1 ? 'dance' : 'idle', mood: won < 1 ? (got >= 1 && extra > 25 ? 'happy' : 'focus') : j < 3 ? 'happy' : 'normal', t: v.clock + i * 0.4, look: won < 1 ? { x: 0, y: -0.8 } : { x: 0.4, y: -0.6 } });
+      // Not fixed: eight long names shorten each other instead of lying on top of each other.
+      if (gone < 1) v.tag(r.id, x, y + 34 + gone * 300, { size: 30 });
+      const pop = 1 + 0.25 * Math.max(0, 1 - Math.abs(t - COUNT.fast - 0.3) / 0.15); if (gone < 1) patch(String(points), x, y - 228 + gone * 300, n > 6 ? 56 : 64, here * pop);
+      if (extra && got > 0 && got < 1) patch(`+${extra}`, x, y - 330 + got * got * 90, n > 6 ? 46 : 52, ease.outBack(clamp01(got * 2.5)), '#ffd98a');
+    }
+    if (won > 0) {
+      const k = ease.outBack(clamp01((t - COUNT.win - 0.15) / 0.55)); v.char(best.id, { x: 1580, y: 1040 + (1 - k) * 620 - Math.abs(Math.sin(v.clock * 5)) * 16 * clamp01(t - COUNT.win - 0.5), h: 470, pose: 'cheer', mood: 'happy', t: v.clock });
+      if (k > 0.2) { v.tag(best.id, 1580, 1046, { size: 52, fixed: true }); patch(String(best.pts), 1340, 620, 104, ease.outBack(clamp01((t - COUNT.win - 0.45) / 0.35)), '#ffd98a'); }
+      if (!v.calm && t < COUNT.win + 2) fx.burst({ x: v.rng.range(200, 1720), y: 190, n: dt2 * 26, kind: 'confetti', color: [v.player(best.id).color, CREAM, '#f2b544'], size: 16, speed: 90, gravity: 260, life: 2.2 });
+    }
+    const say = (text: string, y: number, from: number, to = Infinity) => { const pop = ease.outBack(clamp01((t - from) / 0.35)) * (1 - clamp01((t - to) / 0.15)); if (pop > 0) { g.save(); g.translate(W / 2, y); g.scale(pop, pop); banner.draw(text); g.restore(); } };
+    say(`It was ${PICS[s.picture]!.name} the whole time!`, 148, 0.05); say('Neat stitches', 560, 0.35, COUNT.fast - 0.25); say('Plus speed', 560, COUNT.fast - 0.1, COUNT.win - 0.15);
+    // Two people with the same number, and only one of them steps forward: say why.
+    if (order[1]?.pts === best.pts) say('Won by a thread!', 430, COUNT.win + 0.5);
   }
   let dt2 = 0;
   const banner = { draw(text: string) { const w = Math.min(1500, 120 + text.length * 34); g.fillStyle = withAlpha(SEAM, 0.35); g.beginPath(); g.roundRect(-w / 2 + 6, -44, w, 104, 26); g.fill(); g.beginPath(); g.roundRect(-w / 2, -52, w, 104, 26); g.lineWidth = 12; g.strokeStyle = SEAM; g.stroke(); g.fillStyle = pattern(g, texture('linen', { color: '#fdf0d2' }), { scale: 0.5 }); g.fill(); g.setLineDash([16, 11]); g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = '#d9574c'; g.beginPath(); g.roundRect(-w / 2 + 13, -39, w - 26, 78, 16); g.stroke(); g.setLineDash([]); displayText(g, text, 0, 2, { size: 58, fill: SEAM, outline: null, depth: 0, maxW: w - 90 }); } };
@@ -180,8 +214,8 @@ export default defineView2D<State>((v) => {
         ground(s); guides(s); threads(s); cat(s, 'under');
         const heads = [...s.run].sort((a, b) => b.d - a.d).map((r) => rider(s, r, dt)); cat(s, 'over');
         if (ended < 1) for (const q of heads) {
-          // Whoever is through carries their place from then on.
-          if (q.place) v.tag(q.id, q.x, q.y + 60, { size: q.place === 1 ? 46 : 32, text: ORDER[q.place - 1], fixed: true }); else if (v.time > 3.4) v.tag(q.id, q.x, q.y - 8, { size: 30, compact: true, fixed: true }); else v.tag(q.id, q.x, q.y + 54, { size: 32 });
+          // Whoever is through carries their points from then on.
+          if (q.home) v.tag(q.id, q.x, q.y + 60, { size: 36, text: String(s.run.find((r) => r.id === q.id)!.pts), fixed: true }); else if (v.time > 3.4) v.tag(q.id, q.x, q.y - 8, { size: 30, compact: true, fixed: true }); else v.tag(q.id, q.x, q.y + 54, { size: 32 });
         }
       }
       if (ended >= 0) { pullBack(s, dt); podium(s); }
@@ -189,7 +223,8 @@ export default defineView2D<State>((v) => {
     event(name, d, s) {
       const r = d?.id ? s.run.find((o) => o.id === d.id) : undefined, a = r ? actors(r.id) : undefined, x = r ? X(r.x) : 0, y = r ? Y(r.d) : 0;
       if (name === 'snap' && r && a) { a.rip = 0.5; fx.text(x, y - 92, 'Snap!', { color: '#d9574c', size: 64, life: 0.9 }); fx.burst({ x, y, n: 12, kind: 'confetti', color: [v.player(r.id).color, CREAM], size: 12, speed: 380, life: 0.6 }); } else if (name === 'thread' && a) a.joy = 0.7;
-      else if (name === 'bump' && r && a) { a.jolt = 0.3; fx.text(x, y + TOW + 56, 'Bump!', { color: v.player(d.by).color, size: 56, life: 0.7 }); fx.burst({ x, y, n: 9, kind: 'smoke', color: [CREAM], size: 22, speed: 260, life: 0.4 }); } else if (name === 'swat') { slam = 0; fx.shake(0.3); if (d.hit) fx.text(X(d.x), Y(d.d) + TOW + 60, 'Mrow!', { color: '#e59a4c', size: 64, life: 0.9 }); fx.burst({ x: X(d.x), y: Y(d.d), n: 16, kind: 'smoke', color: [CREAM, '#e59a4c'], size: 30, speed: 420, life: 0.5 }); } else if (name === 'hit' && a) a.jolt = 0.45; else if (name === 'home' && a) { a.joy = 9; fx.text(x, y + TOW + (d.rank === 1 ? 130 : 112), d.rank === 1 ? '1st!' : `+${d.gap.toFixed(d.gap < 1 ? 2 : 1)} s`, { color: d.rank === 1 ? '#f2b544' : CREAM, size: d.rank === 1 ? 130 : 56, life: 1.6, rise: 20 }); fx.burst({ x, y, n: d.rank === 1 ? 40 : 14, kind: 'confetti', color: [v.player(d.id).color, CREAM, '#f2b544'], size: 16, speed: 620, life: 1 }); } else if (name === 'finish') ended = 0;
+      else if (name === 'sewn' && r) { const fine = d.got >= d.of * 0.85; if (r.d < LENGTH) fx.text(x, y - 100, `+${d.got}`, { color: fine ? '#ffd23f' : CREAM, size: fine ? 76 : 58, life: 1 }); if (fine) fx.burst({ x, y, n: 9, kind: 'star', color: ['#ffd23f', CREAM], size: 18, speed: 340, life: 0.6 }); }
+      else if (name === 'bump' && r && a) { a.jolt = 0.3; fx.text(x, y + TOW + 56, 'Bump!', { color: v.player(d.by).color, size: 56, life: 0.7 }); fx.burst({ x, y, n: 9, kind: 'smoke', color: [CREAM], size: 22, speed: 260, life: 0.4 }); } else if (name === 'swat') { slam = 0; fx.shake(0.3); if (d.hit) fx.text(X(d.x), Y(d.d) + TOW + 60, 'Mrow!', { color: '#e59a4c', size: 64, life: 0.9 }); fx.burst({ x: X(d.x), y: Y(d.d), n: 16, kind: 'smoke', color: [CREAM, '#e59a4c'], size: 30, speed: 420, life: 0.5 }); } else if (name === 'hit' && a) a.jolt = 0.45; else if (name === 'home' && a) { a.joy = 9; fx.text(x, y + TOW + (d.rank === 1 ? 130 : 112), d.rank === 1 ? 'First!' : d.extra ? `+${d.extra}` : 'Home!', { color: d.rank === 1 ? '#f2b544' : CREAM, size: d.rank === 1 ? 110 : 60, life: 1.6, rise: 20 }); fx.burst({ x, y, n: d.rank === 1 ? 40 : 14, kind: 'confetti', color: [v.player(d.id).color, CREAM, '#f2b544'], size: 16, speed: 620, life: 1 }); } else if (name === 'finish') ended = 0;
     },
   };
 }, { fonts: ['Bagel Fat One'] });

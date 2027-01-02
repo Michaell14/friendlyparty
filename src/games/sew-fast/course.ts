@@ -5,6 +5,8 @@ import { clamp01, smoothstep, TAU } from '@/shared/math';
 /** The quilt is sewn together from four strips; the race runs up one after the other. */
 export const WIDE = 1920, STRIP = 3240, STRIPS = 4, LENGTH = STRIP * STRIPS;
 export const NEAT = 25, OFF = 46, SNAP = 110, BUTTON = 44, GAP = 94;
+/** What a stitch is worth this far from the line, 0 to 1. A hand that shakes a little still gets everything. */
+export const closeness = (off: number) => clamp01((OFF - off) / (OFF - 12));
 
 /** Waves, corners, and detours that buttons lead straight across. `a` is how far it swings, with the side as its sign. */
 export interface Bend { k: 'wave' | 'zig' | 'bulge'; at: number; len: number; a: number; w: number }
