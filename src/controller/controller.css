@@ -424,6 +424,7 @@
 .ct-ink.on { box-shadow: 0 0 0 0.2rem var(--phosphor); }
 .ct-ink .ct-icon { width: 1.2rem; height: 1.2rem; }
 .ct-draw-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.ct-draw-row.two { grid-template-columns: 1fr 1fr; } .ct-draw-row.two .ct-tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 1.15rem; }
 .ct-tool { height: 3.25rem; display: grid; place-items: center; background: var(--phosphor); color: var(--ink); border: 0.2rem solid var(--ink); border-radius: 0.9rem; font-weight: 800; font-size: 1rem; }
 .ct-tool.on { background: var(--yellow); }
 .ct-tool.sure { background: var(--red); }

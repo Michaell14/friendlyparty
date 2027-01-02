@@ -7,7 +7,7 @@ import { clamp } from '@/shared/math';
 import { Bust, Figure } from '@/ui/Portrait';
 import { textOn } from '@/ui/color';
 import { easy } from './comfort';
-import { calm, capture, feel, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, type Holder, useKeys, useLifted, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
 import { HABIT_MS } from './easy';
 import { LANE_KEYS, laneCaps } from './hints';
 import { Icon } from './icons';
@@ -71,7 +71,7 @@ function Zone({ spec, player }: WidgetProps<'swipe'>) {
     arrows.get(d)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 320 });
   };
   const { dirs, go, rest } = useSwipe(spec, show);
-  const touch = useRef({ id: -1, x: 0, y: 0, fired: false }).current;
+  const touch = useRef({ id: null as Holder, x: 0, y: 0, fired: false }).current;
 
   const fire = (dx: number, dy: number, min: number) => {
     // Only compare directions that are on offer, so a sloppy diagonal still does the sensible thing.
@@ -79,9 +79,11 @@ function Zone({ spec, player }: WidgetProps<'swipe'>) {
     for (const d of dirs) { const [x, y] = VEC[d], along = dx * x + dy * y; if (along > most) { most = along; best = d; } }
     if (best) { touch.fired = true; go(best); }
   };
+  const letGo = () => { touch.id = null; if (puck.current) puck.current.style.transform = ''; };
+  useLifted(letGo);
   return (
     <div class="ct-swipe" ref={zone}
-      onPointerDown={(e) => { if (touch.id >= 0) return; touch.id = e.pointerId; touch.x = e.clientX; touch.y = e.clientY; touch.fired = false; capture(e); }}
+      onPointerDown={(e) => { if (touch.id !== null) return; touch.id = e.pointerId; touch.x = e.clientX; touch.y = e.clientY; touch.fired = false; capture(e); }}
       onPointerMove={(e) => {
         if (e.pointerId !== touch.id || touch.fired) return;
         const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
@@ -92,15 +94,14 @@ function Zone({ spec, player }: WidgetProps<'swipe'>) {
       }}
       onPointerUp={(e) => {
         if (e.pointerId !== touch.id) return;
-        touch.id = -1;
-        if (puck.current) puck.current.style.transform = '';
+        letGo();
         if (touch.fired) return;
         // A plain tap on one of the arrows works too.
         const b = zone.current!.getBoundingClientRect(), x = e.clientX - b.left - w / 2, y = e.clientY - b.top - h / 2;
         if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) >= 14) return;
         if (spec.rest && puck.current && Math.hypot(x, y) < puck.current.offsetWidth * 0.62) rest(); else fire(x / (w / 2), y / (h / 2), 0.36);
       }}
-      onPointerCancel={() => { touch.id = -1; if (puck.current) puck.current.style.transform = ''; }}>
+      onPointerCancel={(e) => { if (e.pointerId === touch.id) letGo(); }}>
       {dirs.map((d) => (
         <button type="button" key={d} class={`ct-arrow ${d}`} ref={(el) => { if (el) arrows.set(d, el); else arrows.delete(d); }} aria-label={spec.labels?.[d] ? `${words(d)}: ${spec.labels[d]}` : words(d)} onClick={(e) => { if (e.detail === 0) go(d); }}>
           <Icon name={d} />{spec.labels?.[d] && <b>{spec.labels[d]}</b>}
@@ -170,6 +171,7 @@ function useLanes(spec: WidgetProps<'lanes'>['spec'], show: (lane: number, on: b
   const laneOf = (c: string) => { const n = /^Digit([1-5])$/.exec(c); return n ? Number(n[1]) - 1 : codes.indexOf(c); };
   useKeys((c, e) => { const l = laneOf(c); if (l < 0 || l >= spec.lanes.length) return false; if (!e.repeat) hit(c, l); return true; }, lift);
   useNeutral(() => { for (const src of [...held.keys()]) up(src); });
+  useLifted(() => { for (const src of [...held.keys()]) if (typeof src === 'number') lift(src); });
   return { down: hit, up: lift, at };
 }
 

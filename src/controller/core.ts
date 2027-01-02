@@ -168,6 +168,30 @@ export function useNeutral(fn: () => void) {
   }, []);
 }
 
+/**
+ * The finger or key that holds something, null for nobody. Never ask for the sign of a pointer's id, it means nothing: an iPhone counts its
+ * touches so high that the number is often below zero.
+ */
+export type Holder = number | null;
+
+/**
+ * Runs `fn` when the last finger has left the glass. Almost always everything has been let go by then, but iPhones sometimes take a touch for
+ * a gesture of their own and never send its pointerup; then a key would stay down and a line would never end.
+ */
+export function useLifted(fn: () => void) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => {
+    let id = 0;
+    const run = () => { if (!id) return; clearTimeout(id); id = 0; latest.current(); };
+    // A moment later, so that the pointerup comes first in every browser; but before anything that the next finger does.
+    const end = (e: TouchEvent) => { if (!e.touches.length && !id) id = window.setTimeout(run, 40); };
+    const on = { capture: true, passive: true };
+    addEventListener('touchend', end, on); addEventListener('touchcancel', end, on); addEventListener('pointerdown', run, on);
+    return () => { clearTimeout(id); removeEventListener('touchend', end, on); removeEventListener('touchcancel', end, on); removeEventListener('pointerdown', run, on); };
+  }, []);
+}
+
 /* ------------------------------------------------------------------ layout */
 
 /** Size of an element in CSS px, measured before the first paint. */

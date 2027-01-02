@@ -11,7 +11,7 @@ import { clamp } from '@/shared/math';
 import { Button } from '@/ui/Button';
 import { Bust } from '@/ui/Portrait';
 import { easy } from './comfort';
-import { calm, capture, feel, send, useKeys, useLastCall, useNeutral, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, type Holder, send, useKeys, useLastCall, useLifted, useNeutral, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done, promptSize } from './forms';
 import { Icon } from './icons';
 import { accents } from './look';
@@ -31,7 +31,7 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
   const ax = w / 2, ay = h * (up ? (flat ? 0.3 : 0.44) : 0.5);
   const reach = Math.max(60, Math.min(w * 0.4, (up ? h - ay : h * 0.5) - foot, 170)), post = clamp(reach * 0.42, h < 380 ? 50 : 58, 66);
   const token = useRef<HTMLDivElement>(null), bands = useRef<SVGPathElement>(null), dots = useRef<SVGGElement>(null), power = useRef<SVGCircleElement>(null), tip = useRef<HTMLParagraphElement>(null);
-  const s = useRef({ id: -1, sx: 0, sy: 0, dx: 0, dy: 0, notch: 0, wire: 0, keys: new Set<string>(), raf: 0, shot: false }).current;
+  const s = useRef({ id: null as Holder, sx: 0, sy: 0, dx: 0, dy: 0, notch: 0, wire: 0, keys: new Set<string>(), raf: 0, shot: false }).current;
   const off = !!spec.disabled, taps = easy.value && !hasKeys();
   const [aimed, setAimed] = useState(false);
   const geo = useRef({ ax, ay, reach, post, up, off });
@@ -56,7 +56,7 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
     power.current?.setAttribute('stroke-dashoffset', String(1 - (on ? p : 0)));
     zone.current?.classList.toggle('armed', on);
     zone.current?.classList.toggle('full', p > 0.985);
-    if (tip.current) tip.current.textContent = s.id < 0 && !s.keys.size && !m ? '' : on ? `${Math.round(p * 100)}%` : m > 6 ? 'Let go to cancel' : '';
+    if (tip.current) tip.current.textContent = s.id === null && !s.keys.size && !m ? '' : on ? `${Math.round(p * 100)}%` : m > 6 ? 'Let go to cancel' : '';
     const notch = Math.floor(p * 10);
     if (notch !== s.notch) { if (notch > s.notch) { vibrate([4 + notch]); audio.sfx('crank', { vol: 0.2, rate: 0.8 + notch * 0.07 }); } s.notch = notch; }
     if (!s.wire) s.wire = window.setTimeout(() => { s.wire = 0; act({ k: 'aim', v: vector() }); }, 70);
@@ -65,14 +65,14 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
     const r = geo.current.reach, x = -s.dx / r, y = -s.dy / r;
     return Math.hypot(x, y) < CANCEL ? { x: 0, y: 0 } : { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
   };
-  const rest = () => { s.id = -1; s.keys.clear(); pull(0, 0); setAimed(false); };
+  const rest = () => { s.id = null; s.keys.clear(); pull(0, 0); setAimed(false); };
   /** Easy controls: a tap anywhere pulls the sling there and it stays, a tap on yourself lets go. Dragging works as well. */
   const aim = (e: PointerEvent) => {
     const r = zone.current!.getBoundingClientRect(), x = e.clientX - r.left - geo.current.ax, y = e.clientY - r.top - geo.current.ay;
     if (e.type === 'pointerdown') s.shot = aimed && Math.hypot(x - s.dx, y - s.dy) < 48; else if (s.shot && Math.hypot(e.clientX - s.sx, e.clientY - s.sy) > 14) s.shot = false;
     if (!s.shot) pull(x, y);
   };
-  const settle = () => { const v = vector(); s.id = -1; if (s.shot) launch(); else if (v.x || v.y) setAimed(true); else rest(); };
+  const settle = () => { const v = vector(); s.id = null; if (s.shot) launch(); else if (v.x || v.y) setAimed(true); else rest(); };
   const launch = () => {
     const v = vector(), { ax, ay, reach, off } = geo.current;
     if ((!v.x && !v.y) || off) { rest(); return; }
@@ -84,7 +84,8 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
     rest();
   };
   useLayoutEffect(() => { if (w) pull(0, 0); }, [w, h, up]);
-  useNeutral(() => { cancelAnimationFrame(s.raf); s.raf = 0; clearTimeout(s.wire); s.wire = 0; if (s.id >= 0 && zone.current) rest(); });
+  useNeutral(() => { cancelAnimationFrame(s.raf); s.raf = 0; clearTimeout(s.wire); s.wire = 0; if (s.id !== null && zone.current) rest(); });
+  useLifted(() => { if (s.id !== null) { if (taps) settle(); else launch(); } });
 
   // Keyboard: arrows turn and tighten, Space lets go.
   const loop = () => {
@@ -112,7 +113,7 @@ export function Sling({ spec, player }: WidgetProps<'sling'>) {
 
   return (
     <div class={`ct-sling${off ? ' off' : ''}`} ref={zone}
-      onPointerDown={(e) => { if (s.id >= 0 || off) return; s.id = e.pointerId; s.sx = e.clientX; s.sy = e.clientY; capture(e); feel(null, 0, 1, 8); if (taps) aim(e); else pull(0, 0); }}
+      onPointerDown={(e) => { if (s.id !== null || off) return; s.id = e.pointerId; s.sx = e.clientX; s.sy = e.clientY; capture(e); feel(null, 0, 1, 8); if (taps) aim(e); else pull(0, 0); }}
       onPointerMove={(e) => { if (e.pointerId !== s.id) return; if (taps) aim(e); else pull(e.clientX - s.sx, e.clientY - s.sy); }}
       onPointerUp={(e) => { if (e.pointerId !== s.id) return; if (taps) settle(); else launch(); }} onPointerCancel={(e) => { if (e.pointerId === s.id) rest(); }}>
       <svg class="ct-sling-art" width={w} height={h} aria-hidden="true">
@@ -161,14 +162,14 @@ export function Cut(p: WidgetProps<'cut'>) {
   const shapeKey = spec.shape.join();
   useEffect(() => { setLine(null); setFirst(null); }, [shapeKey]);
   useEffect(() => { if (was.current && !spec.submitted) setLine(null); was.current = spec.submitted; }, [spec.submitted]);
-  const drag = useRef({ id: -1, end: 2 as 1 | 2, x: 0, y: 0, fresh: false, drawn: false }).current;
+  const drag = useRef({ id: null as Holder, end: 2 as 1 | 2, x: 0, y: 0, fresh: false, drawn: false }).current;
   const wide = w > h * 1.1, size = Math.max(140, wide ? h - 8 : Math.min(w, h - 176));
   const a = line && side(spec.shape, line, 1), b = line && side(spec.shape, line, -1);
   const valid = !!a && !!b && Math.min(area(a), area(b)) > whole * 0.01;
 
   const toBoard = (e: PointerEvent): [number, number] => { const r = board.current!.getBoundingClientRect(), k = (1000 + EDGE * 2) / r.width; return [(e.clientX - r.left) * k - EDGE, (e.clientY - r.top) * k - EDGE]; };
   const down = (e: PointerEvent) => {
-    if (drag.id >= 0 || sent) return;
+    if (drag.id !== null || sent) return;
     const [x, y] = toBoard(e), near = 60_000 / size; // about 26 px on screen
     capture(e, holder.current!);
     drag.id = e.pointerId; drag.x = x; drag.y = y; drag.fresh = drag.drawn = false;
@@ -188,11 +189,12 @@ export function Cut(p: WidgetProps<'cut'>) {
     else if (!first) setFirst([x, y]);
     else if (Math.hypot(x - first[0], y - first[1]) > 45) { setLine({ x1: first[0], y1: first[1], x2: x, y2: y }); setFirst(null); }
   };
-  const drop = (e: PointerEvent) => {
-    if (drag.id < 0) return;
-    drag.id = -1; feel('ui_move', 0.4, 1, 6);
-    if (drag.fresh && !drag.drawn && e.type === 'pointerup') tap(Math.round(drag.x), Math.round(drag.y));
+  const drop = (e?: PointerEvent) => {
+    if (drag.id === null || (e && e.pointerId !== drag.id)) return;
+    drag.id = null; feel('ui_move', 0.4, 1, 6);
+    if (drag.fresh && !drag.drawn && e?.type === 'pointerup') tap(Math.round(drag.x), Math.round(drag.y));
   };
+  useLifted(drop);
   const submit = () => {
     if (!line || !valid || sent) return;
     feel('slice', 0.9, 1, 40);
@@ -260,7 +262,7 @@ export function Order(p: WidgetProps<'order'>) {
   const [box, , h] = useSize<HTMLDivElement>();
   const row = clamp(Math.floor(h / Math.max(1, n)), 44, 76);
   const rows = useRef(new Map<string, HTMLElement>()).current;
-  const drag = useRef({ id: -1, item: '', y0: 0, from: 0, moved: false }).current;
+  const drag = useRef({ id: null as Holder, item: '', y0: 0, from: 0, moved: false }).current;
   const [lifted, setLifted] = useState(''), [held, setHeld] = useState('');
   const latest = useRef(order);
   latest.current = order;
@@ -279,7 +281,7 @@ export function Order(p: WidgetProps<'order'>) {
   };
   const place = (y: number) => { const el = rows.get(drag.item); if (el) el.style.transform = `translateY(${clamp(y, -8, (n - 1) * row + 8)}px) scale(1.03)`; };
   const down = (e: PointerEvent, item: string) => {
-    if (drag.id >= 0 || sent) return;
+    if (drag.id !== null || sent) return;
     capture(e);
     drag.id = e.pointerId; drag.item = item; drag.y0 = e.clientY; drag.from = latest.current.indexOf(item) * row; drag.moved = false;
     setLifted(item);
@@ -299,11 +301,12 @@ export function Order(p: WidgetProps<'order'>) {
     setHeld(held ? '' : item);
     if (!held) setSay(`${spec.items.find((x) => x.id === item)?.label} picked up. Tap its new place.`);
   };
-  const drop = (e: PointerEvent) => {
-    if (e.pointerId !== drag.id) return;
-    drag.id = -1; setLifted(''); feel('place', 0.4, 1, 8);
-    if (drag.moved) setHeld(''); else if (e.type === 'pointerup') tap(drag.item);
+  const drop = (e?: PointerEvent) => {
+    if (drag.id === null || (e && e.pointerId !== drag.id)) return;
+    drag.id = null; setLifted(''); feel('place', 0.4, 1, 8);
+    if (drag.moved) setHeld(''); else if (e?.type === 'pointerup') tap(drag.item);
   };
+  useLifted(drop);
   const submit = () => { if (sent) return; feel('answer_lock', 0.8, 1, 24); send({ k: 'order', v: latest.current }); mark(); };
   useLastCall(p, () => { if (touched.current) submit(); });
   useKeys((c, e) => { if (c !== 'Enter') return false; if (!e.repeat) submit(); return true; });
@@ -317,7 +320,7 @@ export function Order(p: WidgetProps<'order'>) {
           {spec.items.map((it) => {
             const i = order.indexOf(it.id);
             return (
-              <li key={it.id} class={`ct-row${lifted === it.id ? ' up' : ''}${held === it.id ? ' is-held' : ''}`} ref={(el) => { if (el) rows.set(it.id, el); else rows.delete(it.id); }} style={lifted === it.id && drag.id >= 0 ? { height: `${row}px` } : { height: `${row}px`, transform: `translateY(${i * row}px)` }}>
+              <li key={it.id} class={`ct-row${lifted === it.id ? ' up' : ''}${held === it.id ? ' is-held' : ''}`} ref={(el) => { if (el) rows.set(it.id, el); else rows.delete(it.id); }} style={lifted === it.id && drag.id !== null ? { height: `${row}px` } : { height: `${row}px`, transform: `translateY(${i * row}px)` }}>
                 <button type="button" disabled={sent} aria-label={`${it.label}, position ${i + 1} of ${n}. ${hasKeys() ? 'Move it with the up and down arrows' : 'Tap it, then tap its new place'}.`}
                   onClick={(e) => { if (e.detail === 0) tap(it.id); }}
                   onPointerDown={(e) => down(e, it.id)} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onContextMenu={(e) => e.preventDefault()}

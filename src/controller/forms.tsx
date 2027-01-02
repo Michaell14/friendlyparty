@@ -11,7 +11,7 @@ import { Button } from '@/ui/Button';
 import { Bust, Figure } from '@/ui/Portrait';
 import { Shape } from '@/ui/bits';
 import { textOn } from '@/ui/color';
-import { capture, dropQueue, eyes, feel, keepDraft, readDraft, send, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
+import { capture, dropQueue, eyes, feel, type Holder, keepDraft, readDraft, send, useKeys, useLastCall, useSent, useSize, type WidgetProps } from './core';
 import { canLock } from './hints';
 import { Icon } from './icons';
 import { paintStrokes } from './ink';
@@ -283,7 +283,7 @@ export function Slider(p: WidgetProps<'slider'>) {
 
   const thumb = 64, travel = Math.max(1, w - thumb);
   const at = (e: PointerEvent) => { const b = zone.current!.getBoundingClientRect(); set(min + clamp((e.clientX - b.left - thumb / 2) / travel, 0, 1) * range); };
-  const dragging = useRef(-1);
+  const dragging = useRef<Holder>(null);
   const hold = useRef(0);
   const nudge = (dir: number) => {
     audio.unlock();
@@ -310,7 +310,7 @@ export function Slider(p: WidgetProps<'slider'>) {
       <div class="ct-slide-main">
         <div class="ct-slide-zone" ref={zone}
           onPointerDown={(e) => { if (sent) return; dragging.current = e.pointerId; capture(e); audio.unlock(); at(e); }} onPointerMove={(e) => { if (e.pointerId === dragging.current) at(e); }}
-          onPointerUp={() => { dragging.current = -1; }} onPointerCancel={() => { dragging.current = -1; }}>
+          onPointerUp={() => { dragging.current = null; }} onPointerCancel={() => { dragging.current = null; }}>
           <div class="ct-track"><i style={{ transform: `scaleX(${f})` }} /></div>
           <div class="ct-thumb" role="slider" tabIndex={0} aria-valuemin={min} aria-valuemax={max} aria-valuenow={v} aria-valuetext={label} aria-label={spec.prompt ?? spec.title ?? 'Value'} style={{ transform: `translateX(${f * travel}px)` }}>
             <output class="ct-bubble display" style={{ transform: `translateX(calc(-50% + ${(0.5 - f) * Math.min(64, label.length * 9)}px))` }}>{label}</output>

@@ -22,6 +22,21 @@ vi.mock('@/engine/net', () => ({ shell: { value: null }, vibrate() {}, act() {},
 const crowd = (n: number): PlayerInfo[] => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, char: ROSTER[i]!.id, color: PLAYER_COLORS[i]!.color, shape: PLAYER_COLORS[i]!.shape, slot: i, bot: false }));
 const btn = (id: PadButton['id'], label: string, more: Partial<PadButton> = {}): PadButton => ({ id, label, ...more });
 
+/** An iPhone counts its touches so high that the number is often below zero. Whoever takes that for "nobody" leaves the drawing unfinished and Done dark. */
+describe('fingers', () => {
+  const widgets = import.meta.glob<string>('../src/controller/*.tsx', { query: '?raw', import: 'default', eager: true });
+  it('may have any number, also one below zero', () => {
+    expect(Object.keys(widgets).length).toBeGreaterThan(8);
+    for (const [file, code] of Object.entries(widgets)) {
+      const wrong = code.match(/\b(pen|drag|touch|s|dragging|hand)\.(id|current) *([<>]=? *0|[!=]==? *-\d|= *-\d)|\{ id: -\d|BY_KEY/g);
+      expect(wrong, file).toBeNull();
+    }
+  });
+  it('are let go even if the browser forgets to say so', () => {
+    for (const [file, code] of Object.entries(widgets)) if (/onPointerMove=/.test(code) && !/forms\.tsx$/.test(file)) expect(code, file).toMatch(/useLifted\(/);
+  });
+});
+
 describe('easy controls', () => {
   type Core = InstanceType<typeof import('@/controller/padcore')['PadCore']>;
   let core: Core;

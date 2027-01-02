@@ -5,7 +5,7 @@ import { Tap } from '@/engine/device';
 import { clamp } from '@/shared/math';
 import { Shape } from '@/ui/bits';
 import { Button } from '@/ui/Button';
-import { calm, capture, feel, send, useKeys, useLastCall, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, send, useKeys, useLastCall, useLifted, useSent, useSize, useTouchBlock, type WidgetProps } from './core';
 import { Done } from './forms';
 import { Icon } from './icons';
 
@@ -159,6 +159,7 @@ export function Pin(p: WidgetProps<'pin'>) {
     if (e.type === 'pointercancel') return;
     if (hand.moved < 8) { const [x, y] = toMap(q.x, q.y); if (x >= 0 && x <= 1 && y >= 0 && y <= 1) drop(x, y); } else if (mode === 'pin') { feel('place', 0.5, 1, 10); tell(); }
   };
+  useLifted(() => { if (!fingers.size) return; fingers.clear(); const mode = hand.mode; hand.mode = ''; if (mode === 'pin') tell(); });
   const submit = () => {
     if (!v.pin || sent) return;
     feel('answer_lock', 0.8, 1, 24);

@@ -10,7 +10,7 @@ import type { ControllerSpec, PadButton } from '@/shared/types';
 import { Shape } from '@/ui/bits';
 import { Figure } from '@/ui/Portrait';
 import { easy, leftHanded } from './comfort';
-import { calm, capture, feel, useKeys, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
+import { calm, capture, feel, type Holder, useKeys, useLifted, useNeutral, useSize, useTouchBlock, type WidgetProps } from './core';
 import { easyWords } from './easy';
 import { Icon } from './icons';
 import { KeyArt, keyColors } from './look';
@@ -142,7 +142,7 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
   const rings = useRef<HTMLDivElement>(null), mate = useRef<HTMLDivElement>(null);
 
   /** Everything about the finger on the stick; plain numbers, no renders. */
-  const s = useRef({ id: -1, cx: 0, cy: 0, sx: 0, sy: 0, left: 0, top: 0 }).current;
+  const s = useRef({ id: null as Holder, cx: 0, cy: 0, sx: 0, sy: 0, left: 0, top: 0 }).current;
   const keyOf = useRef(new Map<number, { left: number; top: number }>()).current;
 
   const put = (x: number, y: number, glide: boolean) => {
@@ -152,7 +152,7 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
     el.style.transform = `translate(${x}px, ${y}px)`;
   };
   // The stick waits at its home position until a thumb lands somewhere. Somebody who would rather not tilt gets it in the middle of a game.
-  useLayoutEffect(() => { if (s.id < 0) put(L.home.x, L.home.y, false); }, [L.home.x, L.home.y, w, h, stick, !gauge]);
+  useLayoutEffect(() => { if (s.id === null) put(L.home.x, L.home.y, false); }, [L.home.x, L.home.y, w, h, stick, !gauge]);
 
   const hit = (x: number, y: number): number => {
     const { L, w } = live.current;
@@ -191,7 +191,7 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
     capture(e, el);
     const i = hit(x, y);
     if (i >= 0) { keyOf.set(e.pointerId, { left: b.left, top: b.top }); core.press(e.pointerId, bitOf(live.current.buttons[i]!.id)); pulse(i); return; }
-    if (!live.current.stick || s.id >= 0 || gauge) return;
+    if (!live.current.stick || s.id !== null || gauge) return;
     feel(null, 0, 1, 6);
     s.id = e.pointerId; s.left = b.left; s.top = b.top; s.cx = x; s.cy = y;
     base.current?.classList.add('on');
@@ -208,7 +208,7 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
     if (i >= 0) core.slide(e.pointerId, bitOf(buttons[i]!.id));
   };
   const home = () => {
-    s.id = -1;
+    s.id = null;
     base.current?.classList.remove('on');
     if (knob.current) knob.current.style.transform = '';
     put(live.current.L.home.x, live.current.L.home.y, true);
@@ -217,7 +217,8 @@ export function Surface({ spec, core, field, player, refs, gauge, children }: Su
     if (e.pointerId === s.id) { home(); core.stick(null); return; }
     if (keyOf.delete(e.pointerId)) core.release(e.pointerId);
   };
-  useNeutral(() => { if (s.id >= 0 && base.current) home(); s.id = -1; keyOf.clear(); });
+  useNeutral(() => { if (s.id !== null && base.current) home(); s.id = null; keyOf.clear(); });
+  useLifted(() => { if (s.id !== null) { home(); core.stick(null); } for (const id of keyOf.keys()) core.release(id); keyOf.clear(); });
 
   /** Shock ring on the giant button; three elements take turns so fast mashing overlaps. */
   const pulseAt = useRef(0);
