@@ -4,10 +4,10 @@ Every minigame is a folder in `src/games/`. The table and the headings below are
 are written by hand. They say what is special about a game and must not get lost when somebody changes it: the joke, the twist, what those who are
 out can do. The rules are on the card (`meta.ts`), the numbers in `logic.ts`, and how to build a new one is in [GAME_GUIDE.md](GAME_GUIDE.md).
 
-Length is the usual one with six players. Channels 1, 50 and 51 are free.
+Length is the usual one with six players. Channel 1 is free.
 
 <!-- table: npm run games -- --write -->
-94 games: 59 free-for-all, 16 two teams, 14 one against all, 5 all together.
+98 games: 60 free-for-all, 17 two teams, 15 one against all, 6 all together.
 
 | CH | Game | Folder | Who plays | Players | Kind | Controls | Length |
 | ---: | --- | --- | --- | --- | --- | --- | ---: |
@@ -59,6 +59,8 @@ Length is the usual one with six players. Channels 1, 50 and 51 are free.
 | 47 | Slice of Life | `slice-of-life` | free-for-all | 4 to 8 | puzzle | cut: Draw a line, then Cut | 66 s |
 | 48 | Perfect Toast | `perfect-toast` | free-for-all | 4 to 8 | reflex | hold: Hold PUSH, let go in time | 67 s |
 | 49 | Sheep Census | `sheep-census` | free-for-all | 4 to 8 | puzzle | watch: Count; tap: Sneak in; slider: Answer | 72 s |
+| 50 | Off the Rails | `off-the-rails` | all together | 4 to 8 | drawing | draw: Draw your piece; hold: Hang on, or let go and scream | 114 s |
+| 51 | In Hot Water | `in-hot-water` | free-for-all | 4 to 8 | action | slider: Cold to hot | 73 s |
 | 52 | Order Up! | `order-up` | free-for-all | 4 to 8 | action | stick: Move; key: Shove or fling | 65 s |
 | 53 | Dance Floor Emergency | `dance-floor` | free-for-all | 4 to 8 | rhythm | tap: Tap or hold a lane | 65 s |
 | 54 | Shadow Puppets | `shadow-puppets` | free-for-all | 4 to 8 | puzzle | swipe: Dance the move | 72 s |
@@ -105,6 +107,8 @@ Length is the usual one with six players. Channels 1, 50 and 51 are free.
 | 95 | Mow Problems | `mow-problems` | two teams | 4 to 8 | action | hold: Hold your arrow | 82 s |
 | 96 | Who Started It? | `who-started-it` | one against all | 4 to 8 | social | swipe: Dance the move | 70 s |
 | 97 | Piece of Cake | `piece-of-cake` | free-for-all | 4 to 8 | social | key: Hold, or tap to switch | 70 s |
+| 98 | Tall Order | `tall-order` | two teams | 4 to 8 | action | tilt: Lean left and right | 62 s |
+| 99 | Fly on the Wall | `fly-on-the-wall` | one against all | 4 to 8 | reflex | stick: Fly or aim; key: Land or swat | 55 s |
 <!-- /table -->
 
 ## Notes
@@ -301,6 +305,14 @@ First a number, then a slice to copy, false bells, clocks at half speed and a po
 *Embroidered prairie. 2D, characters: stitch, music: western.*
 Everybody can put on a wool suit and jump the fence. Whoever counts you as a sheep pays for it. The question is told before the first animal arrives, and the answer stands wherever the slider is when time runs out.
 
+### 50 · off-the-rails: "Off the Rails"
+*Matchstick funfair on a cellar workbench. 2D, characters: toon, music: race.*
+Nobody sees the others' track until the sheets come off, and then everybody has to ride it, the builder included. Screams on your piece count for you, people thrown out of it cost you, and a flat line earns nothing. Nobody is ever out: whoever flies off flaps behind the train on a scarf and taps to climb back. On the last ride of a small group there are no posts, so neighbours agree out loud how high they meet, or the train jumps the crocodiles.
+
+### 51 · in-hot-water: "In Hot Water"
+*Old swimming bath in mosaic and brass. 3D, characters: toon3d, music: kitchen.*
+One boiler, and every tap is connected: turning up freezes the others, turning down scalds them, and the TV says who it was. The tip jar is the reason to be mean: a long song fills it in plain sight, and whoever spoils it gets the coins, but never more than one jar per prank. The blobs in the pipe need most of a second, so there is time to see it coming. Those who are out sit in a turban with one pull of the toilet chain left.
+
 ### 52 · order-up: "Order Up!"
 *Greasy spoon. 2D, characters: toon, music: kitchen.*
 Everybody works at the same counter. Tall burgers pay far more and fall over when shoved, so the best tower is also the best target. Rush hour speeds things up. At last orders the tickets go into the bin and anything counts.
@@ -435,7 +447,7 @@ Packing, not falling blocks: nothing drops until you let go. Every case can be f
 
 ### 85 · sew-fast: "Sew Fast, Sew Furious"
 *A giant patchwork quilt. 2D, characters: stitch, music: race.*
-Fast is wild: the longer the pedal is down, the more the needle dances, and a moment without it calms everything. The lines of neighbours cross, and whoever comes first leaves a seam that bumps the other. A paw bats at the leader. The cloth pulls along whoever falls too far behind.
+Neatness beats speed: up to 70 points for stitches on the line, up to 30 for getting home early. Crooked stitches stay visible, and at the end both are counted under the finished quilt. Fast is wild: the longer the pedal is down, the more the needle dances, and a moment without it calms everything. The lines of neighbours cross, and whoever comes first leaves a seam that bumps the other. A paw bats at the leader. The cloth pulls along whoever falls too far behind, but those stitches count for nothing.
 
 ### 86 · staged-fight: "Staged Fight"
 *Plush TV wrestling with a paper crowd. 3D, characters: plush, music: action_a.*
@@ -484,3 +496,11 @@ The swans copy a secret leader, and in between they dance nonsense. It does not 
 ### 97 · piece-of-cake: "Piece of Cake"
 *Cut-paper castle, lit from behind like a lantern. 2D, characters: paper, music: spooky.*
 Hold to carry, let go to eat, and eat only in the dark. If the cake arrives, the greediest wins, if it falls, the most honest. The TV shows the total and not who it was, so people watch each other's thumbs. Two clues: an open mouth when the light comes back, and cream on a nose.
+
+### 98 · tall-order: "Tall Order"
+*Art deco picture palace. 2D, characters: toon, music: sneaky.*
+Each team is one respectable adult in one coat: everybody leans only their own storey, and what one leans the others have to lean back. The joke needs the slow fall and the climb back in a new order while two snobs overtake. The eyes in the slot of the counter give the ending away all evening; do not explain them. Missing people are replaced by a melon in a hat, and nobody is ever out.
+
+### 99 · fly-on-the-wall: "Fly on the Wall"
+*Dutch banquet in oils. 2D, characters: toon, music: sneaky.*
+The fly wears its player's own head, and the joke is four tools on the same face and a fly that left half a second ago. Every friend you hit keeps the print until the end and gets fresh food on the nose, so bad aim feeds the fly. Whoever has the fly on their own nose sneezes with the same key. A shadow parked on a nose is pushed away, longer each time; that rule has to stay, or waiting beats playing.

@@ -1,0 +1,25 @@
+import { defineMeta } from '@/shared/types';
+
+export default defineMeta({
+  id: 'off-the-rails',
+  channel: 50,
+  title: 'Off the Rails',
+  tagline: 'Every piece fits. Nobody said it was safe.',
+  mode: 'coop',
+  category: 'drawing',
+  view: '2d',
+  look: 'Matchstick funfair on a cellar workbench',
+  charStyle: 'toon',
+  color: '#c2562c',
+  color2: '#2c2450',
+  music: 'race',
+  duration: 114,
+  maxTime: 240,
+  countdown: false,
+  noise: 2,
+  words: 2,
+  does: 'Draw a roller coaster',
+  howTo: ['Draw one piece of track. Ride it together.', 'Arms up for screams. Hold before bumps.'],
+  tips: ['Steep, fast and upside down scream loudest. Flat track earns nothing.', 'Your piece earns when others scream on it, and pays when they fly out.', 'Your car on striped rail? Then you should be holding on.'],
+  controls: [{ icon: 'draw', label: 'Draw your piece' }, { icon: 'hold', label: 'Hang on, or let go and scream' }],
+});
