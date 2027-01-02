@@ -42,7 +42,7 @@ export interface State {
   done: Pid[];
   /** What is under the cloth of whoever is done: its outline, and how wild it is. Everybody may guess. */ lumps: Record<Pid, { d: number[]; w: number }>;
   /** What computer players call across the workbench. */ said: Record<Pid, string>;
-  /** The lines, packed. Empty while people draw. */ pieces: number[][]; blank: number[];
+  /** The lines, packed. Empty while people draw. */ pieces: string[]; blank: number[];
   wishes: { w: Wish; ok: 0 | 1 }[];
   /** Where the engine's nose is along the line. */ prog: number;
   /** From the front of the train to the back. */ riders: Rider[];
@@ -122,7 +122,7 @@ export default defineLogic<State>({
     function unveil() {
       for (const id of ids) mind(id).drew = !!lines.get(id);
       const open = free(), show = reveal(n, state.ride);
-      state.pieces = state.order.map((id, k) => {
+      const rails = state.order.map((id, k) => {
         const p = lines.get(id); if (p) return p;
         state.blank.push(k);
         // A plank from wherever the one before ends to wherever the next one begins.
@@ -131,9 +131,9 @@ export default defineLogic<State>({
       });
       // A plank gives nobody a reason to scream, so the bell hangs lower for the others. Not so low that nobody has to build.
       full = Math.max(whole * 0.35, full - GOAL[n - 4]! * n * pace(n, state.ride, rides) * weight() * state.blank.length * 0.9);
-      track = build(state.pieces, state.blank, open, pace(n, state.ride, rides), n); value = worth(track, n);
-      state.wishes = state.wishes.map(({ w }, k) => ({ w, ok: !state.blank.includes(k) && granted(w, state.pieces[k]!) ? 1 : 0 }));
-      state.pieces = state.pieces.map(pack); state.said = {}; state.prog = track.start; boost = 1; speed = 0;
+      track = build(rails, state.blank, open, pace(n, state.ride, rides), n); value = worth(track, n);
+      state.wishes = state.wishes.map(({ w }, k) => ({ w, ok: !state.blank.includes(k) && granted(w, rails[k]!) ? 1 : 0 }));
+      state.pieces = rails.map(pack); state.said = {}; state.prog = track.start; boost = 1; speed = 0;
       go('show'); ctx.hud({ timer: null });
       ctx.control('all', { kind: 'info', title: 'Pencils down', body: 'Look what you have done.', tone: 'calm' });
       const t = track, how = state.order.map((_, k) => grade(wild(t, k, pace(n, state.ride, rides))));

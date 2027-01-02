@@ -159,9 +159,10 @@ export function lay(strokes: readonly (readonly number[])[], a: number | null, b
 /** What a cloth over this piece looks like from the front: its height at equal distances, hanging down from every top. */
 export const drape = (p: readonly number[]) => Array.from({ length: 15 }, (_, i) => { const x = INSIDE.x0 + (i / 14) * (INSIDE.x1 - INSIDE.x0); let y = GROUND; for (let k = 0; k < p.length; k += 2) y = Math.min(y, p[k + 1]! + Math.abs(p[k]! - x) * 0.8); return Math.round(y); });
 
-/** The first point, then steps from one point to the next: a third of the size on the wire. */
-export const pack = (p: readonly number[]) => p.map((v, i) => (i < 2 ? v : v - p[i - 2]!));
-export const unpack = (d: readonly number[]) => { const p = d.slice(); for (let i = 2; i < p.length; i++) p[i]! += p[i - 2]!; return p; };
+/** The first point, then steps from one point to the next, a letter each: with eight people all lines come in one message. Long steps are rare and lie far behind the alphabet. */
+const A = 63, FAR = 0x600, NEAR = 28;
+export const pack = (p: readonly number[]) => p.map((v, i) => { const d = i < 2 ? v : v - p[i - 2]!; return String.fromCharCode(Math.abs(d) > NEAR ? FAR + d : A + d); }).join('');
+export const unpack = (s: string) => { const p = Array.from({ length: s.length }, (_, i) => { const c = s.charCodeAt(i); return c < 128 ? c - A : c - FAR; }); for (let i = 2; i < p.length; i++) p[i]! += p[i - 2]!; return p; };
 
 /* ------------------------------------------------------------------ the park's wishes */
 

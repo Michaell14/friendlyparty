@@ -31,7 +31,7 @@ const part = (g: G, c: HTMLCanvasElement, x0: number, y0: number, x1: number, y1
 /** The part of a list that came after the last thing already drawn. */
 function news<T extends readonly number[]>(list: readonly T[], last: string): T[] { for (let i = list.length - 1; i >= 0; i--) if (list[i]!.join() === last) return list.slice(i + 1); return [...list]; }
 
-/** Practice, its repeats and the game that counts follow each other closely, and oil takes long to dry: what was painted once is kept until nobody has needed it for a minute. */
+/** Practice, its repeats and the game that counts follow each other at once, and oil takes long to dry: what was painted once stays until the next one has had time to come. Not longer, it is a hundred megabytes. */
 const kept = new Map<string, unknown>(); let views = 0, sweep: ReturnType<typeof setTimeout> | undefined;
 function keep<T>(key: string, paint: () => T): T { let x = kept.get(key) as T | undefined; if (x === undefined) kept.set(key, (x = paint())); return x; }
 const copy = (c: HTMLCanvasElement) => { const d = makeCanvas(c.width, c.height); d.getContext('2d')!.drawImage(c, 0, 0); return d; };
@@ -362,7 +362,7 @@ export default defineView2D<State>((v) => {
         case 'finish': over = now(); dropped = false; if (s.end === 'fly') { v.sfx('fanfare_lose', { vol: 0.5 }); v.sfx('gulp'); } else { v.sfx('cheer_big', { vol: 0.8 }); if (s.end === 'hit') fx.burst({ x: s.fly.x, y: s.fly.y, n: 46, kind: 'confetti', color: [GOLD, CREAM, '#c9402f', '#2aa9ad', '#9dab35'], speed: 1000, size: 22, life: 2.4, gravity: 620, drag: 1.3 }); } break;
       }
     },
-    dispose() { hum.close(); if (--views <= 0) { clearTimeout(sweep); sweep = setTimeout(() => kept.clear(), 60_000); } },
+    dispose() { hum.close(); if (--views <= 0) { clearTimeout(sweep); sweep = setTimeout(() => kept.clear(), 1200); } },
   };
   function now() { return v.clock; }
 });
