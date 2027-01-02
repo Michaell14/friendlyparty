@@ -80,7 +80,7 @@ describe('pause and missing screens', () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(2);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.until(() => screen.state?.t > 0.1, 'running');
     const t = screen.state.t;
     screen.vanish();
@@ -99,7 +99,7 @@ describe('pause and missing screens', () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(1);
     people[0]!.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.until(() => screen.state?.t > 0.1, 'running');
     people[0]!.vanish(); screen.vanish();
     await sleep(500);
@@ -107,7 +107,7 @@ describe('pause and missing screens', () => {
     expect(phone.shell).toMatchObject({ phase: 'play', paused: { reason: 'noscreen' } });
     const back = await tv(screen.code);
     await back.until(() => !back.shell!.paused, 'goes on');
-    back.ui({ a: 'pause' });
+    phone.ui({ a: 'pause' });
     await back.until(() => back.shell!.paused, 'paused');
     const second = await tv(screen.code);
     await second.until(() => second.fulls === 1, 'still picture');
@@ -128,9 +128,9 @@ describe('broken games', () => {
     await start({ games, loadLogic: async (id) => (id === 'bad1' ? bad() : tinyLogic(0.1)) });
     const { screen, people } = await gather(1);
     people[0]!.eager();
-    screen.ui({ a: 'playGame', id: 'bad1' });
+    screen.run({ a: 'playGame', id: 'bad1' });
     await screen.until(() => log.mock.calls.length > 0 && screen.phase === 'lobby', 'back in the lobby'); // it breaks while people still read, in the practice beside the rules
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     expect(screen.shell!.guide!.options).not.toContain('bad1');
     await screen.inPhase('results');
@@ -142,7 +142,7 @@ describe('broken games', () => {
     await start({ loadLogic: async () => defineLogic({ create: (ctx) => { ctx.control('all', { kind: 'tap', label: 'GO' }); return { state: {}, tick() { throw new Error('every tick'); } }; } }) });
     const { screen, people } = await gather(1);
     people[0]!.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('results', 6000);
     expect(log.mock.calls.length).toBeLessThan(6);
   });
@@ -153,15 +153,15 @@ describe('broken games', () => {
     await start({ loadLogic: async () => { await gate; return tinyLogic(0.2); } });
     const { screen, people } = await gather(2);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('intro');
     await sleep(150); // everyone is ready; only the code is missing
-    screen.ui({ a: 'endParty' });
+    screen.run({ a: 'endParty' });
     await screen.inPhase('lobby');
     open();
     await sleep(80);
     expect(screen.phase).toBe('lobby');
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('results');
   });
 });
@@ -185,7 +185,7 @@ describe('what happens in a game', () => {
       if (m.t === 'ev' && m.ev.e === 'fx' && m.ev.name === 'tick') ticks.push(m.ev.data as number);
       if (m.t === 'snap' && m.d.n) shown.push([m.d.n as number, ticks.length]);
     });
-    screen.ui({ a: 'playGame', id: 'noisy' });
+    screen.run({ a: 'playGame', id: 'noisy' });
     await screen.inPhase('results');
     expect(ticks.length).toBeGreaterThan(10);
     expect(ticks).toEqual(ticks.map((_, i) => i + 1)); // nothing lost, nothing twice
@@ -199,7 +199,7 @@ describe('what happens in a game', () => {
     const hears = (c: Client) => { const heard: string[] = []; c.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()) as ServerMsg; if ((m.t === 'snap' || m.t === 'ev') && m.g !== screen.shell!.game?.run) return; /* practice */ if (m.t === 'snap' && m.full) heard.push('picture'); if (m.t === 'ev' && m.ev.e === 'fx') heard.push(`${m.ev.name} ${(m.ev.data as { winners: string[] }).winners}`); }); return heard; };
     const first = hears(screen), end = `finish ${people[3]!.you}`;
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'playGame', id: 'ffa' });
+    screen.run({ a: 'playGame', id: 'ffa' });
     await screen.until(() => first.includes(end), 'the end');
     const late = await Client.open(h.port), heard = hears(late); clients.push(late);
     late.send({ t: 'hello', as: 'tv', code: screen.code, view: true });
@@ -209,7 +209,7 @@ describe('what happens in a game', () => {
     expect(first).toEqual(['picture', end]);
     // The next game starts with a clean slate.
     await screen.inPhase('lobby');
-    screen.ui({ a: 'playGame', id: 'ffa' });
+    screen.run({ a: 'playGame', id: 'ffa' });
     await screen.until(() => first.length > 2, 'the next one');
     expect(first[2]).toBe('picture');
   });
@@ -221,7 +221,7 @@ describe('strangers', () => {
     await start({ sec: 1.2 });
     const { screen, people } = await gather(2);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('play');
 
     const junk: unknown[] = [null, 1, 'x', [], {}, true, -1e308, '__proto__', { toString: 1, valueOf: 1 }, { length: 1e9 }, Array(2000).fill({}), 'ä'.repeat(5000), { __proto__: null, constructor: 'x' }, '\u0000', NaN];
@@ -272,7 +272,7 @@ describe('strangers', () => {
     await start({ sec: 2 });
     const { screen, people } = await gather(1);
     people[0]!.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.until(() => screen.state?.t > 0, 'running');
     const n = screen.fulls;
     for (let i = 0; i < 60; i++) { screen.send({ t: 'view', on: true }); await sleep(10); }

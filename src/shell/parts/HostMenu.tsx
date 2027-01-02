@@ -1,9 +1,10 @@
-/** Small control strip for whoever holds the mouse. Shows up when the mouse moves and gets out of the way again. Somebody who plays on this computer has the same in the menu of their remote. */
+/** Small control strip for whoever holds the mouse. Shows up when the mouse moves and gets out of the way again. The party belongs to the host, so while there is one it only has what belongs to the screen. Somebody who plays on this computer has the same in the menu of their remote. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '@/engine/audio';
 import { me, ui } from '@/engine/net';
 import type { ShellState } from '@/shared/protocol';
 import { canFull, isFull, toggleFull } from '../device';
+import { boss } from '../lib';
 import { Icon, type IconName } from './icons';
 import { SoundPanel, muted, toggleMute } from './Sound';
 
@@ -30,7 +31,8 @@ function Keys({ s }: { s: ShellState }) {
     return () => { clearTimeout(id); removeEventListener('pointermove', move); removeEventListener('keydown', key); };
   }, []);
   // A new screen makes an open question meaningless.
-  useEffect(() => { setAsking(null); }, [s.phaseId]);
+  const runs = boss.value;
+  useEffect(() => { setAsking(null); }, [s.phaseId, runs]);
 
   const act = (icon: IconName, label: string, fn: () => void, extra?: string) => (
     <button type="button" class={`hm-key ${extra ?? ''}`} onClick={() => { audio.unlock(); audio.sfx('ui_tap'); fn(); }}><Icon name={icon} />{label}</button>
@@ -42,7 +44,7 @@ function Keys({ s }: { s: ShellState }) {
   const playing = s.phase === 'play';
   const free = s.rounds <= 1;
   return (
-    <div class={`hm ${on || asking ? 'is-on' : ''}`} role="toolbar" aria-label="Host controls">
+    <div class={`hm ${on || asking ? 'is-on' : ''}`} role="toolbar" aria-label={runs ? 'Host controls' : 'Screen controls'}>
       {asking === 'end' || asking === 'skip' ? (
         <>
           <p class="hm-ask">{asking === 'skip' ? 'Skip this game? Nobody gets points.' : free ? 'Go back to the lobby?' : s.round > 1 ? 'End the party? We go straight to the awards.' : 'End the party and go back to the lobby?'}</p>
@@ -55,12 +57,14 @@ function Keys({ s }: { s: ShellState }) {
         <>{flip('calm', 'Calmer picture')}{flip('moreTime', 'More time')}{act('close', 'Close', () => setAsking(null))}</>
       ) : (
         <>
+          {runs && <>
           {s.phase !== 'finale' && (s.paused ? act('play', 'Carry on', () => ui({ a: 'resume' })) : act('pause', 'Pause', () => ui({ a: 'pause' })))}
           {playing ? act('skip', free ? 'Stop this game' : 'Skip this game', () => setAsking(free ? 'end' : 'skip')) : s.phase !== 'finale' && !s.paused && act('skip', s.practice ? 'Start the game' : 'Next', () => ui({ a: 'skip' }))}
           {!(playing && free) && s.phase !== 'finale' && act('stop', 'End party', () => setAsking('end'))}
           {s.phase === 'finale' && act('back', 'Back to the lobby', () => ui({ a: 'again' }))}
+          </>}
           {act(muted.value ? 'mute' : 'sound', 'Sound', () => setAsking('sound'))}
-          {act('gear', 'Settings', () => setAsking('comfort'))}
+          {runs ? act('gear', 'Settings', () => setAsking('comfort')) : !s.settings.calm && act('gear', 'Calmer picture', () => ui({ a: 'settings', patch: { calm: true } }))}
           {canFull && act(isFull.value ? 'exitfull' : 'full', isFull.value ? 'Exit full screen' : 'Full screen', toggleFull)}
         </>
       )}

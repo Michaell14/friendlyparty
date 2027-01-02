@@ -42,7 +42,9 @@ function wrong(room: any, now: number, t: RoomTimings): string[] {
   no(here.length && !host, 'nobody runs the menus');
   no(host?.bot, 'a computer player runs the menus');
   no(here.length && host && !host.connected && now - host.droppedAt > (t.vipGrace + 0.3) * 1000, 'the menus belong to somebody who is not there');
-  no(phase !== 'lobby' && host?.door && here.some((s) => !s.door), 'a stranger at the door runs the menus');
+  no(host && !host.entered && here.some((s) => s.entered), 'a stranger at the door runs the menus');
+  no(room.unhosted && here.some((s) => s.entered), 'the screen runs the menus though there is a host');
+  no(!room.unhosted && !host?.entered, 'nobody may press start');
   no(twice(cast), 'somebody plays twice');
   if (phase === 'intro' || phase === 'play') no(!cast.every(has) || room.game.teams.some((l: string[]) => !l.length), 'a game for people who are not there');
   if (phase === 'intro') no(!ids.every((id) => cast.includes(id)), 'somebody is left out of the next game');
@@ -110,7 +112,7 @@ async function party(seed: number) {
       { a: 'profile', name: rng.pick(['Zoe', 'Zoe', '', '🎉']), done: true }, { a: 'profile', name: 'Lou', done: true }, { a: 'react', emoji: REACTIONS[0] }, { a: 'grab' },
       { a: 'vote', id: rng.pick(TINY).id }, { a: 'ready' }, { a: 'ready' }, { a: 'bet', v: 'all' }, { a: 'duel', v: 'steal' }, { a: 'duel', v: 'split' },
       { a: 'start' }, { a: 'start' }, { a: 'resume' }, { a: 'resume' }, { a: 'skip' }, { a: 'skip', all: true }, { a: 'again' }, { a: 'goodnight' }, { a: 'more' }, { a: 'addBot' }, { a: 'removeBot' },
-      { a: 'kick', pid: anybody }, { a: 'leave' }, { a: rng.pick(['pause', 'quitGame', 'endParty', 'skip'] as const) }, { a: 'playGame', id: rng.pick(TINY).id },
+      { a: 'kick', pid: anybody }, { a: 'host', pid: anybody }, { a: 'leave' }, { a: rng.pick(['pause', 'quitGame', 'endParty', 'skip'] as const) }, { a: 'playGame', id: rng.pick(TINY).id },
       { a: 'settings', patch: rng.pick([{ rounds: 3 }, { rounds: 12 }, { pick: 'vip' }, { pick: 'vote' }, { pick: 'shuffle' }, { mode: 'free' }, { mode: 'tour' }, { moreTime: true }] as const) },
     ]);
     if (ui.a !== 'leave' || d.tv) { say(d, { t: 'ui', u: ui }); return; }
@@ -142,6 +144,8 @@ async function party(seed: number) {
       room.update(now - began);
       for (let i = 0; i < 4; i++) await null;
       check('time goes by');
+      const left = room.seats.filter((s: any) => !s.bot && s.entered);
+      if (!room.unhosted && left.every((s: any) => !s.connected && now - s.droppedAt > (t.vipGrace + 0.3) * 1000)) throw new Error(`party ${seed}: nobody is there, and the screen may not help\n  ${story.join('\n  ')}`);
       const shell = JSON.stringify(room.shell());
       for (const c of room.conns as Set<Line>) if (c.open && !room.dirty && JSON.stringify(c.shell) !== shell) throw new Error(`party ${seed}: a device has not been told everything\n  ${story.join('\n  ')}`);
     }

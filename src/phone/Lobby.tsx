@@ -1,4 +1,4 @@
-/** Waiting for the show to start. The VIP gets the producer's desk, everybody else a seat with a view. */
+/** Waiting for the show to start. The host gets the producer's desk, everybody else a seat with a view. */
 import { signal } from '@preact/signals';
 import { isVip, me, shell, ui } from '@/engine/net';
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomPlayer } from '@/shared/protocol';
@@ -36,7 +36,7 @@ function Seat({ edit }: { edit: () => void }) {
       </section>
       <section class="rm-card rm-here">
         {others.length > 0 && <Faces list={others} />}
-        <p aria-live="polite">{others.length ? <><b>{plural(others.length, 'other')}</b> here. </> : 'You are the first one here. '}{vip ? <><b>{vip.name || 'The first player'}</b> starts the show.</> : 'Waiting for a host.'}<Sleepy /></p>
+        <p aria-live="polite">{others.length ? <><b>{plural(others.length, 'other')}</b> here. </> : 'You are the first one here. '}{vip?.entered ? <><b>{vip.name}</b> is the host and starts the show.</> : 'Waiting for a host.'}<Sleepy /></p>
       </section>
       {still() ? <StillTv /> : <Reactions />}
     </div>
@@ -57,7 +57,7 @@ function Chair({ p, open }: { p?: RoomPlayer; open?: boolean }) {
   const cls = `rm-chair${p.entered ? '' : ' is-choosing'}${p.connected ? '' : ' is-away'}`;
   return mine
     ? <span class={cls} style={{ '--p': p.color }}>{inside}</span>
-    : <button type="button" class={cls} style={{ '--p': p.color }} aria-label={`${label}. Remove`} onClick={() => openSheet({ player: p.id })}>{inside}</button>;
+    : <button type="button" class={cls} style={{ '--p': p.color }} aria-label={`${label}. ${p.bot ? 'Remove' : 'Remove or make host'}`} onClick={() => openSheet({ player: p.id })}>{inside}</button>;
 }
 
 function Desk({ edit }: { edit: () => void }) {
@@ -68,7 +68,7 @@ function Desk({ edit }: { edit: () => void }) {
   return (
     <div class="rm-desk">
       <Motif kind="quarters" />
-      <div class="rm-desk-head"><h1 class="display">You run the show</h1><IconKey icon="edit" label="Change name or character" onPress={edit} /></div>
+      <div class="rm-desk-head"><h1 class="display">You are the host</h1><IconKey icon="edit" label="Change name or character" onPress={edit} /></div>
       <div class="rm-chairs" role="group" aria-label={`Players, ${list.length} of ${MAX_PLAYERS}`}>
         {Array.from({ length: MAX_PLAYERS }, (_, i) => <Chair key={list[i]?.id ?? `empty${i}`} p={list[i]} open={i === list.length} />)}
       </div>

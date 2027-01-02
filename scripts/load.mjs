@@ -60,8 +60,10 @@ function crowd(base) {
   /** Resolves with null when the server takes no more parties. */
   async function tv() {
     const ws = await connect('tv', TV_UA);
+    /** The first phone is the host: it starts the party and the next one. */
+    const room = { phones: [] };
     let last = 0, lastTime = 0, phase = '';
-    const go = () => { ws.started = true; ws.say({ t: 'ui', u: only.length ? { a: 'playGame', id: only[Math.floor(Math.random() * only.length)] } : { a: 'start' } }); };
+    const go = () => { ws.started = true; room.phones[0].say({ t: 'ui', u: only.length ? { a: 'playGame', id: only[Math.floor(Math.random() * only.length)] } : { a: 'start' } }); };
     const code = await new Promise((resolve) => {
       ws.on('message', (raw) => {
         if (raw.length > 12 && raw.toString('latin1', 0, 11) === '{"t":"snap"') {
@@ -75,11 +77,11 @@ function crowd(base) {
         if (m.t === 'welcome') resolve(m.code);
         if (m.t === 'error') { ws.close(); resolve(null); }
         if (m.t === 'shell' && m.s.paused) last = 0;
-        if (m.t === 'shell' && m.s.phase !== phase) { phase = m.s.phase; last = 0; if (phase === 'finale') setTimeout(() => ws.say({ t: 'ui', u: { a: 'again' } }), 8000); if (phase === 'lobby' && ws.started) go(); }
+        if (m.t === 'shell' && m.s.phase !== phase) { phase = m.s.phase; last = 0; if (phase === 'finale') setTimeout(() => room.phones[0].say({ t: 'ui', u: { a: 'again' } }), 8000); if (phase === 'lobby' && ws.started) go(); }
       });
       ws.say({ t: 'create', view: true });
     });
-    return code && { ws, code, go };
+    return code && Object.assign(room, { ws, code, go });
   }
 
   /** A person with a phone: votes, presses ready, wiggles the stick, answers questions. */

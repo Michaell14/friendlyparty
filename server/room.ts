@@ -131,6 +131,7 @@ export class Room {
   private endsAt: number | null = null;
   /** Whose phone runs the menus right now, and whose job it really is: somebody stands in while that person's phone sleeps. */
   private vip: Pid | null = null;
+  private unhosted = true;
   private owner: Pid | null = null;
   private settings: PartySettings = structuredClone(DEFAULT_SETTINGS);
   private round = 0;
@@ -184,8 +185,8 @@ export class Room {
   private offered = new Set<string>();
   /** Everything this room has played, over several parties, so the second party feels new. */
   private history = new Set<string>();
-  /** Seats given up in the lobby, by token: a phone that was locked for a minute gets its character back. */
-  private gone = new Map<string, Pick<Seat, 'name' | 'char' | 'slot' | 'entered'>>();
+  /** Seats given up in the lobby, by token: a phone that was locked for a minute gets its character back, and the host the menus. */
+  private gone = new Map<string, Pick<Seat, 'name' | 'char' | 'slot' | 'entered'> & { host: boolean }>();
   /** Keys of seats that somebody took back on another device, and whose seat it was. */
   private moved = new Map<string, Pid>();
   private readonly metas: Map<string, GameMeta>;
@@ -309,18 +310,19 @@ export class Room {
   }
 
   /**
-   * The menus belong to one connected person: the first to join, for as long as they keep their seat. A short absence (page
-   * reload, tunnel) changes nothing; after a longer one somebody stands in until they are back. A stranger who gets a seat in the middle of
-   * the party does not get the menus with it: while they are at the door, the job goes to whoever has been doing it.
+   * The menus belong to one person, the host: the first to come in, for as long as they keep their seat or until they make somebody else the
+   * host. A short absence (page reload, tunnel) changes nothing; after a longer one somebody stands in until they are back. A stranger who
+   * gets a seat in the middle of the party does not get the menus with it. While there is nobody inside, a shared screen does the job.
    */
   private electVip() {
-    const inside = this.humans.filter((s) => this.phase === 'lobby' || !s.door), person = (id: Pid | null) => inside.find((s) => s.id === id);
+    const inside = this.humans.filter((s) => s.entered), person = (id: Pid | null) => inside.find((s) => s.id === id);
     const first = inside.find((s) => s.connected) ?? this.humans.find((s) => s.connected);
     const owner = person(this.owner) ?? person(this.vip) ?? first, cur = person(this.vip);
     this.owner = owner?.id ?? null;
     const next = owner && (owner.connected || Date.now() - owner.droppedAt < this.t.vipGrace * 1000) ? owner.id
       : cur?.connected ? cur.id : first?.id ?? cur?.id ?? null;
-    if (next !== this.vip) { this.vip = next; this.dirty = true; }
+    const host = person(next), unhosted = !host || (!host.connected && Date.now() - host.droppedAt >= this.t.vipGrace * 1000);
+    if (next !== this.vip || unhosted !== this.unhosted) { this.vip = next; this.unhosted = unhosted; this.dirty = true; }
   }
 
   /**
@@ -336,6 +338,7 @@ export class Room {
       if (old && token) {
         this.gone.delete(token);
         seat.token = token; seat.name = old.name; seat.entered = old.entered;
+        if (old.host) this.owner = seat.id;
         if (!this.seats.some((s) => s !== seat && s.char === old.char)) seat.char = old.char;
         if (!this.seats.some((s) => s !== seat && s.slot === old.slot)) { seat.slot = old.slot; this.paintSeat(seat); this.seats.sort((a, b) => a.slot - b.slot); }
       }
@@ -468,7 +471,9 @@ export class Room {
 
   /** Lobby seat of somebody who wandered off. Their place is free, but who they were is remembered. */
   private expireSeat(seat: Seat) {
-    this.gone.set(seat.token, { name: seat.name, char: seat.char, slot: seat.slot, entered: seat.entered });
+    // A stand-in who falls asleep as well does not become the one it all goes back to.
+    const host = this.owner === seat.id && ![...this.gone.values()].some((g) => g.host);
+    this.gone.set(seat.token, { name: seat.name, char: seat.char, slot: seat.slot, entered: seat.entered, host });
     if (this.gone.size > 16) this.gone.delete(this.gone.keys().next().value!);
     const { conn } = seat;
     this.removeSeat(seat);
@@ -515,8 +520,8 @@ export class Room {
   }
 
   private onUi(conn: Conn, seat: Seat | undefined, u: UiAction) {
-    // Menus can be driven by the VIP's phone or by the shared screen itself.
-    const boss = conn.isTv || (!!seat && seat.id === this.vip);
+    // One person at a time. A shared screen stands in only while there is no host.
+    const boss = this.unhosted ? conn.isTv || (!!seat && seat.id === this.vip) : !!seat && seat.id === this.vip;
     switch (u.a) {
       case 'profile': {
         if (!seat) return;
@@ -537,7 +542,7 @@ export class Room {
       case 'settings': {
         const { calm, moreTime } = u.patch ?? {};
         // Anybody may ask for a calmer picture: whoever needs it should not have to say so out loud. Only the host can undo it.
-        if (!boss) { if (seat && calm === true && !this.settings.calm) { this.settings = mergeSettings(this.settings, { calm }); this.dirty = true; } return; }
+        if (!boss) { if ((seat || conn.isTv) && calm === true && !this.settings.calm) { this.settings = mergeSettings(this.settings, { calm }); this.dirty = true; } return; }
         // The picture and the time to read can be made easier at any moment; everything else is settled in the lobby.
         this.settings = mergeSettings(this.settings, this.phase === 'lobby' ? u.patch : { calm, moreTime }); this.dirty = true;
         return;
@@ -561,6 +566,13 @@ export class Room {
         if (conn) this.unseat(conn, { t: 'error', code: 'kicked', text: 'The host removed you from the party.' });
         return;
       }
+      case 'host': {
+        const next = this.seats.find((s) => s.id === u.pid);
+        if (!boss || !next || next.bot || !next.entered || !next.connected) return;
+        for (const g of this.gone.values()) g.host = false; // that settles it
+        this.owner = this.vip = next.id; this.electVip(); this.dirty = true;
+        return;
+      }
       case 'start': if (boss && this.phase === 'lobby') this.startParty(); return;
       case 'playGame': {
         const meta = this.metas.get(u.id);
@@ -573,7 +585,7 @@ export class Room {
       case 'vote': {
         const g = this.guide;
         if (this.phase !== 'guide' || !g || g.picked || !g.options.includes(u.id)) return;
-        if (g.chooser) { if (seat?.id === g.chooser || conn.isTv) this.pickGame(u.id); return; }
+        if (g.chooser) { if (seat?.id === g.chooser) this.pickGame(u.id); return; }
         if (!seat || this.settings.pick === 'shuffle') return;
         g.votes[seat.id] = u.id; this.dirty = true;
         this.hurry();
@@ -671,6 +683,8 @@ export class Room {
 
   private fillSeats(want = MIN_PLAYERS) {
     for (const s of this.humans) { s.name ||= botName(s.char); s.entered = true; s.door = null; } // also somebody who had just cleared the field to type another name
+    for (const g of this.gone.values()) g.host = false; // the party went on without them
+    this.electVip();
     while (this.seats.length < Math.min(want, MAX_PLAYERS)) this.addSeat(true, true);
   }
 
@@ -1284,7 +1298,7 @@ export class Room {
         id: s.id, name: s.name, char: s.char, color: s.color, shape: s.shape, slot: s.slot, bot: s.bot, connected: s.connected, entered: s.entered,
         ready: s.ready, score: s.score, wins: s.wins, rank: s.rank, prevRank: s.prevRank, gained: s.gained,
       })),
-      vip: this.vip, settings: this.settings, round: this.round, rounds: this.rounds,
+      vip: this.vip, unhosted: this.unhosted, settings: this.settings, round: this.round, rounds: this.rounds,
       finaleRound: this.rounds > 1 && this.round === this.rounds, finaleFactor: lastGameFactor(this.rounds),
       paused: this.paused, guide: this.guide, game: this.game && { ...this.game, ...this.sidesOf(this.game) }, practice: this.practice && { run: this.practice.run, goAt: this.practice.goAt, ...this.sidesOf(this.practice) }, results: this.results, twist: this.twist, duel: this.duel, finale: this.finale, played: this.played,
     };

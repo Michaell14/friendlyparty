@@ -492,7 +492,10 @@ class Party {
     return me;
   }
 
-  /** A second screen without a picture: gets what the TV gets, weighs it, and presses the buttons of the host. */
+  /** The buttons of the host, pressed by the person who is it. The first one in is, and that is a bot: see open(). */
+  host(u) { (this.bots.find((b) => b.pid === this.shell.vip) ?? this.screen).ui(u); }
+
+  /** A second screen without a picture: gets what the TV gets, and weighs it. */
   async openScreen() {
     this.screen = this.socket({ t: 'hello', as: 'tv', code: this.code, view: true }, (raw) => {
       const head = raw.toString('latin1', 0, 90), net = this.rec?.net.tv;
@@ -582,8 +585,10 @@ class Party {
     this.lab = await (await this.browser.newContext()).newPage();
     await this.openTv();
     await this.openScreen();
+    await this.addBot(1);
+    await until(() => this.shell.players.some((p) => p.entered), 10_000);
     await this.openPhone();
-    for (let i = 1; i < PLAYERS; i++) await this.addBot(i);
+    for (let i = 2; i < PLAYERS; i++) await this.addBot(i);
     await until(() => this.shell.players.filter((p) => p.entered).length >= PLAYERS, 10_000);
     await sleep(1500);
     for (const who of [this.tv, this.phone]) who.before = await this.weigh(who);
@@ -639,8 +644,8 @@ class Party {
     for (const who of [this.tv, this.phone]) await within(who.page.evaluate((g) => { window.soak.game = g; }, id), 20_000, who.who).catch(() => {});
     const wall = Date.now(), wire0 = this.screen.wire();
     try {
-      if (!await until(() => this.shell.phase === 'lobby', 20_000)) { this.find('error', 'party', `Still in "${this.shell.phase}" before the game`); this.screen.ui({ a: 'endParty' }); await until(() => this.shell.phase === 'lobby', 10_000); }
-      this.screen.ui({ a: 'playGame', id });
+      if (!await until(() => this.shell.phase === 'lobby', 20_000)) { this.find('error', 'party', `Still in "${this.shell.phase}" before the game`); this.host({ a: 'endParty' }); await until(() => this.shell.phase === 'lobby', 10_000); }
+      this.host({ a: 'playGame', id });
       if (!await until(() => this.shell.phase === 'intro' && this.shell.game?.id === id, 10_000)) { this.find('error', 'never starts', `No instructions; the party is in "${this.shell.phase}"`); return; }
       // The instructions are a picture too, and nobody looks at them more closely than somebody who does not know the game.
       await until(() => this.shell.phase !== 'intro', 1300 / FAST); if (this.shell.phase === 'intro') await this.keep('card');
@@ -650,7 +655,7 @@ class Party {
         await this.keep('mid'); await this.keep('phone', this.phone);
         const frame = await this.tv.page.evaluate(() => { const r = (q) => document.querySelector(q)?.getBoundingClientRect(), a = r('.it-pic .gamescreen'), b = r('.it-pic canvas'), side = r('.it-side'); return { fits: !!a && !!b && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2, out: [...document.querySelectorAll('.it-side *')].filter((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.right > side.right + 1 || q.bottom > side.bottom + 1); }).length }; });
         if (!frame.fits) this.find('error', 'practice', 'The picture does not fill its frame'); if (frame.out) this.find('error', 'practice', 'The rules do not fit beside the picture');
-        this.screen.ui({ a: 'quitGame' });
+        this.host({ a: 'quitGame' });
         await until(() => this.shell.phase === 'lobby', 20_000); await nap(800);
         return;
       }
@@ -661,10 +666,10 @@ class Party {
       let first = 0, mid = false, last = null, still = null, fps = [], before = null, stds = [], snaps = -1, snapAt = Date.now();
       while (this.shell.phase === 'play') {
         const now = Date.now();
-        if (this.over) { await until(() => this.shell.phase !== 'play', 40_000 / FAST); if (this.shell.phase === 'play') { this.find('error', 'never ends', 'The results never came after the finish'); this.screen.ui({ a: 'quitGame' }); } break; }
+        if (this.over) { await until(() => this.shell.phase !== 'play', 40_000 / FAST); if (this.shell.phase === 'play') { this.find('error', 'never ends', 'The results never came after the finish'); this.host({ a: 'quitGame' }); } break; }
         if (this.snaps !== snaps) { snaps = this.snaps; snapAt = now; }
-        else if (now - snapAt > 15_000) { this.find('error', 'never ends', `No snapshot for 15 s at ${round(this.time)} s`); this.screen.ui({ a: 'quitGame' }); break; }
-        if (this.time > cap + 15 || now - began > (cap * 4000) / FAST + 60_000) { this.find('error', 'never ends', `Still running after ${round(this.time)} s, the limit is ${cap} s`); this.screen.ui({ a: 'quitGame' }); break; }
+        else if (now - snapAt > 15_000) { this.find('error', 'never ends', `No snapshot for 15 s at ${round(this.time)} s`); this.host({ a: 'quitGame' }); break; }
+        if (this.time > cap + 15 || now - began > (cap * 4000) / FAST + 60_000) { this.find('error', 'never ends', `Still running after ${round(this.time)} s, the limit is ${cap} s`); this.host({ a: 'quitGame' }); break; }
         let v;
         try { v = await within(this.tv.page.evaluate(lookAtTv), 30_000, 'The TV page does not answer'); } catch (err) { this.find('error', 'TV hangs', String(err.message).slice(0, 300)); await this.openTv(); continue; }
         if (v.size !== `${TV.width}x${TV.height}`) this.find('error', 'soak', `The TV window is ${v.size}`);
@@ -700,7 +705,7 @@ class Party {
       for (const p of Object.values(rec.waits)) p.stop(rec.length ?? this.time);
       this.wait?.stop(rec.length ?? this.time);
       rec.tv.fps = fps.length ? round(fps.reduce((a, b) => a + b, 0) / fps.length) : null; rec.tv.std = round(median(stds)); rec.tv.minStd = round(Math.min(...stds));
-      if (this.shell.phase === 'results') { await nap(2600); this.screen.ui({ a: 'skip' }); }
+      if (this.shell.phase === 'results') { await nap(2600); this.host({ a: 'skip' }); }
       await until(() => this.shell.phase === 'lobby', 20_000);
       rec.wireKb = round((this.screen.wire() - wire0) / 1024);
       await sleep(1300);

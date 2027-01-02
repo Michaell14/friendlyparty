@@ -8,7 +8,7 @@ import { remember, route } from '@/route';
 import { load, part } from '@/screen';
 import type { RoomPhase, ShellState } from '@/shared/protocol';
 import type { TrackName } from '@/shared/sounds';
-import { useDesk } from './beside';
+import { useBeside, useDesk } from './beside';
 import { needsTap, useTvDevice } from './device';
 import { boss, byId, metaOf, tone } from './lib';
 import { Back } from './parts/Back';
@@ -101,7 +101,7 @@ export default function TvApp() {
   // Fetch what the first game will need while everyone is still choosing a character.
   useEffect(() => { const id = window.setTimeout(() => { for (const f of [game, pirate, duel, finale]) f().catch(() => { /* asked for again when it is time */ }); }, 2500); return () => clearTimeout(id); }, []);
 
-  const desk = useDesk(); // in the lobby its sound key says it
+  const beside = useBeside(), desk = useDesk() || (!beside && route.value.page === 'tv'); // in the lobby its sound key says it
   const hint = s && needsTap.value && !(s.phase === 'lobby' && desk);
   const f = s ? field(s) : { color: '#17122b' as string };
   return (
@@ -113,7 +113,7 @@ export default function TvApp() {
         {s && !s.paused && showsCode(s) && <CodePlate code={s.code} />}
         <Suspense fallback={null}>{s && <Reactions />}</Suspense>
         {s?.paused && <Paused s={s} />}
-        {s && boss.value && s.phase !== 'lobby' && <HostMenu s={s} />}
+        {s && (boss.value || route.value.page === 'tv') && s.phase !== 'lobby' && <HostMenu s={s} />}
         {hint && <p class="tv-tap"><Icon name="sound" />{Tap()} anywhere for sound</p>}
         {s && <Back s={s} />}
         <Signal s={s} status={status.value} />

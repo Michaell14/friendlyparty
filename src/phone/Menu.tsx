@@ -6,6 +6,7 @@ import { isVip, leaveParty, me, note, setView, shell, ui, you } from '@/engine/n
 import { navigate, route, showPicture } from '@/route';
 import { load } from '@/screen';
 import { PACKS, type PackId, type PartySettings } from '@/shared/protocol';
+import { boss } from '@/shell/boss';
 import { LENGTHS, minutes } from '@/shell/season';
 import { Button } from '@/ui/Button';
 import { AlbumSheet } from './AlbumKey';
@@ -57,7 +58,7 @@ const Sides = ({ left }: { left: boolean }) => {
 };
 /** How this player likes to hold things. Remembered on this device, and nobody else is told. */
 function ComfortSheet() {
-  const touch = matchMedia('(pointer: coarse)').matches, s = shell.value, boss = isVip.value || isHostScreen(), vip = s?.players.find((p) => p.id === s.vip);
+  const touch = matchMedia('(pointer: coarse)').matches, s = shell.value, vip = s?.players.find((p) => p.id === s.vip);
   return (
     <Sheet title="Comfort">
       {touch && <Sides left={leftHanded.value} />}
@@ -65,10 +66,10 @@ function ComfortSheet() {
         {touch && <Switch label="Stick on the right" sub="Your keys move to the left." on={leftHanded.value} set={setLeftHanded} />}
         <Switch label="Easy controls" sub="Press once. No holding, hammering, dragging or shaking." on={easy.value} set={setEasy} />
       </div>
-      {s && (boss ? <div class="rm-rows"><PartyComfort /></div>
+      {s && (boss.value ? <div class="rm-rows"><PartyComfort /></div>
         : <>
           {!s.settings.calm && <div class="rm-rows"><Switch label="Calmer picture" sub="No shaking, no flashing. For everybody." on={false} set={() => ui({ a: 'settings', patch: { calm: true } })} /></div>}
-          <p class="rm-sheet-text">{s.settings.calm && 'The picture is calmer for everybody now. '}{vip?.name || 'The first player'} can also give everybody more time{s.settings.moreTime && ' (on)'}{s.settings.calm && ', or switch both off again'}.</p>
+          <p class="rm-sheet-text">{s.settings.calm && 'The picture is calmer for everybody now. '}{vip?.name || 'The host'} can also give everybody more time{s.settings.moreTime && ' (on)'}{s.settings.calm && ', or switch both off again'}.</p>
         </>)}
       <Button wide color="green" sound="ui_confirm" onPress={closeSheet}>Done</Button>
     </Sheet>
@@ -85,8 +86,7 @@ function leave() {
 }
 
 function MenuSheet() {
-  // The computer that hosts may do what the first player may, whoever sits at it.
-  const s = shell.value, vip = isVip.value || isHostScreen(), extra = useContext(MenuExtra);
+  const s = shell.value, vip = boss.value, extra = useContext(MenuExtra);
   const code = s?.code ?? '';
   const [shared, setShared] = useState(false);
   const invite = async () => {
@@ -143,11 +143,12 @@ const EndSheet = () => (
 );
 
 function PlayerSheet({ pid }: { pid: string }) {
-  const p = shell.value?.players.find((x) => x.id === pid);
+  const p = shell.value?.players.find((x) => x.id === pid), next = !!p && !p.bot && p.entered && p.connected;
   if (!p || pid === me.value?.id) return <Gone />;
   return (
     <Sheet title={p.name || 'New player'}>
       <div class="rm-sheet-who"><Who p={p} /></div>
+      {next && <div class="rm-rows"><Row icon="crown" label="Make host" sub="They run the party instead of you." onPress={() => { closeSheet(); ui({ a: 'host', pid }); }} /></div>}
       <p class="rm-sheet-text">{p.bot ? 'A CPU player. It will not take it personally.' : 'Take them out of the party? They can join again with the code.'}</p>
       <div class="rm-two"><Button color="phosphor" sound="ui_back" onPress={closeSheet}>Keep</Button><Button color="red" sound="ui_back" onPress={() => { closeSheet(); ui({ a: 'kick', pid }); }}>Remove</Button></div>
     </Sheet>
@@ -216,6 +217,6 @@ export function Sheets() {
   if (which === 'mission') return <MissionSheet key="mission" />;
   if (which === 'comfort') return <ComfortSheet key="comfort" />;
   if (which === 'leave') return <LeaveSheet key="leave" />;
-  if (which === 'end') return <EndSheet key="end" />;
+  if (which === 'end') return boss.value ? <EndSheet key="end" /> : <Gone />;
   return <MenuSheet key="menu" />;
 }

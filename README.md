@@ -5,9 +5,9 @@ It was friendly when we started.
 
 ![Lobby: seven characters on the big screen, next to a code for the phones](docs/pictures/lobby.jpg)
 ![A game: two teams paint a museum floor on the TV, and the phone shows a stick and two keys](docs/pictures/play.jpg)
-![Four of the 94 games: ducklings in a bathtub, two rafts on a river, a swinging boat and a cake at night](docs/pictures/games.jpg)
+![Four of the 98 games: ducklings in a bathtub, two rafts on a river, a swinging boat and a cake at night](docs/pictures/games.jpg)
 
-There are 94 minigames: races, brawls, quizzes, drawing, bluffing, music. Most take about a minute, and no two look alike.
+There are 98 minigames: races, brawls, quizzes, drawing, bluffing, music. Most take about a minute, and no two look alike.
 [All of them in one list](docs/GAMES.md).
 
 ## Start it on a laptop
@@ -21,7 +21,7 @@ Wi-Fi. To stop, press Ctrl+C in the terminal. How to find the terminal, and what
 ## Play
 1. On the big screen choose **Start a party**. A code appears.
 2. Everybody points their phone's camera at it, or opens the address and types the four letters. Then they pick a character and a name.
-3. Whoever came first has the crown and presses **Start the show**, on the phone or on the big screen.
+3. Whoever came first is the host: they have the crown, and only they can change the settings and press **Start the show**.
 
 Before each game everybody votes for one of three. Then the rules are on the big screen, and beside them runs the game: everybody
 practises right away on their own phone, and nothing counts yet. When all have pressed **Ready**, it begins. Each game gives points, the last one counts more, and
@@ -30,7 +30,8 @@ the evening ends with prizes and a podium.
 - **Fewer than four people?** The computer plays the missing ones.
 - **No phone, or no TV?** A laptop can be both: choose "Play on this computer" in the lobby, or open the address on another laptop and type the code.
 - **Somebody is late or has to go?** People can join at any time and play from the next game. For whoever leaves the computer plays on until they are back.
-- **Pause, skip a game, end the party:** in the menu at the top right of the phone with the crown.
+- **Pause, skip a game, end the party:** in the menu at the top right of the host's phone.
+- **Somebody else should be the host?** The host taps that player in the lobby and chooses **Make host**. If the host leaves, the next player takes over.
 
 ## Which devices
 | | |
@@ -42,7 +43,7 @@ the evening ends with prizes and a podium.
 Older ones may show the page, but nobody checks them. The build stops when code needs more than this: `src/shared/browsers.ts`.
 
 ## Settings
-In the lobby: at the bottom left of the big screen, or on the phone with the crown.
+In the lobby, on the host's phone. Before anybody has joined: at the bottom left of the big screen.
 
 | | |
 | --- | --- |

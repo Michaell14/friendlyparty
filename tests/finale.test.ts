@@ -208,9 +208,9 @@ describe('the end of a party', () => {
     const screen = await Client.tv(h.port), ann = await Client.player(h.port, screen.code, 'Ann'), ben = await Client.player(h.port, screen.code, 'Ben');
     clients = [screen, ann, ben];
     ann.eager(); ben.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('standings', 8000);
-    screen.ui({ a: 'endParty' });
+    screen.run({ a: 'endParty' });
     await screen.inPhase('finale');
     return { screen, ann, ben };
   }
@@ -221,14 +221,14 @@ describe('the end of a party', () => {
     const screen = await Client.tv(h.port), people = await Promise.all(['Ann', 'Ben', 'Cat'].map((name) => Client.player(h.port, screen.code, name)));
     clients = [screen, ...people];
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('play');
     if (when === 'before') people[1]!.ui({ a: 'leave' });
     await screen.inPhase('standings');
     await screen.inPhase('play');
     if (when === 'during') people[1]!.ui({ a: 'leave' });
     await screen.inPhase('standings');
-    screen.ui({ a: 'endParty' });
+    screen.run({ a: 'endParty' });
     await screen.inPhase('finale');
     const f = screen.shell!.finale!, place = placeOf(f, people[1]!.you!);
     expect(f.order).toContain(people[1]!.you);
@@ -245,14 +245,14 @@ describe('the end of a party', () => {
     ann.ui({ a: 'skip' });
     await screen.until(() => since(screen) >= 3.3, 'the next moment');
     expect(since(screen)).toBeLessThan(q.podium + 0.3);
-    screen.ui({ a: 'skip', all: true });
+    screen.run({ a: 'skip', all: true });
     await ben.until(() => since(ben) >= q.table - 0.1, 'the table on every phone');
     expect(screen.shell!.phaseId).toBe(id);
   });
 
   it('deaf at the start', async () => {
     const { screen } = await toFinale({ deafStart: 5 });
-    screen.ui({ a: 'skip', all: true });
+    screen.run({ a: 'skip', all: true });
     await sleep(80);
     expect(since(screen)).toBeLessThan(2);
   });

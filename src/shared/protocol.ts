@@ -87,8 +87,10 @@ export interface ShellState {
   /** Epoch ms when the phase began. */
   startedAt: number;
   players: RoomPlayer[];
-  /** The player whose phone runs the menus. */
+  /** The host: the one person who starts the party, changes its settings and runs its menus. */
   vip: Pid | null;
+  /** Nobody is there to be the host, or they are still at the door. Only then may a shared screen do their job, so that no party gets stuck. */
+  unhosted: boolean;
   settings: PartySettings;
   /** 1-based round, 0 in the lobby. */
   round: number;
@@ -142,6 +144,8 @@ export type UiAction =
   | { a: 'addBot' }
   | { a: 'removeBot' }
   | { a: 'kick'; pid: Pid }
+  /** The host makes somebody else the host. */
+  | { a: 'host'; pid: Pid }
   | { a: 'start' }
   | { a: 'vote'; id: string }
   | { a: 'ready' }

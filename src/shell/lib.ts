@@ -1,8 +1,7 @@
 /** Helpers shared by the big-screen shell. */
-import { computed } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { calm } from '@/engine/calm';
-import { isVip, me, partyNow, you } from '@/engine/net';
+import { me, partyNow, you } from '@/engine/net';
 import { gameMeta } from '@/games/registry';
 import { route } from '@/route';
 import type { RoomPlayer, ShellState } from '@/shared/protocol';
@@ -13,10 +12,8 @@ import { INK, luminance, mix, PHOSPHOR } from '@/ui/color';
 export { calm } from '@/engine/calm';
 export { listNames, nameOf } from '@/shared/text';
 export { BARS, INK, mix, PHOSPHOR, textOn } from '@/ui/color';
+export { boss } from './boss';
 export { anotherSeason, LENGTHS, minutes, packOf } from './season';
-
-/** The shared screen, and a laptop whose player runs the party, may drive the menus (the server checks too). */
-export const boss = computed(() => route.value.page === 'tv' || isVip.value);
 
 /** What people hold in front of this picture. Whoever plays on this very computer has the keys next to the picture, so "phone" would be wrong. */
 export const remoteWord = () => (route.peek().page === 'tv' && !you.value ? 'phone' : 'remote');

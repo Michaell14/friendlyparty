@@ -30,8 +30,8 @@ describe('coming back on another phone', () => {
     await start({ sec: 1.2 });
     const { screen, people } = await gather(5);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'settings', patch: { rounds: 3 } });
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'settings', patch: { rounds: 3 } });
+    screen.run({ a: 'start' });
     await screen.inPhase('standings', 8000);
     await screen.until(() => screen.phase === 'play' && screen.state?.t > 0 && screen.state.t < 0.4, 'second game', 8000);
     const zoe = people[2]!, before = screen.player(zoe.you)!, ids = screen.shell!.players.map((p) => p.id);
@@ -67,7 +67,7 @@ describe('coming back on another phone', () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(3);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('play');
     const bot = screen.shell!.players.find((p) => p.bot)!;
     await lose(screen, people[1]!);
@@ -84,7 +84,7 @@ describe('coming back on another phone', () => {
   it('works in a full party, where there is no other place', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(8);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     await lose(screen, people[4]!);
     const borrowed = await player(screen.code);
@@ -98,7 +98,7 @@ describe('coming back on another phone', () => {
   it('is refused for seats in use, computer players, nonsense, and whoever has already gone in', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(3);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const guest = await player(screen.code), mine = guest.you;
     const bot = screen.shell!.players.find((p) => p.bot);
@@ -118,7 +118,7 @@ describe('coming back on another phone', () => {
   it('lets only one of two people have the seat, whoever is first', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(4);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     await lose(screen, people[3]!);
     const a = await player(screen.code), b = await player(screen.code);
@@ -135,7 +135,7 @@ describe('coming back on another phone', () => {
     await start({ sec: 5, timings: { quiet: 0.3 } });
     const { screen, people } = await gather(4);
     const alive = [screen, people[1]!, people[2]!, people[3]!].map((c) => setInterval(() => c.send({ t: 'ping', c: 1 }), 80));
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     await screen.until(() => !screen.player(people[0]!.you)!.connected, 'locked phone noticed');
     alive.forEach(clearInterval);
@@ -154,7 +154,7 @@ describe('coming back on another phone', () => {
   it('waits a moment, so a page that is only reloading keeps its seat', async () => {
     await start({ sec: 3, timings: { reclaim: 0.4 } });
     const { screen, people } = await gather(4);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const guest = await player(screen.code);
     people[0]!.vanish();
@@ -169,7 +169,7 @@ describe('a newcomer who turns round at the door', () => {
   it('during the instructions leaves the teams as they were', async () => {
     await start({ timings: { intro: 30 } });
     const { screen, people } = await gather(4);
-    screen.ui({ a: 'playGame', id: 'duo' });
+    screen.run({ a: 'playGame', id: 'duo' });
     await screen.inPhase('intro');
     const teams = screen.shell!.game!.teams;
     await lose(screen, people[0]!);
@@ -183,7 +183,7 @@ describe('a newcomer who turns round at the door', () => {
   it('during the vote and is still there when the instructions come leaves no trace either', async () => {
     await start({ timings: { guide: 0.4, intro: 30 } });
     const { screen, people } = await gather(4);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const back = await player(screen.code), extra = back.you!;
     await lose(screen, people[0]!);
@@ -199,7 +199,7 @@ describe('a newcomer who turns round at the door', () => {
     await start({ sec: 0.8, timings: { guide: 0.4, standings: 0.4 } });
     const { screen, people } = await gather(4);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const back = await player(screen.code), extra = back.you!;
     await screen.until(() => screen.phase === 'play' && screen.state?.bots.includes(extra), 'the computer plays while they choose');
@@ -219,7 +219,7 @@ describe('a newcomer who turns round at the door', () => {
     const { screen, people } = await gather(4);
     const alive = [screen, ...people].map((c) => setInterval(() => c.send({ t: 'ping', c: 1 }), 80));
     try {
-      screen.ui({ a: 'start' });
+      screen.run({ a: 'start' });
       await screen.inPhase('guide');
       const curious = await player(screen.code), laptop = await tv(screen.code);
       laptop.send({ t: 'sit' });
@@ -235,7 +235,7 @@ describe('a newcomer who turns round at the door', () => {
   it('or is sent away from there leaves no computer player behind', async () => {
     await start({ sec: 3, timings: { guide: 5 } });
     const { screen, people } = await gather(5);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const guest = await player(screen.code);
     await screen.until(() => screen.shell!.players.length === 6, 'a sixth');
@@ -249,7 +249,7 @@ describe('a newcomer who turns round at the door', () => {
   it('or just closes the page leaves no trace', async () => {
     await start({ sec: 3 });
     const { screen } = await gather(4);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const curious = await player(screen.code);
     await screen.until(() => screen.shell!.players.length === 5, 'a fifth');
@@ -264,7 +264,7 @@ describe('somebody who came too late for the running game', () => {
     await start({ sec: 2.5 });
     const { screen, people } = await gather(4);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'playGame', id: 'ffa' });
+    screen.run({ a: 'playGame', id: 'ffa' });
     await screen.until(() => screen.phase === 'play' && screen.state?.t > 0, 'running');
     const guest = await player(screen.code, name);
     expect(screen.shell!.game!.teams.flat()).not.toContain(guest.you);
@@ -301,7 +301,7 @@ describe('an empty seat in a full party', () => {
   it('is kept from pages that are merely opened, and given to somebody who asks after a while', async () => {
     await start({ sec: 3, timings: { abandoned: 0.3 } });
     const { screen, people } = await gather(8);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     await lose(screen, people[7]!);
     const guest = await player(screen.code);
@@ -321,7 +321,7 @@ describe('an empty seat in a full party', () => {
   it('comes without the keys to the menus, even if it was the host’s', async () => {
     await start({ sec: 3, timings: { guide: 10 } });
     const { screen, people } = await gather(8);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     people[0]!.ui({ a: 'leave' });
     await screen.until(() => screen.shell!.vip === people[1]!.you, 'somebody else runs the menus');
@@ -342,7 +342,7 @@ describe('an empty seat in a full party', () => {
   it('gives the menus to the first stranger who comes in, if everybody else has gone', async () => {
     await start({ sec: 3, timings: { guide: 10 } });
     const { screen, people } = await gather(1);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     people[0]!.ui({ a: 'leave' });
     await screen.until(() => !screen.player(people[0]!.you)!.connected, 'gone');
@@ -360,7 +360,7 @@ describe('an empty seat in a full party', () => {
     await start({ sec: 1.5, timings: { guide: 0.4, standings: 0.4 } });
     const { screen, people } = await gather(7);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const first = await player(screen.code), extra = first.you!;
     await screen.until(() => screen.phase === 'play' && screen.state?.bots.includes(extra), 'playing');

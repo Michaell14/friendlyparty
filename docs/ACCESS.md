@@ -9,10 +9,10 @@ people who need it, and not with a real screen reader.** That is the most useful
 | --- | --- | --- |
 | **Easy controls** | Phone: *Comfort* in the lobby, or the menu at any time | Press once instead of holding or hammering. Keys and a stick instead of swiping, tilting, shaking and pulling |
 | **Stick on the other side** | The same place | For left hands |
-| **Calmer picture** | TV: *Settings*. Host's phone: *Comfort* | No shaking, no flashing, no wipes between screens, for everybody |
-| **More time** | The same two places | For voting, reading and writing |
-| **Games** | TV: *Settings* | Leaves out a whole kind, such as quizzes or writing |
-| **Pause** | Menu on every phone, Esc on a laptop | Everything stops, clocks too |
+| **Calmer picture** | Host's phone: *Comfort*. Any other phone can switch it on there, too | No shaking, no flashing, no wipes between screens, for everybody |
+| **More time** | Host's phone: *Comfort* | For voting, reading and writing |
+| **Games** | Host's phone: *Tonight's schedule* in the lobby | Leaves out a whole kind, such as quizzes or writing |
+| **Pause** | Menu on the host's phone | Everything stops, clocks too |
 
 A phone or computer that asks for less motion gets the calm version by itself. If it is the host's phone, it offers the same for the TV. The phone page follows the
 text size set in the browser only up to about a quarter larger; beyond that it can be zoomed with two fingers wherever something is read. Every game also works on a laptop with keys.
@@ -22,7 +22,7 @@ text size set in the browser only up to about a quarter larger; beyond that it c
 - **Contrast.** Text on shared screens and controllers has at least 4.5 to 1, large text and keys 3 to 1, on all eight player colours, measured against the
   pixels behind it. The exceptions are answers that can no longer be chosen (about 3 to 1) and game titles, which have a dark outline instead.
 - **Flashes.** No large area flashes more than three times a second, calm or not; the engine swallows a flash that follows too soon. Recorded and checked frame by frame: every surprise, the
-  break, the finale and the 20 games with the most going on, not all 94. Small lights, such as lamps on a beat, can be faster.
+  break, the finale and the 20 games with the most going on, not all of them. Small lights, such as lamps on a beat, can be faster.
 - **Keys** on a phone are at least 44 px. Sorting, cutting and peeking at a secret work with taps, for everybody.
 - **Sound is an extra.** What the announcer says stands in a bubble or is there to be seen anyway. iPhones do not buzz in the browser, so nothing may depend on that:
   a phone that thumps says why in words, too.
@@ -35,10 +35,10 @@ text size set in the browser only up to about a quarter larger; beyond that it c
 - **Everything is in English.** There is no translation, and the quizzes know a lot about the English-speaking world.
 - **The camera still moves** in the calm picture. Whoever gets sick from that should sit further away and skip *Raft Riot*, *Cardboard Grand Prix* and *Pin Pals*.
 - **No slower game.** More time does not slow down running, jumping and rhythm.
-- **Only the host's phone and the TV itself can calm the picture.** A guest whose own phone asks for less motion has to say so out loud.
+- **Only the host can pause, and only the host can undo the calmer picture.** Everybody else has to say so out loud.
 
 ## Hard games
-From pictures, rules and code, not from people who tried. 46 of the 94 games were looked at in simulated colour vision, chosen because colour means something in them.
+From pictures, rules and code, not from people who tried. 46 of the first 94 games were looked at in simulated colour vision, chosen because colour means something in them.
 Two needed a second sign and have it now: white bands on the gnomes in *Mow Problems*, a white tick on tested panes in *Pane Management*.
 
 | For | Games | Why, and what helps |

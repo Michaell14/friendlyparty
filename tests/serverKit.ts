@@ -68,6 +68,7 @@ export class Client {
   phases: RoomPhase[] = [];
   closeCode = 0;
   onShell: ((s: ShellState) => void) | null = null;
+  private static all: Client[] = [];
   private waiting = new Set<() => void>();
 
   private constructor(readonly ws: WebSocket) {
@@ -78,7 +79,7 @@ export class Client {
 
   static async open(port: number, options: WebSocket.ClientOptions = {}) {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, options);
-    const c = new Client(ws);
+    const c = new Client(ws); Client.all = [...Client.all.filter((o) => o.ws.readyState <= WebSocket.OPEN), c];
     await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
     return c;
   }
@@ -117,6 +118,8 @@ export class Client {
   player(id: string | null) { return this.shell?.players.find((p) => p.id === id); }
   send(m: ClientMsg) { this.ws.send(JSON.stringify(m)); }
   ui(u: UiAction) { this.send({ t: 'ui', u }); }
+  /** What only the host may do, done by whoever that is right now: one of these clients, or the screen itself while there is none. */
+  run(u: UiAction) { const s = this.shell!; (s.unhosted ? this : Client.all.find((c) => c.code === this.code && c.you === s.vip && c.ws.readyState === WebSocket.OPEN)!).ui(u); }
 
   async until(ok: () => unknown, what: string, ms = 10_000): Promise<void> {
     if (ok()) return;

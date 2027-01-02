@@ -38,7 +38,7 @@ describe('a party', () => {
     await start();
     const { screen, people } = await gather(3);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'settings', patch: { rounds: 3 } });
+    screen.run({ a: 'settings', patch: { rounds: 3 } });
     people[0]!.ui({ a: 'start' });
     await screen.inPhase('play');
     expect(screen.shell!.players).toHaveLength(4); // topped up to four
@@ -90,7 +90,7 @@ describe('a party', () => {
     const { screen, people } = await gather(1);
     people[0]!.eager();
     for (const [id, wins] of [['safe', 1], ['sunk', 0]] as const) {
-      screen.ui({ a: 'playGame', id });
+      screen.run({ a: 'playGame', id });
       await screen.until(() => screen.phase === 'results' && screen.shell!.results!.gameId === id, `results of ${id}`);
       expect(screen.shell!.results!.points.winners, 'there is a best helper either way').toHaveLength(1);
       expect(screen.shell!.players.reduce((n, p) => n + p.wins, 0), id).toBe(wins);
@@ -106,18 +106,18 @@ describe('a party', () => {
     await screen.inPhase('play');
     expect(screen.shell!.players).toHaveLength(6);
     await screen.inPhase('lobby');
-    for (let i = 0; i < 6; i++) screen.ui({ a: 'addBot' });
+    for (let i = 0; i < 6; i++) screen.run({ a: 'addBot' });
     await screen.until(() => screen.shell!.players.length === 7, 'six bots');
-    screen.ui({ a: 'playGame', id: 'five' });
-    await screen.until(() => screen.errors.length, 'a reason');
-    expect(screen.errors[0]!.text).toContain('up to 5');
+    screen.run({ a: 'playGame', id: 'five' });
+    await people[0]!.until(() => people[0]!.errors.length, 'a reason');
+    expect(people[0]!.errors[0]!.text).toContain('up to 5');
     expect(screen.phase).toBe('lobby');
   });
 
   it('decides votes by majority, lets people change their mind, and does not wait once all have voted', async () => {
     await start({ timings: { guide: 30, oneMissing: 5 } });
     const { screen, people } = await gather(3);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const [a, b] = screen.shell!.guide!.options as [string, string];
     expect(new Set(screen.shell!.guide!.options).size).toBe(3);
@@ -139,7 +139,7 @@ describe('a party', () => {
     await start({ timings: { guide: 30, intro: 30 } });
     const { screen, people } = await gather(2);
     people[0]!.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.until(() => Object.keys(screen.shell!.guide?.votes ?? {}).length === 1, 'one vote');
     people[1]!.vanish();
     await screen.inPhase('play');
@@ -148,8 +148,8 @@ describe('a party', () => {
   it('gives the last-placed player the choice in "vip" mode, and to everyone when they leave', async () => {
     await start({ timings: { guide: 30 } });
     const { screen, people } = await gather(2);
-    screen.ui({ a: 'settings', patch: { pick: 'vip' } });
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'settings', patch: { pick: 'vip' } });
+    screen.run({ a: 'start' });
     await screen.until(() => screen.shell!.guide?.chooser, 'a chooser');
     const chooser = people.find((p) => p.you === screen.shell!.guide!.chooser)!, other = people.find((p) => p !== chooser)!;
     other.ui({ a: 'vote', id: screen.shell!.guide!.options[0]! });
@@ -188,13 +188,13 @@ describe('a party', () => {
     await start();
     const { screen, people } = await gather(2);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('standings');
-    screen.ui({ a: 'endParty' });
+    screen.run({ a: 'endParty' });
     await screen.inPhase('finale');
     const scores = screen.shell!.players.map((p) => p.score);
     expect(scores.some((s) => s > 0)).toBe(true);
-    screen.ui({ a: 'endParty' });
+    screen.run({ a: 'endParty' });
     await screen.inPhase('lobby');
     expect(screen.shell!.players.every((p) => p.score === 0)).toBe(true);
   });
@@ -218,8 +218,8 @@ describe('seats', () => {
       expect(a.phase).toBe(phase);
       if (phase === 'play') await a.until(() => a.ctl, 'the controller is back');
       await screen.until(() => screen.player(you)?.connected, `return noticed in ${phase}`);
-      if (phase === 'lobby') screen.ui({ a: 'start' });
-      if (phase === 'guide' || phase === 'intro') screen.ui({ a: 'skip' });
+      if (phase === 'lobby') screen.run({ a: 'start' });
+      if (phase === 'guide' || phase === 'intro') screen.run({ a: 'skip' });
     }
     expect(screen.shell!.players.filter((p) => !p.bot)).toHaveLength(2);
   }, 20_000);
@@ -264,7 +264,7 @@ describe('seats', () => {
   it('are limited to eight; a person replaces a bot, a ninth person watches', async () => {
     await start();
     const { screen, people } = await gather(2);
-    for (let i = 0; i < 9; i++) screen.ui({ a: 'addBot' });
+    for (let i = 0; i < 9; i++) screen.run({ a: 'addBot' });
     await screen.until(() => screen.shell!.players.length === 8, 'eight');
     expect(new Set(screen.shell!.players.map((p) => p.char)).size).toBe(8);
     expect(new Set(screen.shell!.players.map((p) => p.color)).size).toBe(8);
@@ -281,7 +281,7 @@ describe('seats', () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(2);
     people[0]!.eager(); people[1]!.eager();
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('play');
     const late = await player(screen.code);
     expect(late.shell!.players).toHaveLength(4);
@@ -298,7 +298,7 @@ describe('seats', () => {
   it('newcomers without a bot to replace join the running instructions, or the next round', async () => {
     await start({ sec: 0.5, timings: { intro: 30 } });
     const { screen, people } = await gather(4);
-    screen.ui({ a: 'playGame', id: 'duo' });
+    screen.run({ a: 'playGame', id: 'duo' });
     await screen.inPhase('intro');
     const fifth = await player(screen.code);
     await screen.until(() => screen.shell!.game!.teams.flat().includes(fifth.you!), 'on a team');
@@ -317,7 +317,7 @@ describe('seats', () => {
     await start({ sec: 0.3, timings: { results: 30 } });
     const { screen, people } = await gather(4);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('results');
     const last = Math.min(...screen.shell!.players.map((p) => p.score)), place = Math.max(...screen.shell!.players.map((p) => p.rank));
     expect(place).toBeGreaterThan(1);
@@ -329,7 +329,7 @@ describe('seats', () => {
     await start({ sec: 1.5 });
     const { screen, people } = await gather(4);
     people.forEach((p) => p.eager());
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('play');
     const late = await player(screen.code);
     await late.inPhase('results');
@@ -340,7 +340,7 @@ describe('seats', () => {
   it('can be left for good: the bot plays on, and the seat opens up in a full party', async () => {
     await start({ sec: 3 });
     const { screen, people } = await gather(8);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     const refused = await player(screen.code);
     expect(refused.you).toBeNull();
@@ -361,7 +361,7 @@ describe('seats', () => {
     await screen.until(() => screen.you === null, 'unseated');
     expect(screen.errors).toEqual([]);
     expect(token).toBeTruthy();
-    screen.ui({ a: 'addBot' });
+    screen.run({ a: 'addBot' });
     await screen.until(() => screen.shell!.players.length === 2, 'still in charge');
   });
 
@@ -403,6 +403,65 @@ describe('the VIP', () => {
     await screen.until(() => screen.shell!.vip === people[2]!.you, 'handed over at once');
   });
 
+  it('leaves nothing to the shared screen, except while nobody is there', async () => {
+    await start({ timings: { lobbyDrop: 60 } });
+    const screen = await tv();
+    expect(screen.shell).toMatchObject({ vip: null, unhosted: true });
+    screen.ui({ a: 'settings', patch: { rounds: 14 } });
+    await screen.until(() => screen.shell!.settings.rounds === 14, 'set up before anybody came');
+    const a = await player(screen.code), second = await tv(screen.code);
+    expect(screen.shell!.unhosted).toBe(true); // still choosing a hat
+    a.ui({ a: 'profile', name: 'Ann', done: true });
+    await screen.until(() => !screen.shell!.unhosted, 'a host');
+    expect(screen.shell!.vip).toBe(a.you);
+    for (const c of [screen, second]) { c.ui({ a: 'settings', patch: { rounds: 5, moreTime: true } }); c.ui({ a: 'addBot' }); c.ui({ a: 'kick', pid: a.you! }); c.ui({ a: 'playGame', id: 'ffa' }); c.ui({ a: 'start' }); c.ui({ a: 'host', pid: a.you! }); }
+    await sleep(80);
+    expect(screen.shell).toMatchObject({ phase: 'lobby', settings: { rounds: 14, moreTime: false } });
+    expect(screen.shell!.players).toHaveLength(1);
+    second.ui({ a: 'settings', patch: { calm: true } }); // whoever needs it
+    await screen.until(() => screen.shell!.settings.calm, 'a calmer picture');
+    a.vanish();
+    await screen.until(() => screen.shell!.unhosted, 'nobody left');
+    screen.ui({ a: 'addBot' });
+    await screen.until(() => screen.shell!.players.length === 2, 'the screen stands in');
+    const again = await player(screen.code, '', a.token!);
+    await screen.until(() => !screen.shell!.unhosted, 'back');
+    expect(screen.shell!.vip).toBe(again.you);
+  });
+
+  it('is whoever came in first, not whoever takes longest over a hat', async () => {
+    await start();
+    const screen = await tv(), slow = await player(screen.code), quick = await player(screen.code, 'Zoe');
+    await screen.until(() => screen.shell!.vip === quick.you && !screen.shell!.unhosted, 'the first one in');
+    slow.ui({ a: 'start' });
+    slow.ui({ a: 'profile', name: 'Ben', done: true });
+    await slow.until(() => slow.me?.entered, 'in as well');
+    await sleep(40);
+    expect(screen.shell).toMatchObject({ vip: quick.you, phase: 'lobby' });
+  });
+
+  it('can make somebody else the host, for good', async () => {
+    await start({ timings: { lobbyDrop: 60 } });
+    const { screen, people } = await gather(3);
+    const [a, b, c] = people as [Client, Client, Client];
+    b.ui({ a: 'host', pid: b.you! }); a.ui({ a: 'addBot' });
+    await screen.until(() => screen.shell!.players.length === 4, 'a CPU player');
+    a.ui({ a: 'host', pid: screen.shell!.players[3]!.id });
+    await sleep(40);
+    expect(screen.shell!.vip).toBe(a.you);
+    a.ui({ a: 'host', pid: c.you! });
+    await screen.until(() => screen.shell!.vip === c.you, 'handed on');
+    a.ui({ a: 'start' });
+    await sleep(40);
+    expect(screen.phase).toBe('lobby');
+    c.vanish();
+    await screen.until(() => screen.shell!.vip !== c.you, 'a stand-in');
+    const again = await player(screen.code, '', c.token!);
+    await screen.until(() => screen.shell!.vip === again.you, 'back in charge');
+    again.ui({ a: 'start' });
+    await screen.inPhase('guide');
+  });
+
   it('goes back to the first player when their phone wakes up again', async () => {
     await start({ timings: { lobbyDrop: 60 } });
     const { screen, people } = await gather(3);
@@ -417,21 +476,46 @@ describe('the VIP', () => {
     await screen.until(() => screen.shell!.vip === c.you, 'next stand-in');
   });
 
-  it('hands over at once when leaving or being kicked in the middle of a party', async () => {
+  it('is still the host after sleeping so long that the seat in the lobby was given up', async () => {
+    await start();
+    const { screen, people } = await gather(3), [a, b, c] = people as [Client, Client, Client];
+    a.vanish();
+    await screen.until(() => screen.shell!.players.length === 2, 'the first seat is free');
+    b.vanish();
+    await screen.until(() => screen.shell!.players.length === 1, 'so is the one of the stand-in');
+    expect(screen.shell!.vip).toBe(c.you);
+    const b2 = await player(screen.code, '', b.token!);
+    await screen.until(() => screen.shell!.players.length === 2, 'awake');
+    expect(screen.shell!.vip).toBe(c.you);
+    const a2 = await player(screen.code, '', a.token!);
+    await screen.until(() => screen.shell!.vip === a2.you, 'back in charge');
+    // Handed on is handed on, asleep or not.
+    a2.vanish();
+    await screen.until(() => screen.shell!.players.length === 2, 'asleep again');
+    await screen.until(() => screen.shell!.vip === b2.you, 'a stand-in');
+    b2.ui({ a: 'host', pid: c.you! });
+    await screen.until(() => screen.shell!.vip === c.you, 'handed on');
+    await player(screen.code, '', a.token!);
+    await screen.until(() => screen.shell!.players.length === 3, 'awake again');
+    await sleep(40);
+    expect(screen.shell!.vip).toBe(c.you);
+  });
+
+  it('hands over at once when leaving in the middle of a party, and can send somebody away', async () => {
     await start({ sec: 3, timings: { vipGrace: 60 } });
     const { screen, people } = await gather(3);
-    screen.ui({ a: 'start' });
+    screen.run({ a: 'start' });
     await screen.inPhase('guide');
     people[0]!.ui({ a: 'leave' });
     await screen.until(() => screen.shell!.vip === people[1]!.you, 'next in line', 500);
-    screen.ui({ a: 'kick', pid: people[1]!.you! });
-    await people[1]!.closed();
-    expect(people[1]!.errors[0]!.code).toBe('kicked');
-    await screen.until(() => screen.shell!.vip === people[2]!.you, 'next in line', 500);
-    const kicked = screen.player(people[1]!.you)!;
+    people[1]!.ui({ a: 'kick', pid: people[2]!.you! });
+    await people[2]!.closed();
+    expect(people[2]!.errors[0]!.code).toBe('kicked');
+    await screen.until(() => screen.player(people[2]!.you)!.bot, 'a computer player instead');
+    const kicked = screen.player(people[2]!.you)!;
     expect(kicked.bot).toBe(true);
     expect(kicked.name).not.toContain('Ann'); // the name may have been the reason
-    const retry = await player(screen.code, '', people[1]!.token!);
-    expect(retry.token).not.toBe(people[1]!.token);
+    const retry = await player(screen.code, '', people[2]!.token!);
+    expect(retry.token).not.toBe(people[2]!.token);
   });
 });

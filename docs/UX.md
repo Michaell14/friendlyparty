@@ -31,7 +31,7 @@ How long and how loud a party is, and what comes in which order: [PACING.md](PAC
 - **Coming in:** name already filled in, one tap to accept it. No error for an empty name. The keyboard opens only when somebody taps the field.
 - **Loading:** something on screen in 1 second, the name in 3. Slow connection: say so after 2 seconds, offer "Try again" after 5. A page that fails to load never stays blank.
 - **Size:** a phone downloads at most 85 KB before somebody can type a name, a TV 200 KB up to the lobby. The build stops above that (`src/shared/budgets.ts`). Smaller downloads go together with more people reaching the game (Weak, J4).
-- No countdown while people join. Say by name who can press Start: "ZOE starts the show" (Weak, J5).
+- No countdown while people join. Say by name who can press Start: "ZOE is the host" (Weak, J5). One person starts the party and changes its settings; the TV only stands in while there is no host.
 
 ### 2.2 TV
 | Phase | Home screen | The other screen |
